@@ -25,13 +25,17 @@ const CLUSTER_PX := 14.0
 const SNAP_PX := 16.0
 const HOVER_PAD := 5.0
 const TIP_OFFSET := Vector2(16, 14)
+const CLICK_PX := 6.0
+const CLICK_MS := 400
+const TRAVEL_PICK_PX := 16.0
+const NOTE_PICK_PX := 16.0
 const FOG_HINT_H := 36.0
 const ROLLER_W := 22.0       # keep in step with shaders/map_scroll.gdshader
 const SIDE_SILK := 6.0
 const MOUNT_H := 18.0
 const TITLE_W := 112.0
 const SEAL_SIZE := 54.0
-const HINT_TEXT := "Drag to wander the scroll   ·   Wheel to draw near   ·   Right-click: waypoint   ·   L: scroll legend   ·   M / Esc: roll shut"
+const HINT_TEXT := "Drag to wander the scroll   ·   Wheel to draw near   ·   Left-click a spirit array: travel   ·   T: note   ·   Right-click: waypoint / remove note   ·   L: scroll legend   ·   M / Esc: roll shut"
 const LEGEND_HEAD := "Scroll Legend"
 const FOG_TEXT := "Mist hides the lands you have not yet walked."
 
@@ -70,6 +74,14 @@ var _legend_collapsed := false
 var _hover_idx := -2
 var _hover_text := ""
 var _pointer_fixed := Vector2.INF
+var _left_down_px := Vector2.ZERO
+var _left_down_t := 0
+var _left_moved := false
+var travel_dialog: ConfirmationDialog
+var pending_travel := ""
+var note_edit: LineEdit
+var _note_editing := false
+var _note_at := Vector2.ZERO
 
 func setup(d: MapData, terrain_tex: Texture2D) -> void:
 	data = d
@@ -116,6 +128,8 @@ func setup(d: MapData, terrain_tex: Texture2D) -> void:
 	_build_title()
 	_build_legend()
 	_build_tooltip()
+	_build_travel_dialog()
+	_build_note_editor()
 	hint = Label.new()
 	hint.text = HINT_TEXT
 	hint.add_theme_font_override("font", MapArt.serif())
@@ -141,7 +155,45 @@ func setup(d: MapData, terrain_tex: Texture2D) -> void:
 	fog_tip.modulate.a = 0.0
 	sheet.add_child(fog_tip)
 	data.revealed.connect(func(): _fog_dirty = true)
+	if data.travel:
+		data.travel.notes_changed.connect(_on_notes_changed)
 	visible = false
+
+func _build_travel_dialog() -> void:
+	travel_dialog = ConfirmationDialog.new()
+	travel_dialog.name = "TravelConfirm"
+	travel_dialog.title = "Spirit Array"
+	travel_dialog.ok_button_text = "Step through"
+	travel_dialog.cancel_button_text = "Stay"
+	travel_dialog.process_mode = Node.PROCESS_MODE_ALWAYS
+	travel_dialog.confirmed.connect(_on_travel_confirmed)
+	travel_dialog.canceled.connect(cancel_travel)
+	add_child(travel_dialog)
+	travel_dialog.visible = false
+
+func _build_note_editor() -> void:
+	note_edit = LineEdit.new()
+	note_edit.name = "NoteEdit"
+	note_edit.visible = false
+	note_edit.process_mode = Node.PROCESS_MODE_ALWAYS
+	note_edit.placeholder_text = "Write a margin note…  (Enter to keep, Esc to cancel)"
+	note_edit.add_theme_font_override("font", MapArt.hand())
+	note_edit.add_theme_font_size_override("font_size", 16)
+	note_edit.add_theme_color_override("font_color", MapArt.INK)
+	note_edit.add_theme_color_override("font_placeholder_color", Color(MapArt.INK, 0.45))
+	note_edit.add_theme_color_override("caret_color", MapArt.RED_INK)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.94, 0.90, 0.81, 0.96)
+	sb.border_color = Color(MapArt.RED_INK, 0.8)
+	sb.set_border_width_all(1)
+	sb.content_margin_left = 8.0
+	sb.content_margin_right = 8.0
+	sb.content_margin_top = 4.0
+	sb.content_margin_bottom = 4.0
+	note_edit.add_theme_stylebox_override("normal", sb)
+	note_edit.add_theme_stylebox_override("focus", sb)
+	note_edit.text_submitted.connect(_on_note_submitted)
+	sheet.add_child(note_edit)
 
 func _build_title() -> void:
 	title_text = ScrollArt.map_title()
@@ -332,6 +384,11 @@ func toggle_legend() -> void:
 func _input(event: InputEvent) -> void:
 	if not (event is InputEventKey and event.pressed and not event.echo):
 		return
+	if _note_editing:
+		if event.keycode == KEY_ESCAPE:
+			cancel_note()
+			get_viewport().set_input_as_handled()
+		return
 	if event.is_action_pressed("map"):
 		if is_open:
 			close()
@@ -345,6 +402,9 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif is_open and event.keycode == KEY_L:
 		toggle_legend()
+		get_viewport().set_input_as_handled()
+	elif is_open and event.keycode == KEY_T:
+		start_note_at_pointer()
 		get_viewport().set_input_as_handled()
 
 func toggle() -> void:
@@ -383,6 +443,10 @@ func close() -> void:
 	_drag = false
 	_inertia = Vector2.ZERO
 	_zoom_pin_px = Vector2(-1, -1)
+	if _note_editing:
+		_finish_note()
+	if pending_travel != "":
+		cancel_travel()
 	if tooltip:
 		tooltip.visible = false
 	get_tree().paused = false
@@ -491,15 +555,26 @@ func _on_gui_input(event: InputEvent) -> void:
 			if mb.pressed:
 				_inertia = Vector2.ZERO
 				_drag_t = Time.get_ticks_usec()
+				_left_down_px = mb.position
+				_left_down_t = Time.get_ticks_msec()
+				_left_moved = false
 				_zoom_pin_px = Vector2(-1, -1)
-			elif Time.get_ticks_usec() - _drag_t > 90000:
-				_inertia = Vector2.ZERO
+			else:
+				if Time.get_ticks_usec() - _drag_t > 90000:
+					_inertia = Vector2.ZERO
+				if not _left_moved and mb.position.distance_to(_left_down_px) <= CLICK_PX and Time.get_ticks_msec() - _left_down_t <= CLICK_MS:
+					var target := travel_target_at_screen(mb.position)
+					if target != "":
+						request_travel(target)
 		elif mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
-			set_waypoint_at_screen(mb.position)
+			if not remove_note_at_screen(mb.position):
+				set_waypoint_at_screen(mb.position)
 		ink.accept_event()
 	elif event is InputEventMouseMotion:
 		if _drag:
 			var rel := (event as InputEventMouseMotion).relative
+			if (event as InputEventMouseMotion).position.distance_to(_left_down_px) > CLICK_PX:
+				_left_moved = true
 			pan(rel)
 			var now := Time.get_ticks_usec()
 			var dt := maxf((now - _drag_t) / 1000000.0, 0.001)
@@ -533,6 +608,140 @@ func set_waypoint_at_screen(sheet_pos: Vector2) -> void:
 		data.set_waypoint(sheet_to_world(sheet_pos))
 	_invalidate()
 	ink.queue_redraw()
+
+# ---------------------------------------------------------------- spirit arrays
+
+## Array id of an attuned spirit array under `sheet_pos`, or "".
+func travel_target_at_screen(sheet_pos: Vector2) -> String:
+	if data == null or data.travel == null:
+		return ""
+	for a in data.travel.arrays:
+		if not data.travel.attuned.has(str(a.id)):
+			continue
+		var at := world_to_sheet(a.pos)
+		if at.distance_to(sheet_pos) <= TRAVEL_PICK_PX:
+			return str(a.id)
+	return ""
+
+## Opens the confirmation for travelling to array `id`. False when it is not attuned.
+func request_travel(id: String) -> bool:
+	if data == null or data.travel == null or not data.travel.attuned.has(id):
+		return false
+	var a: Dictionary = data.travel.array_by_id(id)
+	if a.is_empty():
+		return false
+	pending_travel = id
+	if travel_dialog:
+		travel_dialog.dialog_text = "Walk the spirit array?\n\nStep through to %s." % str(a.name)
+		travel_dialog.popup_centered()
+	return true
+
+func _on_travel_confirmed() -> void:
+	confirm_travel()
+
+## Confirms the pending trip: closes the map, fades and moves the player. Blocked in combat
+## or with an enemy within 15 m (kept open with a notice).
+func confirm_travel() -> bool:
+	var id := pending_travel
+	pending_travel = ""
+	if travel_dialog:
+		travel_dialog.hide()
+	if id == "" or data == null or data.travel == null:
+		return false
+	var why: String = data.travel.can_travel(id)
+	if why != "":
+		data.travel.notify(data.travel.blocked_text(why))
+		return false
+	close()
+	return data.travel.travel_to(id)
+
+func cancel_travel() -> void:
+	pending_travel = ""
+	if travel_dialog:
+		travel_dialog.hide()
+
+# ---------------------------------------------------------------- player notes
+
+func _on_notes_changed() -> void:
+	_invalidate()
+	if ink:
+		ink.queue_redraw()
+
+## T on the scroll: opens a small LineEdit at the pointer to write a margin note.
+func start_note_at_pointer() -> bool:
+	if not is_open or note_edit == null or data == null or data.travel == null or _note_editing:
+		return false
+	if data.travel.notes.size() >= data.travel.max_notes:
+		data.travel.notify("The margin is full (%d notes)." % data.travel.max_notes)
+		return false
+	var pos := _pointer()
+	if not Rect2(Vector2.ZERO, sheet.size).has_point(pos):
+		pos = sheet.size * 0.5
+	_note_at = sheet_to_world(pos)
+	_note_editing = true
+	note_edit.max_length = data.travel.note_max_length
+	note_edit.text = ""
+	note_edit.size = Vector2(280, 34)
+	var p := pos + Vector2(10, 10)
+	p.x = clampf(p.x, 8.0, maxf(8.0, sheet.size.x - 288.0))
+	p.y = clampf(p.y, 8.0, maxf(8.0, sheet.size.y - 42.0))
+	note_edit.position = p
+	note_edit.visible = true
+	note_edit.grab_focus()
+	Game.sfx("ui_open")
+	return true
+
+func _on_note_submitted(text: String) -> void:
+	commit_note(text)
+
+func commit_note(text: String) -> bool:
+	if not _note_editing:
+		return false
+	var ok := false
+	if data and data.travel:
+		ok = data.travel.add_note(_note_at, text)
+		if not ok and text.strip_edges() != "":
+			data.travel.notify("The margin is full (%d notes)." % data.travel.max_notes)
+	_finish_note()
+	if ok:
+		_invalidate()
+		if ink:
+			ink.queue_redraw()
+	return ok
+
+func cancel_note() -> void:
+	_finish_note()
+
+func _finish_note() -> void:
+	_note_editing = false
+	if note_edit:
+		note_edit.visible = false
+		note_edit.text = ""
+		note_edit.release_focus()
+
+func is_editing_note() -> bool:
+	return _note_editing
+
+## Right-click on a player note removes it; returns true when one was removed.
+func remove_note_at_screen(sheet_pos: Vector2) -> bool:
+	if data == null or data.travel == null:
+		return false
+	var best := -1
+	var best_d := NOTE_PICK_PX
+	for i in data.travel.notes.size():
+		var at := world_to_sheet(data.travel.notes[i].pos)
+		var d := at.distance_to(sheet_pos)
+		if d <= best_d:
+			best_d = d
+			best = i
+	if best < 0:
+		return false
+	var ok: bool = data.travel.remove_note(best)
+	if ok:
+		_invalidate()
+		if ink:
+			ink.queue_redraw()
+	return ok
 
 # ---------------------------------------------------------------- hover
 
@@ -645,6 +854,7 @@ class WorldMapInk extends Control:
 	const K_RUIN := 3
 	const K_MARK := 4
 	const K_WP := 5
+	const K_PNOTE := 6
 
 	var map: WorldMap
 	var _t := 0.0
@@ -929,6 +1139,16 @@ class WorldMapInk extends Control:
 			var at := map.world_to_sheet(n2.pos)
 			var tilt := (posmod(hash(n2.label), 7) - 3) * 0.018
 			_place(hand, n2.label, 13, at, at, Color(MapArt.RED_INK, 0.85), tilt, K_NOTE, 8.0, false)
+		# 9b) the player's own margin notes (always shown, in ink)
+		for pn in d.player_notes:
+			if pn.label == "":
+				continue
+			var pat := map.world_to_sheet(pn.pos)
+			var pr: Rect2 = Rect2(pat.x - 5.0, pat.y - 5.0, 10.0, 10.0)
+			_icons.append(pr)
+			_add_hover(pn.label, "Your note", pn.pos, pat, 7.0, 3)
+			var ptilt := (posmod(hash(pn.label + str(pn.pos)), 9) - 4) * 0.02
+			_place(hand, pn.label, 14, pat, pat + Vector2(5, -4), Color(MapArt.INK, 0.92), ptilt, K_PNOTE, 8.0, false)
 		# 10) ruin names
 		if map.zoom >= 2.6:
 			for i in d.ruins.size():
@@ -1171,10 +1391,16 @@ class WorldMapInk extends Control:
 			var at := map.world_to_sheet(n.pos)
 			MapArt.draw_glyph(self, "diamond", at + Vector2(-8, -5), 3.0, MapArt.color_of(d, "note"), Color(MapArt.RED_INK, 0.8), 1.0)
 		for i in _l_text.size():
-			if _l_kind[i] == K_NOTE:
+			if _l_kind[i] == K_NOTE or _l_kind[i] == K_PNOTE:
 				draw_set_transform(_l_at[i], _l_tilt[i])
 				draw_string(hand, Vector2.ZERO, _l_text[i], HORIZONTAL_ALIGNMENT_LEFT, -1, _l_size[i], _l_col[i])
 		draw_set_transform(Vector2.ZERO)
+		for pn in d.player_notes:
+			if pn.label == "":
+				continue
+			var pat := map.world_to_sheet(pn.pos)
+			MapArt.draw_glyph(self, "diamond", pat, 3.2, Color(MapArt.RED_INK, 0.9), Color(MapArt.INK, 0.7), 1.0)
+			draw_line(pat + Vector2(-6, 7), pat + Vector2(9, 6), Color(MapArt.INK, 0.35), 1.0)
 		# wrecks and barrels, then sites with their names
 		for m in d.places:
 			if not d.is_explored(Vector3(m.pos.x, 0, m.pos.y)):
