@@ -23,6 +23,11 @@ static func install(world: Node3D) -> void:
 		p.call("attach_world", world)
 	if world == null:
 		return
+	var herbs_path := "res://scripts/gameplay/herbs.gd"
+	if ResourceLoader.exists(herbs_path):
+		var herbs: Script = load(herbs_path)
+		if herbs:
+			herbs.call("install", world)  # spirit herbs and the pill kiln (gp-alchemy)
 	var encounters_path := "res://scripts/gameplay/encounters.gd"
 	if ResourceLoader.exists(encounters_path):
 		var encounters: Script = load(encounters_path)

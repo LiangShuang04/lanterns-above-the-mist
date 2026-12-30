@@ -2580,5 +2580,381 @@
       ],
       "count": 1
     }
+  },
+  {
+    "id": "mistvein_grass",
+    "name": "Mistvein Grass",
+    "category": "material",
+    "rarity": "common",
+    "value": 4,
+    "weight": 0.1,
+    "description": "A squat grass whose veins carry a faint pale shimmer after dusk. The first herb every outer disciple learns to cut, and the first one they ruin.",
+    "stats": {},
+    "stack": 20,
+    "look": {
+      "shape": "bundle",
+      "size": [
+        0.24,
+        0.15,
+        0.24
+      ],
+      "color": "#7da86b",
+      "metal": 0.0,
+      "rough": 0.9
+    },
+    "spawn": {
+      "where": [
+        "open"
+      ],
+      "count": 0
+    }
+  },
+  {
+    "id": "dewspring_root",
+    "name": "Dewspring Root",
+    "category": "material",
+    "rarity": "uncommon",
+    "value": 9,
+    "weight": 0.16,
+    "description": "A knotted root that stays cool at noon and weeps one clear drop of dew at midnight. Diggers mark the plant and come back for the water, not the wood.",
+    "stats": {},
+    "stack": 20,
+    "look": {
+      "shape": "bundle",
+      "size": [
+        0.28,
+        0.13,
+        0.2
+      ],
+      "color": "#c9b26b",
+      "metal": 0.0,
+      "rough": 0.88
+    },
+    "spawn": {
+      "where": [
+        "open"
+      ],
+      "count": 0
+    }
+  },
+  {
+    "id": "cloudgauge_fern",
+    "name": "Cloudgauge Fern",
+    "category": "material",
+    "rarity": "uncommon",
+    "value": 12,
+    "weight": 0.12,
+    "description": "A high-valley fern whose fronds tilt before any storm arrives, as if measuring the clouds. Alchemists prize the silver underside of the lowest frond.",
+    "stats": {},
+    "stack": 20,
+    "look": {
+      "shape": "bundle",
+      "size": [
+        0.32,
+        0.18,
+        0.32
+      ],
+      "color": "#6fa3a8",
+      "metal": 0.0,
+      "rough": 0.9
+    },
+    "spawn": {
+      "where": [
+        "open"
+      ],
+      "count": 0
+    }
+  },
+  {
+    "id": "palefire_bloom",
+    "name": "Palefire Bloom",
+    "category": "material",
+    "rarity": "rare",
+    "value": 25,
+    "weight": 0.1,
+    "description": "A bloom that gives off a cold, pale light and hums faintly when cupped in both palms. Pick it with cloth; bare skin blisters where it touched.",
+    "stats": {},
+    "stack": 20,
+    "look": {
+      "shape": "sphere",
+      "size": [
+        0.15,
+        0.16,
+        0.15
+      ],
+      "color": "#e6d69a",
+      "metal": 0.0,
+      "rough": 0.7
+    },
+    "spawn": {
+      "where": [
+        "open"
+      ],
+      "count": 0
+    }
+  },
+  {
+    "id": "ninefold_dew_pill_crude",
+    "name": "Ninefold Dew Pellet (Crude)",
+    "category": "consumable",
+    "rarity": "common",
+    "value": 14,
+    "weight": 0.04,
+    "description": "A lopsided pellet, still smelling of scorched herb. Knits flesh a little; the ninth fold was rushed.",
+    "stats": {
+      "heal": 18
+    },
+    "stack": 20,
+    "look": {
+      "shape": "sphere",
+      "size": [
+        0.07,
+        0.05,
+        0.07
+      ],
+      "color": "#8fae7e",
+      "metal": 0.0,
+      "rough": 0.8
+    },
+    "spawn": {
+      "where": [
+        "open"
+      ],
+      "count": 0
+    }
+  },
+  {
+    "id": "ninefold_dew_pill_sound",
+    "name": "Ninefold Dew Pellet (Sound)",
+    "category": "consumable",
+    "rarity": "uncommon",
+    "value": 30,
+    "weight": 0.04,
+    "description": "A firm, even pellet with all nine folds showing. Settles the breath and closes wounds cleanly.",
+    "stats": {
+      "heal": 32
+    },
+    "stack": 20,
+    "look": {
+      "shape": "sphere",
+      "size": [
+        0.07,
+        0.05,
+        0.07
+      ],
+      "color": "#7ec98f",
+      "metal": 0.0,
+      "rough": 0.7
+    },
+    "spawn": {
+      "where": [
+        "open"
+      ],
+      "count": 0
+    }
+  },
+  {
+    "id": "ninefold_dew_pill_sublime",
+    "name": "Ninefold Dew Pellet (Sublime)",
+    "category": "consumable",
+    "rarity": "rare",
+    "value": 60,
+    "weight": 0.04,
+    "description": "A dewdrop made solid, cool to the touch and faintly luminous. One of these has ended fewer arguments than a spear, but ended them better.",
+    "stats": {
+      "heal": 50
+    },
+    "stack": 20,
+    "look": {
+      "shape": "sphere",
+      "size": [
+        0.07,
+        0.05,
+        0.07
+      ],
+      "color": "#9fe8b0",
+      "metal": 0.0,
+      "rough": 0.5
+    },
+    "spawn": {
+      "where": [
+        "open"
+      ],
+      "count": 0
+    }
+  },
+  {
+    "id": "marrowspring_pill_crude",
+    "name": "Marrowspring Pellet (Crude)",
+    "category": "consumable",
+    "rarity": "common",
+    "value": 18,
+    "weight": 0.04,
+    "description": "A bitter pellet that warms the marrow unevenly. The Signal deepens, then sulks.",
+    "stats": {
+      "heal": 4
+    },
+    "stack": 20,
+    "look": {
+      "shape": "sphere",
+      "size": [
+        0.07,
+        0.05,
+        0.07
+      ],
+      "color": "#c9a86b",
+      "metal": 0.0,
+      "rough": 0.8
+    },
+    "spawn": {
+      "where": [
+        "open"
+      ],
+      "count": 0
+    }
+  },
+  {
+    "id": "marrowspring_pill_sound",
+    "name": "Marrowspring Pellet (Sound)",
+    "category": "consumable",
+    "rarity": "uncommon",
+    "value": 36,
+    "weight": 0.04,
+    "description": "A smooth pellet that spreads a slow warmth from the spine outward. The Signal takes it greedily.",
+    "stats": {
+      "heal": 4
+    },
+    "stack": 20,
+    "look": {
+      "shape": "sphere",
+      "size": [
+        0.07,
+        0.05,
+        0.07
+      ],
+      "color": "#d9b878",
+      "metal": 0.0,
+      "rough": 0.7
+    },
+    "spawn": {
+      "where": [
+        "open"
+      ],
+      "count": 0
+    }
+  },
+  {
+    "id": "marrowspring_pill_sublime",
+    "name": "Marrowspring Pellet (Sublime)",
+    "category": "consumable",
+    "rarity": "rare",
+    "value": 72,
+    "weight": 0.04,
+    "description": "A pellet the colour of dawn on snow. Swallowed whole, it hums down the marrow and the Signal answers.",
+    "stats": {
+      "heal": 4
+    },
+    "stack": 20,
+    "look": {
+      "shape": "sphere",
+      "size": [
+        0.07,
+        0.05,
+        0.07
+      ],
+      "color": "#efd9a0",
+      "metal": 0.0,
+      "rough": 0.5
+    },
+    "spawn": {
+      "where": [
+        "open"
+      ],
+      "count": 0
+    }
+  },
+  {
+    "id": "emberheart_pill_crude",
+    "name": "Emberheart Pellet (Crude)",
+    "category": "consumable",
+    "rarity": "common",
+    "value": 16,
+    "weight": 0.04,
+    "description": "A harsh pellet of palefire ash. For a short while the heart-fire burns too high, and every strike carries a bite.",
+    "stats": {},
+    "stack": 20,
+    "look": {
+      "shape": "sphere",
+      "size": [
+        0.07,
+        0.05,
+        0.07
+      ],
+      "color": "#b06a4a",
+      "metal": 0.0,
+      "rough": 0.8
+    },
+    "spawn": {
+      "where": [
+        "open"
+      ],
+      "count": 0
+    }
+  },
+  {
+    "id": "emberheart_pill_sound",
+    "name": "Emberheart Pellet (Sound)",
+    "category": "consumable",
+    "rarity": "uncommon",
+    "value": 34,
+    "weight": 0.04,
+    "description": "A dense pellet with a coal-black heart that stays warm for an hour. Strikes land harder while it burns.",
+    "stats": {},
+    "stack": 20,
+    "look": {
+      "shape": "sphere",
+      "size": [
+        0.07,
+        0.05,
+        0.07
+      ],
+      "color": "#c97050",
+      "metal": 0.0,
+      "rough": 0.7
+    },
+    "spawn": {
+      "where": [
+        "open"
+      ],
+      "count": 0
+    }
+  },
+  {
+    "id": "emberheart_pill_sublime",
+    "name": "Emberheart Pellet (Sublime)",
+    "category": "consumable",
+    "rarity": "rare",
+    "value": 68,
+    "weight": 0.04,
+    "description": "A pellet that holds a tongue of palefire without consuming itself. While it burns, the fist forgets mercy.",
+    "stats": {},
+    "stack": 20,
+    "look": {
+      "shape": "sphere",
+      "size": [
+        0.07,
+        0.05,
+        0.07
+      ],
+      "color": "#e88a60",
+      "metal": 0.0,
+      "rough": 0.5
+    },
+    "spawn": {
+      "where": [
+        "open"
+      ],
+      "count": 0
+    }
   }
 ]
