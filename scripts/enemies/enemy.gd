@@ -8,7 +8,7 @@ signal state_changed(enemy, state)
 
 static var bark_data: Dictionary = {}
 static var enemy_bark_data: Dictionary = {}
-static var wear_normals := {}
+static var wear_textures := {}
 static var tinted_meshes := {}
 var enemy_id := ""
 var display_name := ""
@@ -45,10 +45,11 @@ var phase := 0.0
 var reaction := 0.0
 var model: Node3D
 var parts := {}
-var materials: Array[StandardMaterial3D] = []
+var materials: Array[ShaderMaterial] = []
 var rng := RandomNumberGenerator.new()
 var bark_set := ""
 var low_health_barked := false
+var can_see_player := false
 var last_seen := 0.0
 var animation_clock := 0.0
 var animation_distance := 0.0
@@ -70,6 +71,7 @@ func configure(entry: Dictionary, uid: String, target: CharacterBody3D, nav: Ene
 	navigation = nav
 	rng.seed = hash(uid)
 	path_clock = rng.randf() * 0.4
+	ai_clock = rng.randf() * 0.2
 	sense_clock = rng.randf() * 0.2
 	bark_set = "crawler" if data.body.build == "crawler" else ("raider_brute" if faction == "raider" and behaviour == "brute" else faction)
 
@@ -102,28 +104,36 @@ func _ready() -> void:
 			parts[pair[0]].reparent(parts[pair[1]], true)
 	for key in parts:
 		parts[key].set_meta("rest", parts[key].transform)
-	# Fold material surfaces into vertex colors once per enemy type and mesh.
-	# Ten articulated parts stay ten draw calls instead of dozens of tiny surfaces.
-	var material := StandardMaterial3D.new()
-	material.vertex_color_use_as_albedo = true
-	material.vertex_color_is_srgb = true
-	material.roughness = 0.92
-	material.metallic = 0.65 if faction == "construct" else 0.1
-	var texture_kind := "rusty_metal_02" if faction == "construct" else "cotton_jersey"
-	var texture_path := "res://assets/polyhaven/textures/%s/%s_nor_gl_1k.jpg" % [texture_kind, texture_kind]
-	if not wear_normals.has(texture_kind):
-		wear_normals[texture_kind] = load(texture_path) if ResourceLoader.exists(texture_path) else null
-	if wear_normals[texture_kind]:
-		material.normal_enabled = true
-		material.normal_texture = wear_normals[texture_kind]
-		material.normal_scale = 0.6
-		material.uv1_triplanar = true
-		material.uv1_scale = Vector3.ONE * 4
+	# Keep material families in a single surface per joint, rather than washing
+	# skin, cloth, glass and rust into one flat material.
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://scripts/enemies/worn.gdshader")
+	material.set_shader_parameter("construct", faction == "construct")
+	var scanned := true
+	for kind in ["rust", "cloth"]:
+		var slug := "rusty_metal_02" if kind == "rust" else "cotton_jersey"
+		for suffix in ["diff", "nor_gl", "arm"]:
+			var path_name := "res://assets/polyhaven/textures/%s/%s_%s_1k.jpg" % [slug, slug, suffix]
+			if not wear_textures.has(path_name):
+				wear_textures[path_name] = load(path_name) if ResourceLoader.exists(path_name) else null
+			if wear_textures[path_name]:
+				var parameter: String = {"diff": "albedo", "nor_gl": "normal", "arm": "arm"}[suffix]
+				material.set_shader_parameter(kind + "_" + str(parameter), wear_textures[path_name])
+			else:
+				scanned = false
+	material.set_shader_parameter("scanned", scanned)
 	materials.append(material)
 	for visual in model.find_children("*", "MeshInstance3D", true, false):
 		visual.visibility_range_end = 70
 		visual.mesh = tinted_mesh(visual.mesh)
 		visual.material_override = material
+	for mutation_name in ["mutation", "mutation_head"]:
+		var mutation := model.find_child(mutation_name, true, false) as Node3D
+		if mutation:
+			mutation.visible = faction == "ghoul"
+			var joint: Node3D = parts.get("head" if mutation_name == "mutation_head" else "torso")
+			if joint:
+				mutation.reparent(joint, true)
 	if not elite.is_empty():
 		elite_nameplate = Label3D.new()
 		elite_nameplate.name = "EliteName"
@@ -170,15 +180,26 @@ func bark(event: String) -> void:
 		barked.emit(self, str(lines[rng.randi() % lines.size()]))
 
 func _physics_process(delta: float) -> void:
-	# Quiet distant actors think at 10 Hz; combat and nearby movement remain 60 Hz.
-	if state == "idle" and is_instance_valid(player) and global_position.distance_squared_to(player.global_position) > 900:
-		slept_delta += delta
-		ai_clock -= delta
-		if ai_clock > 0:
-			return
-		ai_clock = 0.1
-		delta = slept_delta
-		slept_delta = 0
+	var started := Time.get_ticks_usec() if EnemyProfiler.enabled else 0
+	_tick(delta)
+	if EnemyProfiler.enabled:
+		EnemyProfiler.add("total", started)
+
+func _tick(delta: float) -> void:
+	if not is_instance_valid(player):
+		return
+	var distance_squared := global_position.distance_squared_to(player.global_position)
+	# Sweep far actors at 5/10 Hz; close combat, airborne bodies and impacts stay 60 Hz.
+	# Each actor has a seeded phase, so wakes do not converge on one physics tick.
+	var urgent := state in ["windup", "attack", "recover", "dead"] or hit_pause > 0 or impulse.length_squared() > 0.01 or not is_on_floor()
+	var interval := 0.0 if urgent or distance_squared < 144 else (0.1 if distance_squared < 900 else 0.2)
+	slept_delta += delta
+	ai_clock -= delta
+	if interval > 0 and ai_clock > 0:
+		return
+	delta = slept_delta
+	slept_delta = 0
+	ai_clock += interval if interval > 0 else -ai_clock
 	if hit_pause > 0:
 		hit_pause -= delta
 		return
@@ -190,7 +211,7 @@ func _physics_process(delta: float) -> void:
 	reaction = move_toward(reaction, 0, delta * 4)
 	if was_flashing and flash_time <= 0:
 		for material in materials:
-			material.emission_enabled = false
+			material.set_shader_parameter("hit_flash", 0.0)
 	if state == "dead":
 		model.rotation.z = lerpf(model.rotation.z, 1.45, 1 - exp(-delta * 5))
 		model.position.y = lerpf(model.position.y, -0.15, 1 - exp(-delta * 4))
@@ -204,9 +225,11 @@ func _physics_process(delta: float) -> void:
 	var goal := global_position
 	sense_clock -= delta
 	if sense_clock <= 0:
-		sense_clock = 0.2
+		sense_clock = (0.2 if distance < 12 else 0.4) + rng.randf() * 0.08
 		var sight := float(data.sight_range) * (0.4 if behaviour == "ambusher" and state == "idle" else 1.0)
-		if distance < sight and not Game.vitals().dead and CombatDamage.clear_line(self, player.global_position + Vector3.UP * 0.8, player):
+		if distance < sight and not Game.vitals().dead and navigation.allow_sight_query():
+			can_see_player = sight_line()
+		if distance < sight and not Game.vitals().dead and can_see_player:
 			last_seen = 0
 			if Game.vitals().health > 30:
 				low_health_barked = false
@@ -216,7 +239,7 @@ func _physics_process(delta: float) -> void:
 			if state in ["idle", "patrol"]:
 				transition("alert")
 		else:
-			last_seen += 0.2
+			last_seen += sense_clock
 	match state:
 		"idle":
 			if state_time > 3 and behaviour != "ambusher":
@@ -241,7 +264,7 @@ func _physics_process(delta: float) -> void:
 			elif behaviour == "thrower" and distance < float(data.attack_range) * 0.6:
 				goal = global_position + (global_position - player.global_position).normalized() * 5
 				moving = true
-			elif distance <= float(data.attack_range) and cooldown <= 0 and CombatDamage.clear_line(self, player.global_position + Vector3.UP * 0.8, player):
+			elif distance <= float(data.attack_range) and cooldown <= 0 and can_see_player:
 				transition("windup")
 			else:
 				goal = player.global_position
@@ -262,9 +285,12 @@ func _physics_process(delta: float) -> void:
 	var direction := Vector3.ZERO
 	path_clock -= delta
 	if moving and navigation.ready_for_paths:
-		if path_clock <= 0:
-			path_clock = 0.35 + rng.randf() * 0.1
+		if path_clock <= 0 and navigation.allow_path_query():
+			path_clock = (0.35 if distance < 12 else (0.65 if distance < 30 else 1.2)) + rng.randf() * 0.15
+			var path_started := Time.get_ticks_usec() if EnemyProfiler.enabled else 0
 			path = navigation.route(global_position, goal)
+			if EnemyProfiler.enabled:
+				EnemyProfiler.add("path", path_started)
 			path_index = 1 if path.size() > 1 else 0
 		while path_index < path.size() and Vector2(path[path_index].x - position.x, path[path_index].z - position.z).length() < 0.45:
 			path_index += 1
@@ -282,11 +308,22 @@ func _physics_process(delta: float) -> void:
 		model.rotation.y = lerp_angle(model.rotation.y, atan2(-facing.x, -facing.z), 1 - exp(-delta * 10))
 	var before := global_position
 	if direction.length_squared() > 0.01 or impulse.length_squared() > 0.01 or not is_on_floor():
+		var movement_started := Time.get_ticks_usec() if EnemyProfiler.enabled else 0
+		# move_and_slide integrates a fixed physics delta internally. Scale its
+		# swept velocity for elapsed LOD time, then restore metres/second.
+		var step_scale := delta / get_physics_process_delta_time()
+		velocity *= step_scale
 		move_and_slide()
+		velocity /= step_scale
+		if EnemyProfiler.enabled:
+			EnemyProfiler.add("movement", movement_started)
 	animation_clock += delta
 	animation_distance += Vector2(global_position.x - before.x, global_position.z - before.z).length()
-	if distance < 18 or animation_clock >= 0.1:
+	if (state not in ["idle", "alert"] or reaction > 0) and (distance < 12 or animation_clock >= (0.1 if distance < 30 else 0.2)):
+		var rig_started := Time.get_ticks_usec() if EnemyProfiler.enabled else 0
 		animate(animation_clock, animation_distance)
+		if EnemyProfiler.enabled:
+			EnemyProfiler.add("rig", rig_started)
 		animation_clock = 0
 		animation_distance = 0
 
@@ -306,7 +343,7 @@ func strike() -> void:
 		projectile.velocity = (target - projectile.global_position) / flight + Vector3.UP * 4.9 * flight
 		return
 	var offset := player.global_position - global_position
-	if offset.length() <= float(data.attack_range) + 0.25 and attack_direction.dot(offset.normalized()) > 0.3 and CombatDamage.clear_line(self, player.global_position + Vector3.UP * 0.8, player):
+	if offset.length() <= float(data.attack_range) + 0.25 and attack_direction.dot(offset.normalized()) > 0.3 and sight_line():
 		if CombatDamage.hurt_player(player, float(data.damage), global_position, 5 if behaviour == "brute" else 2):
 			EliteAffixes.on_hit(player, elite, global_position)
 
@@ -333,9 +370,7 @@ func take_hit(damage: float, from: Vector3, force := Vector3.ZERO) -> void:
 	reaction = 0.65
 	flash_time = 0.14
 	for material in materials:
-		material.emission_enabled = true
-		material.emission = Color(1, 0.5, 0.25)
-		material.emission_energy_multiplier = 0.7
+		material.set_shader_parameter("hit_flash", 1.0)
 	damaged.emit(self, taken)
 	Game.sfx("enemy_hurt", global_position)
 	if health <= 0:
@@ -413,14 +448,22 @@ func tinted_mesh(original: Mesh) -> ArrayMesh:
 		var arrays := original.surface_get_arrays(index)
 		var source_material := original.surface_get_material(index) as StandardMaterial3D
 		var color := Color(str(data.body.color))
+		var family := 0.0
+		var roughness := 0.95
 		if source_material:
-			var tint := Color(str(data.body.accent if "accent" in source_material.resource_name else data.body.color))
-			color = source_material.albedo_color.lerp(tint, 0.65)
+			var material_name := source_material.resource_name.to_lower()
+			family = material_family(material_name, source_material.metallic)
+			roughness = source_material.roughness
+			var tint := Color(str(data.body.accent if "accent" in material_name else data.body.color))
+			var mix_amount := 0.35 if family in [0.0, 1.0, 2.0] else 0.06
+			color = source_material.albedo_color.lerp(tint, mix_amount)
 		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 		var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
 		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR] if arrays[Mesh.ARRAY_COLOR] != null else PackedColorArray()
 		for vertex_index in indices:
-			surface.set_color(color)
+			surface.set_color((color * (colors[vertex_index] if not colors.is_empty() else Color.WHITE)).srgb_to_linear())
+			surface.set_uv(Vector2(family, roughness))
 			surface.set_normal(normals[vertex_index])
 			surface.add_vertex(vertices[vertex_index])
 	surface.index()
@@ -454,7 +497,7 @@ func update_elite(delta: float) -> void:
 					effect_visual.queue_free()
 					effect_visual = null
 				Game.sfx("hit_metal", global_position)
-				if is_instance_valid(player) and global_position.distance_to(player.global_position) <= 3 and CombatDamage.clear_line(self, player.global_position + Vector3.UP * 0.8, player):
+				if is_instance_valid(player) and global_position.distance_to(player.global_position) <= 3 and sight_line():
 					CombatDamage.hurt_player(player, float(elite.effect_value), global_position, 6)
 		return
 	since_hit += delta
@@ -480,3 +523,23 @@ func make_effect_visual(radius: float, tint: Color) -> void:
 	effect_visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(effect_visual)
 	effect_visual.position.y = float(data.body.height) * 0.5 if shield > 0 else 0.15
+
+func sight_line() -> bool:
+	var started := Time.get_ticks_usec() if EnemyProfiler.enabled else 0
+	var clear := CombatDamage.clear_line(self, player.global_position + Vector3.UP * 0.8, player)
+	if EnemyProfiler.enabled:
+		EnemyProfiler.add("sight", started)
+	return clear
+
+func material_family(label: String, metallic: float) -> float:
+	if "lens" in label or "eyes" in label:
+		return 4
+	if "bone" in label or "teeth" in label:
+		return 5
+	if "skin" in label or "sinew" in label or "hide" in label or "ribs" in label or data.body.build in ["quadruped", "crawler"]:
+		return 2
+	if metallic > 0.3 or "metal" in label or "plate" in label or "grille" in label or "buckle" in label:
+		return 1
+	if "leather" in label or "boot" in label or "glove" in label or "sole" in label or "strap" in label or "hair" in label:
+		return 3
+	return 0

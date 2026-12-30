@@ -52,6 +52,10 @@ func _run() -> void:
 	var main := load("res://scenes/main.tscn").instantiate() as Node3D
 	root.add_child(main)
 	current_scene = main
+	if "profile" in OS.get_cmdline_user_args():
+		await profile_enemies(main)
+		quit()
+		return
 	if "showcase" in OS.get_cmdline_user_args():
 		await showcase(main)
 		quit()
@@ -424,6 +428,9 @@ func moveset_tests(main: Node3D, player: CharacterBody3D, nav: EnemyNavigation) 
 		old_sfx.name = "SavedSfx"
 	spy.name = "Sfx"
 	root.add_child(spy)
+	var contacts: Array[Dictionary] = []
+	combat.hit_landed.connect(func(target: Node, point: Vector3, kind: String):
+		contacts.append({"target": target, "point": point, "kind": kind}))
 	var authored := PlayerCombat.moveset_for("rusty_machete")
 	check(combat.begin_attack("light") and combat.impact_in == float(authored.light.windup) and is_equal_approx(combat.recovery, float(authored.light.windup) + float(authored.light.active) + float(authored.light.recover)), "Moveset windup/active/recover use authored seconds, independent of item attackSpeed")
 	check(spy.events == [str(authored.swing)], "Swing sound comes from the moveset")
@@ -433,10 +440,11 @@ func moveset_tests(main: Node3D, player: CharacterBody3D, nav: EnemyNavigation) 
 	check(dummy.health == 100 - float(Game.inventory().equipped_item("weapon").stats.damage) and is_equal_approx(dummy.impacts[0].length(), float(authored.light.knockback)), "Moveset hit uses equipped damage and authored knockback")
 	check(is_equal_approx(dummy.hit_pause, float(authored.light.hitstop)) and absi(combat.hitstop_until - Time.get_ticks_msec() - roundi(float(authored.light.hitstop) * 1000)) <= 5, "Moveset hitstop duration reaches victim and attacker")
 	check(str(authored.hit_sound) in spy.events, "Hit sound comes from the moveset even on a construct")
+	check(contacts.size() == 1 and contacts[0].target == dummy and contacts[0].kind == str(authored.hit_sound) and contacts[0].point.distance_to(dummy.global_position) < 1.0, "Hit signal supplies the victim, nearby world contact and authored sound kind")
 	combat._release_hitstop()
 	var after_hit := dummy.health
 	combat._physics_process(0.02)
-	check(dummy.health == after_hit and dummy.impacts.size() == 1, "An active window cannot hit the same enemy twice")
+	check(dummy.health == after_hit and dummy.impacts.size() == 1 and contacts.size() == 1, "An active window cannot hit the same enemy twice")
 	combat._physics_process(0.1)
 	check(combat.active_kind.is_empty() and combat.recovery > 0 and not combat.begin_attack("light"), "Recovery blocks the next attack after the active window closes")
 	combat._physics_process(1)
@@ -519,4 +527,25 @@ func moveset_tests(main: Node3D, player: CharacterBody3D, nav: EnemyNavigation) 
 	check(heard.size() == heard_count, "Low-health bark does not repeat on every sight check")
 	actor.free()
 	Game.vitals().reset()
+	await frames(2)
+
+func profile_enemies(main: Node3D) -> void:
+	var player := main.get_node("Player")
+	player.set_physics_process(false)
+	player.invulnerable = true
+	var enemies := get_nodes_in_group("enemy")
+	await frames(120)
+	var baseline := await measure_physics(enemies, false)
+	for enemy in enemies:
+		enemy.set_physics_process(true)
+	await frames(90)
+	EnemyProfiler.reset()
+	var first_tick := Engine.get_physics_frames()
+	var total := 0.0
+	for i in 240:
+		await frames(1)
+		total += Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000
+	print("PROFILE scene: baseline %.3f ms, active %.3f ms, overhead %.3f ms, enemies %d" % [baseline, total / 240, total / 240 - baseline, enemies.size()])
+	EnemyProfiler.report(Engine.get_physics_frames() - first_tick)
+	main.queue_free()
 	await frames(2)
