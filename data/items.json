@@ -8,7 +8,7 @@
     "weight": 2.4,
     "description": "A bent length of rebar wrapped in electrical tape. It has ended more arguments than it has started.",
     "stats": {
-      "damage": 10,
+      "damage": 7,
       "attackSpeed": 0.8
     },
     "stack": 1,
@@ -41,7 +41,7 @@
     "weight": 1.1,
     "description": "A sharpened lawn-mower blade with a garden-hose grip. Tetanus included at no extra charge.",
     "stats": {
-      "damage": 15,
+      "damage": 12,
       "attackSpeed": 1.3
     },
     "stack": 1,
@@ -106,7 +106,7 @@
     "weight": 4.5,
     "description": "Cut treads strapped over a leather jacket. Smells like a burnout and stops a knife.",
     "stats": {
-      "armor": 8
+      "armor": 4
     },
     "stack": 1,
     "look": {
@@ -234,7 +234,7 @@
     "weight": 1.2,
     "description": "A sealed military medical pouch, still sterile. Bandages, stims, and one very expired painkiller.",
     "stats": {
-      "heal": 65,
+      "heal": 60,
       "radiation": -25
     },
     "stack": 5,
@@ -327,7 +327,7 @@
     "stack": 1,
     "description": "Heavy enough to loosen a rusted bolt or a skull. The previous owner used it for both, judging by the teeth marks.",
     "stats": {
-      "damage": 14,
+      "damage": 9,
       "attackSpeed": 0.9
     },
     "look": {
@@ -360,7 +360,7 @@
     "stack": 1,
     "description": "A broom handle with a windshield for a point. The edge dulls on the first stab, but the first stab is usually enough.",
     "stats": {
-      "damage": 18,
+      "damage": 12,
       "attackSpeed": 1.3
     },
     "look": {
@@ -456,7 +456,7 @@
     "stack": 1,
     "description": "Two stop signs bent over the shoulders and wired to a belt. The paint says STOP; the dents suggest nobody did.",
     "stats": {
-      "armor": 8
+      "armor": 5
     },
     "look": {
       "shape": "sheet",
@@ -518,7 +518,7 @@
     "stack": 1,
     "description": "An industrial furnace door hammered flat and strapped across the chest. The hinges still work, so you can open yourself up for repairs.",
     "stats": {
-      "armor": 26
+      "armor": 22
     },
     "look": {
       "shape": "sheet",
@@ -799,7 +799,7 @@
     "stack": 30,
     "description": "High in protein, low in dignity. The crunch is the exoskeleton; the aftertaste is the apocalypse.",
     "stats": {
-      "food": 30,
+      "food": 15,
       "radiation": 5
     },
     "look": {
@@ -865,7 +865,7 @@
     "description": "Grown in the shade of a rusty barrel, which apparently counts as a habitat. Filling, and faintly glowing.",
     "stats": {
       "food": 15,
-      "radiation": 12
+      "radiation": 6
     },
     "look": {
       "shape": "sphere",
@@ -1214,6 +1214,1371 @@
         "car"
       ],
       "count": 2
+    }
+  },
+  {
+    "id": "pipe_cleaver",
+    "name": "Pipe Cleaver",
+    "category": "weapon",
+    "rarity": "common",
+    "value": 32,
+    "weight": 2.1,
+    "stack": 1,
+    "description": "A length of rusted pipe with a sharpened end, useful for both stabbing and prying open crates you shouldn't have opened.",
+    "stats": {
+      "damage": 16,
+      "attackSpeed": 1.1
+    },
+    "look": {
+      "shape": "pipe",
+      "size": [
+        0.55,
+        0.12,
+        0.12
+      ],
+      "color": "#5a5a55",
+      "metal": 0.85,
+      "rough": 0.78
+    },
+    "spawn": {
+      "where": [
+        "car",
+        "barrels"
+      ],
+      "count": 2
+    }
+  },
+  {
+    "id": "scavenger_tomahawk",
+    "name": "Scavenger Tomahawk",
+    "category": "weapon",
+    "rarity": "uncommon",
+    "value": 78,
+    "weight": 1.6,
+    "stack": 1,
+    "description": "A repurposed pickaxe head on a haft, balanced for throwing or swinging—either way, somebody's getting a headache.",
+    "stats": {
+      "damage": 24,
+      "attackSpeed": 0.9
+    },
+    "look": {
+      "shape": "pipe",
+      "size": [
+        0.35,
+        0.25,
+        0.1
+      ],
+      "color": "#6b543f",
+      "metal": 0.9,
+      "rough": 0.8
+    },
+    "spawn": {
+      "where": [
+        "ruin",
+        "car"
+      ],
+      "count": 1
+    }
+  },
+  {
+    "id": "rebar_trident",
+    "name": "Rebar Trident",
+    "category": "weapon",
+    "rarity": "uncommon",
+    "value": 85,
+    "weight": 2.8,
+    "stack": 1,
+    "description": "A forked length of rebar welded to a pipe shaft; three prongs mean three ways to skewer your problems.",
+    "stats": {
+      "damage": 22,
+      "attackSpeed": 0.85
+    },
+    "look": {
+      "shape": "pipe",
+      "size": [
+        1.05,
+        0.18,
+        0.14
+      ],
+      "color": "#6c5b4e",
+      "metal": 0.75,
+      "rough": 0.82
+    },
+    "spawn": {
+      "where": [
+        "ruin",
+        "open"
+      ],
+      "count": 1
+    }
+  },
+  {
+    "id": "junk_sledgehammer",
+    "name": "Junk Sledgehammer",
+    "category": "weapon",
+    "rarity": "rare",
+    "value": 210,
+    "weight": 6.3,
+    "stack": 1,
+    "description": "A sledgehead bound to a broken shaft, slow but when it connects, the echo lasts longer than the silence after.",
+    "stats": {
+      "damage": 38,
+      "attackSpeed": 0.55
+    },
+    "look": {
+      "shape": "pipe",
+      "size": [
+        0.45,
+        0.35,
+        0.12
+      ],
+      "color": "#3a3a39",
+      "metal": 0.9,
+      "rough": 0.88
+    },
+    "spawn": {
+      "where": [
+        "ruin",
+        "car"
+      ],
+      "count": 1
+    }
+  },
+  {
+    "id": "scrap_knife",
+    "name": "Scrap Knife",
+    "category": "weapon",
+    "rarity": "common",
+    "value": 18,
+    "weight": 0.35,
+    "stack": 1,
+    "description": "A repurposed blade with a rawhide grip, sharp enough for gutting fish or cutting throats, whichever comes first.",
+    "stats": {
+      "damage": 12,
+      "attackSpeed": 1.6
+    },
+    "look": {
+      "shape": "blade",
+      "size": [
+        0.22,
+        0.03,
+        0.18
+      ],
+      "color": "#4a423d",
+      "metal": 0.65,
+      "rough": 0.85
+    },
+    "spawn": {
+      "where": [
+        "ruin",
+        "car"
+      ],
+      "count": 2
+    }
+  },
+  {
+    "id": "rusty_rapier",
+    "name": "Rusty Rapier",
+    "category": "weapon",
+    "rarity": "uncommon",
+    "value": 62,
+    "weight": 0.9,
+    "stack": 1,
+    "description": "A long, slender blade that sees more rust than blood, but a precise thrust still finds gaps in any scrap armor.",
+    "stats": {
+      "damage": 14,
+      "attackSpeed": 1.7
+    },
+    "look": {
+      "shape": "blade",
+      "size": [
+        0.85,
+        0.04,
+        0.08
+      ],
+      "color": "#5e5a55",
+      "metal": 0.45,
+      "rough": 0.72
+    },
+    "spawn": {
+      "where": [
+        "ruin",
+        "open"
+      ],
+      "count": 2
+    }
+  },
+  {
+    "id": "salvaged_spear",
+    "name": "Salvaged Spear",
+    "category": "weapon",
+    "rarity": "rare",
+    "value": 195,
+    "weight": 3.4,
+    "stack": 1,
+    "description": "A ash shaft tipped with a triangle of scrap metal, keeping the enemy at bay while you backpedal into a ruin.",
+    "stats": {
+      "damage": 28,
+      "attackSpeed": 0.95
+    },
+    "look": {
+      "shape": "pipe",
+      "size": [
+        1.2,
+        0.15,
+        0.12
+      ],
+      "color": "#7a6f65",
+      "metal": 0.65,
+      "rough": 0.75
+    },
+    "spawn": {
+      "where": [
+        "ruin",
+        "car"
+      ],
+      "count": 1
+    }
+  },
+  {
+    "id": "improvised_hammer",
+    "name": "Improvised Hammer",
+    "category": "weapon",
+    "rarity": "common",
+    "value": 24,
+    "weight": 1.4,
+    "stack": 1,
+    "description": "A heavy knot head lashed to a pipe, designed for nails or skulls—whichever you run into more often in the wasteland.",
+    "stats": {
+      "damage": 20,
+      "attackSpeed": 0.7
+    },
+    "look": {
+      "shape": "pipe",
+      "size": [
+        0.4,
+        0.14,
+        0.14
+      ],
+      "color": "#6b5a4a",
+      "metal": 0.7,
+      "rough": 0.8
+    },
+    "spawn": {
+      "where": [
+        "ruin",
+        "car"
+      ],
+      "count": 2
+    }
+  },
+  {
+    "id": "scrap_helmet",
+    "name": "Scrap Helmet",
+    "category": "armor",
+    "rarity": "common",
+    "value": 15,
+    "weight": 1.8,
+    "stack": 1,
+    "description": "A metal basin with straps, worn low over the eyes; stops a blade, leaves you looking like a drowned rat.",
+    "stats": {
+      "armor": 6
+    },
+    "look": {
+      "shape": "bundle",
+      "size": [
+        0.42,
+        0.22,
+        0.28
+      ],
+      "color": "#5a534d",
+      "metal": 0.6,
+      "rough": 0.85
+    },
+    "spawn": {
+      "where": [
+        "ruin",
+        "car"
+      ],
+      "count": 2
+    }
+  },
+  {
+    "id": "scrap_chestplate",
+    "name": "Scrap Chestplate",
+    "category": "armor",
+    "rarity": "uncommon",
+    "value": 68,
+    "weight": 5.2,
+    "stack": 1,
+    "description": "Interlocking steel plates stitched onto a leather backing, heavy but it stops more than just rain.",
+    "stats": {
+      "armor": 14
+    },
+    "look": {
+      "shape": "sheet",
+      "size": [
+        0.55,
+        0.18,
+        0.5
+      ],
+      "color": "#6c665f",
+      "metal": 0.75,
+      "rough": 0.8
+    },
+    "spawn": {
+      "where": [
+        "ruin",
+        "car"
+      ],
+      "count": 1
+    }
+  },
+  {
+    "id": "scrap_armplates",
+    "name": "Scrap Armplates",
+    "category": "armor",
+    "rarity": "uncommon",
+    "value": 42,
+    "weight": 2.1,
+    "stack": 1,
+    "description": "Hardened metal cuffs for the forearms, because blocking with your bare arms is a losing strategy.",
+    "stats": {
+      "armor": 10
+    },
+    "look": {
+      "shape": "sheet",
+      "size": [
+        0.25,
+        0.08,
+        0.35
+      ],
+      "color": "#5d564f",
+      "metal": 0.7,
+      "rough": 0.78
+    },
+    "spawn": {
+      "where": [
+        "ruin",
+        "barrels"
+      ],
+      "count": 2
+    }
+  },
+  {
+    "id": "scrap_gauntlets",
+    "name": "Scrap Gauntlets",
+    "category": "armor",
+    "rarity": "common",
+    "value": 22,
+    "weight": 1.3,
+    "stack": 1,
+    "description": "Riveted metal plates over leather, protecting your hands when you're too angry to dodge.",
+    "stats": {
+      "armor": 8
+    },
+    "look": {
+      "shape": "sheet",
+      "size": [
+        0.3,
+        0.12,
+        0.25
+      ],
+      "color": "#5a524c",
+      "metal": 0.65,
+      "rough": 0.82
+    },
+    "spawn": {
+      "where": [
+        "ruin",
+        "car"
+      ],
+      "count": 2
+    }
+  },
+  {
+    "id": "scrap_coat",
+    "name": "Scrap Coat",
+    "category": "armor",
+    "rarity": "rare",
+    "value": 145,
+    "weight": 4.8,
+    "stack": 1,
+    "description": "A long, patched greatcoat lined with lead sheets, heavy enough to block cold and light enough to let you move while shivering.",
+    "stats": {
+      "armor": 20
+    },
+    "look": {
+      "shape": "bundle",
+      "size": [
+        0.7,
+        0.3,
+        0.55
+      ],
+      "color": "#4a453f",
+      "metal": 0.15,
+      "rough": 0.9
+    },
+    "spawn": {
+      "where": [
+        "car",
+        "ruin"
+      ],
+      "count": 1
+    }
+  },
+  {
+    "id": "irradiated_mutagen",
+    "name": "Irradiated Mutagen",
+    "category": "consumable",
+    "rarity": "uncommon",
+    "value": 55,
+    "weight": 0.15,
+    "stack": 5,
+    "description": "A glowing amber liquid in a cracked vial—drink and feel your limbs grow, though you might not like what's growing under your skin.",
+    "stats": {
+      "heal": 35,
+      "radiation": 25
+    },
+    "look": {
+      "shape": "bottle",
+      "size": [
+        0.12,
+        0.22,
+        0.12
+      ],
+      "color": "#7a9a4e",
+      "metal": 0.05,
+      "rough": 0.65
+    },
+    "spawn": {
+      "where": [
+        "ruin",
+        "car"
+      ],
+      "count": 3
+    }
+  },
+  {
+    "id": "preserved_rat_meat",
+    "name": "Preserved Rat Meat",
+    "category": "consumable",
+    "rarity": "common",
+    "value": 12,
+    "weight": 0.25,
+    "stack": 10,
+    "description": "Smoke-cured and salted, because in the wasteland, protein is protein—rat, squirrel, whatever didn't kill you first.",
+    "stats": {
+      "food": 25,
+      "radiation": 8
+    },
+    "look": {
+      "shape": "bundle",
+      "size": [
+        0.15,
+        0.05,
+        0.1
+      ],
+      "color": "#5a4231",
+      "metal": 0.0,
+      "rough": 0.92
+    },
+    "spawn": {
+      "where": [
+        "ruin",
+        "open"
+      ],
+      "count": 4
+    }
+  },
+  {
+    "id": "brackish_tea",
+    "name": "Brackish Tea",
+    "category": "consumable",
+    "rarity": "common",
+    "value": 8,
+    "weight": 0.1,
+    "stack": 15,
+    "description": "Steeped in collected rainwater with dried leaves and a hint of ash, warm and marginally more appealing than drinking from a puddle.",
+    "stats": {
+      "water": 30,
+      "heal": 5
+    },
+    "look": {
+      "shape": "can",
+      "size": [
+        0.07,
+        0.18,
+        0.07
+      ],
+      "color": "#6a5a4f",
+      "metal": 0.1,
+      "rough": 0.7
+    },
+    "spawn": {
+      "where": [
+        "ruin",
+        "open"
+      ],
+      "count": 4
+    }
+  },
+  {
+    "id": "bottle_cap_brew",
+    "name": "Bottle Cap Brew",
+    "category": "consumable",
+    "rarity": "uncommon",
+    "value": 42,
+    "weight": 0.12,
+    "stack": 8,
+    "description": "Fermented sludge left to stew in a tin can; one sip steadies your nerves, the next has you seeing radiation ghosts.",
+    "stats": {
+      "heal": 15,
+      "radiation": -10
+    },
+    "look": {
+      "shape": "jar",
+      "size": [
+        0.09,
+        0.16,
+        0.09
+      ],
+      "color": "#5a4a3d",
+      "metal": 0.0,
+      "rough": 0.75
+    },
+    "spawn": {
+      "where": [
+        "barrels",
+        "ruin"
+      ],
+      "count": 3
+    }
+  },
+  {
+    "id": "amber_glow_tea",
+    "name": "Amber Glow Tea",
+    "category": "consumable",
+    "rarity": "rare",
+    "value": 180,
+    "weight": 0.18,
+    "stack": 3,
+    "description": "A potent pre-war chem distilled into tea form; it cures what ails you and makes the darkness look friendly.",
+    "stats": {
+      "heal": 40,
+      "radiation": -20
+    },
+    "look": {
+      "shape": "bottle",
+      "size": [
+        0.08,
+        0.25,
+        0.08
+      ],
+      "color": "#8a7a5c",
+      "metal": 0.05,
+      "rough": 0.6
+    },
+    "spawn": {
+      "where": [
+        "ruin",
+        "car"
+      ],
+      "count": 1
+    }
+  },
+  {
+    "id": "stale_bread",
+    "name": "Stale Bread",
+    "category": "consumable",
+    "rarity": "common",
+    "value": 5,
+    "weight": 0.15,
+    "stack": 20,
+    "description": "A hardened loaf that could double as a weapon or sustenance; crunch carefully, the teeth you save might be your own.",
+    "stats": {
+      "food": 15,
+      "heal": 8
+    },
+    "look": {
+      "shape": "bundle",
+      "size": [
+        0.2,
+        0.08,
+        0.12
+      ],
+      "color": "#7a6b5d",
+      "metal": 0.0,
+      "rough": 0.95
+    },
+    "spawn": {
+      "where": [
+        "open",
+        "ruin"
+      ],
+      "count": 4
+    }
+  },
+  {
+    "id": "contaminated_soup",
+    "name": "Contaminated Soup",
+    "category": "consumable",
+    "rarity": "uncommon",
+    "value": 35,
+    "weight": 0.22,
+    "stack": 6,
+    "description": "A murky broth of foraged mushrooms and collected water, filling but with enough fallout to remind you why you're hungry.",
+    "stats": {
+      "water": 20,
+      "food": 12,
+      "radiation": 6
+    },
+    "look": {
+      "shape": "can",
+      "size": [
+        0.1,
+        0.22,
+        0.1
+      ],
+      "color": "#6a7a70",
+      "metal": 0.15,
+      "rough": 0.7
+    },
+    "spawn": {
+      "where": [
+        "ruin",
+        "barrels"
+      ],
+      "count": 3
+    }
+  },
+  {
+    "id": "radsafe_tablets",
+    "name": "Radsafe Tablets",
+    "category": "consumable",
+    "rarity": "rare",
+    "value": 120,
+    "weight": 0.08,
+    "stack": 20,
+    "description": "Pre-war anti-radiation pills that settle the stomach and strip the glow from your veins—taste like chalk and hope.",
+    "stats": {
+      "heal": 25,
+      "radiation": -30
+    },
+    "look": {
+      "shape": "jar",
+      "size": [
+        0.05,
+        0.12,
+        0.05
+      ],
+      "color": "#b8c0b8",
+      "metal": 0.0,
+      "rough": 0.6
+    },
+    "spawn": {
+      "where": [
+        "ruin",
+        "car"
+      ],
+      "count": 2
+    }
+  },
+  {
+    "id": "signal_jammer",
+    "name": "Signal Jammer",
+    "category": "tool",
+    "rarity": "uncommon",
+    "value": 85,
+    "weight": 0.4,
+    "stack": 1,
+    "description": "A hunk of copper wire and circuitry that blocks nearby scanners; raiders with tech will think twice before targeting you.",
+    "stats": {},
+    "look": {
+      "shape": "box",
+      "size": [
+        0.18,
+        0.12,
+        0.08
+      ],
+      "color": "#4a4a4d",
+      "metal": 0.6,
+      "rough": 0.7
+    },
+    "spawn": {
+      "where": [
+        "car",
+        "track"
+      ],
+      "count": 2
+    }
+  },
+  {
+    "id": "salvaged_radio",
+    "name": "Salvaged Radio",
+    "category": "tool",
+    "rarity": "common",
+    "value": 38,
+    "weight": 0.6,
+    "stack": 1,
+    "description": "A crackling speaker unit from a pre-war vehicle; plays static and the occasional faint broadcast from a city that no longer exists.",
+    "stats": {},
+    "look": {
+      "shape": "cylinder",
+      "size": [
+        0.22,
+        0.15,
+        0.12
+      ],
+      "color": "#5a5a5d",
+      "metal": 0.7,
+      "rough": 0.8
+    },
+    "spawn": {
+      "where": [
+        "car",
+        "ruin"
+      ],
+      "count": 2
+    }
+  },
+  {
+    "id": "scrap_saw",
+    "name": "Scrap Saw",
+    "category": "tool",
+    "rarity": "uncommon",
+    "value": 62,
+    "weight": 0.9,
+    "stack": 1,
+    "description": "A hand saw with a blade welded from repurposed metal; cuts through wood, bone, or whatever gets in your way.",
+    "stats": {},
+    "look": {
+      "shape": "rod",
+      "size": [
+        0.35,
+        0.18,
+        0.06
+      ],
+      "color": "#6b6258",
+      "metal": 0.85,
+      "rough": 0.85
+    },
+    "spawn": {
+      "where": [
+        "ruin",
+        "car"
+      ],
+      "count": 2
+    }
+  },
+  {
+    "id": "bottle_cap_collection",
+    "name": "Bottle Cap Collection",
+    "category": "junk",
+    "rarity": "common",
+    "value": 35,
+    "weight": 0.8,
+    "stack": 5,
+    "description": "A pouch of meticulously sorted bottle caps, the universal currency of the wasteland—count them and wonder what they could have bought.",
+    "stats": {},
+    "look": {
+      "shape": "bag",
+      "size": [
+        0.25,
+        0.18,
+        0.12
+      ],
+      "color": "#5a5a57",
+      "metal": 0.0,
+      "rough": 0.9
+    },
+    "spawn": {
+      "where": [
+        "car",
+        "barrels"
+      ],
+      "count": 3
+    }
+  },
+  {
+    "id": "rusty_compass",
+    "name": "Rusty Compass",
+    "category": "junk",
+    "rarity": "uncommon",
+    "value": 48,
+    "weight": 0.15,
+    "stack": 15,
+    "description": "A spinning needle that points somewhere between 'north' and 'danger,' useful only if you're feeling lucky.",
+    "stats": {},
+    "look": {
+      "shape": "cylinder",
+      "size": [
+        0.08,
+        0.2,
+        0.08
+      ],
+      "color": "#6a5a50",
+      "metal": 0.7,
+      "rough": 0.65
+    },
+    "spawn": {
+      "where": [
+        "ruin",
+        "open"
+      ],
+      "count": 2
+    }
+  },
+  {
+    "id": "broken_watch",
+    "name": "Broken Watch",
+    "category": "junk",
+    "rarity": "common",
+    "value": 12,
+    "weight": 0.12,
+    "stack": 20,
+    "description": "A stopped timepiece from before the collapse; the hands are frozen at 9:12, just another reminder that time stopped for someone.",
+    "stats": {},
+    "look": {
+      "shape": "cylinder",
+      "size": [
+        0.06,
+        0.12,
+        0.06
+      ],
+      "color": "#5a5a5d",
+      "metal": 0.8,
+      "rough": 0.9
+    },
+    "spawn": {
+      "where": [
+        "open",
+        "track"
+      ],
+      "count": 4
+    }
+  },
+  {
+    "id": "scavengers_ticket",
+    "name": "Scavenger's Ticket",
+    "category": "junk",
+    "rarity": "uncommon",
+    "value": 62,
+    "weight": 0.05,
+    "stack": 30,
+    "description": "A faded transit pass from a dead city, good for nothing now except as a souvenir of a world that used to move.",
+    "stats": {},
+    "look": {
+      "shape": "sheet",
+      "size": [
+        0.08,
+        0.02,
+        0.12
+      ],
+      "color": "#4a4a4f",
+      "metal": 0.1,
+      "rough": 0.85
+    },
+    "spawn": {
+      "where": [
+        "car",
+        "ruin"
+      ],
+      "count": 2
+    }
+  },
+  {
+    "id": "rusty_spinner",
+    "name": "Rusty Spinner",
+    "category": "junk",
+    "rarity": "rare",
+    "value": 165,
+    "weight": 0.25,
+    "stack": 1,
+    "description": "A bent metal toy that once spun fast; now it wobbles and catches the light, a small amusement in a world that has none left to give.",
+    "stats": {},
+    "look": {
+      "shape": "blade",
+      "size": [
+        0.12,
+        0.04,
+        0.12
+      ],
+      "color": "#6b5a4a",
+      "metal": 0.85,
+      "rough": 0.7
+    },
+    "spawn": {
+      "where": [
+        "ruin",
+        "car"
+      ],
+      "count": 1
+    }
+  },
+  {
+    "id": "note_last_train_out",
+    "name": "Last Train Out",
+    "category": "junk",
+    "rarity": "common",
+    "value": 3,
+    "weight": 0.08,
+    "stack": 1,
+    "readable": true,
+    "text": "The 4:10 to Kestrel never left. I was on the platform when the Flash came, and the rails turned to glass. I keep thinking if I shovel enough ash off the track, someone will blow the whistle. Twenty years now. The town is gone, the depot is a skeleton, and I still hear the schedule bell in my teeth.",
+    "description": "A water-stained diary page torn from a pocket notebook, its ink faded to rust-brown.",
+    "stats": {},
+    "look": {
+      "shape": "sheet",
+      "size": [
+        0.14,
+        0.01,
+        0.19
+      ],
+      "color": "#c9b98f",
+      "metal": 0,
+      "rough": 0.92
+    },
+    "spawn": {
+      "where": [
+        "ruin",
+        "car"
+      ],
+      "count": 1
+    }
+  },
+  {
+    "id": "note_track_warning_sign",
+    "name": "Track Warning Sign",
+    "category": "junk",
+    "rarity": "common",
+    "value": 2,
+    "weight": 0.12,
+    "stack": 1,
+    "readable": true,
+    "text": "KEEP OFF THE RAILS.\nThis means you.\nThe raiders string wire between the ties and they don't care whose leg it takes. If you hear the chain rattle, lie down and stay down. The old depot was ours once. Now it belongs to whoever holds the track.",
+    "description": "A bent metal warning sign, its lettering hand-painted over old depot stencils.",
+    "stats": {},
+    "look": {
+      "shape": "box",
+      "size": [
+        0.28,
+        0.18,
+        0.04
+      ],
+      "color": "#8a6f3c",
+      "metal": 0.15,
+      "rough": 0.85
+    },
+    "spawn": {
+      "where": [
+        "track",
+        "open"
+      ],
+      "count": 1
+    }
+  },
+  {
+    "id": "note_raider_toll_tally",
+    "name": "Raider Toll Tally",
+    "category": "junk",
+    "rarity": "uncommon",
+    "value": 5,
+    "weight": 0.07,
+    "stack": 1,
+    "readable": true,
+    "text": "Toll paid this week:\nIIII IIII IIII\n— three walked, one ran, one fed the wire.\nCrossing fee: one canteen or one can.\nWe don't take caps no more. The depot ghouls remember who paid. Ask them, if you like. They only remember the track.",
+    "description": "A scrap of bark scored with tally marks and soot-scrawled notes.",
+    "stats": {},
+    "look": {
+      "shape": "sheet",
+      "size": [
+        0.12,
+        0.01,
+        0.16
+      ],
+      "color": "#b8a77b",
+      "metal": 0,
+      "rough": 0.95
+    },
+    "spawn": {
+      "where": [
+        "track",
+        "ruin"
+      ],
+      "count": 1
+    }
+  },
+  {
+    "id": "note_childs_drawing_caption",
+    "name": "Child's Drawing Caption",
+    "category": "junk",
+    "rarity": "uncommon",
+    "value": 6,
+    "weight": 0.06,
+    "stack": 1,
+    "readable": true,
+    "text": "MY HOUSE IS BY THE BIG DEPOT\nMama says the trains sleep under the dirt. I drew the water tower with a face because it watches me. The Flash was a bright day. Mama doesn't like when I say that. I left this in the caboose so someone knows we lived here before the ruins got teeth.",
+    "description": "A crayon drawing of a water tower beside a crooked depot, captioned in a child's block letters.",
+    "stats": {},
+    "look": {
+      "shape": "sheet",
+      "size": [
+        0.21,
+        0.01,
+        0.15
+      ],
+      "color": "#d4c59a",
+      "metal": 0,
+      "rough": 0.9
+    },
+    "spawn": {
+      "where": [
+        "ruin",
+        "car"
+      ],
+      "count": 1
+    }
+  },
+  {
+    "id": "note_merchants_price_list",
+    "name": "Merchant's Price List",
+    "category": "junk",
+    "rarity": "common",
+    "value": 4,
+    "weight": 0.08,
+    "stack": 1,
+    "readable": true,
+    "text": "SCAVENGER'S PRICE LIST\nClean water, 3 cans\nFilter cartridge (used), 2 cans\nPainkillers (mostly real), 5 cans\nMap scrap, depot tracks, 4 cans\nGhoul-badge, 1 can — sorry, old friend\nNo credit. No haggling. I lost a finger learning the second rule.",
+    "description": "A grease-spotted price sheet nailed between two crate slats.",
+    "stats": {},
+    "look": {
+      "shape": "sheet",
+      "size": [
+        0.13,
+        0.01,
+        0.18
+      ],
+      "color": "#cbb98e",
+      "metal": 0,
+      "rough": 0.88
+    },
+    "spawn": {
+      "where": [
+        "ruin",
+        "barrels"
+      ],
+      "count": 1
+    }
+  },
+  {
+    "id": "note_depot_closure_memo",
+    "name": "Depot Closure Memo",
+    "category": "junk",
+    "rarity": "rare",
+    "value": 8,
+    "weight": 0.1,
+    "stack": 1,
+    "readable": true,
+    "text": "KESTREL RAIL AUTHORITY — MEMO 114\nTo all depot staff: The town line closes Friday. Platform two is condemned. Turn in your badges to the foreman. Air-raid drills are routine — when the sky goes white, shelter in the lower yard. Keep the water purifier running until the last train is gone.",
+    "description": "A yellowed official memo in a cracked plastic sleeve, stamped RECEIVED.",
+    "stats": {},
+    "look": {
+      "shape": "sheet",
+      "size": [
+        0.21,
+        0.01,
+        0.29
+      ],
+      "color": "#e2dcc8",
+      "metal": 0,
+      "rough": 0.8
+    },
+    "spawn": {
+      "where": [
+        "ruin",
+        "barrels"
+      ],
+      "count": 1
+    }
+  },
+  {
+    "id": "note_last_will_and_canteen",
+    "name": "Last Will and Canteen",
+    "category": "junk",
+    "rarity": "rare",
+    "value": 10,
+    "weight": 0.09,
+    "stack": 1,
+    "readable": true,
+    "text": "I, Marta Voss, depot clerk, being of sound enough mind, leave my water filter to whoever finds my bones in the signal shed. My boots go to my brother, if the raiders left him any feet. Bury me facing the track. And for the love of God, somebody turn off that schedule bell.",
+    "description": "A folded will written on the back of a depot inventory form, signed and thumbprinted.",
+    "stats": {},
+    "look": {
+      "shape": "sheet",
+      "size": [
+        0.15,
+        0.01,
+        0.21
+      ],
+      "color": "#c7b387",
+      "metal": 0,
+      "rough": 0.9
+    },
+    "spawn": {
+      "where": [
+        "ruin",
+        "car"
+      ],
+      "count": 1
+    }
+  },
+  {
+    "id": "note_graffiti_on_track_sign",
+    "name": "Graffiti on Track Sign",
+    "category": "junk",
+    "rarity": "common",
+    "value": 3,
+    "weight": 0.15,
+    "stack": 1,
+    "readable": true,
+    "text": "THE FLASH WAS OUR FAULT\nWe ran the depot. We let them store the cargo in the town.\nNow the town glows and the depot haunts.\n— a worker, before he stopped being one",
+    "description": "A depot sign half-covered in white paint scrawl that flakes at the edges.",
+    "stats": {},
+    "look": {
+      "shape": "box",
+      "size": [
+        0.3,
+        0.26,
+        0.04
+      ],
+      "color": "#6b6255",
+      "metal": 0.15,
+      "rough": 0.9
+    },
+    "spawn": {
+      "where": [
+        "track",
+        "open"
+      ],
+      "count": 1
+    }
+  },
+  {
+    "id": "note_water_purifier_instructions",
+    "name": "Water Purifier Instructions",
+    "category": "junk",
+    "rarity": "uncommon",
+    "value": 7,
+    "weight": 0.1,
+    "stack": 1,
+    "readable": true,
+    "text": "DEPOT PURIFIER — START-UP\n1. Unseat the ash from the intake.\n2. Replace cartridge; a grey one will poison you.\n3. Pump until the gauge hits yellow, not red.\n4. If the water smells like pennies, dump it.\n5. Never drink from the lower yard tap. That's where the Flash settled.",
+    "description": "A laminated instruction card riveted to a battered purifier housing.",
+    "stats": {},
+    "look": {
+      "shape": "sheet",
+      "size": [
+        0.16,
+        0.01,
+        0.22
+      ],
+      "color": "#9aa39a",
+      "metal": 0.1,
+      "rough": 0.8
+    },
+    "spawn": {
+      "where": [
+        "ruin",
+        "barrels"
+      ],
+      "count": 1
+    }
+  },
+  {
+    "id": "note_map_fragment_hint",
+    "name": "Map Fragment Hint",
+    "category": "junk",
+    "rarity": "rare",
+    "value": 12,
+    "weight": 0.07,
+    "stack": 1,
+    "readable": true,
+    "text": "...rail spur ends at the old depot, north of the dry lake. Two water towers marked in pencil — one is real. The red X is the signal shed. Follow the ties, not the wires. If you reach the raider gate, you went too far and should already be running.",
+    "description": "A torn corner of a survey map with pencil annotations and a wax-pencil red X.",
+    "stats": {},
+    "look": {
+      "shape": "sheet",
+      "size": [
+        0.2,
+        0.01,
+        0.16
+      ],
+      "color": "#c2b28a",
+      "metal": 0,
+      "rough": 0.9
+    },
+    "spawn": {
+      "where": [
+        "ruin",
+        "car"
+      ],
+      "count": 1
+    }
+  },
+  {
+    "id": "note_shelter_diary_scrap",
+    "name": "Shelter Diary Scrap",
+    "category": "junk",
+    "rarity": "uncommon",
+    "value": 6,
+    "weight": 0.07,
+    "stack": 1,
+    "readable": true,
+    "text": "Day twelve in the depot. The sky is still white at noon. We ate the emergency rations and then the emergency. The foreman says the depot will be fine — concrete and iron. He's down in the yard now, hissing at the tracks. I'm locking the signal shed.",
+    "description": "A torn diary page with a rusted paperclip still clinging to the corner.",
+    "stats": {},
+    "look": {
+      "shape": "sheet",
+      "size": [
+        0.12,
+        0.01,
+        0.17
+      ],
+      "color": "#c4b189",
+      "metal": 0,
+      "rough": 0.93
+    },
+    "spawn": {
+      "where": [
+        "ruin",
+        "car"
+      ],
+      "count": 1
+    }
+  },
+  {
+    "id": "note_raider_gate_rules",
+    "name": "Raider Gate Rules",
+    "category": "junk",
+    "rarity": "common",
+    "value": 3,
+    "weight": 0.18,
+    "stack": 1,
+    "readable": true,
+    "text": "RAIDER TRACK RULES\n1. Pay the toll.\n2. Stay off the ties after dark.\n3. Don't trust the grey men in depot caps — they remember the schedule.\n4. The depot is scrap. The track is ours.\n5. If the wire sings, you're already too close.",
+    "description": "A plywood board of rules nailed to a rail tie, edges blackened from fire.",
+    "stats": {},
+    "look": {
+      "shape": "box",
+      "size": [
+        0.22,
+        0.16,
+        0.03
+      ],
+      "color": "#7d6a48",
+      "metal": 0.05,
+      "rough": 0.9
+    },
+    "spawn": {
+      "where": [
+        "track",
+        "barrels"
+      ],
+      "count": 1
+    }
+  },
+  {
+    "id": "note_foremans_safety_notice",
+    "name": "Foreman's Safety Notice",
+    "category": "junk",
+    "rarity": "uncommon",
+    "value": 5,
+    "weight": 0.12,
+    "stack": 1,
+    "readable": true,
+    "text": "LOWER YARD SAFETY NOTICE\nAll staff wear badges at all times. The new cargo from the town is sealed and does not need checking. If a container hums, do not open it — report it to the foreman and wash your hands. White-sky drills continue Friday. The water purifier must stay online.",
+    "description": "A safety notice still pinned to a depot bulletin board, corners curling with damp.",
+    "stats": {},
+    "look": {
+      "shape": "sheet",
+      "size": [
+        0.22,
+        0.01,
+        0.3
+      ],
+      "color": "#d9d2ba",
+      "metal": 0,
+      "rough": 0.85
+    },
+    "spawn": {
+      "where": [
+        "ruin",
+        "barrels"
+      ],
+      "count": 1
+    }
+  },
+  {
+    "id": "note_scavengers_pickings_ledger",
+    "name": "Scavenger's Pickings Ledger",
+    "category": "junk",
+    "rarity": "uncommon",
+    "value": 7,
+    "weight": 0.1,
+    "stack": 1,
+    "readable": true,
+    "text": "Found: 6 cans, brass whistle, schedule book, one child's boot.\nNote: depot ghouls don't chase if you hold up a badge. They just ask if your shift is done. I said yes. One nodded. I didn't sleep after that.",
+    "description": "A bundle of ledger pages tied with twine, margins crowded with scavenger's notes.",
+    "stats": {},
+    "look": {
+      "shape": "bundle",
+      "size": [
+        0.11,
+        0.08,
+        0.14
+      ],
+      "color": "#b09a6d",
+      "metal": 0,
+      "rough": 0.92
+    },
+    "spawn": {
+      "where": [
+        "ruin",
+        "car"
+      ],
+      "count": 1
+    }
+  },
+  {
+    "id": "note_old_town_sign",
+    "name": "Old Town Sign",
+    "category": "junk",
+    "rarity": "uncommon",
+    "value": 6,
+    "weight": 0.2,
+    "stack": 1,
+    "readable": true,
+    "text": "WELCOME TO MARROW CROSSING\nPop. 412 — Home of the Kestrel Depot\nPlease mind the tracks. The Flash took the town, the rails took the rest. Depot is farther on; ask the grey men, they were here first.",
+    "description": "A weathered wooden town boundary sign with the depot logo painted beneath the welcome.",
+    "stats": {},
+    "look": {
+      "shape": "box",
+      "size": [
+        0.38,
+        0.22,
+        0.04
+      ],
+      "color": "#7f7457",
+      "metal": 0.1,
+      "rough": 0.88
+    },
+    "spawn": {
+      "where": [
+        "open",
+        "track"
+      ],
+      "count": 1
     }
   }
 ]
