@@ -209,6 +209,8 @@ func cast() -> bool:
 	Game.sfx("ui_open")
 	_collect_targets()
 	_begin_ripple()
+	if data and data.discoveries:
+		data.discoveries.reveal_hints(player.global_position, RANGE)
 	return true
 
 ## Tries to spend `cost` from one node exposing a qi API.

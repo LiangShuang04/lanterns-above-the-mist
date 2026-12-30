@@ -11,6 +11,9 @@ static func install(world: Node3D) -> Dictionary:
 	var terrain := world.get_node_or_null("Terrain") as Terrain3D
 	var tex := MapArt.bake_terrain(terrain)
 	print("Map: terrain baked in %.1f ms" % ((Time.get_ticks_usec() - t0) / 1000.0))
+	var disc := Discoveries.new()
+	world.add_child(disc)
+	disc.setup(world, player, data)
 	var mini := Minimap.new()
 	world.add_child(mini)
 	mini.setup(data, tex)
@@ -23,4 +26,4 @@ static func install(world: Node3D) -> Dictionary:
 	var sense := SpiritSense.new()
 	world.add_child(sense)
 	sense.setup(world, player, data, mini)
-	return {"data": data, "minimap": mini, "map": full, "beacon": beacon, "sense": sense}
+	return {"data": data, "minimap": mini, "map": full, "beacon": beacon, "sense": sense, "discoveries": disc}
