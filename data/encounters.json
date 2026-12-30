@@ -2,16 +2,16 @@
   "version": 1,
   "replace_random_spawns": false,
   "rings": [
-    {"max_dist": 22, "name": "Platform Shade", "danger": 0},
-    {"max_dist": 36, "name": "Switch Flats", "danger": 1},
-    {"max_dist": 48, "name": "Outer Rails", "danger": 2},
-    {"max_dist": 99, "name": "Dead Line", "danger": 3}
+    {"max_dist": 22, "name": "Terrace Shade", "danger": 0},
+    {"max_dist": 36, "name": "Mistsea Flats", "danger": 1},
+    {"max_dist": 48, "name": "Outer Path", "danger": 2},
+    {"max_dist": 99, "name": "Dead Path", "danger": 3}
   ],
   "encounters": [
     {
       "id": "camp_ticket_yard",
       "kind": "camp",
-      "name": "Ticket Yard Camp",
+      "name": "Shardgate Camp",
       "anchor": "Ruin01",
       "offset": [2, 2],
       "danger": 1,
@@ -22,7 +22,7 @@
     {
       "id": "camp_dispatch",
       "kind": "camp",
-      "name": "Dispatch Quarter Camp",
+      "name": "Tidewatch Camp",
       "anchor": "Ruin12",
       "offset": [-2, -2],
       "danger": 1,
@@ -33,7 +33,7 @@
     {
       "id": "camp_switchyard",
       "kind": "camp",
-      "name": "Switchyard Camp",
+      "name": "Old Weirs Camp",
       "anchor": "Ruin10",
       "offset": [-1, -2],
       "danger": 2,
@@ -44,7 +44,7 @@
     {
       "id": "camp_east_platform",
       "kind": "camp",
-      "name": "East Platform Camp",
+      "name": "Eastwind Camp",
       "anchor": "Ruin02",
       "offset": [2, -2],
       "danger": 2,
@@ -96,7 +96,7 @@
     {
       "id": "dread_penitents_dock",
       "kind": "dread",
-      "name": "The Penitent's Dock",
+      "name": "The Fog-swollen's Landing",
       "anchor": "Ruin05",
       "offset": [-3, 3],
       "danger": 3,
@@ -107,28 +107,28 @@
     {
       "id": "relay_platform",
       "kind": "relay",
-      "name": "Platform Relay",
+      "name": "Terrace Relay",
       "at": [5, 7],
       "xp_bonus": 25
     },
     {
       "id": "relay_north",
       "kind": "relay",
-      "name": "Switch Flats Relay",
+      "name": "Mistsea Flats Relay",
       "at": [-14, 22],
       "xp_bonus": 25
     },
     {
       "id": "relay_east",
       "kind": "relay",
-      "name": "Outer Rails Relay",
+      "name": "Outer Path Relay",
       "at": [30, -30],
       "xp_bonus": 25
     },
     {
       "id": "relay_dead_line",
       "kind": "relay",
-      "name": "Dead Line Relay",
+      "name": "Dead Path Relay",
       "at": [-44, 30],
       "xp_bonus": 25
     }
