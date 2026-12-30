@@ -250,6 +250,14 @@ static func extra_radius(type: String) -> float:
 			return 4.9
 		"sense_array":
 			return 3.8
+		"poi_spring":
+			return 4.2
+		"poi_cave":
+			return 4.2
+		"poi_sect":
+			return 4.8
+		"poi_hint":
+			return 3.4
 	return 4.0
 
 ## The circle that clips the ground and the markers.
@@ -357,6 +365,8 @@ class MinimapMarks extends Control:
 		var col := MapArt.color_of(d, t)
 		if t == "sense_herb":
 			col.a *= 0.82
+		if t == "poi_hint":
+			col.a *= 0.7
 		var c := size * 0.5
 		if dist > map.rim_px:
 			if not clamp:
@@ -375,7 +385,10 @@ class MinimapMarks extends Control:
 		if t == "quest":
 			# a soft ring pulsing round the objective
 			draw_arc(c + s, r + 2.0 + _pulse * 6.0, 0.0, TAU, 20, Color(col, 0.6 * (1.0 - _pulse)), 1.5, true)
-		MapArt.draw_glyph(self, MapArt.glyph_of(d, t), c + s, r, col)
+		if t == "poi_hint":
+			MapArt.draw_glyph(self, MapArt.glyph_of(d, t), c + s, r, col, Color(MapArt.OUTLINE, 0.32), 1.0)
+		else:
+			MapArt.draw_glyph(self, MapArt.glyph_of(d, t), c + s, r, col)
 
 
 ## The rim, the ticks, the view cone and the player's arrow: drawn once.
