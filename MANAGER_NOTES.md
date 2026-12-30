@@ -30,3 +30,10 @@
 2. Rerun all checks, then send READY to the hub.
 3. Known limits: no workbench/campfire stations exist in the world yet (they show only through
    map_markers()); notes that have been read get no pins; region positions are hand-placed.
+
+## Update (second manager)
+- M1 merged (272a0e2, label declutter) and reported READY to hub.
+- Running: map-backend-tests surface:1000020026 (qwen4); map-full-polish surface:1000020052 (deepseek, world_map.gd);
+  map-icons surface:1000020053 (qwen4, map_art/minimap/map_ui/beacon). Check .worktrees/<name>/REPORT.md.
+- Scripts: scratchpad /private/tmp/claude-501/s/333615900973/scratchpad/check.sh <worktree> runs all checks.
+- M3 later: story/gameplay markers once data/lore.json, data/encounters.json land.
