@@ -1,0 +1,76 @@
+{
+  "id": "tamper",
+  "name": "Ballast Tamper",
+  "faction": "construct",
+  "tier": 3,
+  "behaviour": "brute",
+  "description": "SEXTANT walked a rail-depot tamping machine off its stretch of track and set it down on four stubby legs, and it never stopped working. Eight steel tines still hammer ballast out of habit, and everything left standing in the Rust Flats counts as ballast now.",
+  "health": 260,
+  "damage": 22,
+  "move_speed": 2.6,
+  "sight_range": 18,
+  "attack_range": 2.2,
+  "attack_cooldown": 2.2,
+  "windup": 1.0,
+  "pack_size": [1, 1],
+  "spawn": {
+    "groups": 1,
+    "where": ["open", "ruin"]
+  },
+  "body": {
+    "build": "tamper",
+    "height": 1.6,
+    "color": "#6e4a24",
+    "accent": "#c9982a",
+    "features": [
+      "hazard-striped front bumper gone brown with rust",
+      "bank of eight steel tamping tines hanging under the nose",
+      "cracked cab glass with a cyan eye where the driver sat",
+      "hydraulic hoses sagging along the flanks",
+      "rear reservoir hatch that glows amber when it overheats"
+    ]
+  },
+  "loot": [
+    {"id": "twisted_scrap_metal", "chance": 0.6, "count": [2, 3]},
+    {"id": "copper_wire_spool", "chance": 0.4, "count": [1, 2]},
+    {"id": "signal_jammer", "chance": 0.15, "count": [1, 1]}
+  ],
+  "weak_point": {
+    "part": "weak_point",
+    "multiplier": 3.0,
+    "exposed": "after:tamp"
+  },
+  "attacks": [
+    {
+      "name": "tamp",
+      "windup": 1.0,
+      "active": 0.15,
+      "recover": 0.9,
+      "damage": 22,
+      "range": 4.0,
+      "telegraph": "The whole tine bank rises to its top hinge, vibrating with a rising steel whine while the hazard stripes strobe amber; it then slams the tines down and a line of gravel spikes erupts four metres ahead of it.",
+      "counter": "The slam only reaches the narrow line in front of its nose: sidestep as the whine peaks, or back out of the four-metre arc, and the recovery leaves its flanks open."
+    },
+    {
+      "name": "sweep",
+      "windup": 0.7,
+      "active": 0.25,
+      "recover": 0.6,
+      "damage": 16,
+      "range": 2.6,
+      "telegraph": "The chassis yaws on its legs, the tine bank tilts and one wheel grinds as it cocks sideways like a rake being drawn back.",
+      "counter": "It cannot turn while raking: step inside the swing radius or jump the rake, and hit the legs while it drags itself square again."
+    },
+    {
+      "name": "vent",
+      "windup": 0.6,
+      "active": 2.5,
+      "recover": 0.5,
+      "damage": 6,
+      "range": 1.5,
+      "telegraph": "After two tamps the reservoir hatch cracks open with a hiss, amber light bleeds through the seams and the cab eye dims to a flicker while it stands still and bleeds steam.",
+      "counter": "This is the punish window: rush it while it vents, soak the scalding steam only if you hug the hatch, and put fire into the glowing reservoir for triple damage."
+    }
+  ],
+  "death_fx": "tamper"
+}
