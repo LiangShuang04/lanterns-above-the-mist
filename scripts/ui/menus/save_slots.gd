@@ -16,6 +16,7 @@ const ERROR_COLOR := Color(1.0, 0.58, 0.48)
 
 var mode := "load"
 var panel: PanelContainer
+var backdrop: ColorRect
 var title: Label
 var subtitle: Label
 var list: VBoxContainer
@@ -23,6 +24,7 @@ var back_button: Button
 var message: Label
 var confirm_layer: Control
 var confirm_panel: PanelContainer
+var confirm_backdrop: ColorRect
 var confirm_title: Label
 var confirm_body: Label
 var confirm_cancel: Button
@@ -37,9 +39,19 @@ var _pending_slot := ""
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	if not _built:
-		set_anchors_preset(Control.PRESET_FULL_RECT)
 	_ensure_built()
+	_fit_to_parent()
+	var p := get_parent_control()
+	if p != null and not p.resized.is_connected(_fit_to_parent):
+		p.resized.connect(_fit_to_parent)
+
+## The dialog always covers its parent UI root, whatever the window size.
+func _fit_to_parent() -> void:
+	var p := get_parent_control()
+	if p == null:
+		return
+	position = Vector2.ZERO
+	size = p.size
 
 func _ensure_built() -> void:
 	if _built:
@@ -47,16 +59,16 @@ func _ensure_built() -> void:
 	_built = true
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	set_anchors_preset(Control.PRESET_FULL_RECT)
 	var dim := ColorRect.new()
 	dim.color = Color(0.015, 0.025, 0.022, 0.68)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(dim)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	backdrop = dim
 	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	panel = PanelContainer.new()
 	panel.custom_minimum_size = Vector2(780, 0)
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -87,19 +99,20 @@ func _ensure_built() -> void:
 
 func _build_confirm() -> void:
 	confirm_layer = Control.new()
-	confirm_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
 	confirm_layer.mouse_filter = Control.MOUSE_FILTER_STOP
 	confirm_layer.visible = false
 	add_child(confirm_layer)
+	confirm_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var dim := ColorRect.new()
 	dim.color = Color(0.015, 0.025, 0.022, 0.5)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	confirm_layer.add_child(dim)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	confirm_backdrop = dim
 	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	confirm_layer.add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	confirm_panel = PanelContainer.new()
 	confirm_panel.custom_minimum_size = Vector2(460, 0)
 	center.add_child(confirm_panel)
@@ -144,6 +157,7 @@ func _make_button(parent: Node, text: String, action: Callable, min_size := Vect
 
 func open(new_mode := "load") -> void:
 	_ensure_built()
+	_fit_to_parent()
 	mode = "save" if new_mode == "save" else "load"
 	title.text = "Save Game" if mode == "save" else "Load Game"
 	subtitle.text = "Choose a slot to save to." if mode == "save" else "Choose a save to load."
