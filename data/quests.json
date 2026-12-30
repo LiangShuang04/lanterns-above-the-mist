@@ -1,866 +1,850 @@
 [
   {
+    "complete_text": "The howling stops. For one night, the Flats belong to the living. The radio pays up without complaint.",
+    "giver": "radio",
     "id": "q_hound_cull",
-    "title": "Hound Cull",
-    "giver": "radio",
+    "reward": {
+      "caps": 60,
+      "items": [
+        {
+          "count": 1,
+          "id": "scrap_knife"
+        },
+        {
+          "count": 2,
+          "id": "charred_radroach_jerky"
+        }
+      ]
+    },
     "start_note": null,
-    "summary": "Rust hounds have been dragging scavengers off the tracks at night. The radio offers caps for every hound you put down.",
     "steps": [
       {
-        "type": "kill",
-        "target": "rust_hound",
         "count": 6,
-        "text": "Kill Rust Hounds on the tracks (6)"
+        "target": "rust_hound",
+        "text": "Kill Rust Hounds on the tracks (6)",
+        "type": "kill"
       }
     ],
-    "reward": {
-      "items": [
-        {
-          "id": "scrap_knife",
-          "count": 1
-        },
-        {
-          "id": "charred_radroach_jerky",
-          "count": 2
-        }
-      ],
-      "caps": 60
-    },
-    "complete_text": "The howling stops. For one night, the Flats belong to the living. The radio pays up without complaint."
+    "summary": "Rust hounds have been dragging scavengers off the tracks at night. The radio offers caps for every hound you put down.",
+    "title": "Hound Cull"
   },
   {
+    "complete_text": "The ghouls stop clawing at phantom levers. The foreman's stamp is at rest, and his locker is yours.",
+    "giver": "note",
     "id": "q_ghouls_on_the_line",
-    "title": "Ghouls on the Line",
-    "giver": "note",
+    "reward": {
+      "caps": 80,
+      "items": [
+        {
+          "count": 1,
+          "id": "scrap_chestplate"
+        },
+        {
+          "count": 2,
+          "id": "expired_iodine_tablets"
+        }
+      ]
+    },
     "start_note": "note_foremans_safety_notice",
-    "summary": "The foreman's safety notice begs someone to thin out the Cinder Ghouls still pulling shifts in the depot. He signs off with a dead man's stamp.",
     "steps": [
       {
-        "type": "kill",
-        "target": "cinder_ghoul",
         "count": 8,
-        "text": "Put Cinder Ghouls out of their shift (8)"
+        "target": "cinder_ghoul",
+        "text": "Put Cinder Ghouls out of their shift (8)",
+        "type": "kill"
       }
     ],
-    "reward": {
-      "items": [
-        {
-          "id": "scrap_chestplate",
-          "count": 1
-        },
-        {
-          "id": "expired_iodine_tablets",
-          "count": 2
-        }
-      ],
-      "caps": 80
-    },
-    "complete_text": "The ghouls stop clawing at phantom levers. The foreman's stamp is at rest, and his locker is yours."
+    "summary": "The foreman's safety notice begs someone to thin out the Cinder Ghouls still pulling shifts in the depot. He signs off with a dead man's stamp.",
+    "title": "Ghouls on the Line"
   },
   {
+    "complete_text": "Three scarecrows lie in pieces. The crows return, and so do the caravans, cautiously.",
+    "giver": "radio",
     "id": "q_scarecrow_season",
-    "title": "Scarecrow Season",
-    "giver": "radio",
+    "reward": {
+      "caps": 140,
+      "items": [
+        {
+          "count": 1,
+          "id": "pipe_wrench_club"
+        },
+        {
+          "count": 3,
+          "id": "box_of_screws"
+        }
+      ]
+    },
     "start_note": null,
+    "steps": [
+      {
+        "count": 3,
+        "target": "rail_scarecrow",
+        "text": "Destroy Rail Scarecrows (3)",
+        "type": "kill"
+      }
+    ],
     "summary": "The Rail Scarecrows have started throwing spikes at anything that moves. The radio wants the worst nests cleared before the next supply run.",
-    "steps": [
-      {
-        "type": "kill",
-        "target": "rail_scarecrow",
-        "count": 3,
-        "text": "Destroy Rail Scarecrows (3)"
-      }
-    ],
-    "reward": {
-      "items": [
-        {
-          "id": "pipe_wrench_club",
-          "count": 1
-        },
-        {
-          "id": "box_of_screws",
-          "count": 3
-        }
-      ],
-      "caps": 140
-    },
-    "complete_text": "Three scarecrows lie in pieces. The crows return, and so do the caravans, cautiously."
+    "title": "Scarecrow Season"
   },
   {
+    "complete_text": "With the slingers gone, the tolls stop. You collect the whole owed amount, plus interest.",
+    "giver": "note",
     "id": "q_slinger_silence",
-    "title": "Slinger Silence",
-    "giver": "note",
+    "reward": {
+      "caps": 90,
+      "items": [
+        {
+          "count": 1,
+          "id": "kevlar_rag_coat"
+        },
+        {
+          "count": 2,
+          "id": "salvaged_saline_pouch"
+        }
+      ]
+    },
     "start_note": "note_raider_toll_tally",
-    "summary": "A raider toll tally lists Scrap Slingers extorting every crossing. The ledger's last line is a bounty written by someone who never collected it.",
     "steps": [
       {
-        "type": "kill",
+        "count": 4,
         "target": "scrap_slinger",
-        "count": 4,
-        "text": "Take out Scrap Slingers (4)"
+        "text": "Take out Scrap Slingers (4)",
+        "type": "kill"
       }
     ],
-    "reward": {
-      "items": [
-        {
-          "id": "kevlar_rag_coat",
-          "count": 1
-        },
-        {
-          "id": "salvaged_saline_pouch",
-          "count": 2
-        }
-      ],
-      "caps": 90
-    },
-    "complete_text": "With the slingers gone, the tolls stop. You collect the whole owed amount, plus interest."
+    "summary": "A raider toll tally lists Scrap Slingers extorting every crossing. The ledger's last line is a bounty written by someone who never collected it.",
+    "title": "Slinger Silence"
   },
   {
-    "id": "q_rainwater_run",
-    "title": "Rainwater Run",
+    "complete_text": "The settlement drinks without coughing. They pay in caps and a suspicious cut of mystery meat.",
     "giver": "radio",
+    "id": "q_rainwater_run",
+    "reward": {
+      "caps": 70,
+      "items": [
+        {
+          "count": 2,
+          "id": "canned_mystery_meat"
+        },
+        {
+          "count": 2,
+          "id": "radsafe_tablets"
+        }
+      ]
+    },
     "start_note": null,
+    "steps": [
+      {
+        "count": 5,
+        "target": "rust_filtered_rainwater",
+        "text": "Collect rust-filtered rainwater (5)",
+        "type": "collect"
+      }
+    ],
     "summary": "A parched settlement is radioing for clean water. They will trade good caps for sealed jugs of rust-filtered rainwater.",
-    "steps": [
-      {
-        "type": "collect",
-        "target": "rust_filtered_rainwater",
-        "count": 5,
-        "text": "Collect rust-filtered rainwater (5)"
-      }
-    ],
-    "reward": {
-      "items": [
-        {
-          "id": "canned_mystery_meat",
-          "count": 2
-        },
-        {
-          "id": "radsafe_tablets",
-          "count": 2
-        }
-      ],
-      "caps": 70
-    },
-    "complete_text": "The settlement drinks without coughing. They pay in caps and a suspicious cut of mystery meat."
+    "title": "Rainwater Run"
   },
   {
+    "complete_text": "The coil hums back to life and the tap runs clear. Your reward is a radio that mostly works.",
+    "giver": "note",
     "id": "q_copper_for_the_coil",
-    "title": "Copper for the Coil",
-    "giver": "note",
+    "reward": {
+      "caps": 50,
+      "items": [
+        {
+          "count": 1,
+          "id": "salvaged_radio"
+        },
+        {
+          "count": 2,
+          "id": "amber_glow_tea"
+        }
+      ]
+    },
     "start_note": "note_water_purifier_instructions",
+    "steps": [
+      {
+        "count": 4,
+        "target": "copper_wire_spool",
+        "text": "Scavenge copper wire spools (4)",
+        "type": "collect"
+      }
+    ],
     "summary": "Purifier instructions are scribbled over with a plea for copper wire. Without it, the whole quarter goes back to drinking rust.",
-    "steps": [
-      {
-        "type": "collect",
-        "target": "copper_wire_spool",
-        "count": 4,
-        "text": "Scavenge copper wire spools (4)"
-      }
-    ],
-    "reward": {
-      "items": [
-        {
-          "id": "salvaged_radio",
-          "count": 1
-        },
-        {
-          "id": "amber_glow_tea",
-          "count": 2
-        }
-      ],
-      "caps": 50
-    },
-    "complete_text": "The coil hums back to life and the tap runs clear. Your reward is a radio that mostly works."
+    "title": "Copper for the Coil"
   },
   {
+    "complete_text": "The wall goes up patched and ugly. It will hold. The quarter now owes you a favor and some tape.",
+    "giver": "note",
     "id": "q_tires_for_the_wall",
-    "title": "Tires for the Wall",
-    "giver": "note",
+    "reward": {
+      "caps": 45,
+      "items": [
+        {
+          "count": 1,
+          "id": "tire_tread_vest"
+        },
+        {
+          "count": 3,
+          "id": "duct_tape_roll"
+        }
+      ]
+    },
     "start_note": "note_depot_closure_memo",
+    "steps": [
+      {
+        "count": 5,
+        "target": "rubber_tire_strip",
+        "text": "Gather rubber tire strips (5)",
+        "type": "collect"
+      }
+    ],
     "summary": "The closure memo has a newer note on the back: bring tire rubber and the depot's south wall might hold another season.",
-    "steps": [
-      {
-        "type": "collect",
-        "target": "rubber_tire_strip",
-        "count": 5,
-        "text": "Gather rubber tire strips (5)"
-      }
-    ],
-    "reward": {
-      "items": [
-        {
-          "id": "tire_tread_vest",
-          "count": 1
-        },
-        {
-          "id": "duct_tape_roll",
-          "count": 3
-        }
-      ],
-      "caps": 45
-    },
-    "complete_text": "The wall goes up patched and ugly. It will hold. The quarter now owes you a favor and some tape."
+    "title": "Tires for the Wall"
   },
   {
+    "complete_text": "The tea goes around the sickroom. Nobody is cured, but the coughing quiets down to a murmur.",
+    "giver": "note",
     "id": "q_tea_for_the_dying",
-    "title": "Tea for the Dying",
-    "giver": "note",
+    "reward": {
+      "caps": 40,
+      "items": [
+        {
+          "count": 2,
+          "id": "murky_tincture"
+        },
+        {
+          "count": 3,
+          "id": "chalky_antacid_tin"
+        }
+      ]
+    },
     "start_note": "note_last_will_and_canteen",
-    "summary": "A last will left beside a canteen asks for amber glow tea to ease the writer's neighbors through radiation sickness.",
     "steps": [
       {
-        "type": "collect",
+        "count": 3,
         "target": "amber_glow_tea",
-        "count": 3,
-        "text": "Find amber glow tea (3)"
+        "text": "Find amber glow tea (3)",
+        "type": "collect"
       }
     ],
-    "reward": {
-      "items": [
-        {
-          "id": "murky_tincture",
-          "count": 2
-        },
-        {
-          "id": "chalky_antacid_tin",
-          "count": 3
-        }
-      ],
-      "caps": 40
-    },
-    "complete_text": "The tea goes around the sickroom. Nobody is cured, but the coughing quiets down to a murmur."
+    "summary": "A last will left beside a canteen asks for amber glow tea to ease the writer's neighbors through radiation sickness.",
+    "title": "Tea for the Dying"
   },
   {
+    "complete_text": "The ticket yard is a grave of bent rails. The drawing and sign make a strange kind of sense together.",
+    "giver": "note",
     "id": "q_ticket_yard_tour",
-    "title": "Ticket Yard Tour",
-    "giver": "note",
+    "reward": {
+      "caps": 35,
+      "items": [
+        {
+          "count": 1,
+          "id": "scavengers_ticket"
+        },
+        {
+          "count": 2,
+          "id": "bottle_cap_brew"
+        }
+      ]
+    },
     "start_note": "note_old_town_sign",
-    "summary": "An old town sign invites travelers to see what became of the ticket yard. Few who accept the invitation leave disappointed.",
     "steps": [
       {
-        "type": "visit",
+        "count": 1,
         "target": "Depot Ticket Yard",
-        "count": 1,
-        "text": "Reach the Depot Ticket Yard"
+        "text": "Reach the Depot Ticket Yard",
+        "type": "visit"
       },
       {
-        "type": "read",
+        "count": 1,
         "target": "note_childs_drawing_caption",
-        "count": 1,
-        "text": "Read the child's drawing caption"
+        "text": "Read the child's drawing caption",
+        "type": "read"
       }
     ],
-    "reward": {
-      "items": [
-        {
-          "id": "scavengers_ticket",
-          "count": 1
-        },
-        {
-          "id": "bottle_cap_brew",
-          "count": 2
-        }
-      ],
-      "caps": 35
-    },
-    "complete_text": "The ticket yard is a grave of bent rails. The drawing and sign make a strange kind of sense together."
+    "summary": "An old town sign invites travelers to see what became of the ticket yard. Few who accept the invitation leave disappointed.",
+    "title": "Ticket Yard Tour"
   },
   {
+    "complete_text": "The platform is empty, as always. You leave a mark on the timetable so the family knows someone waited.",
+    "giver": "note",
     "id": "q_last_train_vigil",
-    "title": "Last Train Vigil",
-    "giver": "note",
+    "reward": {
+      "caps": 35,
+      "items": [
+        {
+          "count": 1,
+          "id": "salvaged_spear"
+        },
+        {
+          "count": 2,
+          "id": "canned_mystery_meat"
+        }
+      ]
+    },
     "start_note": "note_last_train_out",
-    "summary": "A note left on the platform swears the last train is only late, not gone. The writer's family will pay for proof someone checked.",
     "steps": [
       {
-        "type": "visit",
-        "target": "Passenger Platform",
         "count": 1,
-        "text": "Visit the Passenger Platform"
+        "target": "Passenger Platform",
+        "text": "Visit the Passenger Platform",
+        "type": "visit"
       },
       {
-        "type": "read",
+        "count": 1,
         "target": "note_track_warning_sign",
-        "count": 1,
-        "text": "Read the track warning sign"
+        "text": "Read the track warning sign",
+        "type": "read"
       }
     ],
-    "reward": {
-      "items": [
-        {
-          "id": "salvaged_spear",
-          "count": 1
-        },
-        {
-          "id": "canned_mystery_meat",
-          "count": 2
-        }
-      ],
-      "caps": 35
-    },
-    "complete_text": "The platform is empty, as always. You leave a mark on the timetable so the family knows someone waited."
+    "summary": "A note left on the platform swears the last train is only late, not gone. The writer's family will pay for proof someone checked.",
+    "title": "Last Train Vigil"
   },
   {
+    "complete_text": "The quarter's alleys still smell of coal smoke. The cache holds gear someone meant to come back for.",
+    "giver": "note",
     "id": "q_dispatch_errands",
-    "title": "Dispatch Errands",
-    "giver": "note",
+    "reward": {
+      "caps": 55,
+      "items": [
+        {
+          "count": 1,
+          "id": "scrap_helmet"
+        },
+        {
+          "count": 2,
+          "id": "duct_tape_roll"
+        }
+      ]
+    },
     "start_note": "note_merchants_price_list",
-    "summary": "A merchant's price list has directions scrawled in the margins pointing to the Dispatch Quarter and a hidden cache.",
     "steps": [
       {
-        "type": "visit",
-        "target": "Dispatch Quarter",
         "count": 1,
-        "text": "Reach the Dispatch Quarter"
+        "target": "Dispatch Quarter",
+        "text": "Reach the Dispatch Quarter",
+        "type": "visit"
       },
       {
-        "type": "read",
+        "count": 1,
         "target": "note_map_fragment_hint",
-        "count": 1,
-        "text": "Read the map fragment hint"
+        "text": "Read the map fragment hint",
+        "type": "read"
       },
       {
-        "type": "read",
+        "count": 1,
         "target": "note_raider_gate_rules",
-        "count": 1,
-        "text": "Read the raider gate rules"
+        "text": "Read the raider gate rules",
+        "type": "read"
       }
     ],
-    "reward": {
-      "items": [
-        {
-          "id": "scrap_helmet",
-          "count": 1
-        },
-        {
-          "id": "duct_tape_roll",
-          "count": 2
-        }
-      ],
-      "caps": 55
-    },
-    "complete_text": "The quarter's alleys still smell of coal smoke. The cache holds gear someone meant to come back for."
+    "summary": "A merchant's price list has directions scrawled in the margins pointing to the Dispatch Quarter and a hidden cache.",
+    "title": "Dispatch Errands"
   },
   {
+    "complete_text": "The switchyard is quiet and the Dust Reavers are scattered. You take their sign down on the way out.",
+    "giver": "note",
     "id": "q_track_clearance",
-    "title": "Track Clearance",
-    "giver": "note",
+    "reward": {
+      "caps": 110,
+      "items": [
+        {
+          "count": 1,
+          "id": "rail_spike_maul"
+        },
+        {
+          "count": 1,
+          "id": "scrap_gauntlets"
+        }
+      ]
+    },
     "start_note": "note_graffiti_on_track_sign",
-    "summary": "Graffiti on the track sign reads 'SWITCHYARD BELONGS TO THE DUST.' The scrawler left a price for taking it back, paid on delivery.",
     "steps": [
       {
-        "type": "visit",
-        "target": "Freight Switchyard",
         "count": 1,
-        "text": "Scout the Freight Switchyard"
+        "target": "Freight Switchyard",
+        "text": "Scout the Freight Switchyard",
+        "type": "visit"
       },
       {
-        "type": "kill",
-        "target": "dust_reaver",
         "count": 5,
-        "text": "Clear out Dust Reavers (5)"
-      },
-      {
-        "type": "collect",
-        "target": "twisted_scrap_metal",
-        "count": 4,
-        "text": "Recover twisted scrap metal (4)"
-      }
-    ],
-    "reward": {
-      "items": [
-        {
-          "id": "rail_spike_maul",
-          "count": 1
-        },
-        {
-          "id": "scrap_gauntlets",
-          "count": 1
-        }
-      ],
-      "caps": 110
-    },
-    "complete_text": "The switchyard is quiet and the Dust Reavers are scattered. You take their sign down on the way out."
-  },
-  {
-    "id": "q_shelter_stockpile",
-    "title": "Shelter Stockpile",
-    "giver": "note",
-    "start_note": "note_shelter_diary_scrap",
-    "summary": "A shelter diary scrap begs whoever finds it to stock the hideout with food and water before winter. The door code is still good.",
-    "steps": [
-      {
-        "type": "visit",
-        "target": "Northern Loading Docks",
-        "count": 1,
-        "text": "Locate the shelter in the docks"
-      },
-      {
-        "type": "collect",
-        "target": "canned_mystery_meat",
-        "count": 4,
-        "text": "Stock canned mystery meat (4)"
-      },
-      {
-        "type": "collect",
-        "target": "stagnant_water_jug",
-        "count": 3,
-        "text": "Store stagnant water jugs (3)"
-      }
-    ],
-    "reward": {
-      "items": [
-        {
-          "id": "lead_lined_poncho",
-          "count": 1
-        },
-        {
-          "id": "pre_war_trauma_kit",
-          "count": 1
-        }
-      ],
-      "caps": 65
-    },
-    "complete_text": "The shelter shelves are stocked. It is not a home, but it might be a winter, and that is enough."
-  },
-  {
-    "id": "q_ledgers_last_debt",
-    "title": "Ledger's Last Debt",
-    "giver": "note",
-    "start_note": "note_scavengers_pickings_ledger",
-    "summary": "A scavenger's pickings ledger lists debts owed by the dead and a Sump Crawler nest that swallowed the rest. Collect what's due.",
-    "steps": [
-      {
-        "type": "kill",
-        "target": "sump_crawler",
-        "count": 3,
-        "text": "Kill Sump Crawlers (3)"
-      },
-      {
-        "type": "collect",
-        "target": "bottle_cap_collection",
-        "count": 2,
-        "text": "Recover bottle cap collections (2)"
-      },
-      {
-        "type": "visit",
-        "target": "East Freight Platform",
-        "count": 1,
-        "text": "Reach the East Freight Platform"
-      }
-    ],
-    "reward": {
-      "items": [
-        {
-          "id": "bottle_cap_brew",
-          "count": 3
-        },
-        {
-          "id": "rusty_machete",
-          "count": 1
-        }
-      ],
-      "caps": 120
-    },
-    "complete_text": "The sump is quiet and the ledger balances. You pour one bottle cap out for the scavenger who kept the books."
-  },
-  {
-    "id": "q_main_dead_air",
-    "title": "Dead Air",
-    "giver": "npc",
-    "start_note": null,
-    "summary": "Odessa Varn has kept the depot radio alive for decades, mostly to hear static. Today DISPATCH broke its seventy-one-year silence with a new freight order, and Odessa wants someone with steady hands to find out what it really means.",
-    "steps": [
-      {
-        "type": "read",
-        "target": "talk_odessa_dead_air",
-        "count": 1,
-        "text": "Hear Odessa out about the new signal"
-      },
-      {
-        "type": "visit",
-        "target": "Dispatch Quarter",
-        "count": 1,
-        "text": "Search the Dispatch Quarter for the order"
-      },
-      {
-        "type": "read",
-        "target": "note_dispatch_order_0001",
-        "count": 1,
-        "text": "Read DISPATCH's new freight order"
-      }
-    ],
-    "reward": {
-      "items": [
-        {
-          "id": "duct_tape_roll",
-          "count": 1
-        },
-        {
-          "id": "canned_mystery_meat",
-          "count": 2
-        }
-      ],
-      "caps": 40
-    },
-    "complete_text": "The order is real: 'Prepare Lift for final payload.' Odessa reads it twice, laughs without much humour, and tells you to start gathering wire. If SEXTANT is waking up, the depot needs a louder voice."
-  },
-  {
-    "id": "q_main_signal",
-    "title": "A Louder Voice",
-    "giver": "npc",
-    "start_note": null,
-    "summary": "To hear SEXTANT clearly, the Sidings need the old signal tower re-lit. Odessa has a short list: copper, a climb across the East Freight Platform, and an argument with whatever is guarding the relay.",
-    "steps": [
-      {
-        "type": "collect",
-        "target": "copper_wire_spool",
-        "count": 3,
-        "text": "Gather copper wire spools for the relay (3)"
-      },
-      {
-        "type": "visit",
-        "target": "East Freight Platform",
-        "count": 1,
-        "text": "Reach the signal tower at the East Freight Platform"
-      },
-      {
-        "type": "kill",
-        "target": "scrap_sentinel",
-        "count": 2,
-        "text": "Put down Scrap Sentinels at the tower (2)"
-      },
-      {
-        "type": "read",
-        "target": "note_signal_tower_log",
-        "count": 1,
-        "text": "Read the signal tower log"
-      }
-    ],
-    "reward": {
-      "items": [
-        {
-          "id": "box_of_screws",
-          "count": 3
-        },
-        {
-          "id": "scrap_helmet",
-          "count": 1
-        }
-      ],
-      "caps": 60
-    },
-    "complete_text": "The relay hums, the tower throws a clean line, and DISPATCH comes through loud and polite. Odessa listens for a while and says the voice sounds older than the hills. It also sounds worried."
-  },
-  {
-    "id": "q_main_toll",
-    "title": "The Price of Passage",
-    "giver": "npc",
-    "start_note": null,
-    "summary": "The Wireline Toll holds the switchyard gate key, and Brann Okafor does not give anything away for free. Pay in tallies, or pay in the coin he respects least: clearing his rivals off the rails.",
-    "steps": [
-      {
-        "type": "read",
-        "target": "talk_brann_toll",
-        "count": 1,
-        "text": "Talk to Brann Okafor about the gate key"
-      },
-      {
-        "type": "kill",
         "target": "dust_reaver",
+        "text": "Clear out Dust Reavers (5)",
+        "type": "kill"
+      },
+      {
         "count": 4,
-        "text": "Clear the Dust Reavers from the Toll's rails (4)"
-      },
-      {
-        "type": "read",
-        "target": "note_toll_ledger_key",
-        "count": 1,
-        "text": "Read the toll ledger's gate key entry"
+        "target": "twisted_scrap_metal",
+        "text": "Recover twisted scrap metal (4)",
+        "type": "collect"
       }
     ],
-    "reward": {
-      "items": [
-        {
-          "id": "rubber_tire_strip",
-          "count": 2
-        },
-        {
-          "id": "rusty_machete",
-          "count": 1
-        }
-      ],
-      "caps": 90
-    },
-    "complete_text": "Brann counts the reaver ears like a man closing a fair day's trade, then points at the ledger with his chin. The gate key is missing from its hook. 'Somebody paid in blood,' he says. 'Find them and the switchyard is yours. Consider it a discount.'"
+    "summary": "Graffiti on the track sign reads 'SWITCHYARD BELONGS TO THE DUST.' The scrawler left a price for taking it back, paid on delivery.",
+    "title": "Track Clearance"
   },
   {
-    "id": "q_main_noonward",
-    "title": "A Doubt in the Light",
-    "giver": "npc",
-    "start_note": null,
-    "summary": "Sister Calla has started to doubt the Penitent sermon, and doubt is contagious. Meet her at the Passenger Platform and learn what the White Noon really was.",
-    "steps": [
-      {
-        "type": "read",
-        "target": "talk_calla_doubt",
-        "count": 1,
-        "text": "Hear Sister Calla's doubt"
-      },
-      {
-        "type": "visit",
-        "target": "Passenger Platform",
-        "count": 1,
-        "text": "Meet Calla at the Passenger Platform"
-      },
-      {
-        "type": "read",
-        "target": "note_penitent_sermon",
-        "count": 1,
-        "text": "Read Calla's sermon on the platform"
-      }
-    ],
+    "complete_text": "The shelter shelves are stocked. It is not a home, but it might be a winter, and that is enough.",
+    "giver": "note",
+    "id": "q_shelter_stockpile",
     "reward": {
+      "caps": 65,
       "items": [
         {
-          "id": "expired_iodine_tablets",
-          "count": 2
+          "count": 1,
+          "id": "lead_lined_poncho"
         },
         {
-          "id": "salvaged_saline_pouch",
-          "count": 1
+          "count": 1,
+          "id": "pre_war_trauma_kit"
         }
-      ],
-      "caps": 130
+      ]
     },
-    "complete_text": "The White Noon was a desync, not a verdict, and SEXTANT means to launch a correction foil to re-sync the Shadeline and dim the noon. Calla folds the sermon and asks you not to tell her sisters yet. 'Some of them are not ready to stop burning,' she says."
-  },
-  {
-    "id": "q_main_yard_hands",
-    "title": "The Yard's Hands",
-    "giver": "npc",
-    "start_note": null,
-    "summary": "The correction foil is crated at the Northern Loading Docks, and the Yard Hands are still loading freight from a schedule nobody cancelled. Brann's key gets you onto the dock; it does not get the Yardmaster to listen.",
+    "start_note": "note_shelter_diary_scrap",
     "steps": [
       {
-        "type": "visit",
+        "count": 1,
         "target": "Northern Loading Docks",
-        "count": 1,
-        "text": "Reach the Northern Loading Docks"
+        "text": "Locate the shelter in the docks",
+        "type": "visit"
       },
       {
-        "type": "kill",
-        "target": "rail_scarecrow",
+        "count": 4,
+        "target": "canned_mystery_meat",
+        "text": "Stock canned mystery meat (4)",
+        "type": "collect"
+      },
+      {
+        "count": 3,
+        "target": "stagnant_water_jug",
+        "text": "Store stagnant water jugs (3)",
+        "type": "collect"
+      }
+    ],
+    "summary": "A shelter diary scrap begs whoever finds it to stock the hideout with food and water before winter. The door code is still good.",
+    "title": "Shelter Stockpile"
+  },
+  {
+    "complete_text": "The sump is quiet and the ledger balances. You pour one bottle cap out for the scavenger who kept the books.",
+    "giver": "note",
+    "id": "q_ledgers_last_debt",
+    "reward": {
+      "caps": 120,
+      "items": [
+        {
+          "count": 3,
+          "id": "bottle_cap_brew"
+        },
+        {
+          "count": 1,
+          "id": "rusty_machete"
+        }
+      ]
+    },
+    "start_note": "note_scavengers_pickings_ledger",
+    "steps": [
+      {
+        "count": 3,
+        "target": "sump_crawler",
+        "text": "Kill Sump Crawlers (3)",
+        "type": "kill"
+      },
+      {
         "count": 2,
-        "text": "Destroy Rail Scarecrows guarding the dock (2)"
+        "target": "bottle_cap_collection",
+        "text": "Recover bottle cap collections (2)",
+        "type": "collect"
       },
       {
-        "type": "read",
-        "target": "note_cradle_manifest",
         "count": 1,
-        "text": "Read the cradle manifest"
+        "target": "East Freight Platform",
+        "text": "Reach the East Freight Platform",
+        "type": "visit"
       }
     ],
-    "reward": {
-      "items": [
-        {
-          "id": "scrap_chestplate",
-          "count": 1
-        },
-        {
-          "id": "twisted_scrap_metal",
-          "count": 3
-        }
-      ],
-      "caps": 180
-    },
-    "complete_text": "The manifest says the foil is loaded and the lift is charged. It also says the Yardmaster will not release the cradle without a valid freight order. Odessa can write one, if the Sidings still have the authority's old stamps. Bootleg authority, she calls it."
+    "summary": "A scavenger's pickings ledger lists debts owed by the dead and a Sump Crawler nest that swallowed the rest. Collect what's due.",
+    "title": "Ledger's Last Debt"
   },
   {
-    "id": "q_main_last_freight",
-    "title": "The Last Freight",
+    "complete_text": "Elder Mu smells the fresh oil and nods. 'A cold wick is still a wick. Now we need enough oil to light more than one lamp.'",
     "giver": "npc",
+    "id": "q_main_cold_wick",
+    "reward": {
+      "caps": 50,
+      "items": [
+        {
+          "count": 2,
+          "id": "murky_tincture"
+        }
+      ]
+    },
     "start_note": null,
-    "summary": "One freight order stands between the Rust Flats and a dimmer noon. Bring Odessa's order to the Freight Switchyard, get past the Yardmaster, and put the correction foil on the lift.",
     "steps": [
       {
-        "type": "visit",
-        "target": "Freight Switchyard",
         "count": 1,
-        "text": "Reach the Freight Switchyard"
+        "target": "talk_elder_mu_cold_wick",
+        "text": "Speak with Elder Mu at Mistgrange",
+        "type": "read"
       },
       {
-        "type": "kill",
-        "target": "yardmaster",
         "count": 1,
-        "text": "Defeat the Yardmaster (1)"
+        "target": "Depot Ticket Yard",
+        "text": "Find Shardgate Market at the old ticket yard",
+        "type": "visit"
       },
       {
-        "type": "read",
-        "target": "talk_odessa_last_freight",
-        "count": 1,
-        "text": "Tell Odessa what happened at the switchyard"
+        "count": 4,
+        "target": "blighted_mushroom_cap",
+        "text": "Gather Gloomcap Mushrooms for lamp-oil (4)",
+        "type": "collect"
       }
     ],
-    "reward": {
-      "items": [
-        {
-          "id": "salvaged_radio",
-          "count": 1
-        },
-        {
-          "id": "amber_glow_tea",
-          "count": 2
-        }
-      ],
-      "caps": 300
-    },
-    "complete_text": "The Yardmaster falls in a clatter of bolts, the cradle releases, and somewhere above the rust the lift whines and sends a bright new kite climbing to join the Shadeline. Odessa's voice comes over the radio, steady for once: 'Order filled. Good work, foil-picker.' Elsewhere the noon grows one shade softer."
+    "summary": "Elder Mu has kept the Hall's last flask of lamp-oil since the Long Night. He asks you to carry it down to Shardgate Market and gather Gloomcap Mushrooms for a fresh pressing.",
+    "title": "The Cold Wick"
   },
   {
-    "id": "q_side_dead_channel",
-    "title": "Dead Channel",
+    "complete_text": "With cold springwater and a steady hand, Lin presses eight flasks of living oil. 'Every lamp you light from these will warm the fog instead of draining it.'",
     "giver": "npc",
-    "start_note": null,
-    "summary": "Odessa has lost another receiver to a dead valve and wants enough copper to lash up a spare channel before the next storm. She also wants to know what the old dispatch memo really said.",
-    "steps": [
-      {
-        "type": "collect",
-        "target": "copper_wire_spool",
-        "count": 2,
-        "text": "Bring Odessa copper wire spools (2)"
-      },
-      {
-        "type": "read",
-        "target": "note_dispatch_memo_white_noon",
-        "count": 1,
-        "text": "Read the old dispatch memo for Odessa"
-      }
-    ],
+    "id": "q_main_oil_round",
     "reward": {
+      "caps": 75,
       "items": [
         {
-          "id": "duct_tape_roll",
-          "count": 2
-        },
-        {
-          "id": "amber_glow_tea",
-          "count": 1
+          "count": 2,
+          "id": "amber_glow_tea"
         }
-      ],
-      "caps": 50
+      ]
     },
-    "complete_text": "Odessa winds the new coil with hands that have done it a thousand times. When you read her the memo she is quiet for a moment. 'So it was an accident,' she says. 'Seventy-one years of penance for a storm. Somebody should tell the Penitents.'"
-  },
-  {
-    "id": "q_side_toll_booth",
-    "title": "The Toll Booth Repair",
-    "giver": "npc",
     "start_note": null,
-    "summary": "Brann's toll booth at the switchyard has lost its rubber seals and its patience. He pays for tire strips and wants proof the gate still stands.",
     "steps": [
       {
-        "type": "collect",
-        "target": "rubber_tire_strip",
-        "count": 2,
-        "text": "Scrounge rubber tire strips for the toll booth (2)"
+        "count": 1,
+        "target": "talk_herbalist_lin_oil_round",
+        "text": "Ask Lin Zhaoyu how to press living lamp-oil",
+        "type": "read"
       },
       {
-        "type": "visit",
-        "target": "Freight Switchyard",
-        "count": 1,
-        "text": "Check that the switchyard gate still stands"
-      }
-    ],
-    "reward": {
-      "items": [
-        {
-          "id": "rusty_machete",
-          "count": 1
-        },
-        {
-          "id": "box_of_screws",
-          "count": 2
-        }
-      ],
-      "caps": 60
-    },
-    "complete_text": "Brann takes the tire strips with visible relief and stows them under the booth. 'A sealed booth is a happy booth,' he says, and pays without haggling, which from him is almost tender."
-  },
-  {
-    "id": "q_side_water_for_doubters",
-    "title": "Water for the Doubters",
-    "giver": "npc",
-    "start_note": null,
-    "summary": "Sister Calla has begun to doubt the sermon and asks you to bring clean water to the Penitents who can no longer walk into the noon light.",
-    "steps": [
-      {
-        "type": "visit",
-        "target": "Passenger Platform",
-        "count": 1,
-        "text": "Meet Calla at the Passenger Platform"
-      },
-      {
-        "type": "collect",
+        "count": 3,
         "target": "rust_filtered_rainwater",
-        "count": 2,
-        "text": "Bring sealed rust-filtered rainwater (2)"
+        "text": "Bring Mist-filtered Springwater to Lin (3)",
+        "type": "collect"
+      },
+      {
+        "count": 1,
+        "target": "Passenger Platform",
+        "text": "Read the old stele at Pilgrim's Rest",
+        "type": "visit"
+      },
+      {
+        "count": 1,
+        "target": "note_pilgrims_stele",
+        "text": "Study the Pilgrim's Stele",
+        "type": "read"
       }
     ],
-    "reward": {
-      "items": [
-        {
-          "id": "expired_iodine_tablets",
-          "count": 2
-        },
-        {
-          "id": "salvaged_saline_pouch",
-          "count": 1
-        }
-      ],
-      "caps": 70
-    },
-    "complete_text": "The water goes to the ones who stay in the shade. Calla watches them drink and says nothing for a long time. 'A verdict can wait,' she says at last. 'Thirst cannot.'"
+    "summary": "Herbalist Lin can press lamp-oil that will not burn the Mistsea's heart, but she needs clean springwater and Gloomcap Mushrooms to brew it.",
+    "title": "Oil for Eight Lamps"
   },
   {
-    "id": "q_side_rumour_mill",
-    "title": "Rumour Mill",
+    "complete_text": "The ledger explains the Long Night in the Quiet Tide's own words. They were not monsters, Mu says, only people who loved the sea's heart more than the valleys.",
     "giver": "npc",
-    "start_note": null,
-    "summary": "Jory pays for gossip, and the best gossip is written down. Check the old notes at the ticket yard, the platform and the loading docks and bring back what they say.",
-    "steps": [
-      {
-        "type": "read",
-        "target": "note_ticket_yard_tally",
-        "count": 1,
-        "text": "Read the tally sheet at the Depot Ticket Yard"
-      },
-      {
-        "type": "read",
-        "target": "note_platform_timetable",
-        "count": 1,
-        "text": "Read the cracked timetable at the Passenger Platform"
-      },
-      {
-        "type": "read",
-        "target": "note_dock_crew_roster",
-        "count": 1,
-        "text": "Read the dock crew roster at the Northern Loading Docks"
-      }
-    ],
+    "id": "q_main_quiet_tide",
     "reward": {
+      "caps": 100,
       "items": [
         {
-          "id": "flickering_flashlight",
-          "count": 1
-        },
-        {
-          "id": "scavengers_ticket",
-          "count": 1
+          "count": 2,
+          "id": "salvaged_saline_pouch"
         }
-      ],
-      "caps": 45
+      ]
     },
-    "complete_text": "Jory listens to all three notes, asks you to repeat the bit about the clock twice, and pays in the cheerful way of someone who already has a buyer. 'Rumours are freight too,' Jory says. 'They just weigh less.'"
+    "start_note": null,
+    "steps": [
+      {
+        "count": 1,
+        "target": "talk_elder_mu_quenchers",
+        "text": "Ask Elder Mu who put out the lanterns",
+        "type": "read"
+      },
+      {
+        "count": 1,
+        "target": "Dispatch Quarter",
+        "text": "Climb to Tidewatch Terrace",
+        "type": "visit"
+      },
+      {
+        "count": 1,
+        "target": "note_tidewatch_ledger",
+        "text": "Read the Tidewatch Ledger",
+        "type": "read"
+      },
+      {
+        "count": 3,
+        "target": "rust_hound",
+        "text": "Drive off the Mistgaunt Hounds (3)",
+        "type": "kill"
+      }
+    ],
+    "summary": "Elder Mu admits who quenched the lanterns: the Quiet Tide, lamp-tenders who feared the lanterns were draining the Mistsea's heart. Read their ledger and drive the Mistgaunt Hounds from the terrace.",
+    "title": "The Quiet Tide"
+  },
+  {
+    "complete_text": "Shu pays without haggling, which worries you more than haggling would. 'When the lanterns burn again, remember who helped you reach them.'",
+    "giver": "npc",
+    "id": "q_main_crane_wager",
+    "reward": {
+      "caps": 140,
+      "items": [
+        {
+          "count": 1,
+          "id": "kevlar_rag_coat"
+        }
+      ]
+    },
+    "start_note": null,
+    "steps": [
+      {
+        "count": 1,
+        "target": "talk_rival_shu_wager",
+        "text": "Hear Shu Yunqi's offer on the terrace",
+        "type": "read"
+      },
+      {
+        "count": 4,
+        "target": "dust_reaver",
+        "text": "Clear the Crag Reavers from the high pass (4)",
+        "type": "kill"
+      },
+      {
+        "count": 3,
+        "target": "copper_wire_spool",
+        "text": "Bring Copper Spirit Wire to Shu Yunqi (3)",
+        "type": "collect"
+      }
+    ],
+    "summary": "Shu Yunqi of Cranecliff Pavilion offers to help rekindle the lanterns, but only if you clear Crag Reavers from the pass and bring copper wire for the Pavilion's own wicks.",
+    "title": "The Crane's Wager"
+  },
+  {
+    "complete_text": "The old weir gates stand open. Beyond them the Lantern Stair climbs into the fog, and the air tastes of cold iron and lamp-oil.",
+    "giver": "npc",
+    "id": "q_main_weirs",
+    "reward": {
+      "caps": 180,
+      "items": [
+        {
+          "count": 1,
+          "id": "lead_lined_poncho"
+        }
+      ]
+    },
+    "start_note": null,
+    "steps": [
+      {
+        "count": 1,
+        "target": "Freight Switchyard",
+        "text": "Cross the Old Weirs",
+        "type": "visit"
+      },
+      {
+        "count": 2,
+        "target": "scrap_sentinel",
+        "text": "Disable the Pillar Sentinels (2)",
+        "type": "kill"
+      },
+      {
+        "count": 2,
+        "target": "rail_scarecrow",
+        "text": "Tear down the Cliff Scarecrows (2)",
+        "type": "kill"
+      },
+      {
+        "count": 1,
+        "target": "East Freight Platform",
+        "text": "Reach Eastwind Shrine",
+        "type": "visit"
+      }
+    ],
+    "summary": "To reach the Lantern Stair you must cross the Old Weirs and Eastwind Shrine, where the Hall's Pillar Sentinels and Cliff Scarecrows still keep a vigil no one relieved.",
+    "title": "The Old Weirs"
+  },
+  {
+    "complete_text": "The Unstruck Bell falls silent at last, and the ninth lantern catches the living oil. Far below, for the first time in thirteen years, the Mistsea breathes out.",
+    "giver": "npc",
+    "id": "q_main_unstruck_bell",
+    "reward": {
+      "caps": 240,
+      "items": [
+        {
+          "count": 2,
+          "id": "amber_glow_tea"
+        }
+      ]
+    },
+    "start_note": null,
+    "steps": [
+      {
+        "count": 1,
+        "target": "Northern Loading Docks",
+        "text": "Climb the Lantern Stair",
+        "type": "visit"
+      },
+      {
+        "count": 1,
+        "target": "talk_elder_mu_warden_oath",
+        "text": "Recall Elder Mu's words on the Warden's oath",
+        "type": "read"
+      },
+      {
+        "count": 1,
+        "target": "bell_warden",
+        "text": "Defeat The Unstruck Bell",
+        "type": "kill"
+      },
+      {
+        "count": 1,
+        "target": "note_ninth_lantern",
+        "text": "Read the inscription at the ninth lantern",
+        "type": "read"
+      }
+    ],
+    "summary": "At the top of the Lantern Stair the ninth lantern waits behind the Warden, a stone guardian called The Unstruck Bell. It has kept its oath since the Long Night and will let no one pass.",
+    "title": "The Unstruck Bell"
+  },
+  {
+    "complete_text": "Lin sorts the mushrooms by size and pays you in tincture and shards.",
+    "giver": "npc",
+    "id": "q_side_lin_gloomcaps",
+    "reward": {
+      "caps": 40,
+      "items": [
+        {
+          "count": 2,
+          "id": "murky_tincture"
+        }
+      ]
+    },
+    "start_note": null,
+    "steps": [
+      {
+        "count": 1,
+        "target": "talk_herbalist_lin_gloomcaps",
+        "text": "Ask Lin what she needs",
+        "type": "read"
+      },
+      {
+        "count": 5,
+        "target": "blighted_mushroom_cap",
+        "text": "Gather Gloomcap Mushrooms (5)",
+        "type": "collect"
+      },
+      {
+        "count": 1,
+        "target": "Depot Ticket Yard",
+        "text": "Deliver them at Shardgate Market",
+        "type": "visit"
+      }
+    ],
+    "summary": "Herbalist Lin needs a steady supply of Gloomcap Mushrooms; the shrines where they grow are thick with mist.",
+    "title": "Gloomcap Mushrooms for Lin"
+  },
+  {
+    "complete_text": "An Xiao turns the lamps over, delighted. 'My buyer will pay well for these; here is your share.'",
+    "giver": "npc",
+    "id": "q_side_trader_lamps",
+    "reward": {
+      "caps": 45,
+      "items": [
+        {
+          "count": 2,
+          "id": "chalky_antacid_tin"
+        }
+      ]
+    },
+    "start_note": null,
+    "steps": [
+      {
+        "count": 1,
+        "target": "talk_trader_an_lamps",
+        "text": "Take An Xiao's order",
+        "type": "read"
+      },
+      {
+        "count": 2,
+        "target": "tarnished_brass_candlestick",
+        "text": "Find Tarnished Brass Lamps (2)",
+        "type": "collect"
+      }
+    ],
+    "summary": "An Xiao has a buyer for old brass lamps, if someone can find two of them along the terraces and the old paths.",
+    "title": "An's Lost Order"
+  },
+  {
+    "complete_text": "Shu listens to your report and almost smiles. 'Clumsy, but you finished. Perhaps the Hall taught you something after all.'",
+    "giver": "npc",
+    "id": "q_side_rival_spar",
+    "reward": {
+      "caps": 60,
+      "items": [
+        {
+          "count": 1,
+          "id": "salvaged_saline_pouch"
+        }
+      ]
+    },
+    "start_note": null,
+    "steps": [
+      {
+        "count": 1,
+        "target": "talk_rival_shu_spar",
+        "text": "Accept Shu Yunqi's challenge",
+        "type": "read"
+      },
+      {
+        "count": 4,
+        "target": "sump_crawler",
+        "text": "Defeat the Oil-mire Crawlers (4)",
+        "type": "kill"
+      },
+      {
+        "count": 1,
+        "target": "Dispatch Quarter",
+        "text": "Return to Tidewatch Terrace",
+        "type": "visit"
+      }
+    ],
+    "summary": "Shu Yunqi wants to see whether a Hall oil carrier can fight as well as carry a flask, and sends you after the Oil-mire Crawlers in the low sumps.",
+    "title": "The Rival's Lesson"
+  },
+  {
+    "complete_text": "The letter's request is answered; the shrine's little lamp still burns over the valley.",
+    "giver": "npc",
+    "id": "q_side_shrine_letter",
+    "reward": {
+      "caps": 55,
+      "items": [
+        {
+          "count": 1,
+          "id": "amber_glow_tea"
+        }
+      ]
+    },
+    "start_note": null,
+    "steps": [
+      {
+        "count": 1,
+        "target": "note_eastwind_shrine_letter",
+        "text": "Read the letter at Eastwind Shrine",
+        "type": "read"
+      },
+      {
+        "count": 1,
+        "target": "East Freight Platform",
+        "text": "Visit Eastwind Shrine",
+        "type": "visit"
+      }
+    ],
+    "summary": "A letter nailed to Eastwind Shrine asks whoever finds it to read the old words and visit the shrine before the fog takes it.",
+    "title": "A Letter at Eastwind Shrine"
   }
 ]

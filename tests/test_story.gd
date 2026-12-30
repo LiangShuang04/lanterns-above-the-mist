@@ -1,5 +1,6 @@
 extends SceneTree
-## Story/lore data tests: lore schema, factions, quests, notes, forbidden words.
+## Story/world data tests for the cultivation setting "Lanterns Above the Mist":
+## lore, realms, quests, notes, name_map, bestiary and forbidden words.
 ##   godot --headless --path . --script res://tests/test_story.gd
 
 var failures := 0
@@ -13,48 +14,93 @@ var enemy_ids := {}
 var item_ids := {}
 var site_names := {}
 var note_ids := {}
+var realms: Variant
+var name_map: Variant
+var bestiary: Variant
+var nm_enemy_ids := {}
 
-const FORBIDDEN := ["vault", "pre-war", "radroach", "ghoul", "caps", "brotherhood", "wasteland ranger", "scorched"]
+const FORBIDDEN := [
+	"vault", "pre-war", "radroach", "ghoul", "caps", "brotherhood", "wasteland ranger", "scorched",
+	"scrap", "robot", "radio", "orbital", "rust", "qi condensation", "golden core", "heavenly flame", "dou",
+	"tallies", "shadeline", "sextant", "rustbloom", "white noon", "noonburnt", "penitent", "foil", "kestrel",
+	"toll",
+]
 const MAIN_IDS := [
-	"q_main_dead_air",
-	"q_main_signal",
-	"q_main_toll",
-	"q_main_noonward",
-	"q_main_yard_hands",
-	"q_main_last_freight",
+	"q_main_cold_wick",
+	"q_main_oil_round",
+	"q_main_quiet_tide",
+	"q_main_crane_wager",
+	"q_main_weirs",
+	"q_main_unstruck_bell",
+]
+const REALM_NAMES := [
+	"Dew Gathering",
+	"Rill Opening",
+	"Deep Well",
+	"River Forging",
+	"Still Lake",
+	"Cloud Rising",
+	"Rain Calling",
+	"Thunder Ford",
+	"Sky Sea",
 ]
 const REQUIRED_PLACES := [
-	"Depot Ticket Yard",
-	"Passenger Platform",
-	"Dispatch Quarter",
-	"Freight Switchyard",
-	"East Freight Platform",
-	"Northern Loading Docks",
-	"Kestrel Lift",
-	"Marrow Crossing",
-	"The Sidings",
-	"The Shadeline",
+	"Mistgrange",
+	"The Mistsea",
+	"The Tide Lanterns",
+	"Lantern Hall",
+	"The Ninth Lantern",
+	"Shardgate Market",
+	"Pilgrim's Rest",
+	"Tidewatch Terrace",
+	"The Old Weirs",
+	"Eastwind Shrine",
+	"The Lantern Stair",
 ]
 const REQUIRED_TERMS := [
-	"shadeline",
-	"foil",
-	"white noon",
-	"flash",
-	"rustbloom",
-	"sextant",
-	"dispatch",
-	"tallies",
-	"before-noon",
-	"foil-picker",
+	"mistsea",
+	"spirit fog",
+	"tide lantern",
+	"lantern hall",
+	"spirit shards",
+	"cultivation",
+	"realm",
+	"lamp-oil",
+	"living oil",
+	"the quiet tide",
+	"the unstruck bell",
+	"mistgrange",
+	"mist-touched",
+	"the long night",
+	"beast king",
 ]
 const REQUIRED_FACTIONS := [
-	"The Sidings",
-	"The Wireline Toll",
-	"The Noonward Penitents",
-	"The Yard Hands",
-	"Bloom-beasts",
+	"The Lantern Hall",
+	"The Mistgrange Compact",
+	"The Quiet Tide",
+	"Cranecliff Pavilion",
+	"The Mist-touched",
 ]
-const REQUIRED_CHARACTERS := ["odessa_varn", "tollkeeper_brann", "sister_calla", "jory_switch"]
+const REQUIRED_CHARACTERS := ["elder_mu", "rival_shu", "herbalist_lin", "trader_an"]
+const ROSTER := {
+	"sleeve_silk_weaver": "Sleeve-silk Weaver",
+	"slagtusk": "Slagtusk",
+	"cairnback_mimic": "Cairnback Mimic",
+	"thousandwick_motes": "Thousand-Wick Motes",
+	"petalgill_serpent": "Petal-gill Serpent",
+	"cinderbill": "Cinderbill",
+	"rimebelly_toad": "Rime-belly Toad",
+	"stormknot_elder": "Stormknot Elder",
+	"mistsea_ray": "Mistsea Ray Sovereign",
+	"hollow_antler_king": "Hollow-Antler King",
+}
+const EXTRA_ENEMY_NAMES := {
+	"pangolin": "Glazeback Pangolin",
+	"heron": "Lantern-craw Heron",
+	"bell_warden": "The Unstruck Bell",
+}
+const EXTRA_ENEMY_IDS := ["pangolin", "heron", "abacus_adept", "stele_warden", "bell_warden"]
+const KING_IDS := ["mistsea_ray", "hollow_antler_king"]
 
 func check(condition: bool, message: String) -> void:
 	print("%s: %s" % ["PASS" if condition else "FAIL", message])
@@ -105,6 +151,14 @@ func _strings_in(v: Variant, out: Array) -> void:
 	elif v is String:
 		out.append(v)
 
+func _bad_words(strings: Array) -> Array:
+	var bad: Array = []
+	for s in strings:
+		var w := _forbidden_in(s)
+		if w != "" and not bad.has(w):
+			bad.append(w)
+	return bad
+
 func _run() -> void:
 	lore = _load_json("res://data/lore.json")
 	notes = _load_json("res://data/notes_story.json")
@@ -112,8 +166,14 @@ func _run() -> void:
 	items = _load_json("res://data/items.json")
 	enemies = _load_json("res://data/enemies.json")
 	var landmarks: Variant = _load_json("res://data/landmarks.json")
+	realms = _load_json("res://data/realms.json")
+	name_map = _load_json("res://data/name_map.json")
+	bestiary = _load_json("res://data/bestiary.json")
 	if not (lore is Dictionary and notes is Array and quests is Array and items is Array and enemies is Array and landmarks is Dictionary):
 		check(false, "all story data files parse with expected top-level types")
+		return
+	if not (realms is Dictionary and name_map is Dictionary and bestiary is Array):
+		check(false, "realms.json and name_map.json are objects and bestiary.json is an array")
 		return
 	for it in items:
 		if it is Dictionary and it.get("id") is String:
@@ -132,20 +192,26 @@ func _run() -> void:
 		for n in notes:
 			if n is Dictionary and n.get("id") is String:
 				note_ids[n.id] = n
+	if name_map.get("enemies") is Dictionary:
+		for k in name_map.enemies.keys():
+			nm_enemy_ids[k] = true
 
 	_check_lore()
+	_check_realms()
 	_check_notes()
 	_check_quests()
+	_check_name_map()
+	_check_bestiary()
 	_check_forbidden()
 
 func _check_lore() -> void:
 	var d: Dictionary = lore
-	check(_is_str(d.get("title")) and d.title == "The Rust Flats", "lore: title is 'The Rust Flats'")
+	check(_is_str(d.get("title")) and d.title == "Lanterns Above the Mist", "lore: title is 'Lanterns Above the Mist'")
 	var premise_ok: bool = d.get("premise") is String and d.premise.length() >= 400 and d.premise.length() <= 1200
 	check(premise_ok, "lore: premise is 400-1200 chars (%d)" % (d.premise.length() if d.get("premise") is String else -1))
 	var cur: Variant = d.get("currency")
-	check(cur is Dictionary and cur.get("name") == "tallies" and _is_str(cur.get("description")), "lore: currency is tallies with a description")
-	check(d.get("old_world_term") == "Before-Noon", "lore: old_world_term is 'Before-Noon'")
+	check(cur is Dictionary and cur.get("name") == "spirit shards" and _is_str(cur.get("description")), "lore: currency is spirit shards with a description")
+	check(_is_str(d.get("old_world_term")) and d.get("old_world_term") != "Before-Noon", "lore: old_world_term is a new term (%s)" % str(d.get("old_world_term")))
 
 	# timeline
 	var tl: Variant = d.get("timeline")
@@ -222,7 +288,7 @@ func _check_lore() -> void:
 				factions_ok = false
 			else:
 				for eid in en:
-					if eid != "yardmaster" and not enemy_ids.has(eid):
+					if not enemy_ids.has(eid) and not nm_enemy_ids.has(eid):
 						factions_ok = false
 	check(factions_ok, "lore: 5 factions with all text fields and valid enemy ids")
 	var missing_factions: Array = REQUIRED_FACTIONS.filter(func(n): return not f_names.has(n))
@@ -285,6 +351,39 @@ func _check_lore() -> void:
 	check(ren_ok, "lore: rename_suggestions is a non-empty list of {file, old, new, why} (%d)" % (ren.size() if ren is Array else -1))
 	check(ren_forbidden.is_empty(), "lore: rename_suggestions file/new/why avoid forbidden words %s" % str(ren_forbidden))
 
+func _check_realms() -> void:
+	var list: Variant = realms.get("realms")
+	check(list is Array and list.size() == 9, "realms: exactly nine realms (%d)" % (list.size() if list is Array else -1))
+	if not list is Array:
+		return
+	var ok := true
+	var ids := {}
+	for i in list.size():
+		var r: Variant = list[i]
+		if not r is Dictionary:
+			ok = false
+			continue
+		if not _snake(r.get("id")):
+			ok = false
+		if r.get("id") is String:
+			if ids.has(r.id):
+				ok = false
+			ids[r.id] = true
+		if r.get("name") != REALM_NAMES[i]:
+			ok = false
+		if not _is_int(r.get("order")) or int(r.order) != i + 1:
+			ok = false
+		var stages: Variant = r.get("stages")
+		if not (stages is Array and stages.size() == 3 and stages[0] == "Low" and stages[1] == "Middle" and stages[2] == "Full"):
+			ok = false
+		if not _is_str(r.get("description")) or not _is_str(r.get("breakthrough")):
+			ok = false
+	check(ok, "realms: nine realms in order 1-9 with the canon names, Low/Middle/Full stages, description and breakthrough")
+	var strs: Array = []
+	_strings_in(list, strs)
+	var bad := _bad_words(strs)
+	check(bad.is_empty(), "forbidden words: realms clean (found: %s)" % str(bad))
+
 func _check_notes() -> void:
 	var n_ok: bool = notes is Array and notes.size() >= 11
 	var seen := {}
@@ -333,12 +432,10 @@ func _check_quests() -> void:
 
 	var talk_re := RegEx.new()
 	talk_re.compile("^talk_[a-z_]+$")
-	var npc_ids := {}
 	var npc_valid := true
 	var bad_reasons: Array = []
 	for q in npc_quests:
 		var at: String = q.get("id", "?")
-		npc_ids[at] = true
 		for k in ["id", "title", "summary", "complete_text"]:
 			if not _is_str(q.get(k)):
 				npc_valid = false
@@ -373,7 +470,7 @@ func _check_quests() -> void:
 				bad_reasons.append("%s: %s count != 1" % [sa, typ])
 			match typ:
 				"kill":
-					if target != "yardmaster" and not enemy_ids.has(target):
+					if target != "bell_warden" and not enemy_ids.has(target):
 						npc_valid = false
 						bad_reasons.append("%s: unknown enemy %s" % [sa, target])
 				"collect":
@@ -417,15 +514,24 @@ func _check_quests() -> void:
 			main_in_order.append(q.id)
 	check(main_in_order == MAIN_IDS, "quests: main chain q_main_* is present in order %s" % str(main_in_order))
 	var main_caps: Array = []
+	var last_main: Variant = null
 	for q in quests:
 		if q is Dictionary and q.get("id") is String and q.id in MAIN_IDS:
 			main_caps.append(int(q.reward.get("caps", -1)))
+			if q.id == MAIN_IDS[MAIN_IDS.size() - 1]:
+				last_main = q
 	var escalating := main_caps.size() == 6
 	for i in range(1, main_caps.size()):
 		if main_caps[i] <= main_caps[i - 1]:
 			escalating = false
 	var in_range: bool = main_caps.size() == 6 and main_caps[0] >= 40 and main_caps[main_caps.size() - 1] <= 300
-	check(escalating and in_range, "quests: main rewards escalate within 40..300 tallies %s" % str(main_caps))
+	check(escalating and in_range, "quests: main rewards escalate within 40..300 spirit shards %s" % str(main_caps))
+	var final_boss := false
+	if last_main is Dictionary:
+		for st in last_main.steps:
+			if st is Dictionary and st.get("type") == "kill" and st.get("target") == "bell_warden":
+				final_boss = true
+	check(final_boss, "quests: the final main quest ends the chain by killing bell_warden (The Unstruck Bell)")
 	var side_ids: Array = npc_quests.map(func(q): return q.id).filter(func(id): return id.begins_with("q_side_"))
 	check(side_ids.size() == 4, "quests: 4 side quests (q_side_*) %s" % str(side_ids))
 	# every read step on a note id resolves in notes_story
@@ -435,6 +541,100 @@ func _check_quests() -> void:
 			if st.type == "read" and st.target.begins_with("note_") and not note_ids.has(st.target):
 				bad_reads.append(st.target)
 	check(bad_reads.is_empty(), "quests: every read step note id exists in notes_story (missing: %s)" % str(bad_reads))
+
+func _check_name_map() -> void:
+	var nm: Dictionary = name_map
+	var m_items: Variant = nm.get("items")
+	var items_ok: bool = m_items is Dictionary
+	if m_items is Dictionary:
+		for id in item_ids.keys():
+			var e: Variant = m_items.get(id)
+			if not (e is Dictionary and _is_str(e.get("name")) and _is_str(e.get("description"))):
+				items_ok = false
+		for id in m_items.keys():
+			if not item_ids.has(id):
+				items_ok = false
+	check(items_ok, "name_map: items covers every item id with name and description (%d mapped, %d items)" % [m_items.size() if m_items is Dictionary else -1, item_ids.size()])
+
+	var m_enemies: Variant = nm.get("enemies")
+	var enemies_ok: bool = m_enemies is Dictionary
+	if m_enemies is Dictionary:
+		for id in enemy_ids.keys():
+			var e: Variant = m_enemies.get(id)
+			if not (e is Dictionary and _is_str(e.get("name")) and _is_str(e.get("description"))):
+				enemies_ok = false
+		for id in EXTRA_ENEMY_IDS:
+			var e: Variant = m_enemies.get(id)
+			if not (e is Dictionary and _is_str(e.get("name")) and _is_str(e.get("description"))):
+				enemies_ok = false
+		for id in ROSTER.keys():
+			var e: Variant = m_enemies.get(id)
+			if not (e is Dictionary and _is_str(e.get("name")) and _is_str(e.get("description"))):
+				enemies_ok = false
+			elif e.name != ROSTER[id]:
+				enemies_ok = false
+		for id in EXTRA_ENEMY_NAMES.keys():
+			var e: Variant = m_enemies.get(id)
+			if not (e is Dictionary and e.get("name") == EXTRA_ENEMY_NAMES[id]):
+				enemies_ok = false
+	check(enemies_ok, "name_map: enemies covers every enemy id, the five new enemies and the ten roster beasts with names and descriptions (%d mapped)" % (m_enemies.size() if m_enemies is Dictionary else -1))
+
+	var m_sites: Variant = nm.get("sites")
+	var sites_ok: bool = m_sites is Dictionary and m_sites.size() == sites.size()
+	if m_sites is Dictionary:
+		for s in sites:
+			if not _is_str(m_sites.get(s)):
+				sites_ok = false
+		for k in m_sites.keys():
+			if not site_names.has(k):
+				sites_ok = false
+	check(sites_ok, "name_map: sites maps every landmarks site to a new name (%d mapped)" % (m_sites.size() if m_sites is Dictionary else -1))
+
+	for group in ["herbs", "pills", "insights"]:
+		var g: Variant = nm.get(group)
+		var ok: bool = g is Dictionary and g.size() == 8
+		if g is Dictionary:
+			for id in g.keys():
+				var e: Variant = g[id]
+				if not (_snake(id) and e is Dictionary and _is_str(e.get("name")) and _is_str(e.get("description"))):
+					ok = false
+		check(ok, "name_map: %s has 8 snake-named entries with name and description (%d)" % [group, g.size() if g is Dictionary else -1])
+	check(_is_str(nm.get("comprehension_word")), "name_map: comprehension_word is the word shown for comprehension progress (%s)" % str(nm.get("comprehension_word")))
+
+func _check_bestiary() -> void:
+	var ok: bool = bestiary is Array and bestiary.size() == 13
+	var seen := {}
+	var by_id := {}
+	if bestiary is Array:
+		for b in bestiary:
+			if not b is Dictionary:
+				ok = false
+				continue
+			if not (_snake(b.get("id")) and _is_str(b.get("name")) and _is_str(b.get("habitat"))):
+				ok = false
+			if b.get("id") is String:
+				if seen.has(b.id):
+					ok = false
+				seen[b.id] = true
+				by_id[b.id] = b
+			if not _is_int(b.get("danger")) or int(b.danger) < 1 or int(b.danger) > 5:
+				ok = false
+			var l: Variant = b.get("lore")
+			if not (l is String and l.length() >= 200 and l.length() <= 500):
+				ok = false
+	check(ok, "bestiary: 13 beasts with unique ids, name, habitat, danger 1-5 and 200-500 char lore")
+	for id in ROSTER.keys():
+		var b: Variant = by_id.get(id)
+		check(b is Dictionary and b.get("name") == ROSTER[id], "bestiary: roster beast %s is named '%s'" % [id, ROSTER[id]])
+	for id in EXTRA_ENEMY_NAMES.keys():
+		var b: Variant = by_id.get(id)
+		check(b is Dictionary and b.get("name") == EXTRA_ENEMY_NAMES[id], "bestiary: %s is named '%s'" % [id, EXTRA_ENEMY_NAMES[id]])
+	var king_ok := true
+	for id in KING_IDS:
+		var b: Variant = by_id.get(id)
+		if not (b is Dictionary and b.get("lore") is String and b.lore.to_lower().find("beast king") != -1):
+			king_ok = false
+	check(king_ok, "bestiary: both tier-four king beasts are named as Beast Kings in their lore")
 
 func _check_forbidden() -> void:
 	# lore prose: ids and rename_suggestions.old quote enemy ids / old names, so they are skipped
@@ -474,31 +674,39 @@ func _check_forbidden() -> void:
 				if r is Dictionary:
 					for k in ["file", "new", "why"]:
 						_strings_in(r.get(k), lore_text)
-	var lore_bad: Array = []
-	for s in lore_text:
-		var w := _forbidden_in(s)
-		if w != "" and not lore_bad.has(w):
-			lore_bad.append(w)
+	var lore_bad := _bad_words(lore_text)
 	check(lore_bad.is_empty(), "forbidden words: lore prose clean (found: %s)" % str(lore_bad))
 
 	var notes_bad: Array = []
+	var notes_strings: Array = []
 	if notes is Array:
 		for n in notes:
 			if n is Dictionary:
 				for k in ["id", "title", "text", "site"]:
-					var w := _forbidden_in(str(n.get(k, "")))
-					if w != "" and not notes_bad.has(w):
-						notes_bad.append(w)
+					notes_strings.append(str(n.get(k, "")))
+	notes_bad = _bad_words(notes_strings)
 	check(notes_bad.is_empty(), "forbidden words: notes_story clean (found: %s)" % str(notes_bad))
 
-	var quest_bad: Array = []
+	var quest_strings: Array = []
 	if quests is Array:
 		for q in quests:
 			if q is Dictionary and q.get("giver") == "npc":
-				var strs: Array = []
-				_strings_in(q, strs)
-				for s in strs:
-					var w := _forbidden_in(s)
-					if w != "":
-						quest_bad.append("%s: %s" % [q.get("id", "?"), w])
-	check(quest_bad.is_empty(), "forbidden words: npc quest values clean, caps key allowed (found: %s)" % str(quest_bad.slice(0, 5)))
+				# legacy target ids (rust_hound, scrap_*) are checked separately; only player-visible text is prose
+				for k in ["title", "summary", "complete_text"]:
+					_strings_in(q.get(k), quest_strings)
+				if q.get("steps") is Array:
+					for st in q.steps:
+						if st is Dictionary:
+							_strings_in(st.get("text"), quest_strings)
+	var quest_bad := _bad_words(quest_strings)
+	check(quest_bad.is_empty(), "forbidden words: npc quest text clean, caps key allowed (found: %s)" % str(quest_bad.slice(0, 5)))
+
+	var nm_strings: Array = []
+	_strings_in(name_map, nm_strings)
+	var nm_bad := _bad_words(nm_strings)
+	check(nm_bad.is_empty(), "forbidden words: name_map values clean (found: %s)" % str(nm_bad))
+
+	var best_strings: Array = []
+	_strings_in(bestiary, best_strings)
+	var best_bad := _bad_words(best_strings)
+	check(best_bad.is_empty(), "forbidden words: bestiary clean (found: %s)" % str(best_bad))
