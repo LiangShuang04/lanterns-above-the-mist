@@ -44,8 +44,8 @@ func _run() -> void:
 	check(temple.build_ms < 5000.0, "temple builds in %.1f ms (info only)" % temple.build_ms)
 
 	# ---- pagoda landmark
-	var pagoda := temple.get_node_or_null("Pagoda") as Node3D
-	check(pagoda != null, "Pagoda node exists")
+	var pagoda := temple.get_node_or_null("PagodaTower") as Node3D
+	check(pagoda != null, "PagodaTower node exists")
 	if pagoda:
 		var tiers := pagoda.get_node_or_null("Tiers")
 		check(tiers != null and tiers.get_child_count() == 3, "three-tier pagoda (%d tiers)" % (tiers.get_child_count() if tiers else 0))

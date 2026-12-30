@@ -16,6 +16,8 @@ static var _skinned_cache: Dictionary = {}
 
 var _world: Node3D
 var _player: Node3D
+var _queue: Array = []
+var _queue_armed := false
 var dressed_roots := 0
 var dressed_surfaces := 0
 
@@ -68,7 +70,31 @@ func _on_node_added(n: Node) -> void:
 	if n.has_meta(META_QUEUED):
 		return
 	n.set_meta(META_QUEUED, true)
-	call_deferred("_resolve_added", n)
+	_enqueue("added", n)
+
+func _enqueue(kind: String, node: Node) -> void:
+	if not is_instance_valid(node):
+		return
+	_queue.append([kind, node])
+	if not _queue_armed:
+		_queue_armed = true
+		call_deferred("_drain_queue")
+
+func _drain_queue() -> void:
+	_queue_armed = false
+	var batch := _queue
+	_queue = []
+	for item in batch:
+		var node: Variant = item[1]
+		if not is_instance_valid(node):
+			continue
+		if str(item[0]) == "added":
+			_resolve_added(node)
+		else:
+			_process_root(node)
+	if not _queue.is_empty() and not _queue_armed:
+		_queue_armed = true
+		call_deferred("_drain_queue")
 
 func _resolve_added(n: Node) -> void:
 	if not is_instance_valid(n):
@@ -106,7 +132,7 @@ func _request(root: Node) -> void:
 	if root.has_meta(META_QUEUED):
 		return
 	root.set_meta(META_QUEUED, true)
-	call_deferred("_process_root", root)
+	_enqueue("root", root)
 
 func _process_root(root: Node) -> void:
 	if not is_instance_valid(root):
@@ -122,7 +148,8 @@ func _process_root(root: Node) -> void:
 		var tries := int(root.get_meta(META_TRIES, 0))
 		if tries < RETRY_LIMIT:
 			root.set_meta(META_TRIES, tries + 1)
-			call_deferred("_process_root", root)
+			root.set_meta(META_QUEUED, true)
+			_enqueue("root", root)
 		return
 	if root.has_meta(META_TRIES):
 		root.remove_meta(META_TRIES)
@@ -166,13 +193,23 @@ func _dress_meshes(meshes: Array) -> int:
 				if src is BaseMaterial3D:
 					tint = (src as BaseMaterial3D).albedo_color
 			var kind := _kind_for_surface(src, src_name, tint)
-			mi.set_surface_override_material(i, _material(kind, tint, _surface_is_skinned(mi, mesh, i)))
+			var skinned := _surface_is_skinned(mi, mesh, i)
+			var mat: Material
+			if ov is BaseMaterial3D:
+				# Owner-tinted override (e.g. an NPC's robe colour): dress it but keep the
+				# owner's exact albedo colour instead of the mean-corrected library albedo.
+				mat = _owner_material(kind, tint, skinned)
+			else:
+				mat = _material(kind, tint, skinned)
+			mi.set_surface_override_material(i, mat)
 			changed += 1
 	return changed
 
 func _is_protected(base_mat: Material, ov: Material, src: Material) -> bool:
 	if ov != null:
 		if ov is ShaderMaterial:
+			return true
+		if _is_library_material(ov):
 			return true
 		if not ov.get_meta_list().is_empty():
 			return true
@@ -190,6 +227,19 @@ func _is_protected(base_mat: Material, ov: Material, src: Material) -> bool:
 		if m is BaseMaterial3D and (m as BaseMaterial3D).transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
 			return true
 	return false
+
+static func _is_library_material(m: Material) -> bool:
+	if not (m is BaseMaterial3D):
+		return false
+	if (m as BaseMaterial3D).albedo_texture == null:
+		return false
+	var n := String(m.resource_name)
+	if n == "":
+		return false
+	for kind in Materials.KINDS:
+		if n.begins_with(String(kind) + "_"):
+			return true
+	return n.ends_with("_skinned")
 
 func _name_is_effect(material_name: String) -> bool:
 	return material_name.to_lower().begins_with("emit_") or "_emit_" in material_name.to_lower()
@@ -230,6 +280,23 @@ static func _material(kind: String, tint: Color, skinned: bool) -> Material:
 		return base
 	m.normal_scale *= 0.55
 	m.resource_name = String(base.resource_name) + "_skinned"
+	_skinned_cache[key] = m
+	return m
+
+static func _owner_material(kind: String, tint: Color, skinned: bool) -> Material:
+	var key := "owner|%s|%.4f,%.4f,%.4f,%.4f|%s" % [kind, tint.r, tint.g, tint.b, tint.a, skinned]
+	if _skinned_cache.has(key):
+		return _skinned_cache[key]
+	var base := Materials.get_material(kind, tint, false, 1.0) as BaseMaterial3D
+	if base == null:
+		return Materials.get_material(kind, tint, false, 1.0)
+	var m := base.duplicate() as BaseMaterial3D
+	if m == null:
+		return base
+	m.albedo_color = tint
+	if skinned:
+		m.normal_scale *= 0.55
+	m.resource_name = String(base.resource_name) + ("_owner_skinned" if skinned else "_owner")
 	_skinned_cache[key] = m
 	return m
 

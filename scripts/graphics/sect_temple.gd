@@ -183,7 +183,7 @@ func _build_pagoda() -> void:
 	var p := pagoda_position
 	var gy := p.y
 	var holder := Node3D.new()
-	holder.name = "Pagoda"
+	holder.name = "PagodaTower"
 	holder.position = p
 	holder.set_meta("tiers", PAGODA_TIERS)
 	add_child(holder)
