@@ -15,6 +15,9 @@ var main_col: VBoxContainer
 var settings_col: Control
 var settings_panel: SettingsPanel
 var resume_button: Button
+var save_button: Button
+var load_button: Button
+var save_slots: SaveSlots
 var sliders := {}
 var local_settings := {"master": 1.0, "sfx": 1.0, "music": 1.0, "ambience": 1.0, "ui": 1.0, "mouse_sensitivity": 1.0, "fov": 50.0}
 var _mouse_before := Input.MOUSE_MODE_VISIBLE
@@ -36,6 +39,8 @@ func _ready() -> void:
 	main_col.add_theme_constant_override("separation", 8)
 	col.add_child(main_col)
 	resume_button = _menu_button(main_col, "Resume", resume, Vector2(0, 36))
+	save_button = _menu_button(main_col, "Save Game", open_save, Vector2(0, 36))
+	load_button = _menu_button(main_col, "Load Game", open_load, Vector2(0, 36))
 	_menu_button(main_col, "Settings", show_settings.bind(true), Vector2(0, 36))
 	if ResourceLoader.exists(TITLE_SCENE):
 		_menu_button(main_col, "Quit to Title", quit_to_title, Vector2(0, 36))
@@ -49,6 +54,12 @@ func _ready() -> void:
 	for k in ["master", "sfx", "music", "ambience", "ui", "mouse_sensitivity", "fov"]:
 		if settings_panel.sliders.has(k):
 			sliders[k] = settings_panel.sliders[k]
+	save_slots = SaveSlots.new()
+	save_slots.name = "SaveSlots"
+	save_slots.visible = false
+	root.add_child(save_slots)
+	save_slots.slot_chosen.connect(_on_slot_chosen)
+	save_slots.closed.connect(_on_slots_closed)
 	visible = false
 	var st := Game.state()
 	if st and "settings" in st:
@@ -118,6 +129,45 @@ func _on_settings_closed() -> void:
 	if visible:
 		_focus_default.call_deferred()
 
+func open_save() -> void:
+	if save_slots == null:
+		return
+	main_col.visible = false
+	save_slots.open("save")
+
+func open_load() -> void:
+	if save_slots == null:
+		return
+	main_col.visible = false
+	save_slots.open("load")
+
+func _on_slots_closed() -> void:
+	if save_slots != null:
+		save_slots.visible = false
+	main_col.visible = true
+	if visible:
+		_focus_default.call_deferred()
+
+func _on_slot_chosen(slot: String, mode: String) -> void:
+	var st := Game.state()
+	if mode == "save":
+		if st != null and st.has_method("save_game") and bool(st.call("save_game", slot)):
+			save_slots.close()
+		elif save_slots != null:
+			save_slots.show_error("Could not save here.")
+		return
+	if st == null or not st.has_method("load_game"):
+		return
+	visible = false
+	get_tree().paused = false
+	if bool(st.call("load_game", slot)):
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	else:
+		get_tree().paused = true
+		visible = true
+		if save_slots != null:
+			save_slots.show_error("That save could not be read.")
+
 func _focus_default() -> void:
 	if resume_button != null and is_instance_valid(resume_button) and resume_button.visible and main_col.visible:
 		resume_button.grab_focus()
@@ -137,6 +187,8 @@ func _input(event: InputEvent) -> void:
 	if not (event is InputEventKey and event.pressed and not event.echo):
 		return
 	if settings_panel != null and settings_panel.visible and settings_panel.is_capturing():
+		return
+	if save_slots != null and save_slots.visible:
 		return
 	var esc: bool = event.keycode == KEY_ESCAPE
 	if not (esc or event.is_action_pressed("pause")):
