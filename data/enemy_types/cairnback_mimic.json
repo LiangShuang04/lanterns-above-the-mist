@@ -1,0 +1,79 @@
+{
+  "id": "cairnback_mimic",
+  "name": "Cairnback Mimic",
+  "faction": "beast",
+  "tier": 2,
+  "behaviour": "ambusher",
+  "description": "A trail cairn of the stone-lantern sect that drank mountain spirit energy until its stacked boulders began to breathe. It waits where pilgrims once stacked stones for luck, shifting its facets to match the cliff behind it, and the thin jade light in its crevices is the only warning that it was never a cairn at all.",
+  "health": 150,
+  "damage": 15,
+  "move_speed": 4,
+  "sight_range": 16,
+  "attack_range": 1.9,
+  "attack_cooldown": 1.6,
+  "windup": 0.9,
+  "pack_size": [1, 2],
+  "spawn": {
+    "groups": 1,
+    "where": ["ruin", "open"]
+  },
+  "body": {
+    "build": "cairnback_mimic",
+    "height": 1.4,
+    "color": "#6b7061",
+    "accent": "#33f28c",
+    "features": [
+      "four irregular rounded boulders stacked like a pilgrim's trail cairn, each face subtly re-cut to mirror the cliff",
+      "thin uneven cracks of jade spirit-light along the crevices and two small mismatched eyes under the cap boulder",
+      "a broken stone-lantern fragment of the sect embedded tipped-over on top",
+      "clumps of rubble for legs that could fold away under the pile",
+      "a gold heart-stone wedged in a front crevice, hooded by a stone chip"
+    ]
+  },
+  "loot": [
+    {"id": "twisted_scrap_metal", "chance": 0.5, "count": [1, 3]},
+    {"id": "broken_bottle_glass", "chance": 0.35, "count": [1, 2]},
+    {"id": "tarnished_brass_candlestick", "chance": 0.15, "count": [1, 1]}
+  ],
+  "weak_point": {
+    "part": "weak_point",
+    "multiplier": 2.0,
+    "exposed": "always"
+  },
+  "attacks": [
+    {
+      "name": "slam",
+      "windup": 0.9,
+      "active": 0.25,
+      "recover": 0.9,
+      "damage": 18,
+      "range": 2.4,
+      "telegraph": "The whole stack leans back until jade light spills from every crevice, then its upper slabs crash down in a ring of dust and stone chips.",
+      "counter": "The slabs fall straight down and nowhere else: step inside its shadow as the stack rears, then strike the heart-stone while the stack hauls itself upright."
+    },
+    {
+      "name": "shard_volley",
+      "windup": 0.7,
+      "active": 0.15,
+      "recover": 0.7,
+      "damage": 10,
+      "range": 7.0,
+      "telegraph": "Its facets grind apart with a dry rasp and three floating shards rise from its flank, trembling with jade light, before they shoot forward.",
+      "counter": "The shards only travel in a narrow fan: one sidestep between them, then close in while it grinds new facets loose."
+    },
+    {
+      "name": "crumble_dash",
+      "windup": 1.4,
+      "active": 0.5,
+      "recover": 1.1,
+      "damage": 22,
+      "range": 6.5,
+      "telegraph": "Tiny fissures spread across its surface, catching the light for a beat, then the whole cairn collapses forward and surges down a lane of glowing cracks.",
+      "counter": "Leave the cracked lane before the light flares; the surge runs straight for one breath, and the scattered slabs leave the heart-stone bare on the ground."
+    }
+  ],
+  "death_fx": "cairnback_mimic",
+  "element": "metal",
+  "weakness": "wood",
+  "quirk": "mimic"
+}

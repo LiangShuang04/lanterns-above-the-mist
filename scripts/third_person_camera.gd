@@ -3,11 +3,13 @@ extends Node3D
 const SENSITIVITY := 0.0025
 const WORLD_MASK := 3  # layer 1 world (terrain, ruins, props), layer 2 enemies
 const MIN_DISTANCE := 0.85
+const OPTIONS_PATH := "res://scripts/settings/options.gd"
 var yaw := 0.0
 var pitch := deg_to_rad(20.0)
 var max_length := 6.7
 var distance := 0.0
 var excluded_rids: Array[RID] = []
+var options_script = null
 @onready var player: CharacterBody3D = get_parent()
 @onready var arm: SpringArm3D = $SpringArm3D
 @onready var hint_label: Label = $HUD/Hint
@@ -23,6 +25,8 @@ func _ready() -> void:
 	arm.collision_mask = WORLD_MASK
 	arm.set_process_internal(false)
 	arm.set_physics_process_internal(false)
+	if ResourceLoader.exists(OPTIONS_PATH):
+		options_script = load(OPTIONS_PATH)
 	_collect_exclusions()
 	_update_rotation()
 	_style_hint()
@@ -47,9 +51,30 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventKey and event.keycode == KEY_ESCAPE and event.pressed:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		yaw -= event.relative.x * SENSITIVITY
-		pitch = clampf(pitch + event.relative.y * SENSITIVITY, deg_to_rad(-10.0), deg_to_rad(60.0))
-		_update_rotation()
+		_apply_look(event.relative)
+
+func _apply_look(relative: Vector2) -> void:
+	var scale := SENSITIVITY * _mouse_sensitivity()
+	yaw -= relative.x * scale
+	var dy := relative.y * scale
+	if _invert_y():
+		dy = -dy
+	pitch = clampf(pitch + dy, deg_to_rad(-10.0), deg_to_rad(60.0))
+	_update_rotation()
+
+func _mouse_sensitivity() -> float:
+	var value := 1.0
+	var st := Game.state()
+	if st and "settings" in st:
+		var settings = st.get("settings")
+		if settings is Dictionary:
+			value = float(settings.get("mouse_sensitivity", 1.0))
+	return maxf(0.0, value)
+
+func _invert_y() -> bool:
+	if options_script == null or not options_script.has_method("invert_y"):
+		return false
+	return bool(options_script.invert_y())
 
 ## Every rendered frame, following the player's interpolated position: physics runs at 60 Hz,
 ## the screen faster, and following the raw physics position made the view judder.

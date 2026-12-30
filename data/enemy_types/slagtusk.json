@@ -1,0 +1,79 @@
+{
+  "id": "slagtusk",
+  "name": "Slagtusk",
+  "faction": "beast",
+  "tier": 2,
+  "behaviour": "rusher",
+  "element": "earth",
+  "weakness": "water",
+  "quirk": "territorial",
+  "description": "A slate-hided boar of the high passes whose hide has fused into plates of glossy obsidian, blacker on each beast that has survived more winters. It guards its rubble wallows with a head-low charge, and the molten gland under its jaw is the one seam the plate never closed.",
+  "health": 150,
+  "damage": 15,
+  "move_speed": 5,
+  "sight_range": 22,
+  "attack_range": 2.4,
+  "attack_cooldown": 2.2,
+  "windup": 1.0,
+  "pack_size": [2, 3],
+  "spawn": {
+    "groups": 2,
+    "where": ["ruin", "open"]
+  },
+  "body": {
+    "build": "slagtusk",
+    "height": 1.5,
+    "color": "#2b2420",
+    "accent": "#ff9a2e",
+    "features": [
+      "obsidian dorsal slab cracked along the spine, a mane of soot bristles breaking through the seam",
+      "glossy obsidian shelves over the shoulders and haunches",
+      "stone-scarred snout smoldering through both nostrils",
+      "ivory tusks threaded with molten veins",
+      "molten gland tucked under the jaw behind a cracked stone collar"
+    ]
+  },
+  "loot": [
+    {"id": "preserved_rat_meat", "chance": 0.8, "count": [1, 2]},
+    {"id": "bone_lockpick", "chance": 0.3, "count": [1, 1]},
+    {"id": "murky_tincture", "chance": 0.2, "count": [1, 1]}
+  ],
+  "weak_point": {
+    "part": "weak_point",
+    "multiplier": 2.0,
+    "exposed": "after:molten_rush"
+  },
+  "attacks": [
+    {
+      "name": "molten_rush",
+      "windup": 1.0,
+      "active": 0.5,
+      "recover": 0.9,
+      "damage": 22,
+      "range": 6.5,
+      "telegraph": "It drops its head until the brow plate scrapes the dirt, the veins along its tusks brightening from coal-dim to forge-orange; the ground under its forehooves trembles and a scorched lane opens in the dust ahead.",
+      "counter": "The rush runs dead straight for six metres: one lateral dodge as the veins flare leaves it trampling empty air, its throat gland bared through the recovery."
+    },
+    {
+      "name": "tusk_gore",
+      "windup": 0.45,
+      "active": 0.15,
+      "recover": 0.5,
+      "damage": 15,
+      "range": 2.4,
+      "telegraph": "It hooks its head sideways and up, heat-haze shimmering off the tusks, ember eyes fixing on the nearest throat.",
+      "counter": "A short upward hook with no follow-through: step inside the arc against its shoulder and neither tusk can be brought to bear."
+    },
+    {
+      "name": "fault_stomp",
+      "windup": 0.9,
+      "active": 0.25,
+      "recover": 0.8,
+      "damage": 18,
+      "range": 3.5,
+      "telegraph": "It rears until the plates along its belly show, forehooves glowing like coals, then slams them down together; a ring of split stone races outward from the impact.",
+      "counter": "The ring crawls and cannot climb: hop the cracked stone as it passes, then strike the gland while it steadies itself on all fours."
+    }
+  ],
+  "death_fx": "slagtusk"
+}
