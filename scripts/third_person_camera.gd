@@ -13,6 +13,7 @@ func _ready() -> void:
 	# moved in _process, so the engine must not interpolate it a second time
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	global_position = player.global_position + Vector3.UP * 1.5
+	arm.collision_mask = 0xFFFFFFFF
 	arm.add_excluded_object(player.get_rid())
 	_update_rotation()
 	_style_hint()
@@ -34,6 +35,7 @@ func _process(delta: float) -> void:
 	var target := player.get_global_transform_interpolated().origin + Vector3.UP * 1.5
 	global_position = global_position.lerp(target, 1.0 - exp(-12.0 * delta))
 	_update_rotation()
+	_resolve_camera_collision()
 	hint_label.visible = Input.mouse_mode != Input.MOUSE_MODE_CAPTURED
 
 func _update_rotation() -> void:
@@ -56,3 +58,16 @@ func _style_hint() -> void:
 	hint_label.add_theme_constant_override("shadow_outline_size", 6)
 	hint_label.add_theme_constant_override("shadow_offset_x", 0)
 	hint_label.add_theme_constant_override("shadow_offset_y", 1)
+
+## Resolve after interpolation, not only at the spring arm's physics tick.
+func _resolve_camera_collision() -> void:
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = arm.shape
+	query.collision_mask = 0xFFFFFFFF
+	query.exclude = [player.get_rid()]
+	query.transform = Transform3D(Basis.IDENTITY, global_position)
+	query.motion = global_basis.z * arm.spring_length
+	query.margin = 0.03
+	var fractions := get_world_3d().direct_space_state.cast_motion(query)
+	var distance := maxf(0.0, arm.spring_length * fractions[0] - arm.margin)
+	camera.global_position = global_position + global_basis.z * distance
