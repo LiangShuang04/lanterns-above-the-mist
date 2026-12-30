@@ -46,7 +46,9 @@ func _ready() -> void:
 		_box($Boundaries, Vector3(x, 4, 0), Vector3(1, 16, 122))
 	for z in [-60.5, 60.5]:
 		_box($Boundaries, Vector3(0, 4, z), Vector3(122, 16, 1))
-	Dressing.scatter(self, terrain, ruin_rects)
+	var blockers := Dressing.scatter(self, terrain, ruin_rects)
+	Dressing.bake_contact_shade(terrain, ruin_rects, blockers)
+	terrain.data.update_maps(Terrain3DRegion.TYPE_COLOR)
 	Dressing.far_ridges(self)
 	Dressing.dust(player)
 	add_child(Ambience.new())

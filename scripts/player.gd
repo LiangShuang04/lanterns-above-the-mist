@@ -12,7 +12,7 @@ var phase := 0.0
 var walk := 0.0
 var last_cos := 1.0
 var time := 0.0
-var step_player := AudioStreamPlayer3D.new()
+var steps: Pool
 var rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
@@ -28,9 +28,12 @@ func _ready() -> void:
 	for n in parts:
 		parts[n].set_meta("rest", parts[n].transform)
 	_dress(body)
-	step_player.unit_size = 4.0
-	step_player.volume_db = -10.0
-	add_child(step_player)
+	# four footstep voices, so a step never cuts off the one before it
+	steps = Pool.new(func():
+		var a := AudioStreamPlayer3D.new()
+		a.unit_size = 4.0
+		return a, 4)
+	add_child(steps)
 
 func _physics_process(delta: float) -> void:
 	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
@@ -75,10 +78,11 @@ func _animate(delta: float, moved: float) -> void:
 	body.position.y = -absf(s) * 0.03 * b
 	# a footstep at each contact
 	if signf(c) != signf(last_cos) and b > 0.4 and not Ambience.steps.is_empty():
-		step_player.stream = Ambience.steps[rng.randi() % Ambience.steps.size()]
-		step_player.pitch_scale = rng.randf_range(0.92, 1.08)
-		step_player.volume_db = -10.0 + rng.randf_range(-2.0, 2.0)
-		step_player.play()
+		var voice := steps.take() as AudioStreamPlayer3D
+		voice.stream = Ambience.steps[rng.randi() % Ambience.steps.size()]
+		voice.pitch_scale = rng.randf_range(0.92, 1.08)
+		voice.volume_db = -10.0 + rng.randf_range(-2.0, 2.0)
+		voice.play()
 	last_cos = c
 
 func _pose(n: String, rot: Vector3) -> void:

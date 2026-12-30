@@ -5,6 +5,7 @@ extends Node
 ## footsteps that the player triggers at each foot contact.
 
 const RATE := 22050
+const CACHE := "user://audio_cache_v1/%s.res"  # bump v1 when the synthesis changes
 static var steps: Array[AudioStreamWAV] = []
 
 var wind := AudioStreamPlayer.new()
@@ -17,12 +18,12 @@ var t := 0.0
 func _ready() -> void:
 	rng.seed = 11
 	AudioServer.set_bus_volume_db(0, linear_to_db(0.5))
-	wind.stream = _wind_loop(8.0, 7)
+	wind.stream = cached("wind", func(): return _wind_loop(8.0, 7))
 	wind.volume_db = -14.0
-	gust.stream = _wind_loop(11.0, 8, 0.6)
+	gust.stream = cached("gust", func(): return _wind_loop(11.0, 8, 0.6))
 	gust.volume_db = -30.0
 	gust.pitch_scale = 1.35
-	creak.stream = _creak()
+	creak.stream = cached("creak", func(): return _creak())
 	creak.unit_size = 25.0
 	creak.volume_db = -8.0
 	for p in [wind, gust, creak]:
@@ -31,7 +32,7 @@ func _ready() -> void:
 	gust.play()
 	if steps.is_empty():
 		for k in 5:
-			steps.append(_step(k))
+			steps.append(cached("step%d" % k, func(): return _step(k)))
 
 func _process(delta: float) -> void:
 	t += delta
@@ -47,6 +48,18 @@ func _process(delta: float) -> void:
 			creak.global_position = cam.global_position + Vector3(cos(a), 0.3, sin(a)) * rng.randf_range(15, 35)
 			creak.pitch_scale = rng.randf_range(0.8, 1.15)
 			creak.play()
+
+## Sounds are synthesised once, then loaded from the user cache on later starts.
+static func cached(name: String, make: Callable) -> AudioStreamWAV:
+	var path := CACHE % name
+	if ResourceLoader.exists(path):
+		var s := ResourceLoader.load(path) as AudioStreamWAV
+		if s:
+			return s
+	var w: AudioStreamWAV = make.call()
+	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+	ResourceSaver.save(w, path)
+	return w
 
 static func _wav(data: PackedFloat32Array, loop: bool) -> AudioStreamWAV:
 	var bytes := PackedByteArray()

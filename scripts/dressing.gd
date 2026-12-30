@@ -64,38 +64,61 @@ static func paint_ground(terrain: Terrain3D, rects: Array[Rect2]) -> void:
 				terrain.data.set_control_overlay_id(p, 1)
 				terrain.data.set_control_blend(p, stony)
 
+## Light baking: contact shade (sky occlusion) round every ruin and solid prop is computed
+## once and stored in the terrain's colour map, so the ground darkens at the foot of things
+## at every distance, also where the screen-space AO fades out.
+static func bake_contact_shade(terrain: Terrain3D, rects: Array[Rect2], blockers: Array[Vector3]) -> void:
+	var dark := {}
+	var touch := func(x: int, z: int, v: float) -> void:
+		var k := Vector2i(x, z)
+		dark[k] = maxf(dark.get(k, 0.0), v)
+	for r in rects:
+		var reach := 1.2 + 0.25 * maxf(r.size.x, r.size.y)
+		var g := r.grow(reach)
+		for x in range(floori(g.position.x), ceili(g.end.x) + 1):
+			for z in range(floori(g.position.y), ceili(g.end.y) + 1):
+				var d := dist_to_rect(Vector2(x, z), r)
+				touch.call(x, z, 0.38 * pow(1.0 - clampf(d / reach, 0.0, 1.0), 2.0))
+	for b in blockers:
+		var reach := b.z * 1.6 + 0.6
+		for x in range(floori(b.x - reach), ceili(b.x + reach) + 1):
+			for z in range(floori(b.y - reach), ceili(b.y + reach) + 1):
+				var d := maxf(0.0, Vector2(x, z).distance_to(Vector2(b.x, b.y)) - b.z * 0.6)
+				touch.call(x, z, 0.30 * pow(1.0 - clampf(d / reach, 0.0, 1.0), 2.0))
+	for k in dark:
+		var p := Vector3(k.x, 0, k.y)
+		if absf(p.x) >= 64 or absf(p.z) >= 64:
+			continue
+		var c := terrain.data.get_color(p)
+		var v: float = 1.0 - dark[k]
+		terrain.data.set_color(p, Color(c.r * v, c.g * v, c.b * v, c.a))
+
 # ---------------------------------------------------------------- ruins
 
 static func ruin_material() -> Material:
-	var path := TEX % ["concrete_wall_008", "concrete_wall_008", "diff", "jpg"]
-	if not ResourceLoader.exists(path):
+	var path := "res://assets/polyhaven/textures/trim_ruin/trim_ruin_%s.png"
+	if not ResourceLoader.exists(path % "diff"):
 		var m := StandardMaterial3D.new()
 		m.albedo_color = Color(0.46, 0.45, 0.42)
 		m.roughness = 0.95
 		return m
 	var s := ShaderMaterial.new()
 	s.shader = load("res://shaders/ruin.gdshader")
-	s.set_shader_parameter("albedo_tex", load(path))
-	s.set_shader_parameter("normal_tex", load(TEX % ["concrete_wall_008", "concrete_wall_008", "nor_gl", "jpg"]))
-	s.set_shader_parameter("arm_tex", load(TEX % ["concrete_wall_008", "concrete_wall_008", "arm", "jpg"]))
+	s.set_shader_parameter("albedo_tex", load(path % "diff"))
+	s.set_shader_parameter("normal_tex", load(path % "nor_gl"))
+	s.set_shader_parameter("arm_tex", load(path % "arm"))
 	s.set_shader_parameter("metres", 2.7)
 	s.set_shader_parameter("tint", Color(0.80, 0.77, 0.72))
 	return s
 
-static func rust_material() -> Material:
-	var m := StandardMaterial3D.new()
-	var path := TEX % ["rusty_metal_02", "rusty_metal_02", "diff", "jpg"]
-	if ResourceLoader.exists(path):
-		m.albedo_texture = load(path)
-		m.normal_enabled = true
-		m.normal_texture = load(TEX % ["rusty_metal_02", "rusty_metal_02", "nor_gl", "jpg"])
-		m.uv1_triplanar = true
-		m.uv1_world_triplanar = true
-		m.uv1_scale = Vector3.ONE * 4.0
-	m.albedo_color = Color(0.55, 0.36, 0.25)
-	m.roughness = 0.8
-	m.metallic = 0.3
-	return m
+## Level of detail + mesh quantisation for generated meshes: meshoptimizer (inside Godot)
+## builds the LOD chain, and the vertices are stored compressed (16-bit positions relative to
+## the bounding box, octahedral normals and tangents, 16-bit UVs).
+static func _lod_mesh(st: SurfaceTool) -> ArrayMesh:
+	var im := ImporterMesh.new()
+	im.add_surface(Mesh.PRIMITIVE_TRIANGLES, st.commit_to_arrays(), [], {}, null, "", Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES)
+	im.generate_lods(25.0, 60.0, [])
+	return im.get_mesh()
 
 ## Replaces the plain box with a broken slab of the same footprint: a jagged, stepped top,
 ## chipped surfaces, rebar sticking out, rubble at the foot. The collision box is untouched.
@@ -160,10 +183,38 @@ static func dress_ruin(body: StaticBody3D, size: Vector3, pillar: bool, mat: Mat
 				var c: Vector3 = grid[j + 1][i + 1]
 				var d: Vector3 = grid[j + 1][i]
 				for q in [a, c, b, a, d, c]:
+					st.set_color(Color(0, 0, 0))
+					st.set_uv(Vector2(q.dot(u), q.dot(v)))
 					st.add_vertex(q)
+	# rebar sticking out of the broken top, built into the same mesh (vertex colour red = rust
+	# in the trim sheet), so the ruin stays one draw call
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77 + index
+	var bar := CylinderMesh.new()
+	bar.top_radius = 0.009
+	bar.bottom_radius = 0.009
+	bar.radial_segments = 6
+	bar.rings = 1
+	bar.cap_top = true
+	bar.cap_bottom = false
+	for k in (1 if pillar else rng.randi_range(3, 6)):
+		var x := rng.randf_range(-half.x * 0.85, half.x * 0.85)
+		var z := rng.randf_range(-half.z * 0.5, half.z * 0.5)
+		var len := rng.randf_range(0.25, 0.75)
+		bar.height = len
+		var xf := Transform3D(Basis.from_euler(Vector3(rng.randf_range(-0.45, 0.45), rng.randf() * TAU, rng.randf_range(-0.45, 0.45))), Vector3(x, top.call(x, z) + len * 0.45, z))
+		var arr := bar.get_mesh_arrays()
+		var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var uvs: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV]
+		for i in arr[Mesh.ARRAY_INDEX]:
+			st.set_color(Color(1, 0, 0))
+			st.set_uv(uvs[i])
+			st.add_vertex(xf * verts[i])
 	st.generate_normals()
+	st.index()
+	st.generate_tangents()
 	var mi := MeshInstance3D.new()
-	mi.mesh = st.commit()
+	mi.mesh = _lod_mesh(st)
 	mi.material_override = mat
 	body.add_child(mi)
 	var ground := terrain.data.get_height(body.position)
@@ -171,27 +222,14 @@ static func dress_ruin(body: StaticBody3D, size: Vector3, pillar: bool, mat: Mat
 	mi.set_instance_shader_parameter("top_y", body.position.y + half.y)
 	mi.set_instance_shader_parameter("shade", 0.82 + 0.06 * (index % 5))
 	mi.set_instance_shader_parameter("warm", 0.8 if index % 3 == 2 else 0.0)
-	# rebar sticking out of the broken top
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 77 + index
-	var rust := rust_material()
-	var bar := CylinderMesh.new()
-	bar.top_radius = 0.009
-	bar.bottom_radius = 0.009
-	bar.radial_segments = 6
-	bar.rings = 1
-	for k in (1 if pillar else rng.randi_range(3, 6)):
-		var x := rng.randf_range(-half.x * 0.85, half.x * 0.85)
-		var z := rng.randf_range(-half.z * 0.5, half.z * 0.5)
-		var len := rng.randf_range(0.25, 0.75)
-		var r := MeshInstance3D.new()
-		var m := bar.duplicate()
-		m.height = len
-		r.mesh = m
-		r.material_override = rust
-		r.position = Vector3(x, top.call(x, z) + len * 0.45, z)
-		r.rotation = Vector3(rng.randf_range(-0.45, 0.45), rng.randf() * TAU, rng.randf_range(-0.45, 0.45))
-		body.add_child(r)
+	# occlusion culling: tall walls hide what stands behind them (inset, below the broken top)
+	if size.y >= 1.8 and maxf(size.x, size.z) >= 2.0:
+		var occ := OccluderInstance3D.new()
+		var box := BoxOccluder3D.new()
+		box.size = Vector3(maxf(0.1, size.x - 0.5), size.y - break_depth - 0.3, maxf(0.1, size.z - 0.5))
+		occ.occluder = box
+		occ.position.y = -(break_depth + 0.3) * 0.5
+		body.add_child(occ)
 	# rubble along the foot, collected into one multimesh later
 	var count := int(10 + (size.x + size.z) * 4.0)
 	for k in count:
@@ -211,52 +249,199 @@ static func dress_ruin(body: StaticBody3D, size: Vector3, pillar: bool, mat: Mat
 
 # ---------------------------------------------------------------- props
 
+static var _mesh_cache := {}
+static var _scene_cache := {}
+
+## Held here: a PackedScene nobody references is freed, and the next load reads the disk again.
 static func _scene(slug: String) -> PackedScene:
+	if _scene_cache.has(slug):
+		return _scene_cache[slug]
+	_scene_cache[slug] = _find_scene(slug)
+	return _scene_cache[slug]
+
+static func _find_scene(slug: String) -> PackedScene:
 	for kind in ["lite", "1k"]:
 		var p := MODELS % [slug, slug, kind]
 		if ResourceLoader.exists(p):
 			return load(p)
 	return null
 
-static func _meshes(scene: PackedScene) -> Array:
+## The meshes of a scan with their transform inside it (cached: each scan is opened once).
+static func _meshes(slug: String) -> Array:
+	if _mesh_cache.has(slug):
+		return _mesh_cache[slug]
 	var out := []
-	var root: Node3D = scene.instantiate()
-	for m in root.find_children("*", "MeshInstance3D", true, false):
-		var x := Transform3D.IDENTITY
-		var node: Node = m
-		while node != root:
-			x = (node as Node3D).transform * x
-			node = node.get_parent()
-		out.append([m.mesh, x])
-	root.free()
+	var scene := _scene(slug)
+	if scene:
+		var root: Node3D = scene.instantiate()
+		for m in root.find_children("*", "MeshInstance3D", true, false):
+			var x := Transform3D.IDENTITY
+			var node: Node = m
+			while node != root:
+				x = (node as Node3D).transform * x
+				node = node.get_parent()
+			out.append([m.mesh, x])
+		root.free()
+	_mesh_cache[slug] = out
 	return out
 
-static func _multimesh(parent: Node, mesh: Mesh, local: Transform3D, xforms: Array, tint := Color(1, 1, 1)) -> void:
-	if xforms.is_empty():
-		return
-	if tint != Color(1, 1, 1):
-		mesh = mesh.duplicate()
+## Batching, frustum culling and LOD for everything scattered: every copy of a mesh goes
+## into a MultiMesh per 16 m cell, so one draw call draws a whole cell, cells outside the
+## view are culled, and each cell picks its own level of detail from the mesh's LODs.
+class Batch:
+	const CELL := 16.0
+	var groups := {}
+
+	## opts: shadow (bool), range (m), foliage (ShaderMaterial or null), impostor (bool)
+	func add(key: String, mesh: Mesh, local: Transform3D, xf: Transform3D, color := Color(1, 1, 1), opts := {}, base := Vector4()) -> void:
+		if not groups.has(key):
+			groups[key] = {"mesh": mesh, "local": local, "xf": [], "color": [], "base": [], "opts": opts}
+		var g: Dictionary = groups[key]
+		g.xf.append(xf)
+		g.color.append(color)
+		g.base.append(base)
+
+	func build(parent: Node) -> void:
+		for key in groups:
+			var g: Dictionary = groups[key]
+			var opts: Dictionary = g.opts
+			var mesh: Mesh = _prepare(g.mesh, opts)
+			var cells := {}
+			for i in g.xf.size():
+				var o: Vector3 = (g.xf[i] as Transform3D).origin
+				var c := Vector2i(floori(o.x / CELL), floori(o.z / CELL))
+				if not cells.has(c):
+					cells[c] = []
+				cells[c].append(i)
+			for c in cells:
+				var idx: Array = cells[c]
+				var mm := MultiMesh.new()
+				mm.transform_format = MultiMesh.TRANSFORM_3D
+				mm.use_colors = true
+				mm.use_custom_data = true
+				mm.mesh = mesh
+				mm.instance_count = idx.size()
+				for k in idx.size():
+					var i: int = idx[k]
+					mm.set_instance_transform(k, g.xf[i] * g.local)
+					mm.set_instance_color(k, g.color[i])
+					mm.set_instance_custom_data(k, Color(g.base[i].x, g.base[i].y, g.base[i].z, g.base[i].w))
+				var mmi := MultiMeshInstance3D.new()
+				mmi.name = "%s_%d_%d" % [key, c.x, c.y]
+				mmi.multimesh = mm
+				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if opts.get("shadow", true) else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				mmi.visibility_range_end = opts.get("range", 90.0)
+				mmi.visibility_range_end_margin = 8.0
+				mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+				parent.add_child(mmi)
+				if opts.get("impostor", false):
+					_impostor_cell(parent, mmi.name, g, idx, opts)
+
+	## Tint per copy through the instance colour; foliage gets the foliage shader.
+	func _prepare(source: Mesh, opts: Dictionary) -> Mesh:
+		var mesh: Mesh = source.duplicate()
 		for s in mesh.get_surface_count():
-			var m: Material = mesh.surface_get_material(s)
-			if m is StandardMaterial3D:
+			var m := mesh.surface_get_material(s) as StandardMaterial3D
+			if m == null:
+				continue
+			if opts.get("foliage") != null:
+				var f: ShaderMaterial = (opts.foliage as ShaderMaterial).duplicate()
+				f.set_shader_parameter("albedo_tex", m.albedo_texture)
+				f.set_shader_parameter("normal_tex", m.normal_texture)
+				mesh.surface_set_material(s, f)
+			else:
 				m = m.duplicate()
-				m.albedo_color = m.albedo_color * tint
+				m.vertex_color_use_as_albedo = true
 				mesh.surface_set_material(s, m)
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = mesh
-	mm.instance_count = xforms.size()
-	for i in xforms.size():
-		mm.set_instance_transform(i, xforms[i] * local)
-	var mmi := MultiMeshInstance3D.new()
-	mmi.multimesh = mm
-	parent.add_child(mmi)
+		return mesh
+
+	## Billboard impostors: past 30 m a shrub is one camera-facing card painted from the
+	## real shrub (see Dressing.impostor_texture), 2 triangles instead of thousands.
+	func _impostor_cell(parent: Node, name: String, g: Dictionary, idx: Array, opts: Dictionary) -> void:
+		var card: Array = opts.impostor_card  # [QuadMesh, height offset]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.mesh = card[0]
+		mm.instance_count = idx.size()
+		for k in idx.size():
+			var i: int = idx[k]
+			var xf: Transform3D = g.xf[i]
+			var s := xf.basis.get_scale().x
+			mm.set_instance_transform(k, Transform3D(Basis().scaled(Vector3.ONE * s), xf.origin))
+			mm.set_instance_color(k, g.color[i])
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = name + "_far"
+		mmi.multimesh = mm
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mmi.visibility_range_begin = opts.get("range", 30.0) - 2.0
+		mmi.visibility_range_begin_margin = 4.0
+		mmi.visibility_range_end = 140.0
+		mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		parent.add_child(mmi)
+
+## Paints one shrub variant once into a texture with an orthographic camera (albedo only,
+## the card is lit in the scene like the real shrub). Returns [card mesh, viewport].
+static func impostor_card(world: Node, mesh: Mesh, local: Transform3D, centre: Vector3) -> Array:
+	var aabb: AABB = local * mesh.get_aabb()
+	var side := maxf(aabb.size.x, maxf(aabb.size.y, aabb.size.z)) * 1.04
+	var vp := SubViewport.new()
+	vp.size = Vector2i(256, 256)
+	vp.transparent_bg = true
+	vp.own_world_3d = true
+	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	var env := Environment.new()
+	env.background_mode = Environment.BG_CLEAR_COLOR
+	var we := WorldEnvironment.new()
+	we.environment = env
+	vp.add_child(we)
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.transform = local
+	for s in mesh.get_surface_count():
+		var src := mesh.surface_get_material(s) as StandardMaterial3D
+		if src:
+			var m: StandardMaterial3D = src.duplicate()
+			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			mi.set_surface_override_material(s, m)
+	vp.add_child(mi)
+	var cam := Camera3D.new()
+	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+	cam.size = side
+	cam.position = Vector3(aabb.get_center().x, aabb.position.y + side * 0.5, aabb.end.z + 5.0)
+	cam.near = 0.1
+	cam.far = 20.0 + aabb.size.z
+	vp.add_child(cam)
+	world.add_child(vp)
+	var quad := QuadMesh.new()
+	quad.size = Vector2(side, side)
+	quad.center_offset = Vector3(0, side * 0.5 + (aabb.position.y - centre.y), 0)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = vp.get_texture()
+	mat.vertex_color_use_as_albedo = true
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	mat.alpha_scissor_threshold = 0.45
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
+	mat.billboard_keep_scale = true
+	mat.backlight_enabled = true
+	mat.backlight = Color(0.35, 0.28, 0.12)
+	mat.roughness = 1.0
+	quad.material = mat
+	return [quad, vp]
+
+## Tree shading for the shrubs and weeds: wind sway rising with height, normals pushed out
+## from the middle of the bush so it shades as one volume, light through the leaves.
+static func foliage_material() -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/foliage.gdshader")
+	return m
 
 class Placer:
 	var terrain: Terrain3D
 	var rects: Array[Rect2]
 	var rng := RandomNumberGenerator.new()
 	var solid: Array[Vector3] = []  # x, z, radius of props that block the player
+	var shade: Array[Vector3] = []  # x, z, radius of everything that darkens the ground (light bake)
 
 	## Solid props stay away from the start (the tests walk 10 m from it), from every ruin
 	## (the tests walk up to the nearest one), from the walls and from each other.
@@ -287,6 +472,7 @@ class Placer:
 			var p := Vector2(rng.randf_range(-55, 55), rng.randf_range(-55, 55)) if near == Vector2.INF else near + Vector2(rng.randfn(0, spread), rng.randfn(0, spread))
 			if free_for_solid(p, radius):
 				solid.append(Vector3(p.x, p.y, radius))
+				shade.append(Vector3(p.x, p.y, radius))
 				return p
 		return Vector2.INF
 
@@ -310,42 +496,35 @@ class Placer:
 			b = b * Basis(Vector3.RIGHT, tilt)
 		return Transform3D(b.scaled(Vector3.ONE * scale), ground(p, sink))
 
-static func _place(parent: Node, scene: PackedScene, xf: Transform3D, collider: Shape3D = null, shape_offset := Vector3.ZERO, tint := Color(1, 1, 1)) -> Node3D:
-	var root: Node3D
+## A scanned prop: its meshes go into the batch; if it blocks the player it gets a bare
+## collision body (no visual node of its own).
+static func _place(parent: Node, B: Batch, slug: String, xf: Transform3D, collider: Shape3D = null, shape_offset := Vector3.ZERO, tint := Color(1, 1, 1), opts := {}) -> void:
+	var meshes := _meshes(slug)
+	for i in meshes.size():
+		B.add("%s%d" % [slug, i], meshes[i][0], meshes[i][1], xf, tint, opts)
 	if collider:
-		root = StaticBody3D.new()
+		var body := StaticBody3D.new()
 		var cs := CollisionShape3D.new()
 		cs.shape = collider
 		cs.position = shape_offset
-		root.add_child(cs)
-	else:
-		root = Node3D.new()
-	root.transform = xf
-	var inst := scene.instantiate()
-	root.add_child(inst)
-	if tint != Color(1, 1, 1):
-		for mi in inst.find_children("*", "MeshInstance3D", true, false):
-			for i in mi.mesh.get_surface_count():
-				var m := mi.mesh.surface_get_material(i) as StandardMaterial3D
-				if m:
-					m = m.duplicate()
-					m.albedo_color = m.albedo_color * tint
-					mi.set_surface_override_material(i, m)
-	parent.add_child(root)
-	return root
+		body.add_child(cs)
+		body.transform = xf
+		parent.add_child(body)
 
-static func scatter(world: Node3D, terrain: Terrain3D, rects: Array[Rect2]) -> void:
+static func scatter(world: Node3D, terrain: Terrain3D, rects: Array[Rect2]) -> Array[Vector3]:
 	var props := Node3D.new()
 	props.name = "Props"
 	world.add_child(props)
+	var B := Batch.new()
 	var P := Placer.new()
 	P.terrain = terrain
 	P.rects = rects
 	P.rng.seed = 2024
 	var rng := P.rng
+	var stone := {"shadow": false, "range": 45.0}
+	var rock_meshes := _meshes("rock_07")
 	# many small things: rubble at the ruins, pebbles and stones everywhere (27)
-	var rock := _scene("rock_07")
-	if rock:
+	if not rock_meshes.is_empty():
 		var stones := rubble.duplicate()
 		for i in 700:
 			var p := Vector2(rng.randf_range(-58, 58), rng.randf_range(-58, 58))
@@ -353,11 +532,14 @@ static func scatter(world: Node3D, terrain: Terrain3D, rects: Array[Rect2]) -> v
 				p = P.by_ruin(4.0)
 			var sc := rng.randf_range(0.25, 1.4) if rng.randf() < 0.85 else rng.randf_range(1.5, 3.0)
 			stones.append(P.lie(p, rng.randf() * TAU, 0.025 * sc, sc, rng.randf_range(-0.5, 0.5)))
-		for m in _meshes(rock):
-			_multimesh(props, m[0], m[1], stones, Color(0.78, 0.76, 0.74))
+		var tint := Color(0.78, 0.76, 0.74)
+		for xf in stones:
+			# pebbles cast no shadow (contact shade covers them) and fade out early
+			var big: bool = (xf as Transform3D).basis.get_scale().x > 1.4
+			_place(props, B, "rock_07", xf, null, Vector3.ZERO, tint * rng.randf_range(0.9, 1.08), {"shadow": true, "range": 90.0} if big else stone)
 	# dry weeds and scrub where nobody walks: ruin feet, the track's edges, the open plain (28)
-	_plants(props, P, "weed_plant_02", 150, 0.7, 1.5, Color(0.95, 0.80, 0.55), 0.5)
-	_plants(props, P, "shrub_02", 70, 0.25, 0.55, Color(0.78, 0.66, 0.45), 0.3)
+	_plants(world, B, P, "weed_plant_02", 150, 0.7, 1.5, Color(0.95, 0.80, 0.55), 0.5, false)
+	_plants(world, B, P, "shrub_02", 70, 0.25, 0.55, Color(0.78, 0.66, 0.45), 0.3, true)
 	# fallen slabs of the same broken concrete in the middle distance; solid, so kept clear
 	var concrete := ruin_material()
 	for i in 16:
@@ -376,37 +558,32 @@ static func scatter(world: Node3D, terrain: Terrain3D, rects: Array[Rect2]) -> v
 		props.add_child(slab)
 		dress_ruin(slab, size, false, concrete, 100 + i, terrain)
 	# lying scrap that does not block: branches, logs, tyres, jerrycans
-	var branches := _scene("dry_branches_medium_01")
-	for i in (18 if branches else 0):
+	for i in (18 if _scene("dry_branches_medium_01") else 0):
 		var p := P.by_ruin(1.2) if rng.randf() < 0.6 else Vector2(rng.randf_range(-55, 55), rng.randf_range(-55, 55))
-		_place(props, branches, P.lie(p, rng.randf() * TAU, 0.05, rng.randf_range(0.8, 1.3)))
-	var log := _scene("dead_tree_trunk")
-	for i in (6 if log else 0):
+		_place(props, B, "dry_branches_medium_01", P.lie(p, rng.randf() * TAU, 0.05, rng.randf_range(0.8, 1.3)), null, Vector3.ZERO, Color(1, 1, 1), {"range": 60.0})
+	for i in (6 if _scene("dead_tree_trunk") else 0):
 		var p := Vector2(rng.randf_range(-52, 52), rng.randf_range(-52, 52))
 		if p.length() < 8.0:
 			continue
-		_place(props, log, P.lie(p, rng.randf() * TAU, 0.08, rng.randf_range(0.8, 1.2)))
-	var tyre := _scene("old_tyre")
-	for i in (14 if tyre else 0):
+		_place(props, B, "dead_tree_trunk", P.lie(p, rng.randf() * TAU, 0.08, rng.randf_range(0.8, 1.2)))
+	for i in (14 if _scene("old_tyre") else 0):
 		var p := P.by_ruin(0.5) if rng.randf() < 0.5 else Vector2(rng.randf_range(-55, 55), rng.randf_range(-55, 55))
 		if p.length() < 3.0:
 			continue
 		var flat := rng.randf() < 0.6
 		# the scan stands upright; lay most of them down, half buried
-		_place(props, tyre, P.lie(p, rng.randf() * TAU, 0.06 if flat else 0.12, 1.0, PI * 0.5 + rng.randf_range(-0.15, 0.15) if flat else rng.randf_range(-0.3, 0.3)))
+		_place(props, B, "old_tyre", P.lie(p, rng.randf() * TAU, 0.06 if flat else 0.12, 1.0, PI * 0.5 + rng.randf_range(-0.15, 0.15) if flat else rng.randf_range(-0.3, 0.3)), null, Vector3.ZERO, Color(1, 1, 1), {"range": 70.0})
 	# solid things the player walks around: boulders, a half-buried car, barrels, barriers
-	var boulder := _scene("namaqualand_boulder_02")
-	for i in (7 if boulder else 0):
+	for i in (7 if _scene("namaqualand_boulder_02") else 0):
 		var p := P.pick_solid(1.6)
 		if p == Vector2.INF:
 			continue
 		var sc := rng.randf_range(0.8, 1.6)
 		var box := BoxShape3D.new()
 		box.size = Vector3(2.0, 0.9, 1.0) * sc
-		_place(props, boulder, P.lie(p, rng.randf() * TAU, 0.25 * sc, sc), box, Vector3(0, 0.45 * sc, 0))
-	var car := _scene("covered_car")
+		_place(props, B, "namaqualand_boulder_02", P.lie(p, rng.randf() * TAU, 0.25 * sc, sc), box, Vector3(0, 0.45 * sc, 0))
 	var car_spots: Array[Vector2] = []
-	for i in (2 if car else 0):
+	for i in (2 if _scene("covered_car") else 0):
 		var x := rng.randf_range(-40, 40) * (1 if i == 0 else -1)
 		var p := P.pick_solid(2.6, Vector2(x, track_z(x) + 5.0), 3.0)
 		if p == Vector2.INF:
@@ -414,15 +591,13 @@ static func scatter(world: Node3D, terrain: Terrain3D, rects: Array[Rect2]) -> v
 		car_spots.append(p)
 		var box := BoxShape3D.new()
 		box.size = Vector3(1.8, 1.5, 4.4)
-		_place(props, car, P.lie(p, rng.randf() * TAU, 0.22, 1.0, rng.randf_range(-0.04, 0.04)), box, Vector3(0, 0.75, 0))
-	var jerry := _scene("metal_jerrycan")
-	for i in (6 if jerry else 0):
+		_place(props, B, "covered_car", P.lie(p, rng.randf() * TAU, 0.22, 1.0, rng.randf_range(-0.04, 0.04)), box, Vector3(0, 0.75, 0))
+	for i in (6 if _scene("metal_jerrycan") else 0):
 		if car_spots.is_empty():
 			break
 		var p: Vector2 = car_spots[i % car_spots.size()] + Vector2(rng.randfn(0, 2.2), rng.randfn(0, 2.2))
-		_place(props, jerry, P.lie(p, rng.randf() * TAU, 0.02, 1.0, PI * 0.5 if rng.randf() < 0.4 else 0.0))
-	var barrel := _scene("Barrel_01")
-	for cluster in (3 if barrel else 0):
+		_place(props, B, "metal_jerrycan", P.lie(p, rng.randf() * TAU, 0.02, 1.0, PI * 0.5 if rng.randf() < 0.4 else 0.0), null, Vector3.ZERO, Color(1, 1, 1), {"range": 50.0})
+	for cluster in (3 if _scene("Barrel_01") else 0):
 		var c := P.pick_solid(2.5)
 		if c == Vector2.INF:
 			continue
@@ -435,11 +610,11 @@ static func scatter(world: Node3D, terrain: Terrain3D, rects: Array[Rect2]) -> v
 			cyl.radius = 0.29
 			cyl.height = 0.88
 			var tipped := rng.randf() < 0.3
-			var b := _place(props, barrel, P.lie(p, rng.randf() * TAU, 0.05 if not tipped else 0.0, 1.0, PI * 0.5 if tipped else rng.randf_range(-0.06, 0.06)), cyl, Vector3(0, 0.44, 0), Color(0.55, 0.50, 0.46).lerp(Color(0.75, 0.62, 0.5), rng.randf()))
+			var xf := P.lie(p, rng.randf() * TAU, 0.05 if not tipped else 0.0, 1.0, PI * 0.5 if tipped else rng.randf_range(-0.06, 0.06))
 			if tipped:
-				b.position.y += 0.26
-	var barrier := _scene("concrete_road_barrier")
-	if barrier:
+				xf.origin.y += 0.26
+			_place(props, B, "Barrel_01", xf, cyl, Vector3(0, 0.44, 0), Color(0.55, 0.50, 0.46).lerp(Color(0.75, 0.62, 0.5), rng.randf()))
+	if _scene("concrete_road_barrier"):
 		var x0 := rng.randf_range(18, 30)
 		for k in 7:
 			var x := x0 + k * 1.75 + rng.randf_range(-0.2, 0.2)
@@ -448,25 +623,31 @@ static func scatter(world: Node3D, terrain: Terrain3D, rects: Array[Rect2]) -> v
 			if not P.free_for_solid(p, 0.9) or rng.randf() < 0.15:
 				continue
 			P.solid.append(Vector3(p.x, p.y, 0.9))
+			P.shade.append(Vector3(p.x, p.y, 0.9))
 			var slope := track_z(x + 0.5) - track_z(x - 0.5)
 			var box := BoxShape3D.new()
 			box.size = Vector3(1.55, 0.83, 0.64)
 			var fallen := k == 4
-			_place(props, barrier, P.lie(p, -atan(slope) + rng.randf_range(-0.12, 0.12), 0.06, 1.0, PI * 0.5 if fallen else rng.randf_range(-0.05, 0.05)), box, Vector3(0, 0.42, 0))
-	for n in props.find_children("*", "GeometryInstance3D", true, false):
-		(n as GeometryInstance3D).visibility_range_end = 90.0
-		(n as GeometryInstance3D).visibility_range_end_margin = 10.0
-		(n as GeometryInstance3D).visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+			_place(props, B, "concrete_road_barrier", P.lie(p, -atan(slope) + rng.randf_range(-0.12, 0.12), 0.06, 1.0, PI * 0.5 if fallen else rng.randf_range(-0.05, 0.05)), box, Vector3(0, 0.42, 0))
+	B.build(props)
+	return P.shade
 
-static func _plants(props: Node, P: Placer, slug: String, count: int, smin: float, smax: float, tint: Color, ruin_share: float) -> void:
-	var scene := _scene(slug)
-	if not scene:
+static func _plants(world: Node, B: Batch, P: Placer, slug: String, count: int, smin: float, smax: float, tint: Color, ruin_share: float, impostor: bool) -> void:
+	var variants := _meshes(slug).map(func(e): return e.duplicate())  # copies: the cache stays clean
+	if variants.is_empty():
 		return
 	var rng := P.rng
-	var variants := _meshes(scene)
-	var per: Array = []
-	for v in variants:
-		per.append([])
+	var foliage := foliage_material()
+	for v in variants.size():
+		var local: Transform3D = variants[v][1]
+		var aabb: AABB = local * (variants[v][0] as Mesh).get_aabb()
+		variants[v].append(Vector3(aabb.get_center().x, aabb.position.y, aabb.get_center().z))
+		variants[v].append(aabb.size.y)
+		var opts := {"shadow": impostor, "range": 32.0 if impostor else 40.0, "foliage": foliage}
+		if impostor:
+			opts["impostor"] = true
+			opts["impostor_card"] = impostor_card(world, variants[v][0], local, variants[v][2])
+		variants[v].append(opts)
 	for i in count:
 		var p: Vector2
 		var roll := rng.randf()
@@ -481,13 +662,11 @@ static func _plants(props: Node, P: Placer, slug: String, count: int, smin: floa
 			continue
 		var v := rng.randi() % variants.size()
 		# The variants sit side by side in the scan; centre each one on its own spot.
-		var local: Transform3D = variants[v][1]
-		var aabb: AABB = local * (variants[v][0] as Mesh).get_aabb()
-		var centre := Vector3(aabb.get_center().x, aabb.position.y, aabb.get_center().z)
-		var xf := P.lie(p, rng.randf() * TAU, 0.03, rng.randf_range(smin, smax))
-		per[v].append(xf * Transform3D(Basis(), -centre))
-	for v in variants.size():
-		_multimesh(props, variants[v][0], variants[v][1], per[v], tint)
+		var centre: Vector3 = variants[v][2]
+		var sc := rng.randf_range(smin, smax)
+		var xf := P.lie(p, rng.randf() * TAU, 0.03, sc)
+		var shade := tint * rng.randf_range(0.85, 1.1)
+		B.add("%s%d" % [slug, v], variants[v][0], Transform3D(Basis(), -centre) * variants[v][1], xf, shade, variants[v][4], Vector4(xf.origin.x, xf.origin.y, xf.origin.z, variants[v][3] * sc))
 
 # ---------------------------------------------------------------- far ridges (22)
 
@@ -503,7 +682,7 @@ static func far_ridges(world: Node3D) -> void:
 		var depth: float = ring[2]
 		n.seed = 50 + ring[3]
 		n.frequency = 2.2 / ring[3]
-		var segs := 1400
+		var segs: int = [1400, 1000, 700][ring[3] - 1]
 		var rows := 14
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -523,10 +702,13 @@ static func far_ridges(world: Node3D) -> void:
 		for j in rows:
 			for i in segs:
 				for q in [grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j][i], grid[j + 1][i + 1], grid[j + 1][i]]:
+					st.set_uv(Vector2(q.x + q.z, q.y) * 0.01)
 					st.add_vertex(q)
 		st.generate_normals()
+		st.index()
+		st.generate_tangents()
 		var mi := MeshInstance3D.new()
-		mi.mesh = st.commit()
+		mi.mesh = _lod_mesh(st)
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var m := StandardMaterial3D.new()
 		m.cull_mode = BaseMaterial3D.CULL_DISABLED
