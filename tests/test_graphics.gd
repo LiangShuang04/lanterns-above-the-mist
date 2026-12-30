@@ -54,6 +54,13 @@ func _run() -> void:
 	check(moon.visible and moon.light_energy > 0.0, "hour 0: MoonLight is visible with energy %.3f" % moon.light_energy)
 	check(sun.light_energy <= 0.0 or not sun.visible, "hour 0: the Sun is dark or hidden (energy %.3f, visible %s)" % [sun.light_energy, sun.visible])
 	check(_lum(env.fog_light_color) < day_fog_lum * 0.5, "fog light follows the night: luminance %.3f (night) < %.3f (day)" % [_lum(env.fog_light_color), day_fog_lum])
+	# Our grade enables volumetric mist by default (checked on a fresh Environment), and the
+	# test then applies it to the scene's env so a machine's saved graphics preset (which may
+	# turn volumetric fog off) cannot change the result.
+	var fresh := Environment.new()
+	Atmosphere.grade(fresh)
+	check(fresh.volumetric_fog_enabled and not fresh.sdfgi_enabled, "Atmosphere.grade enables volumetric fog and leaves SDFGI off by default")
+	Atmosphere.grade(env)
 	check(env.volumetric_fog_enabled, "volumetric fog is on")
 	# mist surges
 	dn.set_hour(16.5)

@@ -198,6 +198,19 @@ func _run() -> void:
 			print("  kind_for(%s) = %s, expected %s" % [n, got, expected[n]])
 	check(expected_ok, "kind_for() matches the documented rule for %d chosen names" % expected.size())
 
+	var new_names := {
+		"cord": "cloth", "herb_stem": "cloth", "herb": "cloth", "collar_rust": "cloth",
+		"gold_d8b35a": "bronze", "gold_112233": "bronze",
+		"steel_e5edf2": "iron", "steel_abcdef": "iron",
+	}
+	var new_ok := true
+	for n in new_names:
+		var got := Materials.kind_for(n)
+		if got != new_names[n]:
+			new_ok = false
+			print("  kind_for(%s) = %s, expected %s" % [n, got, new_names[n]])
+	check(new_ok, "kind_for() maps new model names (gold, steel, herb, cord, collar) and strips hex suffixes")
+
 	# Hash-alternated metal names land deterministically on iron or bronze.
 	var metal_ok := true
 	for n in ["accent_metal", "filter_grille", "goggle_frame", "metal"]:

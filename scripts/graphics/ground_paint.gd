@@ -39,6 +39,19 @@ static func layer_slots(terrain: Terrain3D) -> PackedInt32Array:
 	return slots
 
 static func paint(terrain: Terrain3D, rects: Array[Rect2]) -> void:
+	_paint_box(terrain, rects, ORIGIN, ORIGIN + SIZE - 1, ORIGIN, ORIGIN + SIZE - 1)
+
+## Repaints only the square around a point (e.g. the spirit spring basin after Scenery digs it).
+static func paint_region(terrain: Terrain3D, rects: Array[Rect2], centre: Vector2, radius: float) -> void:
+	var x0 := maxi(ORIGIN, floori(centre.x - radius))
+	var x1 := mini(ORIGIN + SIZE - 1, ceili(centre.x + radius))
+	var z0 := maxi(ORIGIN, floori(centre.y - radius))
+	var z1 := mini(ORIGIN + SIZE - 1, ceili(centre.y + radius))
+	if x1 < x0 or z1 < z0:
+		return
+	_paint_box(terrain, rects, x0, x1, z0, z1)
+
+static func _paint_box(terrain: Terrain3D, rects: Array[Rect2], x0i: int, x1i: int, z0i: int, z1i: int) -> void:
 	if terrain == null or terrain.data == null:
 		return
 	var slots := layer_slots(terrain)
@@ -51,11 +64,16 @@ static func paint(terrain: Terrain3D, rects: Array[Rect2]) -> void:
 	var mud_ok := slots[LAYER_MUD] >= 0
 	var paving_ok := slots[LAYER_PAVING] >= 0
 
+	# Height field with a one-vertex border for the central-difference slope.
+	var gw := x1i - x0i + 3
+	var gh := z1i - z0i + 3
 	var ground := PackedFloat32Array()
-	ground.resize(SIZE * SIZE)
-	for x in SIZE:
-		for z in SIZE:
-			ground[z * SIZE + x] = data.get_height(Vector3(ORIGIN + x, 0.0, ORIGIN + z))
+	ground.resize(gw * gh)
+	for gz in gh:
+		var wz := clampi(z0i - 1 + gz, ORIGIN, ORIGIN + SIZE - 1)
+		for gx in gw:
+			var wx := clampi(x0i - 1 + gx, ORIGIN, ORIGIN + SIZE - 1)
+			ground[gz * gw + gx] = data.get_height(Vector3(wx, 0.0, wz))
 
 	var rect_data := PackedFloat32Array()
 	rect_data.resize(rects.size() * 4)
@@ -90,19 +108,15 @@ static func paint(terrain: Terrain3D, rects: Array[Rect2]) -> void:
 
 	var track_lo := Dressing.TRACK_HALF - 0.45
 	var track_hi := Dressing.TRACK_HALF + 0.45
-	for x in SIZE:
-		var wx := ORIGIN + x
-		var x0 := maxi(x - 1, 0)
-		var x1 := mini(x + 1, SIZE - 1)
+	for wx in range(x0i, x1i + 1):
+		var gx := wx - x0i + 1
 		var track_z := Dressing.track_z(wx)
-		for z in SIZE:
-			var wz := ORIGIN + z
+		for wz in range(z0i, z1i + 1):
+			var gz := wz - z0i + 1
 			var p := Vector3(wx, 0.0, wz)
-			var h := ground[z * SIZE + x]
-			var hx := ground[z * SIZE + x1] - ground[z * SIZE + x0]
-			var z0 := maxi(z - 1, 0) * SIZE
-			var z1 := mini(z + 1, SIZE - 1) * SIZE
-			var hz := ground[z1 + x] - ground[z0 + x]
+			var h := ground[gz * gw + gx]
+			var hx := ground[gz * gw + gx + 1] - ground[gz * gw + gx - 1]
+			var hz := ground[(gz + 1) * gw + gx] - ground[(gz - 1) * gw + gx]
 			var slope := 0.5 * sqrt(hx * hx + hz * hz)
 			var ragged := n_edge.get_noise_2d(wx, wz)
 			var nc := n_col.get_noise_2d(wx, wz)

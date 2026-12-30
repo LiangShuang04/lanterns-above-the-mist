@@ -91,8 +91,8 @@ static func grade(env: Environment) -> void:
 	env.volumetric_fog_detail_spread = 2.0
 	env.volumetric_fog_gi_inject = 0.5
 	env.volumetric_fog_temporal_reprojection_enabled = true
+	env.sdfgi_enabled = USE_SDFGI
 	if USE_SDFGI:
-		env.sdfgi_enabled = true
 		env.sdfgi_use_occlusion = true
 		env.sdfgi_cascades = 4
 		env.sdfgi_min_cell_size = 0.4
