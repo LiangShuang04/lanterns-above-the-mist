@@ -1,10 +1,16 @@
 class_name Journal
 extends UiScreen
-## The journal (J): active and finished jobs on the left, the chosen one on the right with
-## who gave it, the summary, every step (done, current with progress, still to come), the
-## reward, and Track (the HUD tracker follows it). Real-time like the pack: the world keeps
-## running and the mouse is freed. Rebuilt on open and on quest signals while open.
+## The journal (J): two tabs, Quests and Bestiary, in the shared UiTheme style.
+## Quests: active and finished jobs on the left, the chosen one on the right with who gave
+## it, the summary, every step (done, current with progress, still to come), the reward,
+## and Track (the HUD tracker follows it). Bestiary: the beasts met or killed (Bestiary).
+## Real-time like the pack: the world keeps running and the mouse is freed. Rebuilt on open
+## and on quest signals while open; keyboard and gamepad focus navigation (d-pad / arrows,
+## ui_accept, ui_page_up/down or the tab bar for tabs, B / Esc to close).
 
+var tabs: TabContainer
+var bestiary: Bestiary
+var close_button: Button
 var list: VBoxContainer
 var title: Label
 var giver: Label
@@ -15,6 +21,7 @@ var outcome: Label
 var track_button: Button
 var empty: Label
 var selected := ""
+var _quest_buttons := {}
 var _mouse_before := Input.MOUSE_MODE_VISIBLE
 
 func _ready() -> void:
@@ -35,15 +42,30 @@ func _ready() -> void:
 	var t := UiTheme.label(head, 22, UiTheme.WARM)
 	t.text = "Journal"
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	UiTheme.button(head, "Close", toggle, Vector2(80, 28))
-	var body := HBoxContainer.new()
-	body.add_theme_constant_override("separation", 16)
-	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	col.add_child(body)
+	close_button = UiTheme.button(head, "Close", toggle, Vector2(80, 28))
+	close_button.focus_mode = Control.FOCUS_ALL
+	tabs = TabContainer.new()
+	tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	tabs.focus_mode = Control.FOCUS_ALL
+	if "tab_focus_mode" in tabs:
+		tabs.set("tab_focus_mode", Control.FOCUS_ALL)
+	_style_tabs()
+	col.add_child(tabs)
+	var quests := HBoxContainer.new()
+	quests.name = "Quests"
+	quests.add_theme_constant_override("separation", 16)
+	quests.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	tabs.add_child(quests)
+	bestiary = Bestiary.new()
+	bestiary.name = "Bestiary"
+	tabs.add_child(bestiary)
+	tabs.tab_changed.connect(_on_tab_changed)
+	_setup_tab_bar()
 	var scroll := ScrollContainer.new()
 	scroll.custom_minimum_size = Vector2(250, 0)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	body.add_child(scroll)
+	quests.add_child(scroll)
 	list = VBoxContainer.new()
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	list.add_theme_constant_override("separation", 4)
@@ -51,11 +73,11 @@ func _ready() -> void:
 	var rule := ColorRect.new()
 	rule.color = Color(UiTheme.BORDER, 0.5)
 	rule.custom_minimum_size = Vector2(1, 0)
-	body.add_child(rule)
+	quests.add_child(rule)
 	var detail := VBoxContainer.new()
 	detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	detail.add_theme_constant_override("separation", 8)
-	body.add_child(detail)
+	quests.add_child(detail)
 	title = UiTheme.label(detail, 20)
 	giver = UiTheme.label(detail, 12, UiTheme.DIM)
 	summary = _wrap(detail, 14)
@@ -68,11 +90,48 @@ func _ready() -> void:
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	detail.add_child(spacer)
 	track_button = UiTheme.button(detail, "Track", track_selected, Vector2(110, 32))
+	track_button.focus_mode = Control.FOCUS_ALL
 	track_button.size_flags_horizontal = Control.SIZE_SHRINK_END
 	empty = _wrap(detail, 14, UiTheme.DIM)
 	empty.text = "No jobs yet. Notes, the radio and the people out here hand them out."
 	visible = false
 	QuestLog.listen(self, _on_quest)
+
+func _style_tabs() -> void:
+	tabs.add_theme_stylebox_override("panel", UiTheme.box(Color(0, 0, 0, 0), Color(UiTheme.BORDER, 0.45), 1, 10.0, 3))
+	tabs.add_theme_stylebox_override("tab_selected", UiTheme.box(Color(0.10, 0.135, 0.12, 0.95), UiTheme.WARM, 1, 8.0, 3))
+	tabs.add_theme_stylebox_override("tab_unselected", UiTheme.box(Color(0.065, 0.080, 0.074, 0.75), Color(0.42, 0.50, 0.42, 0.5), 1, 8.0, 3))
+	tabs.add_theme_stylebox_override("tab_hovered", UiTheme.box(Color(0.15, 0.19, 0.16, 0.95), UiTheme.WARM, 1, 8.0, 3))
+	tabs.add_theme_stylebox_override("tab_focus", UiTheme.box(Color(0, 0, 0, 0), UiTheme.WARM, 2, 8.0, 3))
+	tabs.add_theme_color_override("font_selected_color", UiTheme.WARM)
+	tabs.add_theme_color_override("font_unselected_color", UiTheme.DIM)
+	tabs.add_theme_color_override("font_hovered_color", Color(1.0, 0.96, 0.86))
+	tabs.add_theme_font_size_override("font_size", 15)
+
+func _tab_bar() -> TabBar:
+	if tabs.has_method("get_tab_bar"):
+		var bar: Variant = tabs.call("get_tab_bar")
+		if bar is TabBar:
+			return bar
+	for c in tabs.get_children():
+		if c is TabBar:
+			return c
+	return null
+
+func _setup_tab_bar() -> void:
+	var bar := _tab_bar()
+	if bar == null:
+		return
+	if "tab_focus_mode" in bar:
+		bar.set("tab_focus_mode", Control.FOCUS_ALL)
+	bar.focus_mode = Control.FOCUS_ALL
+	bar.mouse_filter = Control.MOUSE_FILTER_STOP
+
+func _on_tab_changed(index: int) -> void:
+	if index == 1 and bestiary:
+		bestiary.refresh()
+	if visible:
+		focus_current()
 
 func _on_quest(_kind: String, _id: String) -> void:
 	if visible:
@@ -92,6 +151,43 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif visible and event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		toggle()
 		get_viewport().set_input_as_handled()
+	elif visible and event.is_action_pressed("ui_cancel"):
+		toggle()
+		get_viewport().set_input_as_handled()
+	elif visible and event.is_action_pressed("ui_page_up"):
+		switch_tab(-1)
+		get_viewport().set_input_as_handled()
+	elif visible and event.is_action_pressed("ui_page_down"):
+		switch_tab(1)
+		get_viewport().set_input_as_handled()
+	elif visible and (event.is_action_pressed("ui_left") or event.is_action_pressed("ui_right")) and _tab_bar_focused():
+		switch_tab(-1 if event.is_action_pressed("ui_left") else 1)
+		get_viewport().set_input_as_handled()
+
+func _tab_bar_focused() -> bool:
+	var bar := _tab_bar()
+	return bar != null and get_viewport().gui_get_focus_owner() == bar
+
+## Moves the tab strip (wrapping); tab_changed refreshes the page and takes focus.
+func switch_tab(step: int) -> void:
+	var n := tabs.get_tab_count()
+	if n <= 0:
+		return
+	tabs.current_tab = (tabs.current_tab + step + n) % n
+
+## Keyboard / gamepad focus inside the open journal: the chosen quest or beast.
+func focus_current() -> void:
+	if not visible:
+		return
+	if tabs.current_tab == 0:
+		var b: Variant = _quest_buttons.get(selected) if _quest_buttons.has(selected) else null
+		if b is Button and is_instance_valid(b):
+			(b as Button).grab_focus()
+		elif close_button:
+			close_button.grab_focus()
+	else:
+		if not bestiary.focus_selected() and close_button:
+			close_button.grab_focus()
 
 func toggle() -> void:
 	visible = not visible
@@ -99,6 +195,7 @@ func toggle() -> void:
 		_mouse_before = Input.mouse_mode
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		refresh()
+		focus_current()
 		Game.sfx("ui_open")
 	else:
 		Input.mouse_mode = _mouse_before
@@ -106,7 +203,9 @@ func toggle() -> void:
 
 func refresh() -> void:
 	for c in list.get_children():
+		list.remove_child(c)
 		c.queue_free()
+	_quest_buttons.clear()
 	var active := QuestLog.by_state("active")
 	var done := QuestLog.by_state("done")
 	var failed := QuestLog.by_state("failed")
@@ -116,6 +215,8 @@ func refresh() -> void:
 	_section("DONE", done)
 	_section("FAILED", failed)
 	show_quest(selected)
+	if bestiary:
+		bestiary.refresh()
 
 func _section(name: String, ids: Array[String]) -> void:
 	if ids.is_empty():
@@ -127,7 +228,7 @@ func _section(name: String, ids: Array[String]) -> void:
 		var b := Button.new()
 		b.text = ("◆ " if id == QuestLog.current() and name == "ACTIVE" else "") + str(q.get("title", id))
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.focus_mode = Control.FOCUS_NONE
+		b.focus_mode = Control.FOCUS_ALL
 		b.toggle_mode = true
 		b.button_pressed = id == selected
 		b.add_theme_font_size_override("font_size", 14)
@@ -136,11 +237,14 @@ func _section(name: String, ids: Array[String]) -> void:
 		b.pressed.connect(func():
 			Game.sfx("ui_click")
 			selected = id
-			refresh())
+			refresh()
+			focus_current())
 		list.add_child(b)
+		_quest_buttons[id] = b
 
 func show_quest(id: String) -> void:
 	for c in steps.get_children():
+		steps.remove_child(c)
 		c.queue_free()
 	var q := QuestLog.get_def(id)
 	var none := q.is_empty()
