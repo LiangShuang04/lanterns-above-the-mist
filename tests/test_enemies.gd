@@ -44,6 +44,20 @@ func frames(count: int) -> void:
 		await physics_frame
 	await process_frame
 
+func has_user_flag(name: String) -> bool:
+	for arg in OS.get_cmdline_user_args():
+		if str(arg).trim_prefix("--") == name:
+			return true
+	return false
+
+func output_dir() -> String:
+	for arg in OS.get_cmdline_user_args():
+		var value := str(arg)
+		if value.begins_with("-") or value in ["showcase", "elites", "profile"]:
+			continue
+		return value.rstrip("/")
+	return "/private/tmp/enemies-review"
+
 func _run() -> void:
 	# The backend's survival loop regenerates health over time; these tests compare exact
 	# health before and after blows, so it is paused (it has its own tests in test_backend).
@@ -52,7 +66,11 @@ func _run() -> void:
 	var main := load("res://scenes/main.tscn").instantiate() as Node3D
 	root.add_child(main)
 	current_scene = main
-	if "showcase" in OS.get_cmdline_user_args():
+	if has_user_flag("profile"):
+		await profile_enemies(main)
+		quit()
+		return
+	if has_user_flag("showcase"):
 		await showcase(main)
 		quit()
 		return
@@ -215,6 +233,14 @@ func measure_physics(enemies: Array[Node], active: bool) -> float:
 
 func showcase(main: Node3D) -> void:
 	await frames(3)
+	var loading := main.get_node_or_null("Loading")
+	if loading:
+		loading.free()
+	for layer in main.find_children("*", "CanvasLayer", true, false):
+		layer.visible = false
+	var dir := output_dir()
+	DirAccess.make_dir_recursive_absolute(dir)
+	var prefix := "elite" if has_user_flag("elites") else "enemy"
 	for enemy in get_nodes_in_group("enemy"):
 		enemy.visible = false
 		enemy.set_physics_process(false)
@@ -228,11 +254,12 @@ func showcase(main: Node3D) -> void:
 	camera.global_position = Vector3(0, 2.6, 4.7)
 	camera.look_at(Vector3(0, 1, -4))
 	camera.reset_physics_interpolation()
+	player.global_position = camera.global_position
 	var all := Spawner.definitions()
 	var cast: Array[WastelandEnemy] = []
 	for i in 4:
 		var entry: Dictionary = all[[2, 0, 1, 5][i]]
-		if "elites" in OS.get_cmdline_user_args():
+		if has_user_flag("elites"):
 			EliteAffixes.load_content()
 			entry = EliteAffixes.apply(entry, EliteAffixes.affixes[[0, 1, 4, 6][i]], str(EliteAffixes.names[entry.faction][0]))
 		var actor := WastelandEnemy.new()
@@ -246,14 +273,28 @@ func showcase(main: Node3D) -> void:
 		cast.append(actor)
 	for i in 40:
 		await process_frame
-	root.get_viewport().get_texture().get_image().save_png("/private/tmp/enemies-review/elite_lineup.png" if "elites" in OS.get_cmdline_user_args() else "/private/tmp/enemies-review/enemy_lineup.png")
+	root.get_viewport().get_texture().get_image().save_png(dir.path_join(prefix + "_lineup.png"))
 	for actor in cast:
 		actor.transition("windup")
 		actor.state_time = float(actor.data.windup) * 0.8
 		actor.animate(0.016, 0)
 	for i in 10:
 		await process_frame
-	root.get_viewport().get_texture().get_image().save_png("/private/tmp/enemies-review/elite_windup.png" if "elites" in OS.get_cmdline_user_args() else "/private/tmp/enemies-review/enemy_windup.png")
+	root.get_viewport().get_texture().get_image().save_png(dir.path_join(prefix + "_windup.png"))
+	var raider: WastelandEnemy = cast[0]
+	raider.transition("idle")
+	raider.state_time = 0
+	raider.reaction = 0
+	var scale := raider.model.scale.y
+	var forward := -raider.model.global_transform.basis.z.normalized()
+	camera.global_position = raider.global_position + forward * 1.8 + Vector3.UP * 1.32 * scale
+	camera.look_at(raider.global_position + Vector3.UP * 1.62 * scale)
+	camera.reset_physics_interpolation()
+	player.global_position = camera.global_position
+	raider.animate(0.016, 0)
+	for i in 10:
+		await process_frame
+	root.get_viewport().get_texture().get_image().save_png(dir.path_join("enemy_closeup.png"))
 
 func behaviour_tests(main: Node3D, player: CharacterBody3D, nav: EnemyNavigation) -> void:
 	var entries := Spawner.definitions()
@@ -424,6 +465,9 @@ func moveset_tests(main: Node3D, player: CharacterBody3D, nav: EnemyNavigation) 
 		old_sfx.name = "SavedSfx"
 	spy.name = "Sfx"
 	root.add_child(spy)
+	var contacts: Array[Dictionary] = []
+	combat.hit_landed.connect(func(target: Node, point: Vector3, kind: String):
+		contacts.append({"target": target, "point": point, "kind": kind}))
 	var authored := PlayerCombat.moveset_for("rusty_machete")
 	check(combat.begin_attack("light") and combat.impact_in == float(authored.light.windup) and is_equal_approx(combat.recovery, float(authored.light.windup) + float(authored.light.active) + float(authored.light.recover)), "Moveset windup/active/recover use authored seconds, independent of item attackSpeed")
 	check(spy.events == [str(authored.swing)], "Swing sound comes from the moveset")
@@ -433,10 +477,11 @@ func moveset_tests(main: Node3D, player: CharacterBody3D, nav: EnemyNavigation) 
 	check(dummy.health == 100 - float(Game.inventory().equipped_item("weapon").stats.damage) and is_equal_approx(dummy.impacts[0].length(), float(authored.light.knockback)), "Moveset hit uses equipped damage and authored knockback")
 	check(is_equal_approx(dummy.hit_pause, float(authored.light.hitstop)) and absi(combat.hitstop_until - Time.get_ticks_msec() - roundi(float(authored.light.hitstop) * 1000)) <= 5, "Moveset hitstop duration reaches victim and attacker")
 	check(str(authored.hit_sound) in spy.events, "Hit sound comes from the moveset even on a construct")
+	check(contacts.size() == 1 and contacts[0].target == dummy and contacts[0].kind == str(authored.hit_sound) and contacts[0].point.distance_to(dummy.global_position) < 1.0, "Hit signal supplies the victim, nearby world contact and authored sound kind")
 	combat._release_hitstop()
 	var after_hit := dummy.health
 	combat._physics_process(0.02)
-	check(dummy.health == after_hit and dummy.impacts.size() == 1, "An active window cannot hit the same enemy twice")
+	check(dummy.health == after_hit and dummy.impacts.size() == 1 and contacts.size() == 1, "An active window cannot hit the same enemy twice")
 	combat._physics_process(0.1)
 	check(combat.active_kind.is_empty() and combat.recovery > 0 and not combat.begin_attack("light"), "Recovery blocks the next attack after the active window closes")
 	combat._physics_process(1)
@@ -519,4 +564,25 @@ func moveset_tests(main: Node3D, player: CharacterBody3D, nav: EnemyNavigation) 
 	check(heard.size() == heard_count, "Low-health bark does not repeat on every sight check")
 	actor.free()
 	Game.vitals().reset()
+	await frames(2)
+
+func profile_enemies(main: Node3D) -> void:
+	var player := main.get_node("Player")
+	player.set_physics_process(false)
+	player.invulnerable = true
+	var enemies := get_nodes_in_group("enemy")
+	await frames(120)
+	var baseline := await measure_physics(enemies, false)
+	for enemy in enemies:
+		enemy.set_physics_process(true)
+	await frames(90)
+	EnemyProfiler.reset()
+	var first_tick := Engine.get_physics_frames()
+	var total := 0.0
+	for i in 240:
+		await frames(1)
+		total += Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000
+	print("PROFILE scene: baseline %.3f ms, active %.3f ms, overhead %.3f ms, enemies %d" % [baseline, total / 240, total / 240 - baseline, enemies.size()])
+	EnemyProfiler.report(Engine.get_physics_frames() - first_tick)
+	main.queue_free()
 	await frames(2)
