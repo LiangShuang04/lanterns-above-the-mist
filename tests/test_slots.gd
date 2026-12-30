@@ -64,6 +64,20 @@ func _action(action: String) -> void:
 	Input.flush_buffered_events()
 	await process_frame
 
+func _joy_button(button: JoyButton) -> void:
+	var e := InputEventJoypadButton.new()
+	e.button_index = button
+	e.pressed = true
+	Input.parse_input_event(e)
+	Input.flush_buffered_events()
+	await process_frame
+	var up := InputEventJoypadButton.new()
+	up.button_index = button
+	up.pressed = false
+	Input.parse_input_event(up)
+	Input.flush_buffered_events()
+	await process_frame
+
 func _wipe(dir_path: String) -> void:
 	var d := DirAccess.open(dir_path)
 	if d == null:
@@ -316,7 +330,7 @@ func _run() -> void:
 	var pr := screen.panel.get_global_rect()
 	check(pr.position.x >= 0.0 and pr.position.y >= 0.0 and pr.end.x <= 1280.0 and pr.end.y <= 720.0 and screen._cards["slot1"].size.y >= 66.0, "Slot panel fits the 1280x720 design area (%s)" % str(pr))
 	check(not screen._cards["slot1"].disabled and screen._cards["slot2"].disabled and screen._cards["slot3"].disabled, "Valid slot enabled, damaged and empty slots not loadable")
-	check("Slot 1" in t1 and "Dew Gathering" in t1 and "The Rust Flats" in t1 and "Play time 1m 05s" in t1 and SaveSlots.format_date(gs.slot_info("slot1").saved_at) in t1, "Slot 1 card: %s" % t1.replace("\n", " | "))
+	check("Slot 1" in t1 and "Dew Gathering" in t1 and UiTheme.level_name("wasteland") in t1 and "Play time 1m 05s" in t1 and SaveSlots.format_date(gs.slot_info("slot1").saved_at) in t1, "Slot 1 card: %s" % t1.replace("\n", " | "))
 	check("Damaged" in t2 and "Empty" in t3, "Damaged and empty cards say so (%s / %s)" % [t2.replace("\n", " | "), t3.replace("\n", " | ")])
 	var fo := root.get_viewport().gui_get_focus_owner()
 	check(fo != null and screen.is_ancestor_of(fo), "Opening the screen puts keyboard/gamepad focus on a card (%s)" % (fo.name if fo else "none"))
@@ -428,6 +442,22 @@ func _run() -> void:
 	await _action("ui_cancel")
 	await frames(2)
 	check(not pause.save_slots.visible and pause.main_col.visible and pause.visible, "Esc closes the slot screen back to the pause menu without resuming")
+	pause.open_load()
+	await frames(2)
+	await _joy_button(JOY_BUTTON_B)
+	await frames(2)
+	check(not pause.save_slots.visible and pause.main_col.visible and pause.visible, "Pad B backs out of the slot screen to the pause menu without resuming")
+	pause.open_save()
+	await frames(2)
+	pause.save_slots._on_card("slot3")
+	await frames(1)
+	var confirm_was: bool = pause.save_slots.confirm_layer.visible
+	await _joy_button(JOY_BUTTON_B)
+	await frames(2)
+	check(confirm_was and not pause.save_slots.confirm_layer.visible and pause.save_slots.visible, "Pad B cancels the overwrite confirmation first")
+	await _joy_button(JOY_BUTTON_B)
+	await frames(2)
+	check(not pause.save_slots.visible and pause.main_col.visible, "Pad B then closes the slot screen")
 	pause.visible = false
 	pause.queue_free()
 	await frames(3)

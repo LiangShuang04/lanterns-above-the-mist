@@ -19,19 +19,19 @@
       "priority": 3
     },
     "car": {
-      "label": "Wreck",
+      "label": "Ruined Cart",
       "glyph": "square",
       "color": "#cfc4b0",
       "priority": 2
     },
     "barrels": {
-      "label": "Barrels",
+      "label": "Offering Jars",
       "glyph": "drop",
       "color": "#ffb347",
       "priority": 2
     },
     "track": {
-      "label": "Rail",
+      "label": "Stair Path",
       "glyph": "cross",
       "color": "#d8d2c0",
       "priority": 3
@@ -97,25 +97,25 @@
       "priority": 1
     }
   },
-  "legend_title": "Wasteland Legend",
-  "map_title": "The Rust Flats",
-  "fog_hint": "Unexplored ground. Few who wandered here came back.",
+  "legend_title": "Mistsea Legend",
+  "map_title": "The Mistsea Terraces",
+  "fog_hint": "Unexplored path. Few who wandered here came back.",
   "region_names": [
-    "Ashfall Ridge",
-    "Cinder Junction",
-    "Bone Orchard",
-    "Slag Hollow",
-    "Rustwater Flats",
-    "Dead Signal Mesa"
+    "Cloudrift Terrace",
+    "Bamboo Hush Hollow",
+    "Pine-Lantern Ridge",
+    "Bellwater Plateau",
+    "Cranesleep Basin",
+    "Frostreed Marsh"
   ],
   "map_notes": [
-    "Track raiders still pay toll in teeth.",
-    "Ghouls nest under the old depot.",
-    "Water here. Tastes like rust.",
-    "Do not trust the flag signals.",
-    "Car graveyard picked clean. Mostly.",
-    "Barrel dump glows at night. Avoid.",
-    "Found a workbench. Left it running.",
-    "Whoever reads this: turn back."
+    "Pilgrims still leave spirit-stones along the old stone road.",
+    "A sealed scripture vault sleeps beneath this shrine.",
+    "Sweet spring water here. Let it settle before drinking.",
+    "Do not follow the spirit lights after dusk.",
+    "An abandoned offering cart, picked clean by wanderers.",
+    "Cinnabar jars buried here. Breathe lightly.",
+    "An old mortar still holds warmth. A pill furnace, perhaps.",
+    "Turn back, wanderer. The mist thickens beyond."
   ]
 }

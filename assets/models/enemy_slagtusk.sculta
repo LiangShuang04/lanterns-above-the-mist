@@ -1,0 +1,75 @@
+# Slagtusk — a mountain-pass spirit boar sheathed in matte obsidian plate.
+# Territorial earth beast of the rocky spurs above the spirit sea: a huge shoulder hump
+# sloping to small hindquarters, a wedge head with a flat shovel snout that smolders
+# through both nostrils, two very large upward-curving ivory tusks, pointed ears, and a
+# ridge of long obsidian shards along the spine. The armor is matte-dark faceted plate
+# (roughness ~0.45) laid in shingled slabs with glowing orange slag seams between them
+# on the shoulders and flanks; the legs are thick and short with cloven hooves. The
+# molten gland tucked under the jaw is the weak point: shielded while it charges
+# head-low, bared when it rears back and pants after a rush.
+# Z-up, metres, +Y forward. ~1.6 m tall at the plate crest, ~2.9 m long, ~1.3 m wide.
+# Articulated parts carry an explicit pivot() at their joint:
+# torso, head, weak_point, thigh_l/r (hind legs), shin_l/r (forelegs).
+smooth(40)
+
+# ---- hide barrel with shoulder hump and small rump (part torso) ----
+_body = ellipsoid(0.55, 0.95, 0.46, at=(0, -0.05, 0.74)) | decimate(ratio=0.4) | deform("noise", amount=0.012, scale=0.10, seed=4) | mat("hide", color=(0.17, 0.14, 0.12), roughness=0.95)
+_hump = ellipsoid(0.58, 0.60, 0.52, at=(0, 0.35, 0.92)) | decimate(ratio=0.4) | mat("hide", color=(0.17, 0.14, 0.12), roughness=0.95)
+_rump = ellipsoid(0.46, 0.42, 0.36, at=(0, -0.75, 0.72)) | decimate(ratio=0.4) | mat("hide", color=(0.17, 0.14, 0.12), roughness=0.95)
+
+# ---- matte obsidian plate: shingled spine slabs, flank shelves, breastplate ----
+_slab1 = box(0.60, 0.66, 0.34, at=(0, 0.46, 1.34), rot=(-10, 0, 0)) | bevel(all, 0.05) | flat() | mat("obsidian", color=(0.05, 0.045, 0.06), metallic=0.15, roughness=0.45)
+_slab2 = box(0.58, 0.56, 0.30, at=(0, -0.16, 1.12), rot=(-4, 0, 0)) | bevel(all, 0.05) | flat() | mat("obsidian", color=(0.05, 0.045, 0.06), metallic=0.15, roughness=0.45)
+_slab3 = box(0.54, 0.50, 0.28, at=(0, -0.72, 1.04), rot=(4, 0, 0)) | bevel(all, 0.04) | flat() | mat("obsidian", color=(0.05, 0.045, 0.06), metallic=0.15, roughness=0.45)
+_flank_plates = union([box(0.16, 0.66, 0.44, at=(sx*0.54, 0.28, 0.86), rot=(0, -sx*8, 0)) | bevel(all, 0.04) for sx in (-1, 1)]) | flat() | mat("obsidian", color=(0.05, 0.045, 0.06), metallic=0.15, roughness=0.45)
+_breastplate = box(0.90, 0.55, 0.16, at=(0, 0.70, 0.58), rot=(18, 0, 0)) | bevel(all, 0.04) | flat() | mat("obsidian", color=(0.05, 0.045, 0.06), metallic=0.15, roughness=0.45)
+
+# ---- glowing slag seams on the plate edges (shoulder gap, flank plate rims) ----
+_seam_shoulder = tube([(-0.22, 0.16, 1.52), (0, 0.135, 1.38), (0.22, 0.16, 1.52)], r=0.022)
+_seam_flanks = union([tube([(sx*0.585, -0.03, 1.07), (sx*0.575, 0.28, 1.10), (sx*0.55, 0.58, 1.06)], r=0.018) for sx in (-1, 1)])
+_seams = union([_seam_shoulder, _seam_flanks]) | decimate(ratio=0.6) | mat("emit_amber", color=(1.0, 0.45, 0.10), emissive=(1.0, 0.42, 0.08), roughness=0.35)
+
+# ---- bristle ridge: long obsidian shards along the spine ----
+_shards = union([
+    cone(0.05, 0.004, 0.42, segs=4, at=(0, 0.55, 1.5918)),
+    cone(0.05, 0.004, 0.44, segs=4, at=(0, 0.30, 1.6452)),
+    cone(0.05, 0.004, 0.40, segs=4, at=(0, 0.05, 1.4903)),
+    cone(0.045, 0.004, 0.34, segs=4, at=(0, -0.20, 1.3524)),
+    cone(0.045, 0.004, 0.30, segs=4, at=(0, -0.40, 1.3364))
+  ]) | flat() | mat("obsidian", color=(0.05, 0.045, 0.06), metallic=0.15, roughness=0.45)
+_tail = tube([(0, -1.05, 0.86), (0.04, -1.18, 0.70), (0.02, -1.24, 0.52), (0.07, -1.28, 0.42)], r=0.03) | decimate(ratio=0.5) | mat("mane", color=(0.05, 0.04, 0.045), roughness=0.9)
+torso = union([_body, _hump, _rump, _slab1, _slab2, _slab3, _flank_plates, _breastplate, _seams, _shards, _tail]) | pivot((0, 0, 0.75))
+
+# ---- wedge skull with flat shovel snout and huge curving tusks (part head) ----
+def _hring(rx, rz) = [(rx*cos(i*2*pi/8), rz*sin(i*2*pi/8)) for i in range(8)]
+_skull = loft([(t, _hring(rx, rz)) for (t, rx, rz) in [(0.0, 0.30, 0.34), (0.30, 0.30, 0.30), (0.62, 0.22, 0.20), (0.85, 0.16, 0.15)]]) | rot(-90, 0, 0) | move(0, 0.72, 0.98) | mat("hide", color=(0.17, 0.14, 0.12), roughness=0.95)
+_snout_face = box(0.34, 0.09, 0.30, at=(0, 1.585, 0.98)) | bevel(all, 0.02) | mat("stone", color=(0.32, 0.30, 0.27), metallic=0.1, roughness=0.9)
+_nostrils = union([icosphere(0.035, subdiv=0, at=(sx*0.08, 1.63, 0.98)) for sx in (-1, 1)]) | mat("emit_amber", color=(1.0, 0.45, 0.10), emissive=(1.0, 0.42, 0.08), roughness=0.35)
+_jaw = ellipsoid(0.20, 0.28, 0.13, at=(0, 1.24, 0.70)) | decimate(ratio=0.4) | mat("hide", color=(0.17, 0.14, 0.12), roughness=0.95)
+_brow = box(0.46, 0.50, 0.14, at=(0, 1.02, 1.30), rot=(-8, 0, 0)) | bevel(all, 0.03) | flat() | mat("obsidian", color=(0.05, 0.045, 0.06), metallic=0.15, roughness=0.45)
+_eyes = union([icosphere(0.04, subdiv=0, at=(sx*0.24, 1.16, 1.06)) for sx in (-1, 1)]) | mat("emit_red", color=(0.95, 0.16, 0.05), emissive=(0.95, 0.12, 0.03), roughness=0.3)
+_ears = union([cone(0.06, 0.005, 0.24, segs=4) | rot(20, 0, sx*20) | move(sx*0.24, 0.90, 1.34) for sx in (-1, 1)]) | mat("mane", color=(0.05, 0.04, 0.045), roughness=0.9)
+_tusk_l = tube([(-0.19, 1.30, 0.66), (-0.26, 1.46, 0.98), (-0.27, 1.42, 1.28), (-0.25, 1.24, 1.50)], r=0.048)
+_tusk_r = tube([(0.19, 1.30, 0.66), (0.26, 1.46, 0.98), (0.27, 1.42, 1.28), (0.25, 1.24, 1.50)], r=0.048)
+_tusk_tips = union([cone(0.048, 0.005, 0.26, segs=6) | rot(38, 0, 0) | move(sx*0.25, 1.158, 1.601) for sx in (-1, 1)])
+_tusks = union([_tusk_l, _tusk_r, _tusk_tips]) | mat("bone", color=(0.80, 0.74, 0.62), roughness=0.5)
+_veins = union([tube([(sx*0.23, 1.30, 0.66), (sx*0.30, 1.46, 0.98), (sx*0.31, 1.42, 1.28), (sx*0.29, 1.24, 1.50)], r=0.013) | decimate(ratio=0.5) for sx in (-1, 1)]) | mat("emit_amber", color=(1.0, 0.45, 0.10), emissive=(1.0, 0.42, 0.08), roughness=0.35)
+head = union([_skull, _snout_face, _nostrils, _jaw, _brow, _eyes, _ears, _tusks, _veins]) | pivot((0, 0.95, 1.02))
+
+# ---- molten throat gland (part weak_point, bared when the head rears up) ----
+_gland = ellipsoid(0.11, 0.15, 0.10, at=(0, 1.32, 0.47)) | decimate(ratio=0.3) | mat("emit_amber", color=(1.0, 0.45, 0.10), emissive=(1.0, 0.42, 0.08), roughness=0.35)
+_collar = torus(0.13, 0.028, segs=8, rings=5) | rot(90, 0, 0) | move(0, 1.32, 0.47) | mat("stone", color=(0.32, 0.30, 0.27), metallic=0.1, roughness=0.9)
+weak_point = union([_gland, _collar]) | pivot((0, 1.32, 0.47))
+
+# ---- thick short legs with cloven hooves (thighs hind, shins fore) ----
+def _leg(sx, y) = union([
+    ellipsoid(0.20, 0.30, 0.28, at=(sx*0.42, y, 0.58)) | decimate(ratio=0.35) | mat("hide", color=(0.17, 0.14, 0.12), roughness=0.95),
+    cyl(0.115, 0.30, segs=6, at=(sx*0.44, y, 0.32)) | mat("hide", color=(0.17, 0.14, 0.12), roughness=0.95),
+    cyl(0.09, 0.16, segs=6, at=(sx*0.45, y, 0.13)) | mat("stone", color=(0.32, 0.30, 0.27), metallic=0.1, roughness=0.9),
+    box(0.065, 0.17, 0.10, at=(sx*0.45 - 0.047, y + 0.03, 0.055)) | bevel(all, 0.015) | mat("hoof", color=(0.09, 0.08, 0.085), metallic=0.2, roughness=0.5),
+    box(0.065, 0.17, 0.10, at=(sx*0.45 + 0.047, y + 0.03, 0.055)) | bevel(all, 0.015) | mat("hoof", color=(0.09, 0.08, 0.085), metallic=0.2, roughness=0.5)
+  ])
+thigh_l = _leg(-1, -0.55) | pivot((-0.42, -0.55, 0.58))
+thigh_r = _leg(1, -0.55) | pivot((0.42, -0.55, 0.58))
+shin_l = _leg(-1, 0.55) | pivot((-0.42, 0.55, 0.58))
+shin_r = _leg(1, 0.55) | pivot((0.42, 0.55, 0.58))

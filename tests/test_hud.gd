@@ -223,7 +223,7 @@ func _run() -> void:
 	check(lm.mapped_name("Depot Ticket Yard") == "Shardgate Market" and lm.mapped_name("Unknown Place") == "Unknown Place", "mapped_name uses sites and leaves unknown names unchanged")
 	var player: Node3D = main.get_node("Player")
 	var terrain := main.get_node("Terrain") as Terrain3D
-	var found_site := lm.sites.filter(func(m): return m.old_name == "Depot Ticket Yard")
+	var found_site := lm.sites.filter(func(m): return m.name == "Shardgate Market")
 	var site = found_site[0]
 	var ruin_at: Vector2 = site.ruins[0]
 	var near_at := Vector3(ruin_at.x + 6.0, 0, ruin_at.y)
@@ -237,7 +237,7 @@ func _run() -> void:
 	lm.update()
 	await frames(2)
 	lm.reload_names("user://test_hud_missing_name_map.json")
-	check(lm.sites.any(func(m): return m.old_name == "Depot Ticket Yard" and m.name == "Depot Ticket Yard"), "Missing name_map falls back to old names")
+	check(lm.sites.any(func(m): return m.old_name == "Shardgate Market" and m.name == "Shardgate Market"), "Missing name_map falls back to the data site name")
 	lm.reload_names(temp_map)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(temp_map))
 

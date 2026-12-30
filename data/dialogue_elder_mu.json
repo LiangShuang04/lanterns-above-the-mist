@@ -2,7 +2,7 @@
   "npc": "elder_mu",
   "name": "Elder Mu",
   "title": "Last Lamp-keeper of the Lantern Hall",
-  "site": "Depot Ticket Yard",
+  "site": "Shardgate Market",
   "offset": [-5.0, 4.0],
   "look": {"tint": [0.72, 0.64, 0.52], "hat": "hood", "prop": "lantern"},
   "start": [
@@ -92,7 +92,7 @@
     },
     "quiet_answer_ask": {
       "lines": [
-        {"speaker": "npc", "text": "I ask it every night. Perhaps the ledger answers better than I can. Tidewatch Terrace is in the Dispatch Quarter, under the old cupola wall."}
+        {"speaker": "npc", "text": "I ask it every night. Perhaps the ledger answers better than I can. Tidewatch Terrace keeps the old watchtower, under the cupola wall."}
       ],
       "choices": [
         {"text": "I'll see for myself.", "next": null}
@@ -100,7 +100,7 @@
     },
     "quiet_go": {
       "lines": [
-        {"speaker": "npc", "text": "Tidewatch Terrace, in the Dispatch Quarter. Read the ledger, and clear the Mistgaunt Hounds from the terrace. They have waited there too long."}
+        {"speaker": "npc", "text": "Tidewatch Terrace, on the old watchtower terrace. Read the ledger, and clear the Mistgaunt Hounds from the terrace. They have waited there too long."}
       ],
       "choices": [
         {"text": "I'll go.", "next": null}
@@ -143,7 +143,7 @@
     },
     "weirs_watch": {
       "lines": [
-        {"speaker": "npc", "text": "The Old Weirs lie in the Freight Switchyard. Eastwind Shrine is on the East Freight Platform. The sentinels and scarecrows there have waited thirteen years for someone to relieve them."}
+        {"speaker": "npc", "text": "The Old Weirs stand where the old weir-gate does. Eastwind Shrine is out on the east terrace. The sentinels and scarecrows there have waited thirteen years for someone to relieve them."}
       ],
       "choices": [
         {"text": "I'm going.", "next": null}
@@ -162,14 +162,14 @@
     },
     "bell_ask": {
       "lines": [
-        {"speaker": "npc", "text": "Climb first to the Lantern Stair at the northern docks. When your lungs burn and the fog thins, come back and let me speak the old oath with you. Then go up to the ninth lantern and face what keeps it."}
+        {"speaker": "npc", "text": "Climb first to the Lantern Stair at the north edge of the mountain. When your lungs burn and the fog thins, come back and let me speak the old oath with you. Then go up to the ninth lantern and face what keeps it."}
       ],
       "choices": [
         {"text": "I'll return.", "next": null}
       ]
     },
     "warden_oath": {
-      "do": [{"flag": "talk_elder_mu_warden_oath"}, {"spawn_boss": ["bell_warden", "Northern Loading Docks"]}],
+      "do": [{"flag": "talk_elder_mu_warden_oath"}, {"spawn_boss": ["bell_warden", "The Lantern Stair"]}],
       "lines": [
         {"speaker": "npc", "text": "Kneel, or stand, as you like. The oath does not care for posture."},
         {"speaker": "npc", "text": "Hear it: I was cut from the ninth peak to hold one promise. The nine lamps shall burn and the sea shall ebb. If the lamps go dark, I shall guard the last flame until a keeper returns who carries both the oil and the right to light it."},
@@ -190,7 +190,7 @@
     },
     "warden_watch": {
       "lines": [
-        {"speaker": "npc", "text": "The Lantern Stair is at the northern docks, and the Warden is awake. Carry the living oil high and do not stop for the bell."}
+        {"speaker": "npc", "text": "The Lantern Stair is at the north edge of the mountain, and the Warden is awake. Carry the living oil high and do not stop for the bell."}
       ],
       "choices": [
         {"text": "I'm climbing.", "next": null}

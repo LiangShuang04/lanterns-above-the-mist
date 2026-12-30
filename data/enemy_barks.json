@@ -1,9 +1,9 @@
 {
   "rust_hound": {
     "alert": [
-      "Back off, scrap-eater.",
-      "You want my scrap? Come and take it.",
-      "Not today, wastelander.",
+      "Back off, fog-eater.",
+      "You want my kill? Come and take it.",
+      "Not today, climber.",
       "Pack moves out. Stay down.",
       "Your scent is mine.",
       "Run along now."
@@ -12,7 +12,7 @@
       "Snap! Got you.",
       "Bite down!",
       "Pack hunger awakens.",
-      "One less for the pile.",
+      "One less for the mist.",
       "Taste iron.",
       "Pack runs with you."
     ],
@@ -25,16 +25,16 @@
     ],
     "death": [
       "Fall... alone.",
-      "Dust settles.",
+      "Mist settles.",
       "Pack leaves you.",
-      "Scavengers take all.",
+      "Carrion-birds take all.",
       "One down."
     ],
     "idle": [
-      "Panting. Scrap rustles.",
+      "Panting. Fog rustles.",
       "Ears twitch. Wind shifts.",
       "Wait here. Pack watches.",
-      "Scrap crunches nearby.",
+      "Stone clicks nearby.",
       "Wind on fur.",
       "Quiet now."
     ],
@@ -52,8 +52,8 @@
       "Chitter. Something moves.",
       "Underground rumble approaches.",
       "Chitin clicks closer.",
-      "Something in the muck.",
-      "Eyes glow from dark.",
+      "Something in the mire.",
+      "Eyes glow from the dark.",
       "Ambush sets."
     ],
     "attack": [
@@ -74,7 +74,7 @@
     ],
     "death": [
       "Chitin falls silent.",
-      "Muck settles on it.",
+      "Mire settles on it.",
       "Underground quietens.",
       "One less crawler.",
       "Shell cracks."
@@ -82,14 +82,14 @@
     "idle": [
       "Drip. Drip. Mud falls.",
       "Chitin scrapes stone.",
-      "Muck shifts. Slow.",
+      "Mire shifts. Slow.",
       "Underground water drips.",
       "Mud shifts. Waiting.",
       "Chitin taps rhythm."
     ],
     "player_low_health": [
       "Thin blood attracts. Hunger grows.",
-      "Your vitals... tasty."
+      "Your breath... tasty."
     ],
     "flee": [
       "Scuttle back!"
@@ -97,19 +97,19 @@
   },
   "dust_reaver": {
     "alert": [
-      "Evening, wastelander.",
-      "Nice rags you're wearing.",
-      "You look like easy meat.",
+      "Evening, climber.",
+      "Nice robes you're wearing.",
+      "You look like easy pickings.",
       "Move along. Nothing to see.",
-      "Scav's got eyes on you.",
+      "Eyes on you, friend.",
       "First come, first served."
     ],
     "attack": [
-      "Hatchet swing!",
+      "Blade swing!",
       "Steel meets flesh!",
-      "Your blood's mine!",
-      "Die, wastelander!",
-      "Hatchet buried!",
+      "Your shards are mine!",
+      "Die, climber!",
+      "Blade buried!",
       "Feel the bite!"
     ],
     "hurt": [
@@ -118,22 +118,22 @@
       "Arm hurts. Can't parry.",
       "Steel in my guts.",
       "Pain sharp.",
-      "Need medical fast."
+      "Need a healer fast."
     ],
     "death": [
       "Fall hard.",
-      "Dust covers body.",
-      "Another raider down.",
+      "Mist covers the body.",
+      "Another bandit down.",
       "Looter's share gone.",
-      "Rest in rust."
+      "Rest in the fog."
     ],
     "idle": [
       "Whistling tunelessly.",
       "Checking weapons.",
-      "Dust blows past.",
-      "Wind in the wasteland.",
+      "Fog blows past.",
+      "Wind on the terrace.",
       "Scanning for targets.",
-      "Mercenary thoughts."
+      "Counting shards."
     ],
     "player_low_health": [
       "You're slowing. Finish it.",
@@ -149,37 +149,37 @@
       "Stand still. This won't hurt.",
       "You're coming with us.",
       "Throwing now. Don't move.",
-      "Your salvage is ours.",
-      "Aim true, wastelander."
+      "Your pack is ours.",
+      "Aim true, climber."
     ],
     "attack": [
-      "Flying scrap! Duck!",
-      "Scrap flies true!",
-      "Embedding metal!",
-      "Shrapnel storm!",
-      "Scrap catches you!",
-      "Metal bites!"
+      "Mistglass flies! Duck!",
+      "Shard flies true!",
+      "Embedding glass!",
+      "Splinter storm!",
+      "Shard catches you!",
+      "Glass bites!"
     ],
     "hurt": [
-      "Scrap in skin!",
-      "Metal shard stings.",
-      "Fragment lodged.",
-      "Bleeding from throw.",
-      "Fragment removal hurts.",
-      "Ouch, sharp metal!"
+      "Shard in my skin!",
+      "Glass splinter stings.",
+      "Splinter lodged.",
+      "Bleeding from the throw.",
+      "Splinter removal hurts.",
+      "Ouch, sharp glass!"
     ],
     "death": [
-      "Scrap falls silent.",
+      "Glass falls silent.",
       "Loot scattered.",
       "Another thrower down.",
-      "Metal clatters loose.",
-      "Scrap Slinger dead."
+      "Sling clatters loose.",
+      "Shard Slinger dead."
     ],
     "idle": [
-      "Tinkering with scrap.",
-      "Scavenging noises.",
-      "Clanking tools nearby.",
-      "Inventory check.",
+      "Sorting splinters.",
+      "Counting shards.",
+      "Sling ready nearby.",
+      "Pack check.",
       "Shards sort themselves.",
       "Preparing next volley."
     ],
@@ -192,11 +192,11 @@
   },
   "cinder_ghoul": {
     "alert": [
-      "[rasping] Fresh meat...",
+      "[rasping] Fresh breath...",
       "Hiss... warm blood...",
       "Another soft one...",
-      "Rot... comes for you.",
-      "Ghoul awakens. Hunger.",
+      "Fog comes for you.",
+      "Husk awakens. Hunger.",
       "Another soft thing..."
     ],
     "attack": [
@@ -205,7 +205,7 @@
       "[hissing] Tear apart!",
       "[guttural] Fresh meat!",
       "[guttural growl] Die!",
-      "[rasping hiss] Rot!"
+      "[rasping hiss] Embers!"
     ],
     "hurt": [
       "[pained hiss] hurts...",
@@ -217,8 +217,8 @@
     "death": [
       "[guttural] One less...",
       "[hiss] Fade away.",
-      "[guttural] Another rotten one dead.",
-      "[rasping] Gone soft...",
+      "[guttural] Another husk dead.",
+      "[rasping] Gone cold...",
       "[hiss] Into darkness."
     ],
     "idle": [
@@ -231,7 +231,7 @@
     ],
     "player_low_health": [
       "[rasping] Your blood... thin.",
-      "[hissing] You'll rot soon."
+      "[hissing] You'll fade soon."
     ],
     "flee": [
       "[hissing] Retreat... "
@@ -239,137 +239,167 @@
   },
   "bloated_penitent": {
     "alert": [
-      "[rasping] Another sinner...",
-      "[guttural] Flesh to purge.",
-      "[hissing] Impurity approaches.",
-      "[rasping] Another soul to save.",
-      "[guttural] Repent, wastelander.",
-      "[hissing] Another corrupted one."
+      "[rasping] Another wanderer...",
+      "[guttural] Breath to still.",
+      "[hissing] The fog stirs.",
+      "[rasping] Another soul to keep.",
+      "[guttural] Turn back, climber.",
+      "[hissing] Another lost one."
     ],
     "attack": [
       "[guttural crash] Smash!",
-      "[rasping] Purge!",
-      "[hitting] Rot off!",
-      "[guttural] Die, sinner!",
-      "[rasping] Filth dies!",
+      "[rasping] Bow down!",
+      "[hitting] Fog take you!",
+      "[guttural] Die, wanderer!",
+      "[rasping] Sink down!",
       "[hitting] No mercy!"
     ],
     "hurt": [
       "[pained gurgle] hurts...",
-      "[guttural] Internal pain.",
+      "[guttural] Deep pain.",
       "[rasping] Something ruptures.",
       "[hissing] Pressure builds.",
       "[guttural] Weakening..."
     ],
     "death": [
-      "[guttural] Last repent...",
+      "[guttural] Last breath...",
       "[hissing] Fades away.",
-      "[guttural] Another sinner dead.",
+      "[guttural] Another wanderer still.",
       "[rasping] Silence falls.",
       "[hitting] Burden lifted."
     ],
     "idle": [
       "[guttural] Hunger...",
-      "[hissing] Rot progresses.",
-      "[rasping] Waiting for sinner.",
+      "[hissing] Fog thickens.",
+      "[rasping] Waiting for wanderers.",
       "[guttural] Muffled sounds.",
       "[hissing] In the dark.",
-      "[rasping] Thirst for redemption."
+      "[rasping] Thirst for rest."
     ],
     "player_low_health": [
-      "[rasping] You're... weakened.",
-      "[guttural] Sinner falls."
+      "[rasping] You're... weakening.",
+      "[guttural] The fog takes you."
     ],
     "flee": [
-      "[guttural] Retreat... sinner."
+      "[guttural] Retreat... wanderer."
     ]
   },
   "scrap_sentinel": {
     "alert": [
-      "Unit status: hostiles detected.",
-      "Scanning... target acquired.",
-      "Hostile in sector. Engage.",
-      "System check: weapons online.",
-      "Alert: intruder alert.",
-      "Target locked. Prepare fire."
+      "Ward engaged. Intruder detected.",
+      "Scanning... target marked.",
+      "Trespasser on the terrace. Turn back.",
+      "Stone wakes. Oath holds.",
+      "Alert: the stair is warded.",
+      "Target marked. Approach no further."
     ],
     "attack": [
-      "Firing! Projectiles away.",
-      "Ballistics deployed.",
-      "Target hit. Impact confirmed.",
-      "Shooting now.",
-      "Fire at will.",
-      "Engaging targets."
+      "Strike! The ward falls.",
+      "Stone answers.",
+      "Intruder struck. Hold the line.",
+      "Pillar swings.",
+      "The oath stands.",
+      "Turn them back."
     ],
     "hurt": [
-      "System damage. Recalculating.",
-      "Module impaired. Still functional.",
-      "Impact sustained. Armor cracked.",
-      "Power loss. Reduced output.",
-      "Circuit overload. Sparking.",
-      "Internal damage reported."
+      "Stone cracks. Recalculating.",
+      "Carving chipped. Still standing.",
+      "Blow taken. Ward holds.",
+      "Power wanes. The oath remains.",
+      "Dust falls. Still awake.",
+      "Damage borne."
     ],
     "death": [
-      "System offline. Falling.",
-      "Power core depleted. Dead.",
-      "All functions ceased. Collapsed.",
-      "Unit destroyed. Scrap.",
-      "Primary processor destroyed."
+      "Ward fades. Falling.",
+      "The carved light goes dark.",
+      "Stone sleeps. The stair opens.",
+      "Guardian fallen.",
+      "The oath... released..."
     ],
     "idle": [
-      "System standby. Waiting.",
-      "Fans hum. Cooling cycle.",
-      "Scanning environment. Clear.",
-      "Motion sensors idle.",
-      "System check. All green.",
-      "Standby mode active."
+      "Ward standby. Waiting.",
+      "Dust hums in the quiet.",
+      "Scanning the terrace. Clear.",
+      "Charm-stones idle.",
+      "Oath checked. All holds.",
+      "Standby. Vigil kept."
     ],
     "player_low_health": [
-      "Warning: target vitals critical. Execute?"
+      "Warning: intruder's breath is failing. Hold."
     ]
   },
   "rail_scarecrow": {
     "alert": [
-      "[mechanical whir] Intruder detected.",
-      "Target locked. Prepare.",
-      "Scarecrow activates. Stay still.",
-      "Rail engagement. You're marked.",
-      "System online. Tracking initiated.",
-      "Hostile approach. Warning issued."
+      "[wicker creak] Intruder detected.",
+      "Target marked. Stand still.",
+      "Scarecrow wakes. Keep back.",
+      "Cliff post wakes. You are marked.",
+      "Ward-charm hums. Tracking begun.",
+      "Trespasser near. Warning given."
     ],
     "attack": [
-      "Railgun fire! Projectile launched.",
-      "Firing rail. Impact imminent.",
-      "Shooting now. Target marked.",
-      "Railgun charging. Fire in 3...",
-      "Projectile released. Flying fast.",
-      "Rail shot fired. Evade!"
+      "Stone spine away!",
+      "Spine loosed. Impact soon.",
+      "Loosing now. Marked.",
+      "Charging spine. Loose in three...",
+      "Spine released. Flying fast.",
+      "Spine shot. Dodge!"
     ],
     "hurt": [
-      "[mechanical] Impact sustained.",
-      "Armor breached. Damage reported.",
-      "Circuit overload. Sparking.",
-      "Power fluctuation. Systems hiccup.",
-      "Internal damage. Repairs needed.",
-      "Hydraulic leak. Fluid dripping."
+      "[wicker rattle] Blow taken.",
+      "Plating cracked. Damage borne.",
+      "Ward-charm flares.",
+      "Charm flickers. Still awake.",
+      "Carving chipped. Mending needed.",
+      "Dust leaks. Still standing."
     ],
     "death": [
-      "[mechanical thrum] wind-down.",
-      "Power core offline. Dead.",
-      "System shutdown. Falling.",
-      "Railgun disabled. Dead unit.",
-      "Finality: unit destroyed."
+      "[wicker creak] winding down.",
+      "Ward light goes dark.",
+      "Ward sleeps. Falling.",
+      "Spine-launcher stilled.",
+      "Ended: guardian fallen."
     ],
     "idle": [
-      "[mechanical whir] Systems checking.",
-      "Fans idle. Cooling.",
-      "Rail charged to max.",
-      "Systems standby. Online.",
-      "Motion sensors scanning.",
+      "[wicker creak] Checking wards.",
+      "Dust hums. Cooling.",
+      "Spine set and waiting.",
+      "Ward standby. Waking.",
+      "Charm-stones scanning.",
       "Idle cycle active."
     ],
     "player_low_health": [
-      "Warning: target vitals critical. Execute?"
+      "Warning: intruder's breath is failing. Hold."
+    ]
+  },
+  "bell_warden": {
+    "alert": [
+      "The bell stirs. Leave this place.",
+      "A step closer and the oath answers.",
+      "Silence breaks. Stand ready."
+    ],
+    "attack": [
+      "The first stroke falls!",
+      "Hear the bronze toll!",
+      "The vow lands."
+    ],
+    "hurt": [
+      "The bronze rings hollow.",
+      "A crack in the old oath.",
+      "Again. Strike true."
+    ],
+    "death": [
+      "The bell falls silent.",
+      "The oath is released.",
+      "Bronze settles into dust."
+    ],
+    "idle": [
+      "Stillness holds the bell.",
+      "A faint hum in the bronze.",
+      "The vow waits."
+    ],
+    "player_low_health": [
+      "Your breath falters. The bell listens."
     ]
   }
 }

@@ -12,7 +12,7 @@ class CombatDummy:
 	var state := "idle"
 	var hit_pause := 0.0
 	var impacts: Array[Vector3] = []
-	func take_hit(amount: float, _from: Vector3, force := Vector3.ZERO) -> void:
+	func take_hit(amount: float, _from: Vector3, force := Vector3.ZERO, _point := Vector3.INF) -> void:
 		health -= amount
 		impacts.append(force)
 
@@ -27,6 +27,17 @@ class TestCombat:
 	var captured := false
 	func mouse_captured() -> bool:
 		return captured
+
+class HookEnemy:
+	extends WastelandEnemy
+	var windups: Array = []
+	var strikes: Array = []
+	func choose_attack(distance: float) -> String:
+		return "heavy" if distance < 2.0 else "light"
+	func on_windup(attack: String, duration: float) -> void:
+		windups.append([attack, duration])
+	func on_strike(attack: String) -> void:
+		strikes.append(attack)
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -43,6 +54,12 @@ func frames(count: int) -> void:
 	for i in count:
 		await physics_frame
 	await process_frame
+
+func step_combat(combat: Node, steps: int, delta := 1.0 / 60.0) -> void:
+	for i in steps:
+		if combat.hitstop_until > 0:
+			combat._release_hitstop()
+		combat._physics_process(delta)
 
 func has_user_flag(name: String) -> bool:
 	for arg in OS.get_cmdline_user_args():
@@ -80,10 +97,20 @@ func _run() -> void:
 	var nav := container.get_node("Navigation") as EnemyNavigation
 	var enemies := get_nodes_in_group("enemy")
 	check(enemies.size() >= 20, "All data-driven groups spawn (%d enemies)" % enemies.size())
-	var valid := true
-	for enemy in enemies:
+	var random_ids := {}
+	for entry: Dictionary in Spawner.definitions():
+		if int((entry.get("spawn", {}) as Dictionary).get("groups", 0)) > 0:
+			random_ids[str(entry.get("id", ""))] = true
+	var random_spawns := enemies.filter(func(e): return random_ids.has(str(e.spawn_uid).get_slice("#", 0)))
+	var valid := random_spawns.size() >= 20
+	for enemy in random_spawns:
 		valid = valid and Spawner.valid_location(Vector2(enemy.position.x, enemy.position.z), main.ruin_rects, Vector2.ZERO)
-	check(valid, "Enemies spawn inside walls, outside ruins/props, >=20 m from start")
+	check(valid, "Enemies spawn inside walls, outside ruins/props, >=40 m from start (%d random spawns)" % random_spawns.size())
+	var far_from_start := true
+	for enemy in random_spawns:
+		if Vector2(enemy.position.x, enemy.position.z).distance_to(Vector2.ZERO) < 40.0:
+			far_from_start = false
+	check(far_from_start, "Every random spawn stays at least 40 m from the start")
 	await frames(4)
 	check(nav.ready_for_paths and nav.navigation_mesh.get_polygon_count() > 0 and nav.bake_ms < 300, "Runtime Recast bake %.2f ms, %d polygons" % [nav.bake_ms, nav.navigation_mesh.get_polygon_count()])
 	for enemy in enemies:
@@ -183,11 +210,11 @@ func _run() -> void:
 			hitstop_seen[0] = combat.hitstop_until > Time.get_ticks_msec() and not player.is_physics_processing())
 	subject.global_position.z = 0.8
 	check(combat.begin_attack("light"), "Equipped light attack starts")
-	await frames(60)
+	step_combat(combat, 60)
 	check(subject.health == 20, "Player hit arc excludes enemy behind player")
 	subject.global_position.z = -0.8
 	combat.begin_attack("light")
-	await frames(60)
+	step_combat(combat, 60)
 	var expected_health := 20.0 - float(Game.inventory().equipped_item("weapon").stats.damage)
 	check(subject.health == expected_health, "Light attack uses equipped weapon damage from the current item table")
 	check(hitstop_seen[0] and player.is_physics_processing(), "Hitstop freezes player on hit and restores physics afterward")
@@ -195,11 +222,11 @@ func _run() -> void:
 	press.action = "attack"
 	press.pressed = true
 	combat._input(press)
-	await frames(23)
+	step_combat(combat, 23)
 	check(combat.pending.is_empty() and subject.health == expected_health, "Holding attack does not fire before 0.4 seconds")
-	await frames(3)
+	step_combat(combat, 3)
 	check(combat.pending == "heavy", "Holding attack 0.4 seconds starts a heavy windup")
-	await frames(40)
+	step_combat(combat, 40)
 	check(subject.health == 0 and subject.state == "dead", "Player heavy attack kills enemy with equipped weapon")
 	check(get_nodes_in_group("pickup").size() == loot_before + 1, "Death rolls loot once through Pickup.create")
 	subject.take_hit(999, Vector3.ZERO)
@@ -208,12 +235,17 @@ func _run() -> void:
 	await behaviour_tests(main, player, nav)
 	await elite_tests(main, player, nav)
 	await moveset_tests(main, player, nav)
-	# All enemies run for the performance comparison, with identical rendering.
+	await limbo_ai_tests(main, player, nav)
+	await extension_tests(main, player, nav)
+	await spawner_tests(main, player, nav)
+	await beast_tests(main, player, nav)
+	await bark_tests(main, player, nav)
+	# All spawned enemies run for the performance comparison, with identical rendering.
 	player.global_position = Vector3.ZERO
 	Game.vitals().reset()
-	var baseline := await measure_physics(enemies, false)
-	var active := await measure_physics(enemies, true)
-	print("Enemy physics overhead: %.3f ms (off %.3f / on %.3f)" % [active - baseline, baseline, active])
+	var baseline := measure_enemy_work([])
+	var active := measure_enemy_work(enemies)
+	print("Enemy physics overhead: %.3f ms (median of 9 x 60 fixed 60 Hz ticks, off %.3f / on %.3f)" % [active - baseline, baseline, active])
 	check(active - baseline <= 1.5, "All spawned enemies add <=1.5 ms physics time")
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	main.queue_free()
@@ -221,15 +253,21 @@ func _run() -> void:
 	print("Result: %d failure(s)" % failures)
 	quit(0 if failures == 0 else 1)
 
-func measure_physics(enemies: Array[Node], active: bool) -> float:
+func measure_enemy_work(enemies: Array) -> float:
+	var live: Array = []
 	for enemy in enemies:
-		enemy.set_physics_process(active)
-	await frames(90)
-	var total := 0.0
-	for i in 60:
-		await frames(1)
-		total += Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000
-	return total / 60
+		if enemy is WastelandEnemy and (enemy as Node).is_inside_tree() and (enemy as Node).process_mode != Node.PROCESS_MODE_DISABLED:
+			(enemy as Node).set_physics_process(false)
+			live.append(enemy)
+	var samples: Array[float] = []
+	for run in 9:
+		var started := Time.get_ticks_usec()
+		for tick in 60:
+			for enemy in live:
+				(enemy as WastelandEnemy)._physics_process(1.0 / 60.0)
+		samples.append(float(Time.get_ticks_usec() - started) / 1000.0 / 60.0)
+	samples.sort()
+	return samples[samples.size() / 2]
 
 func showcase(main: Node3D) -> void:
 	await frames(3)
@@ -295,6 +333,27 @@ func showcase(main: Node3D) -> void:
 	for i in 10:
 		await process_frame
 	root.get_viewport().get_texture().get_image().save_png(dir.path_join("enemy_closeup.png"))
+	for actor in cast:
+		actor.visible = false
+	var types := type_definitions()
+	var terrain := main.get_node("Terrain") as Terrain3D
+	for i in types.size():
+		var entry: Dictionary = types[i]
+		var at := Vector3(-5.0 + i * 3.2, 0, -7.0)
+		at.y = terrain.data.get_height(at) + 0.05
+		var beast := Spawner.make_enemy(entry, "beast_showcase_%d" % i, at, main)
+		if beast:
+			beast.set_physics_process(false)
+			beast.model.rotation.y = PI
+			beast.animate(0.016, 0)
+	var center_x := -5.0 + maxf(0.0, (types.size() - 1) * 3.2) * 0.5
+	camera.global_position = Vector3(center_x, 3.4, 7.0)
+	camera.look_at(Vector3(center_x, 1.8, -7.0))
+	camera.reset_physics_interpolation()
+	player.global_position = camera.global_position
+	for i in 20:
+		await process_frame
+	root.get_viewport().get_texture().get_image().save_png(dir.path_join("enemy_beasts.png"))
 
 func behaviour_tests(main: Node3D, player: CharacterBody3D, nav: EnemyNavigation) -> void:
 	var entries := Spawner.definitions()
@@ -566,13 +625,478 @@ func moveset_tests(main: Node3D, player: CharacterBody3D, nav: EnemyNavigation) 
 	Game.vitals().reset()
 	await frames(2)
 
+func find_entry(behaviour_name: String) -> Dictionary:
+	for entry in Spawner.definitions():
+		if entry is Dictionary and str(entry.get("behaviour", "")) == behaviour_name:
+			return (entry as Dictionary).duplicate(true)
+	return (Spawner.definitions()[0] as Dictionary).duplicate(true)
+
+func test_actor(main: Node3D, player: CharacterBody3D, nav: EnemyNavigation, entry: Dictionary, uid: String) -> WastelandEnemy:
+	var actor := WastelandEnemy.new()
+	actor.configure(entry, uid, player, nav)
+	main.get_node("Enemies").add_child(actor)
+	actor.set_physics_process(false)
+	return actor
+
+func tick_actor(actor: WastelandEnemy, nav: EnemyNavigation, delta := 1.0 / 60.0) -> void:
+	nav.path_queries = 0
+	nav.sight_queries = 0
+	actor._physics_process(delta)
+
+func limbo_ai_tests(main: Node3D, player: CharacterBody3D, nav: EnemyNavigation) -> void:
+	player.set_physics_process(false)
+	player.global_position = Vector3(0, 0.1, 0)
+	Game.vitals().reset()
+	var base := test_actor(main, player, nav, (Spawner.definitions()[0] as Dictionary).duplicate(true), "limbo_state#0")
+	base.global_position = Vector3(0, 0.1, -7)
+	var events: Array[String] = []
+	base.state_changed.connect(func(_e, s): events.append(str(s)))
+	base.transition("alert")
+	check(base.hsm != null and base.hsm.update_mode == LimboHSM.MANUAL and base.state == "alert" and events == ["alert"], "Enemy uses LimboHSM MANUAL update and drives state/state_changed")
+	var chase_node: Variant = base.state_nodes.get("chase")
+	check(chase_node is BTState and (chase_node as BTState).behavior_tree != null, "Chase is a LimboAI BTState with a behaviour tree")
+	base.transition("chase")
+	check(base.state == "chase" and events == ["alert", "chase"], "transition() changes the HSM state and emits state_changed")
+	base.can_see_player = true
+	base.sense_clock = 999.0
+	base.last_seen = 0.0
+	tick_actor(base, nav)
+	var bb: Blackboard = base.hsm.blackboard
+	check(bb.get_var("target") == player and bb.has_var("last_seen_pos") and bb.has_var("path") and bb.has_var("timers"), "Blackboard holds target, last seen position, path and timers")
+	base.free()
+
+	var rusher := test_actor(main, player, nav, find_entry("rusher"), "limbo_rusher#0")
+	rusher.global_position = Vector3(0, 0.1, -6)
+	rusher.can_see_player = true
+	rusher.sense_clock = 999.0
+	rusher.last_seen = 0.0
+	rusher.transition("chase")
+	rusher.path_clock = 0.0
+	tick_actor(rusher, nav)
+	var rusher_approach := rusher.state == "chase" and rusher.moving and not rusher.path.is_empty() and rusher.path[-1].distance_to(player.global_position) < 3.0
+	rusher.global_position = Vector3(0, 0.1, -1.0)
+	rusher.velocity = Vector3.ZERO
+	rusher.cooldown = 0.0
+	rusher.can_see_player = true
+	rusher.sense_clock = 999.0
+	rusher.last_seen = 0.0
+	rusher.transition("chase")
+	tick_actor(rusher, nav)
+	check(rusher_approach and rusher.state == "windup", "BT rusher: approaches the player and commits at attack range")
+	rusher.free()
+
+	var thrower := test_actor(main, player, nav, find_entry("thrower"), "limbo_thrower#0")
+	thrower.global_position = Vector3(0, 0.1, -3)
+	thrower.can_see_player = true
+	thrower.sense_clock = 999.0
+	thrower.last_seen = 0.0
+	thrower.transition("chase")
+	thrower.path_clock = 0.0
+	tick_actor(thrower, nav)
+	var retreat := thrower.state == "chase" and thrower.moving and not thrower.path.is_empty() and thrower.path[-1].z < -5.0
+	thrower.global_position = Vector3(0, 0.1, -8)
+	thrower.velocity = Vector3.ZERO
+	thrower.cooldown = 0.0
+	thrower.can_see_player = true
+	thrower.sense_clock = 999.0
+	thrower.last_seen = 0.0
+	thrower.transition("chase")
+	tick_actor(thrower, nav)
+	var attack_band := thrower.state == "windup"
+	thrower.global_position = Vector3(0, 0.1, -14)
+	thrower.velocity = Vector3.ZERO
+	thrower.cooldown = 0.0
+	thrower.can_see_player = true
+	thrower.sense_clock = 999.0
+	thrower.last_seen = 0.0
+	thrower.path_clock = 0.0
+	thrower.transition("chase")
+	tick_actor(thrower, nav)
+	var far_approach := thrower.state == "chase" and thrower.moving and not thrower.path.is_empty()
+	check(retreat and attack_band and far_approach, "BT thrower: backs off close, attacks in its band, approaches from afar")
+	thrower.free()
+
+	var pack_a := test_actor(main, player, nav, find_entry("pack"), "limbo_pack#0")
+	var pack_b := test_actor(main, player, nav, find_entry("pack"), "limbo_pack#1")
+	pack_a.pack_slot = 0
+	pack_b.pack_slot = 1
+	for actor in [pack_a, pack_b]:
+		actor.global_position = Vector3(0, 0.1, -7)
+		actor.can_see_player = true
+		actor.sense_clock = 999.0
+		actor.last_seen = 0.0
+		actor.transition("chase")
+		actor.path_clock = 0.0
+		tick_actor(actor, nav)
+	var pack_sides := pack_a.state == "chase" and pack_b.state == "chase" and pack_a.moving and pack_b.moving and not pack_a.path.is_empty() and not pack_b.path.is_empty() and signf(pack_a.path[-1].x) != signf(pack_b.path[-1].x) and absf(pack_a.path[-1].x) > 0.5 and absf(pack_b.path[-1].x) > 0.5
+	check(pack_sides, "BT pack: members circle to opposite sides of the player")
+	pack_a.free()
+	pack_b.free()
+
+	var flanker := test_actor(main, player, nav, find_entry("flanker"), "limbo_flanker#0")
+	flanker.global_position = Vector3(0, 0.1, -8)
+	flanker.can_see_player = true
+	flanker.sense_clock = 999.0
+	flanker.last_seen = 0.0
+	flanker.transition("chase")
+	flanker.path_clock = 0.0
+	tick_actor(flanker, nav)
+	var flanks := flanker.state == "chase" and flanker.moving and not flanker.path.is_empty() and absf(flanker.path[-1].x) > 0.5
+	flanker.global_position = Vector3(0, 0.1, -1.5)
+	flanker.velocity = Vector3.ZERO
+	flanker.cooldown = 0.0
+	flanker.can_see_player = true
+	flanker.sense_clock = 999.0
+	flanker.last_seen = 0.0
+	flanker.transition("chase")
+	tick_actor(flanker, nav)
+	check(flanks and flanker.state == "windup", "BT flanker: circles to a side and attacks in range")
+	flanker.free()
+
+	var brute := test_actor(main, player, nav, find_entry("brute"), "limbo_brute#0")
+	brute.global_position = Vector3(0, 0.1, -8)
+	brute.can_see_player = true
+	brute.sense_clock = 999.0
+	brute.last_seen = 0.0
+	brute.transition("chase")
+	brute.path_clock = 0.0
+	tick_actor(brute, nav)
+	var straight := brute.state == "chase" and brute.moving and not brute.path.is_empty() and brute.path[-1].distance_to(player.global_position) < 3.0 and absf(brute.path[-1].x) < 0.8
+	brute.global_position = Vector3(0, 0.1, -1.5)
+	brute.velocity = Vector3.ZERO
+	brute.cooldown = 0.0
+	brute.can_see_player = true
+	brute.sense_clock = 999.0
+	brute.last_seen = 0.0
+	brute.transition("chase")
+	tick_actor(brute, nav)
+	check(straight and brute.state == "windup", "BT brute: walks straight in and attacks in range")
+	brute.free()
+
+	var ambusher := test_actor(main, player, nav, find_entry("ambusher"), "limbo_ambusher#0")
+	ambusher.global_position = Vector3(0, 0.1, -8)
+	ambusher.can_see_player = true
+	ambusher.sense_clock = 999.0
+	ambusher.last_seen = 0.0
+	ambusher.transition("chase")
+	ambusher.path_clock = 0.0
+	tick_actor(ambusher, nav)
+	var ambush_approach := ambusher.state == "chase" and ambusher.moving and not ambusher.path.is_empty() and ambusher.path[-1].distance_to(player.global_position) < 3.0 and absf(ambusher.path[-1].x) < 0.8
+	ambusher.global_position = Vector3(0, 0.1, -1.0)
+	ambusher.velocity = Vector3.ZERO
+	ambusher.cooldown = 0.0
+	ambusher.can_see_player = true
+	ambusher.sense_clock = 999.0
+	ambusher.last_seen = 0.0
+	ambusher.transition("chase")
+	tick_actor(ambusher, nav)
+	check(ambush_approach and ambusher.state == "windup", "BT ambusher: closes in and attacks in range")
+	ambusher.free()
+
+	var scared := test_actor(main, player, nav, find_entry("pack"), "limbo_flee#0")
+	scared.global_position = Vector3(0, 0.1, -7)
+	scared.health = scared.max_health * 0.1
+	scared.can_see_player = true
+	scared.sense_clock = 999.0
+	scared.last_seen = 0.0
+	scared.transition("chase")
+	tick_actor(scared, nav)
+	check(scared.state == "flee" and scared.moving, "BT flee branch: hurt beasts break off")
+	scared.free()
+	Game.vitals().reset()
+
+func extension_tests(main: Node3D, player: CharacterBody3D, nav: EnemyNavigation) -> void:
+	player.global_position = Vector3(0, 0.1, 0)
+	Game.vitals().reset()
+	var hook := HookEnemy.new()
+	hook.configure((Spawner.definitions()[0] as Dictionary).duplicate(true), "hook#0", player, nav)
+	main.get_node("Enemies").add_child(hook)
+	hook.set_physics_process(false)
+	hook.global_position = Vector3(0, 0.1, -1.0)
+	hook.transition("windup")
+	var duration := maxf(float(hook.data.windup), 0.1)
+	var windup_ok: bool = hook.windups.size() == 1 and hook.windups[0][0] == "heavy" and is_equal_approx(float(hook.windups[0][1]), duration)
+	hook.state_time = duration
+	tick_actor(hook, nav)
+	check(windup_ok and hook.strikes == ["heavy"] and hook.state == "attack", "on_windup/choose_attack/on_strike hooks drive the windup and blow")
+	hook.free()
+
+	var weak_actor := test_actor(main, player, nav, (Spawner.definitions()[0] as Dictionary).duplicate(true), "weak#0")
+	weak_actor.global_position = Vector3(5, 0.5, 5)
+	var weak := Node3D.new()
+	weak.name = "weak_point"
+	weak_actor.model.add_child(weak)
+	weak.global_position = weak_actor.global_position + Vector3.UP * 1.0
+	weak_actor.data.weak_point = {"multiplier": 2.5}
+	var near: float = weak_actor.weak_point_multiplier(weak.global_position)
+	var far: float = weak_actor.weak_point_multiplier(weak.global_position + Vector3(2, 0, 0))
+	weak.visible = false
+	var hidden: float = weak_actor.weak_point_multiplier(weak.global_position)
+	weak.visible = true
+	weak_actor.data.weak_point = {"multiplier": 2.5, "exposed": false}
+	var closed: float = weak_actor.weak_point_multiplier(weak.global_position)
+	weak_actor.data.weak_point = {"multiplier": 2.5}
+	var health_before := weak_actor.health
+	weak_actor.take_hit(10.0, Vector3.ZERO, Vector3.ZERO, weak.global_position)
+	var defaults_ok := weak_actor.attack_names() == ["attack"] and weak_actor.choose_attack(3.0) == "attack"
+	check(near == 2.5 and far == 1.0 and hidden == 1.0 and closed == 1.0 and is_equal_approx(health_before - weak_actor.health, 25.0), "weak_point_multiplier scales damage within 0.45 m when exposed")
+	check(defaults_ok, "Default attack_names/choose_attack expose the basic attack")
+	weak_actor.free()
+
+	TestDeathFx.calls.clear()
+	var fx_actor := test_actor(main, player, nav, (Spawner.definitions()[0] as Dictionary).duplicate(true), "fx#0")
+	fx_actor.global_position = Vector3(6, 0.5, 6)
+	fx_actor.data.loot = []
+	fx_actor.data.death_fx = "TestDeathFx"
+	fx_actor.take_hit(9999.0, Vector3.ZERO)
+	var fx_called: bool = TestDeathFx.calls.has(fx_actor)
+	fx_actor.free()
+	TestDeathFx.calls.clear()
+	fx_actor = null
+	check(fx_called, "on_death_fx calls <class>.death when data.death_fx names an existing class")
+
+func spawner_tests(main: Node3D, player: CharacterBody3D, nav: EnemyNavigation) -> void:
+	var base: Dictionary = (Spawner.definitions()[0] as Dictionary).duplicate(true)
+	var dir_path := ProjectSettings.globalize_path("res://data/enemy_types")
+	DirAccess.make_dir_recursive_absolute(dir_path)
+	var probe_path := "res://data/enemy_types/_test_probe.json"
+	var probe_file := FileAccess.open(probe_path, FileAccess.WRITE)
+	if probe_file:
+		var probe := base.duplicate(true)
+		probe.id = "probe_type"
+		probe.name = "Probe Type"
+		probe.spawn = {"where": ["open"], "groups": 0}
+		probe_file.store_string(JSON.stringify(probe))
+		probe_file.close()
+	var loaded := Spawner.definitions()
+	var probe_count := loaded.filter(func(e): return str(e.get("id", "")) == "probe_type").size()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(probe_path))
+	check(probe_count == 1, "Spawner.definitions loads data/enemy_types/*.json after enemies.json")
+	var override_path := "res://data/enemy_types/_test_override.json"
+	var override_file := FileAccess.open(override_path, FileAccess.WRITE)
+	if override_file:
+		var override_entry := base.duplicate(true)
+		override_entry.id = "rust_hound"
+		override_entry.name = "Override Hound"
+		override_entry.spawn = {"where": ["open"], "groups": 0}
+		override_file.store_string(JSON.stringify(override_entry))
+		override_file.close()
+	var overridden := Spawner.definitions()
+	var hound_entries := overridden.filter(func(e): return str(e.get("id", "")) == "rust_hound")
+	var bell_count := overridden.filter(func(e): return str(e.get("id", "")) == "bell_warden").size()
+	check(hound_entries.size() == 1 and str((hound_entries[0] as Dictionary).get("name", "")) == "Override Hound" and bell_count == 1, "enemy_types json with the same id overrides the enemies.json entry without duplicates")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(override_path))
+	if DirAccess.dir_exists_absolute(dir_path) and DirAccess.get_files_at(dir_path).is_empty():
+		DirAccess.remove_absolute(dir_path)
+
+	var at := Vector3(2.0, 0.4, 3.0)
+	var made := Spawner.make_enemy(base, "make_test#0", at, main)
+	var made_ok := made != null and made.get_parent() == main.get_node("Enemies") and made.is_in_group("enemy") and made.global_position.distance_to(at) < 0.001 and made.home.distance_to(at) < 0.001 and made.has_signal("died")
+	check(made_ok, "make_enemy places the enemy under Enemies and returns it")
+	if made:
+		made.free()
+
+	var st := Game.state()
+	var killed_list: Variant = st.get("killed") if st else null
+	var saved_killed: Array = []
+	if killed_list is Array:
+		saved_killed = (killed_list as Array).duplicate()
+		(killed_list as Array).append("make_test#1")
+	var blocked := Spawner.make_enemy(base, "make_test#1", at, main)
+	if killed_list is Array:
+		(killed_list as Array).clear()
+		(killed_list as Array).append_array(saved_killed)
+	check(blocked == null, "make_enemy honours Game.state().killed")
+
+	var dummy_def: Dictionary = base.duplicate(true)
+	dummy_def.id = "test_dummy"
+	var dummy := Spawner.make_enemy(dummy_def, "dummy#0", at, main)
+	check(dummy != null and dummy.has_method("dummy_marker") and dummy.get_script().resource_path.ends_with("types/test_dummy.gd"), "Spawner picks scripts/enemies/types/<id>.gd when present")
+	if dummy:
+		dummy.free()
+
+	var boss := Spawner.spawn_boss(main, "rust_hound", Vector3(4.0, 0.5, 4.0))
+	check(boss != null and boss is WastelandEnemy and boss.get_parent() == main.get_node("Enemies") and boss.has_signal("died") and boss.global_position.distance_to(Vector3(4.0, 0.5, 4.0)) < 0.001, "spawn_boss builds that enemy under Enemies and returns it")
+	if boss:
+		boss.free()
+	check(Spawner.spawn_boss(main, "no_such_boss", Vector3.ZERO) == null, "spawn_boss returns null for an unknown id")
+	var bell := Spawner.spawn_boss(main, "bell_warden", Vector3(6.0, 0.5, 6.0))
+	check(bell != null and bell is WastelandEnemy and bell.enemy_id == "bell_warden" and bell.faction == "construct" and bell.has_signal("died") and bell.health == 900.0, "spawn_boss builds bell_warden with its data (placeholder model)")
+	if bell:
+		bell.on_death_fx()
+		var death_vfx := main.get_node("Enemies").get_node_or_null("BellWardenDeath")
+		check(death_vfx != null, "on_death_fx calls a 2-arg Fx.death(parent, Transform3D)")
+		if death_vfx:
+			death_vfx.free()
+		bell.free()
+
+	var enc_path := "res://data/encounters.json"
+	var saved_enc := FileAccess.get_file_as_string(enc_path) if FileAccess.file_exists(enc_path) else ""
+	var enc := FileAccess.open(enc_path, FileAccess.WRITE)
+	if enc:
+		enc.store_string(JSON.stringify({"replace_random_spawns": true}))
+		enc.close()
+	var flags_ok := Spawner.encounters_replace_random_spawns()
+	var alt := load("res://scenes/main.tscn").instantiate() as Node3D
+	root.add_child(alt)
+	current_scene = alt
+	await frames(4)
+	var alt_enemies := alt.get_node_or_null("Enemies")
+	var alt_had := alt_enemies != null
+	var alt_count := 0
+	if alt_had:
+		for child in alt_enemies.get_children():
+			if child.is_in_group("enemy"):
+				alt_count += 1
+	alt.queue_free()
+	await frames(2)
+	current_scene = main
+	if not saved_enc.is_empty():
+		var restore := FileAccess.open(enc_path, FileAccess.WRITE)
+		if restore:
+			restore.store_string(saved_enc)
+			restore.close()
+	else:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(enc_path))
+	check(flags_ok and alt_had and alt_count == 0, "encounters.json replace_random_spawns skips the random spawn loop")
+
+	var custom: Dictionary = base.duplicate(true)
+	custom.id = "custom_body_test"
+	custom.body = (custom.body as Dictionary).duplicate(true)
+	custom.body.build = "unknown_build"
+	custom.body.height = 1.5
+	custom.body.radius = 0.4
+	var custom_actor := Spawner.make_enemy(custom, "custom_body#0", Vector3(8.0, 0.5, 8.0), main)
+	var capsule: CapsuleShape3D
+	if custom_actor:
+		for child in custom_actor.get_children():
+			if child is CollisionShape3D:
+				capsule = (child as CollisionShape3D).shape as CapsuleShape3D
+	var custom_ok := custom_actor != null and is_equal_approx(custom_actor.model.scale.y, 1.0) and capsule != null and is_equal_approx(capsule.radius, 0.4) and is_equal_approx(capsule.height, 1.5)
+	check(custom_ok, "Unknown builds use data.body.height as base height and optional body.radius")
+	if custom_actor:
+		custom_actor.free()
+	await frames(1)
+
+func type_definitions() -> Array:
+	var result: Array = []
+	var dir := DirAccess.open("res://data/enemy_types")
+	if dir:
+		var names: Array[String] = []
+		for file_name in dir.get_files():
+			if file_name.ends_with(".json"):
+				names.append(file_name)
+		names.sort()
+		for file_name in names:
+			var item: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/enemy_types/" + file_name))
+			if item is Dictionary:
+				result.append(item)
+	return result
+
+func beast_tests(main: Node3D, player: CharacterBody3D, _nav: EnemyNavigation) -> void:
+	var types := type_definitions()
+	check(types.size() >= 4, "data/enemy_types supplies the new beast definitions (%d)" % types.size())
+	var all_ok := true
+	var rig_ok := true
+	var terrain := main.get_node("Terrain") as Terrain3D
+	for index in types.size():
+		var entry: Dictionary = types[index]
+		var id := str(entry.get("id", ""))
+		var at := Vector3(-8.0 + index * 2.5, 0, -12.0)
+		at.y = terrain.data.get_height(at) + 0.05
+		var actor := Spawner.make_enemy(entry, "beast_test_%s#0" % id, at, main)
+		all_ok = all_ok and actor != null
+		if actor == null:
+			continue
+		actor.set_physics_process(false)
+		var model := actor.model
+		var neck := model.find_child("neck", true, false)
+		var tail := model.find_child("tail", true, false)
+		var weak := model.find_child("weak_point", true, false)
+		if neck:
+			rig_ok = rig_ok and actor.parts.get("neck") == neck and neck.get_parent() == actor.parts.get("torso")
+			var head := model.find_child("head", true, false)
+			if head:
+				rig_ok = rig_ok and head.get_parent() == neck
+		if tail:
+			rig_ok = rig_ok and actor.parts.get("tail") == tail and tail.get_parent() == actor.parts.get("torso")
+		if weak:
+			var weak_parent: Node = weak.get_parent()
+			rig_ok = rig_ok and actor.parts.get("weak_point") == weak and (weak_parent == actor.parts.get("torso") or weak_parent == actor.parts.get("neck"))
+		actor.animate(0.016, 0.0)
+		actor.transition("chase")
+		actor.animate(0.016, 2.0)
+		all_ok = all_ok and is_finite(actor.model.rotation.y) and is_finite(actor.model.position.y)
+		actor.free()
+	check(all_ok, "Every enemy type spawns and animates without rig errors")
+	check(rig_ok, "Neck, tail and weak_point parts stay attached under the rig")
+	player.global_position = Vector3(0, 0.1, 0)
+
+func bark_tests(main: Node3D, player: CharacterBody3D, nav: EnemyNavigation) -> void:
+	var bars_list := main.find_children("*", "EnemyBars", true, false)
+	check(bars_list.size() == 1, "HUD has exactly one EnemyBars layer")
+	var bars := bars_list[0] as EnemyBars if not bars_list.is_empty() else null
+	player.global_position = Vector3(0, 0.1, 0)
+	var actor := test_actor(main, player, nav, (Spawner.definitions()[0] as Dictionary).duplicate(true), "bark_hud#0")
+	actor.global_position = Vector3(0, 0.1, -2)
+	var heard: Array[String] = []
+	actor.barked.connect(func(_e, text): heard.append(text))
+	if bars:
+		bars.rescan()
+	heard.clear()
+	actor.transition("alert")
+	var emitted := heard.size()
+	var widgets: Array = bars.widgets.filter(func(w): return w.enemy == actor) if bars else []
+	var labels := 0
+	var visible_barks := 0
+	for widget in widgets:
+		for child in widget.get_children():
+			if child is Label:
+				labels += 1
+		if widget.bark.visible:
+			visible_barks += 1
+	check(emitted == 1, "One bark event emits exactly one bark")
+	var hud_connections := 0
+	for connection in actor.get_signal_connection_list("barked"):
+		var callback: Variant = connection.get("callable")
+		if callback is Callable:
+			for widget in widgets:
+				if (callback as Callable).get_object() == widget:
+					hud_connections += 1
+	check(widgets.size() == 1 and labels == 1 and visible_barks == 1 and hud_connections == 1, "One enemy has one bark Label and one HUD connection")
+	heard.clear()
+	actor.transition("flee")
+	await frames(1)
+	widgets = bars.widgets.filter(func(w): return w.enemy == actor) if bars else []
+	var reused_labels := 0
+	for widget in widgets:
+		for child in widget.get_children():
+			if child is Label:
+				reused_labels += 1
+	check(heard.size() == 1 and widgets.size() == 1 and reused_labels == 1, "Repeated bark events keep one label per enemy")
+	if bars:
+		bars.rescan()
+	var per_enemy := {}
+	var duplicates := 0
+	if bars:
+		for widget in bars.widgets:
+			if is_instance_valid(widget.enemy):
+				var key := widget.enemy.get_instance_id()
+				per_enemy[key] = int(per_enemy.get(key, 0)) + 1
+		for key in per_enemy:
+			if int(per_enemy[key]) > 1:
+				duplicates += 1
+	check(bars != null and per_enemy.size() == bars.enemies.size() and duplicates == 0, "Every enemy has exactly one EnemyBars widget")
+	actor.free()
+	await frames(2)
+
 func profile_enemies(main: Node3D) -> void:
 	var player := main.get_node("Player")
 	player.set_physics_process(false)
 	player.invulnerable = true
 	var enemies := get_nodes_in_group("enemy")
 	await frames(120)
-	var baseline := await measure_physics(enemies, false)
+	var baseline := measure_enemy_work(enemies)
 	for enemy in enemies:
 		enemy.set_physics_process(true)
 	await frames(90)

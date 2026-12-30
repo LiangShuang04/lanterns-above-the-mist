@@ -156,7 +156,7 @@ func _complete(id: String) -> void:
 	state.caps += int(reward.get("caps", 0))
 	state.quest_done.emit(id)
 	Game.sfx("equip")
-	state.call("_toast", "%s — done  (+%d caps)" % [defs[id].title, int(reward.get("caps", 0))])
+	state.call("_toast", "%s — done  (+%d spirit shards)" % [defs[id].title, int(reward.get("caps", 0))])
 
 func _drop_at_feet(item_id: String, n: int) -> void:
 	var player: Node3D = state.player
