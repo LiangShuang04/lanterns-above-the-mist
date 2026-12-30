@@ -227,18 +227,18 @@ func robe_checks(player: CharacterBody3D, RobeDyes) -> void:
 	await frames(2)
 	check(restored, "restored player applies the saved dye to its surfaces")
 
-	# Q key cycles the robe and toasts through the Interactor.
+	# B key cycles the robe and toasts through the Interactor.
 	var events: Array = InputMap.action_get_events("cycle_robe")
-	var has_q := false
+	var has_b := false
 	for ev in events:
-		if ev is InputEventKey and (ev.physical_keycode == KEY_Q or ev.keycode == KEY_Q):
-			has_q = true
-	check(has_q, "input action cycle_robe is bound to Q")
+		if ev is InputEventKey and (ev.physical_keycode == KEY_B or ev.keycode == KEY_B):
+			has_b = true
+	check(has_b, "input action cycle_robe is bound to B")
 	var prev_id: String = player.robe_id()
 	var expected_next: String = RobeDyes.next_id(prev_id as String)
-	_key(KEY_Q)
+	_key(KEY_B)
 	await frames(2)
-	check(player.robe_id() == expected_next, "Q cycles the robe %s -> %s" % [prev_id, player.robe_id()])
+	check(player.robe_id() == expected_next, "B cycles the robe %s -> %s" % [prev_id, player.robe_id()])
 	var toast_text := _toast_text(player)
 	check(toast_text.contains(RobeDyes.display_name(expected_next)), "robe cycle shows a toast (%s)" % toast_text)
 	check(RobeDyes.load_id() == expected_next, "key cycle persists the robe id")

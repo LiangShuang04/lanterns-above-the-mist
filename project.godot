@@ -123,7 +123,7 @@ spirit_sense={
 }
 cycle_robe={
 "deadzone": 0.2,
-"events": [Object(InputEventKey,"physical_keycode":81)]
+"events": [Object(InputEventKey,"physical_keycode":66)]
 }
 cycle_emote={
 "deadzone": 0.2,
