@@ -331,6 +331,58 @@
     "note_old_town_sign": {
       "name": "Old Market Sign",
       "description": "A faded sign from the market gate naming the old stalls."
+    },
+    "mistvein_grass": {
+      "name": "Mistvein Grass",
+      "description": "A squat grass whose veins carry a faint pale shimmer after dusk. The first herb every outer disciple learns to cut, and the first one they ruin."
+    },
+    "dewspring_root": {
+      "name": "Dewspring Root",
+      "description": "A knotted root that stays cool at noon and weeps one clear drop of dew at midnight. Diggers mark the plant and come back for the water, not the wood."
+    },
+    "cloudgauge_fern": {
+      "name": "Cloudgauge Fern",
+      "description": "A high-valley fern whose fronds tilt before any storm arrives, as if measuring the clouds. Alchemists prize the silver underside of the lowest frond."
+    },
+    "palefire_bloom": {
+      "name": "Palefire Bloom",
+      "description": "A bloom that gives off a cold, pale light and hums faintly when cupped in both palms. Pick it with cloth; bare skin blisters where it touched."
+    },
+    "ninefold_dew_pill_crude": {
+      "name": "Ninefold Dew Pellet (Crude)",
+      "description": "A lopsided pellet, still smelling of singed herb. Knits flesh a little; the ninth fold was rushed."
+    },
+    "ninefold_dew_pill_sound": {
+      "name": "Ninefold Dew Pellet (Sound)",
+      "description": "A firm, even pellet with all nine folds showing. Settles the breath and closes wounds cleanly."
+    },
+    "ninefold_dew_pill_sublime": {
+      "name": "Ninefold Dew Pellet (Sublime)",
+      "description": "A dewdrop made solid, cool to the touch and faintly luminous. One of these has ended fewer arguments than a spear, but ended them better."
+    },
+    "marrowspring_pill_crude": {
+      "name": "Marrowspring Pellet (Crude)",
+      "description": "A bitter pellet that warms the marrow unevenly. The Signal deepens, then sulks."
+    },
+    "marrowspring_pill_sound": {
+      "name": "Marrowspring Pellet (Sound)",
+      "description": "A smooth pellet that spreads a slow warmth from the spine outward. The Signal takes it greedily."
+    },
+    "marrowspring_pill_sublime": {
+      "name": "Marrowspring Pellet (Sublime)",
+      "description": "A pellet the colour of dawn on snow. Swallowed whole, it hums down the marrow and the Signal answers."
+    },
+    "emberheart_pill_crude": {
+      "name": "Emberheart Pellet (Crude)",
+      "description": "A harsh pellet of palefire ash. For a short while the heart-fire burns too high, and every strike carries a bite."
+    },
+    "emberheart_pill_sound": {
+      "name": "Emberheart Pellet (Sound)",
+      "description": "A dense pellet with a coal-black heart that stays warm for an hour. Strikes land harder while it burns."
+    },
+    "emberheart_pill_sublime": {
+      "name": "Emberheart Pellet (Sublime)",
+      "description": "A pellet that holds a tongue of palefire without consuming itself. While it burns, the fist forgets mercy."
     }
   },
   "enemies": {

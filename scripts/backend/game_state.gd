@@ -752,3 +752,13 @@ func _toast(text: String) -> void:
 	var hands := player.get_node_or_null("Interactor") if player else null
 	if hands and hands.has_method("show_toast"):
 		hands.call("show_toast", text)
+
+# --- cultivation realms forwarder (Progression) ---------------------------------------
+
+signal realm_changed(info: Dictionary)
+
+func realm_info() -> Dictionary:
+	var p := get_node_or_null("/root/Progression")
+	if p and p.has_method("realm_info"):
+		return p.call("realm_info")
+	return {}
