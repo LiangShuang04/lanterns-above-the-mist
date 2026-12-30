@@ -1,0 +1,3027 @@
+{
+  "rebar_cudgel": {
+    "hold": "one_hand",
+    "length": 0.6,
+    "grip_length": 0.16,
+    "second_grip": null,
+    "parts": [
+      {
+        "name": "grip_wrap",
+        "shape": "cylinder",
+        "size": [
+          0.036,
+          0.16,
+          0.036
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "tape",
+        "color": "#2a2a28",
+        "wear": 0.45
+      },
+      {
+        "name": "rebar_shaft",
+        "shape": "cylinder",
+        "size": [
+          0.02,
+          0.46,
+          0.02
+        ],
+        "offset": [
+          0,
+          0.17,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "rust",
+        "color": "#6e4a32",
+        "wear": 0.8
+      },
+      {
+        "name": "upper_tape_wrap",
+        "shape": "cylinder",
+        "size": [
+          0.032,
+          0.07,
+          0.032
+        ],
+        "offset": [
+          0,
+          0.36,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "tape",
+        "color": "#33312d",
+        "wear": 0.35
+      },
+      {
+        "name": "welded_collar",
+        "shape": "cylinder",
+        "size": [
+          0.04,
+          0.035,
+          0.04
+        ],
+        "offset": [
+          0,
+          0.415,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "steel",
+        "color": "#8a8a86",
+        "wear": 0.6
+      },
+      {
+        "name": "bent_elbow",
+        "shape": "cylinder",
+        "size": [
+          0.02,
+          0.16,
+          0.02
+        ],
+        "offset": [
+          0,
+          0.45,
+          0.066
+        ],
+        "rot": [
+          55,
+          0,
+          0
+        ],
+        "material": "rust",
+        "color": "#6e4a32",
+        "wear": 0.8
+      },
+      {
+        "name": "striking_knob",
+        "shape": "sphere",
+        "size": [
+          0.045,
+          0.045,
+          0.045
+        ],
+        "offset": [
+          0,
+          0.49,
+          0.125
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "rust",
+        "color": "#5f3f2c",
+        "wear": 0.85
+      },
+      {
+        "name": "butt_cap",
+        "shape": "cylinder",
+        "size": [
+          0.044,
+          0.03,
+          0.044
+        ],
+        "offset": [
+          0,
+          -0.075,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "steel",
+        "color": "#7c7a74",
+        "wear": 0.7
+      }
+    ],
+    "trail_color": "#d6c3a3",
+    "impact": "flesh",
+    "notes": "A short, bent rebar club with a taped grip and a hooked rust-red head ending in a welded knob."
+  },
+  "rusty_machete": {
+    "hold": "one_hand",
+    "length": 0.5,
+    "grip_length": 0.14,
+    "second_grip": null,
+    "parts": [
+      {
+        "name": "hose_grip",
+        "shape": "cylinder",
+        "size": [
+          0.04,
+          0.14,
+          0.04
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "rubber",
+        "color": "#4a5d3f",
+        "wear": 0.6
+      },
+      {
+        "name": "hose_butt_ring",
+        "shape": "cylinder",
+        "size": [
+          0.046,
+          0.02,
+          0.046
+        ],
+        "offset": [
+          0,
+          -0.062,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "rubber",
+        "color": "#37452f",
+        "wear": 0.65
+      },
+      {
+        "name": "tape_ferrule",
+        "shape": "cylinder",
+        "size": [
+          0.048,
+          0.04,
+          0.048
+        ],
+        "offset": [
+          0,
+          0.085,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "tape",
+        "color": "#2c2b28",
+        "wear": 0.45
+      },
+      {
+        "name": "mower_blade",
+        "shape": "blade",
+        "size": [
+          0.007,
+          0.34,
+          0.1
+        ],
+        "offset": [
+          0,
+          0.26,
+          0.04
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "steel",
+        "color": "#787c76",
+        "wear": 0.78
+      },
+      {
+        "name": "cutting_edge",
+        "shape": "wedge",
+        "size": [
+          0.005,
+          0.31,
+          0.03
+        ],
+        "offset": [
+          0,
+          0.27,
+          0.093
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "steel",
+        "color": "#9fa39c",
+        "wear": 0.7
+      },
+      {
+        "name": "tang_bolt_lower",
+        "shape": "cylinder",
+        "size": [
+          0.02,
+          0.026,
+          0.02
+        ],
+        "offset": [
+          0,
+          0.13,
+          0.035
+        ],
+        "rot": [
+          0,
+          0,
+          90
+        ],
+        "material": "steel",
+        "color": "#8b8a84",
+        "wear": 0.6
+      },
+      {
+        "name": "tang_bolt_upper",
+        "shape": "cylinder",
+        "size": [
+          0.02,
+          0.026,
+          0.02
+        ],
+        "offset": [
+          0,
+          0.17,
+          0.04
+        ],
+        "rot": [
+          0,
+          0,
+          90
+        ],
+        "material": "steel",
+        "color": "#8b8a84",
+        "wear": 0.65
+      }
+    ],
+    "trail_color": "#d8d6cc",
+    "impact": "flesh",
+    "notes": "A stubby, chipped lawn-mower blade with a green garden-hose grip and bolted tang, reading as a crude cleaver."
+  },
+  "cauterizing_torch_lance": {
+    "hold": "two_hand",
+    "length": 1.2,
+    "grip_length": 0.22,
+    "second_grip": 0.4,
+    "parts": [
+      {
+        "name": "grip_wrap",
+        "shape": "cylinder",
+        "size": [
+          0.042,
+          0.22,
+          0.042
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "tape",
+        "color": "#2d2c29",
+        "wear": 0.55
+      },
+      {
+        "name": "butt_cap",
+        "shape": "cylinder",
+        "size": [
+          0.048,
+          0.03,
+          0.048
+        ],
+        "offset": [
+          0,
+          -0.095,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "steel",
+        "color": "#77746c",
+        "wear": 0.65
+      },
+      {
+        "name": "shaft",
+        "shape": "cylinder",
+        "size": [
+          0.034,
+          1.06,
+          0.034
+        ],
+        "offset": [
+          0,
+          0.44,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "wood",
+        "color": "#6b5137",
+        "wear": 0.65
+      },
+      {
+        "name": "second_grip_wrap",
+        "shape": "cylinder",
+        "size": [
+          0.04,
+          0.16,
+          0.04
+        ],
+        "offset": [
+          0,
+          0.4,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "cloth",
+        "color": "#4c463a",
+        "wear": 0.6
+      },
+      {
+        "name": "mid_tape_band",
+        "shape": "cylinder",
+        "size": [
+          0.038,
+          0.05,
+          0.038
+        ],
+        "offset": [
+          0,
+          0.2,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "tape",
+        "color": "#33312e",
+        "wear": 0.5
+      },
+      {
+        "name": "torch_body",
+        "shape": "cylinder",
+        "size": [
+          0.045,
+          0.3,
+          0.045
+        ],
+        "offset": [
+          0,
+          0.79,
+          0.035
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "copper",
+        "color": "#aa6a3c",
+        "wear": 0.5
+      },
+      {
+        "name": "torch_nozzle",
+        "shape": "cone",
+        "size": [
+          0.036,
+          0.15,
+          0.036
+        ],
+        "offset": [
+          0,
+          1.005,
+          0.035
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "copper",
+        "color": "#b97a46",
+        "wear": 0.45
+      },
+      {
+        "name": "wire_lashing_lower",
+        "shape": "cylinder",
+        "size": [
+          0.084,
+          0.03,
+          0.084
+        ],
+        "offset": [
+          0,
+          0.7,
+          0.02
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "wire",
+        "color": "#8b8578",
+        "wear": 0.55
+      },
+      {
+        "name": "wire_lashing_upper",
+        "shape": "cylinder",
+        "size": [
+          0.084,
+          0.03,
+          0.084
+        ],
+        "offset": [
+          0,
+          0.88,
+          0.02
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "wire",
+        "color": "#8b8578",
+        "wear": 0.55
+      },
+      {
+        "name": "fuel_hose",
+        "shape": "cylinder",
+        "size": [
+          0.016,
+          0.55,
+          0.016
+        ],
+        "offset": [
+          0.026,
+          0.52,
+          0.035
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "copper",
+        "color": "#a8673a",
+        "wear": 0.5
+      },
+      {
+        "name": "gas_valve",
+        "shape": "cylinder",
+        "size": [
+          0.028,
+          0.04,
+          0.028
+        ],
+        "offset": [
+          0,
+          0.67,
+          0.068
+        ],
+        "rot": [
+          90,
+          0,
+          0
+        ],
+        "material": "copper",
+        "color": "#a8673a",
+        "wear": 0.45
+      },
+      {
+        "name": "steel_collar",
+        "shape": "cylinder",
+        "size": [
+          0.044,
+          0.05,
+          0.044
+        ],
+        "offset": [
+          0,
+          0.94,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "steel",
+        "color": "#7a766e",
+        "wear": 0.6
+      }
+    ],
+    "trail_color": "#ffae5e",
+    "impact": "flesh",
+    "notes": "A long spear shaft with a bulky welding torch lashed along its top, its nozzle, gas valve and looping copper hose forming an asymmetric industrial head."
+  },
+  "pipe_wrench_club": {
+    "hold": "one_hand",
+    "length": 0.7,
+    "grip_length": 0.18,
+    "second_grip": null,
+    "parts": [
+      {
+        "name": "grip_wrap",
+        "shape": "cylinder",
+        "size": [
+          0.045,
+          0.18,
+          0.045
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "tape",
+        "color": "#2d2c29",
+        "wear": 0.5
+      },
+      {
+        "name": "butt_cap",
+        "shape": "cylinder",
+        "size": [
+          0.05,
+          0.03,
+          0.05
+        ],
+        "offset": [
+          0,
+          -0.085,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "steel",
+        "color": "#76736c",
+        "wear": 0.65
+      },
+      {
+        "name": "wrench_handle",
+        "shape": "box",
+        "size": [
+          0.035,
+          0.56,
+          0.055
+        ],
+        "offset": [
+          0,
+          0.2,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "rust",
+        "color": "#684630",
+        "wear": 0.75
+      },
+      {
+        "name": "weld_collar",
+        "shape": "box",
+        "size": [
+          0.06,
+          0.04,
+          0.07
+        ],
+        "offset": [
+          0,
+          0.465,
+          0.02
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "rust",
+        "color": "#5e3b26",
+        "wear": 0.85
+      },
+      {
+        "name": "adjustment_collar",
+        "shape": "cylinder",
+        "size": [
+          0.075,
+          0.04,
+          0.075
+        ],
+        "offset": [
+          0,
+          0.445,
+          0.045
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "steel",
+        "color": "#86837c",
+        "wear": 0.55
+      },
+      {
+        "name": "jaw_shank",
+        "shape": "box",
+        "size": [
+          0.035,
+          0.14,
+          0.03
+        ],
+        "offset": [
+          0,
+          0.52,
+          0.02
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "rust",
+        "color": "#6a4832",
+        "wear": 0.75
+      },
+      {
+        "name": "fixed_jaw",
+        "shape": "box",
+        "size": [
+          0.05,
+          0.06,
+          0.09
+        ],
+        "offset": [
+          0,
+          0.49,
+          0.075
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "rust",
+        "color": "#6a4832",
+        "wear": 0.75
+      },
+      {
+        "name": "hook_jaw",
+        "shape": "box",
+        "size": [
+          0.05,
+          0.045,
+          0.1
+        ],
+        "offset": [
+          0,
+          0.585,
+          0.065
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "rust",
+        "color": "#5f3e2a",
+        "wear": 0.8
+      },
+      {
+        "name": "lower_teeth",
+        "shape": "box",
+        "size": [
+          0.04,
+          0.015,
+          0.03
+        ],
+        "offset": [
+          0,
+          0.522,
+          0.075
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "steel",
+        "color": "#9a9790",
+        "wear": 0.45
+      },
+      {
+        "name": "upper_teeth",
+        "shape": "box",
+        "size": [
+          0.04,
+          0.015,
+          0.03
+        ],
+        "offset": [
+          0,
+          0.564,
+          0.075
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "steel",
+        "color": "#9a9790",
+        "wear": 0.45
+      }
+    ],
+    "trail_color": "#c8b28d",
+    "impact": "flesh",
+    "notes": "A thick, top-heavy pipe wrench silhouette with an open toothed jaw and adjustment collar above a short taped handle."
+  },
+  "glass_shard_spear": {
+    "hold": "two_hand",
+    "length": 1.4,
+    "grip_length": 0.2,
+    "second_grip": 0.5,
+    "parts": [
+      {
+        "name": "grip_wrap",
+        "shape": "cylinder",
+        "size": [
+          0.04,
+          0.2,
+          0.04
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "tape",
+        "color": "#2d2c29",
+        "wear": 0.55
+      },
+      {
+        "name": "butt_cap",
+        "shape": "cylinder",
+        "size": [
+          0.046,
+          0.03,
+          0.046
+        ],
+        "offset": [
+          0,
+          -0.09,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "rubber",
+        "color": "#3a3836",
+        "wear": 0.6
+      },
+      {
+        "name": "broom_handle",
+        "shape": "cylinder",
+        "size": [
+          0.032,
+          1.16,
+          0.032
+        ],
+        "offset": [
+          0,
+          0.48,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "wood",
+        "color": "#7a5c3a",
+        "wear": 0.65
+      },
+      {
+        "name": "second_grip_wrap",
+        "shape": "cylinder",
+        "size": [
+          0.04,
+          0.16,
+          0.04
+        ],
+        "offset": [
+          0,
+          0.5,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "cloth",
+        "color": "#554d40",
+        "wear": 0.6
+      },
+      {
+        "name": "mid_tape_band",
+        "shape": "cylinder",
+        "size": [
+          0.038,
+          0.05,
+          0.038
+        ],
+        "offset": [
+          0,
+          0.28,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "tape",
+        "color": "#34322e",
+        "wear": 0.5
+      },
+      {
+        "name": "shard_socket",
+        "shape": "cylinder",
+        "size": [
+          0.06,
+          0.14,
+          0.06
+        ],
+        "offset": [
+          0,
+          1.06,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "tape",
+        "color": "#2b2a27",
+        "wear": 0.5
+      },
+      {
+        "name": "glass_shard",
+        "shape": "blade",
+        "size": [
+          0.018,
+          0.2,
+          0.085
+        ],
+        "offset": [
+          0,
+          1.2,
+          0.03
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "glass",
+        "color": "#9bc7c2",
+        "wear": 0.2
+      },
+      {
+        "name": "glass_splinter",
+        "shape": "wedge",
+        "size": [
+          0.012,
+          0.09,
+          0.035
+        ],
+        "offset": [
+          0.01,
+          1.14,
+          0.04
+        ],
+        "rot": [
+          0,
+          0,
+          20
+        ],
+        "material": "glass",
+        "color": "#a7d2cd",
+        "wear": 0.25
+      },
+      {
+        "name": "wire_binding",
+        "shape": "cylinder",
+        "size": [
+          0.068,
+          0.03,
+          0.068
+        ],
+        "offset": [
+          0,
+          1.11,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "wire",
+        "color": "#8b8578",
+        "wear": 0.55
+      }
+    ],
+    "trail_color": "#cdeae6",
+    "impact": "flesh",
+    "notes": "A long broom-handle spear ending in a taped socket that holds a jagged triangular windshield shard with a secondary splinter."
+  },
+  "radiator_axe": {
+    "hold": "one_hand",
+    "length": 0.8,
+    "grip_length": 0.16,
+    "second_grip": null,
+    "parts": [
+      {
+        "name": "grip_wrap",
+        "shape": "cylinder",
+        "size": [
+          0.042,
+          0.16,
+          0.042
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "leather",
+        "color": "#6b4a2f",
+        "wear": 0.6
+      },
+      {
+        "name": "haft",
+        "shape": "cylinder",
+        "size": [
+          0.038,
+          0.7,
+          0.038
+        ],
+        "offset": [
+          0,
+          0.19,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "wood",
+        "color": "#8a6a45",
+        "wear": 0.5
+      },
+      {
+        "name": "butt_cap",
+        "shape": "cylinder",
+        "size": [
+          0.046,
+          0.03,
+          0.046
+        ],
+        "offset": [
+          0,
+          -0.145,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "steel",
+        "color": "#5a5a58",
+        "wear": 0.7
+      },
+      {
+        "name": "tape_band",
+        "shape": "cylinder",
+        "size": [
+          0.048,
+          0.06,
+          0.048
+        ],
+        "offset": [
+          0,
+          0.13,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "tape",
+        "color": "#9a8f72",
+        "wear": 0.7
+      },
+      {
+        "name": "weld_collar",
+        "shape": "cylinder",
+        "size": [
+          0.06,
+          0.05,
+          0.06
+        ],
+        "offset": [
+          0,
+          0.525,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "steel",
+        "color": "#6a5a4a",
+        "wear": 0.9
+      },
+      {
+        "name": "radiator_fin",
+        "shape": "box",
+        "size": [
+          0.06,
+          0.16,
+          0.16
+        ],
+        "offset": [
+          0,
+          0.55,
+          0.07
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "rust",
+        "color": "#7a4a33",
+        "wear": 0.85
+      },
+      {
+        "name": "fin_rib_lower",
+        "shape": "box",
+        "size": [
+          0.066,
+          0.025,
+          0.17
+        ],
+        "offset": [
+          0,
+          0.51,
+          0.07
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "rust",
+        "color": "#6f4430",
+        "wear": 0.9
+      },
+      {
+        "name": "fin_rib_upper",
+        "shape": "box",
+        "size": [
+          0.066,
+          0.025,
+          0.17
+        ],
+        "offset": [
+          0,
+          0.59,
+          0.07
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "rust",
+        "color": "#6f4430",
+        "wear": 0.9
+      },
+      {
+        "name": "edge_plate",
+        "shape": "box",
+        "size": [
+          0.07,
+          0.18,
+          0.03
+        ],
+        "offset": [
+          0,
+          0.55,
+          0.155
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "steel",
+        "color": "#6f6f6c",
+        "wear": 0.75
+      },
+      {
+        "name": "bolt_left",
+        "shape": "sphere",
+        "size": [
+          0.026,
+          0.026,
+          0.026
+        ],
+        "offset": [
+          0.036,
+          0.48,
+          0.07
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "steel",
+        "color": "#7a6f5f",
+        "wear": 0.8
+      },
+      {
+        "name": "bolt_right",
+        "shape": "sphere",
+        "size": [
+          0.026,
+          0.026,
+          0.026
+        ],
+        "offset": [
+          -0.036,
+          0.48,
+          0.07
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "steel",
+        "color": "#7a6f5f",
+        "wear": 0.8
+      }
+    ],
+    "trail_color": "#d1783f",
+    "impact": "flesh",
+    "notes": "A ribbed cast-iron radiator section welded atop a sledge haft, its sharpened front plate jutting forward like a brutal cleaver."
+  },
+  "rail_spike_maul": {
+    "hold": "two_hand",
+    "length": 0.88,
+    "grip_length": 0.2,
+    "second_grip": 0.28,
+    "parts": [
+      {
+        "name": "grip_wrap",
+        "shape": "cylinder",
+        "size": [
+          0.056,
+          0.2,
+          0.056
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "leather",
+        "color": "#4d3a2a",
+        "wear": 0.6
+      },
+      {
+        "name": "haft",
+        "shape": "cylinder",
+        "size": [
+          0.05,
+          0.85,
+          0.05
+        ],
+        "offset": [
+          0,
+          0.255,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "wood",
+        "color": "#7b5e3e",
+        "wear": 0.55
+      },
+      {
+        "name": "butt_cap",
+        "shape": "cylinder",
+        "size": [
+          0.058,
+          0.03,
+          0.058
+        ],
+        "offset": [
+          0,
+          -0.155,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "steel",
+        "color": "#55524d",
+        "wear": 0.75
+      },
+      {
+        "name": "second_grip_wrap",
+        "shape": "cylinder",
+        "size": [
+          0.056,
+          0.1,
+          0.056
+        ],
+        "offset": [
+          0,
+          0.28,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "cloth",
+        "color": "#6b6355",
+        "wear": 0.8
+      },
+      {
+        "name": "weld_collar",
+        "shape": "cylinder",
+        "size": [
+          0.075,
+          0.06,
+          0.075
+        ],
+        "offset": [
+          0,
+          0.55,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "steel",
+        "color": "#5c5044",
+        "wear": 0.95
+      },
+      {
+        "name": "rail_head",
+        "shape": "box",
+        "size": [
+          0.085,
+          0.14,
+          0.18
+        ],
+        "offset": [
+          0,
+          0.62,
+          0.02
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "steel",
+        "color": "#4f4f4d",
+        "wear": 0.85
+      },
+      {
+        "name": "rail_flange_bottom",
+        "shape": "box",
+        "size": [
+          0.105,
+          0.03,
+          0.22
+        ],
+        "offset": [
+          0,
+          0.54,
+          0.02
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "steel",
+        "color": "#5a5a57",
+        "wear": 0.85
+      },
+      {
+        "name": "rail_flange_top",
+        "shape": "box",
+        "size": [
+          0.105,
+          0.03,
+          0.22
+        ],
+        "offset": [
+          0,
+          0.695,
+          0.02
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "steel",
+        "color": "#5a5a57",
+        "wear": 0.85
+      },
+      {
+        "name": "spike_shaft",
+        "shape": "cylinder",
+        "size": [
+          0.042,
+          0.16,
+          0.042
+        ],
+        "offset": [
+          0,
+          0.62,
+          0.15
+        ],
+        "rot": [
+          90,
+          0,
+          0
+        ],
+        "material": "steel",
+        "color": "#6a6258",
+        "wear": 0.9
+      },
+      {
+        "name": "spike_tip",
+        "shape": "cone",
+        "size": [
+          0.042,
+          0.08,
+          0.042
+        ],
+        "offset": [
+          0,
+          0.62,
+          0.26
+        ],
+        "rot": [
+          90,
+          0,
+          0
+        ],
+        "material": "steel",
+        "color": "#736a5c",
+        "wear": 0.9
+      },
+      {
+        "name": "bolt_left",
+        "shape": "sphere",
+        "size": [
+          0.032,
+          0.032,
+          0.032
+        ],
+        "offset": [
+          0.04,
+          0.62,
+          0.02
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "steel",
+        "color": "#7a6f5f",
+        "wear": 0.8
+      },
+      {
+        "name": "bolt_right",
+        "shape": "sphere",
+        "size": [
+          0.032,
+          0.032,
+          0.032
+        ],
+        "offset": [
+          -0.04,
+          0.62,
+          0.02
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "steel",
+        "color": "#7a6f5f",
+        "wear": 0.8
+      }
+    ],
+    "trail_color": "#c08a52",
+    "impact": "metal",
+    "notes": "A dense railway-rail block with a railroad spike driven through it, perched on a long two-handed haft wrapped in scavenged cloth."
+  },
+  "pipe_cleaver": {
+    "hold": "one_hand",
+    "length": 0.62,
+    "grip_length": 0.14,
+    "second_grip": null,
+    "parts": [
+      {
+        "name": "grip_wrap",
+        "shape": "cylinder",
+        "size": [
+          0.04,
+          0.14,
+          0.04
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "tape",
+        "color": "#8c7a55",
+        "wear": 0.7
+      },
+      {
+        "name": "pipe_shaft",
+        "shape": "cylinder",
+        "size": [
+          0.036,
+          0.5,
+          0.036
+        ],
+        "offset": [
+          0,
+          0.11,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "rust",
+        "color": "#6f4b36",
+        "wear": 0.8
+      },
+      {
+        "name": "pipe_cap",
+        "shape": "cylinder",
+        "size": [
+          0.046,
+          0.035,
+          0.046
+        ],
+        "offset": [
+          0,
+          -0.13,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "steel",
+        "color": "#5c5954",
+        "wear": 0.75
+      },
+      {
+        "name": "tape_band",
+        "shape": "cylinder",
+        "size": [
+          0.042,
+          0.05,
+          0.042
+        ],
+        "offset": [
+          0,
+          0.22,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "tape",
+        "color": "#8c7a55",
+        "wear": 0.75
+      },
+      {
+        "name": "wire_wrap",
+        "shape": "cylinder",
+        "size": [
+          0.04,
+          0.02,
+          0.04
+        ],
+        "offset": [
+          0,
+          0.28,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "wire",
+        "color": "#6f5a3f",
+        "wear": 0.8
+      },
+      {
+        "name": "weld_collar",
+        "shape": "cylinder",
+        "size": [
+          0.042,
+          0.03,
+          0.042
+        ],
+        "offset": [
+          0,
+          0.35,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "steel",
+        "color": "#6a5b47",
+        "wear": 0.9
+      },
+      {
+        "name": "blade",
+        "shape": "blade",
+        "size": [
+          0.02,
+          0.16,
+          0.075
+        ],
+        "offset": [
+          0,
+          0.39,
+          0.02
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "steel",
+        "color": "#77706a",
+        "wear": 0.85
+      },
+      {
+        "name": "pry_claw",
+        "shape": "wedge",
+        "size": [
+          0.036,
+          0.06,
+          0.055
+        ],
+        "offset": [
+          0,
+          0.3,
+          0.04
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "steel",
+        "color": "#5f5b55",
+        "wear": 0.85
+      }
+    ],
+    "trail_color": "#cf8b52",
+    "impact": "flesh",
+    "notes": "A short rust-pitted pipe with a flattened sharpened end and a welded pry lug, taped at the grip for a fast one-handed stabber."
+  },
+  "scavenger_tomahawk": {
+    "hold": "one_hand",
+    "length": 0.68,
+    "grip_length": 0.15,
+    "second_grip": null,
+    "parts": [
+      {
+        "name": "grip_wrap",
+        "shape": "cylinder",
+        "size": [
+          0.038,
+          0.15,
+          0.038
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "leather",
+        "color": "#5e4530",
+        "wear": 0.65
+      },
+      {
+        "name": "haft",
+        "shape": "cylinder",
+        "size": [
+          0.03,
+          0.62,
+          0.03
+        ],
+        "offset": [
+          0,
+          0.17,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "wood",
+        "color": "#8f7048",
+        "wear": 0.5
+      },
+      {
+        "name": "butt_cap",
+        "shape": "cylinder",
+        "size": [
+          0.038,
+          0.025,
+          0.038
+        ],
+        "offset": [
+          0,
+          -0.14,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "steel",
+        "color": "#5a5853",
+        "wear": 0.75
+      },
+      {
+        "name": "tape_band",
+        "shape": "cylinder",
+        "size": [
+          0.038,
+          0.05,
+          0.038
+        ],
+        "offset": [
+          0,
+          0.14,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "tape",
+        "color": "#8f8268",
+        "wear": 0.7
+      },
+      {
+        "name": "wire_wrap",
+        "shape": "cylinder",
+        "size": [
+          0.036,
+          0.02,
+          0.036
+        ],
+        "offset": [
+          0,
+          0.4,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "wire",
+        "color": "#6b5a42",
+        "wear": 0.8
+      },
+      {
+        "name": "weld_collar",
+        "shape": "cylinder",
+        "size": [
+          0.048,
+          0.05,
+          0.048
+        ],
+        "offset": [
+          0,
+          0.455,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "steel",
+        "color": "#6a5b48",
+        "wear": 0.9
+      },
+      {
+        "name": "head_eye",
+        "shape": "box",
+        "size": [
+          0.05,
+          0.075,
+          0.1
+        ],
+        "offset": [
+          0,
+          0.49,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "steel",
+        "color": "#55524d",
+        "wear": 0.85
+      },
+      {
+        "name": "pick_spike",
+        "shape": "cone",
+        "size": [
+          0.05,
+          0.2,
+          0.05
+        ],
+        "offset": [
+          0,
+          0.49,
+          0.13
+        ],
+        "rot": [
+          90,
+          0,
+          0
+        ],
+        "material": "steel",
+        "color": "#5f5b55",
+        "wear": 0.9
+      },
+      {
+        "name": "rear_adze",
+        "shape": "wedge",
+        "size": [
+          0.045,
+          0.07,
+          0.09
+        ],
+        "offset": [
+          0,
+          0.49,
+          -0.07
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "steel",
+        "color": "#55524d",
+        "wear": 0.85
+      }
+    ],
+    "trail_color": "#d39a55",
+    "impact": "flesh",
+    "notes": "A compact wood-hafted tomahawk with a repurposed pickaxe head, its long spike thrusting forward and a stubby adze counterbalancing behind."
+  },
+  "rebar_trident": {
+    "hold": "two_hand",
+    "length": 1.5,
+    "grip_length": 0.2,
+    "second_grip": 0.38,
+    "parts": [
+      {
+        "name": "grip_wrap",
+        "shape": "cylinder",
+        "size": [
+          0.045,
+          0.2,
+          0.045
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "leather",
+        "color": "#4f3d2b",
+        "wear": 0.65
+      },
+      {
+        "name": "pipe_shaft",
+        "shape": "cylinder",
+        "size": [
+          0.04,
+          1.0,
+          0.04
+        ],
+        "offset": [
+          0,
+          0.22,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "rust",
+        "color": "#6a4a38",
+        "wear": 0.8
+      },
+      {
+        "name": "butt_cap",
+        "shape": "cylinder",
+        "size": [
+          0.05,
+          0.04,
+          0.05
+        ],
+        "offset": [
+          0,
+          -0.26,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "steel",
+        "color": "#5c5954",
+        "wear": 0.75
+      },
+      {
+        "name": "offhand_wrap",
+        "shape": "cylinder",
+        "size": [
+          0.047,
+          0.16,
+          0.047
+        ],
+        "offset": [
+          0,
+          0.38,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "cloth",
+        "color": "#6a6352",
+        "wear": 0.8
+      },
+      {
+        "name": "weld_yoke",
+        "shape": "cylinder",
+        "size": [
+          0.06,
+          0.06,
+          0.06
+        ],
+        "offset": [
+          0,
+          0.73,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "steel",
+        "color": "#6a5c4a",
+        "wear": 0.9
+      },
+      {
+        "name": "crossbar",
+        "shape": "box",
+        "size": [
+          0.26,
+          0.045,
+          0.045
+        ],
+        "offset": [
+          0,
+          0.765,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "steel",
+        "color": "#5e564c",
+        "wear": 0.85
+      },
+      {
+        "name": "prong_center",
+        "shape": "cylinder",
+        "size": [
+          0.024,
+          0.36,
+          0.024
+        ],
+        "offset": [
+          0,
+          0.96,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "rust",
+        "color": "#6d4a36",
+        "wear": 0.8
+      },
+      {
+        "name": "tip_center",
+        "shape": "cone",
+        "size": [
+          0.028,
+          0.1,
+          0.028
+        ],
+        "offset": [
+          0,
+          1.17,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "steel",
+        "color": "#7b7066",
+        "wear": 0.85
+      },
+      {
+        "name": "prong_left",
+        "shape": "cylinder",
+        "size": [
+          0.022,
+          0.34,
+          0.022
+        ],
+        "offset": [
+          0.1,
+          0.95,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "rust",
+        "color": "#6d4a36",
+        "wear": 0.8
+      },
+      {
+        "name": "tip_left",
+        "shape": "cone",
+        "size": [
+          0.026,
+          0.09,
+          0.026
+        ],
+        "offset": [
+          0.1,
+          1.15,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "steel",
+        "color": "#7b7066",
+        "wear": 0.85
+      },
+      {
+        "name": "prong_right",
+        "shape": "cylinder",
+        "size": [
+          0.022,
+          0.34,
+          0.022
+        ],
+        "offset": [
+          -0.1,
+          0.95,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "rust",
+        "color": "#6d4a36",
+        "wear": 0.8
+      },
+      {
+        "name": "tip_right",
+        "shape": "cone",
+        "size": [
+          0.026,
+          0.09,
+          0.026
+        ],
+        "offset": [
+          -0.1,
+          1.15,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "steel",
+        "color": "#7b7066",
+        "wear": 0.85
+      }
+    ],
+    "trail_color": "#cc7a44",
+    "impact": "flesh",
+    "notes": "A long pipe shaft crowned by a welded crossbar that forks into three uneven rebar prongs with sharpened points."
+  },
+  "junk_sledgehammer": {
+    "hold": "two_hand",
+    "length": 0.87,
+    "grip_length": 0.3,
+    "second_grip": 0.2,
+    "parts": [
+      {
+        "name": "grip_wrap",
+        "shape": "cylinder",
+        "size": [
+          0.048,
+          0.3,
+          0.048
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "tape",
+        "color": "#3a3833",
+        "wear": 0.75
+      },
+      {
+        "name": "handle_shaft",
+        "shape": "cylinder",
+        "size": [
+          0.04,
+          0.84,
+          0.04
+        ],
+        "offset": [
+          0,
+          0.1,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "wood",
+        "color": "#6b5138",
+        "wear": 0.85
+      },
+      {
+        "name": "offhand_wrap",
+        "shape": "cylinder",
+        "size": [
+          0.05,
+          0.16,
+          0.05
+        ],
+        "offset": [
+          0,
+          0.2,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "cloth",
+        "color": "#4a4339",
+        "wear": 0.7
+      },
+      {
+        "name": "weld_collar",
+        "shape": "cylinder",
+        "size": [
+          0.08,
+          0.07,
+          0.08
+        ],
+        "offset": [
+          0,
+          0.395,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "rust",
+        "color": "#6a3f2b",
+        "wear": 0.9
+      },
+      {
+        "name": "wire_wrap",
+        "shape": "torus",
+        "size": [
+          0.09,
+          0.022,
+          0.09
+        ],
+        "offset": [
+          0,
+          0.415,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "wire",
+        "color": "#5c5449",
+        "wear": 0.7
+      },
+      {
+        "name": "head_block",
+        "shape": "box",
+        "size": [
+          0.13,
+          0.15,
+          0.3
+        ],
+        "offset": [
+          0,
+          0.47,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "rust",
+        "color": "#57453a",
+        "wear": 0.9
+      },
+      {
+        "name": "face_front",
+        "shape": "cylinder",
+        "size": [
+          0.15,
+          0.04,
+          0.15
+        ],
+        "offset": [
+          0,
+          0.47,
+          0.155
+        ],
+        "rot": [
+          90,
+          0,
+          0
+        ],
+        "material": "steel",
+        "color": "#8d8b84",
+        "wear": 0.55
+      },
+      {
+        "name": "face_back",
+        "shape": "cylinder",
+        "size": [
+          0.15,
+          0.04,
+          0.15
+        ],
+        "offset": [
+          0,
+          0.47,
+          -0.155
+        ],
+        "rot": [
+          90,
+          0,
+          0
+        ],
+        "material": "steel",
+        "color": "#8d8b84",
+        "wear": 0.6
+      },
+      {
+        "name": "cross_bolt",
+        "shape": "cylinder",
+        "size": [
+          0.028,
+          0.17,
+          0.028
+        ],
+        "offset": [
+          0,
+          0.47,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          90
+        ],
+        "material": "steel",
+        "color": "#76736b",
+        "wear": 0.5
+      }
+    ],
+    "trail_color": "#c8b596",
+    "impact": "metal",
+    "notes": "Long two-handed shaft carrying a thick welded block head with bare steel faces, top-heavy and brutal."
+  },
+  "scrap_knife": {
+    "hold": "one_hand",
+    "length": 0.26,
+    "grip_length": 0.1,
+    "second_grip": null,
+    "parts": [
+      {
+        "name": "grip_rawhide",
+        "shape": "cylinder",
+        "size": [
+          0.034,
+          0.1,
+          0.03
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "leather",
+        "color": "#7a5738",
+        "wear": 0.8
+      },
+      {
+        "name": "pommel_bone",
+        "shape": "cylinder",
+        "size": [
+          0.038,
+          0.024,
+          0.038
+        ],
+        "offset": [
+          0,
+          -0.058,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "bone",
+        "color": "#c8bda3",
+        "wear": 0.65
+      },
+      {
+        "name": "guard_bolster",
+        "shape": "box",
+        "size": [
+          0.05,
+          0.026,
+          0.062
+        ],
+        "offset": [
+          0,
+          0.055,
+          0.006
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "rust",
+        "color": "#5c4a3c",
+        "wear": 0.8
+      },
+      {
+        "name": "blade",
+        "shape": "blade",
+        "size": [
+          0.007,
+          0.125,
+          0.052
+        ],
+        "offset": [
+          0,
+          0.126,
+          0.008
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "steel",
+        "color": "#9a9892",
+        "wear": 0.5
+      },
+      {
+        "name": "lashing_wire",
+        "shape": "cylinder",
+        "size": [
+          0.026,
+          0.024,
+          0.05
+        ],
+        "offset": [
+          0,
+          0.074,
+          0.008
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "wire",
+        "color": "#5b5348",
+        "wear": 0.7
+      }
+    ],
+    "trail_color": "#cfd6da",
+    "impact": "flesh",
+    "notes": "Short clip-point blade rising from a rawhide-wrapped handle and bone pommel, compact and mean."
+  },
+  "rusty_rapier": {
+    "hold": "one_hand",
+    "length": 0.63,
+    "grip_length": 0.12,
+    "second_grip": null,
+    "parts": [
+      {
+        "name": "grip_wrap",
+        "shape": "cylinder",
+        "size": [
+          0.03,
+          0.12,
+          0.03
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "leather",
+        "color": "#3b2e25",
+        "wear": 0.85
+      },
+      {
+        "name": "wire_bind",
+        "shape": "cylinder",
+        "size": [
+          0.034,
+          0.028,
+          0.034
+        ],
+        "offset": [
+          0,
+          0.04,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "wire",
+        "color": "#5d5549",
+        "wear": 0.7
+      },
+      {
+        "name": "pommel",
+        "shape": "sphere",
+        "size": [
+          0.052,
+          0.052,
+          0.052
+        ],
+        "offset": [
+          0,
+          -0.07,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "rust",
+        "color": "#5b3a2b",
+        "wear": 0.9
+      },
+      {
+        "name": "guard_cup",
+        "shape": "sphere",
+        "size": [
+          0.14,
+          0.05,
+          0.14
+        ],
+        "offset": [
+          0,
+          0.082,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "rust",
+        "color": "#58392c",
+        "wear": 0.9
+      },
+      {
+        "name": "blade_collar",
+        "shape": "cylinder",
+        "size": [
+          0.032,
+          0.055,
+          0.032
+        ],
+        "offset": [
+          0,
+          0.125,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "steel",
+        "color": "#6a5e51",
+        "wear": 0.85
+      },
+      {
+        "name": "blade",
+        "shape": "blade",
+        "size": [
+          0.01,
+          0.42,
+          0.045
+        ],
+        "offset": [
+          0,
+          0.32,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "steel",
+        "color": "#8b7a68",
+        "wear": 0.9
+      }
+    ],
+    "trail_color": "#c7b8a2",
+    "impact": "flesh",
+    "notes": "Slender rust-pitted thrusting blade with a dish guard and round pommel, all reach and little weight."
+  },
+  "improvised_hammer": {
+    "hold": "one_hand",
+    "length": 0.62,
+    "grip_length": 0.14,
+    "second_grip": null,
+    "parts": [
+      {
+        "name": "grip_wrap",
+        "shape": "cylinder",
+        "size": [
+          0.036,
+          0.14,
+          0.036
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "tape",
+        "color": "#3b3934",
+        "wear": 0.75
+      },
+      {
+        "name": "pipe_handle",
+        "shape": "cylinder",
+        "size": [
+          0.032,
+          0.5,
+          0.032
+        ],
+        "offset": [
+          0,
+          0.17,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "steel",
+        "color": "#7e7c76",
+        "wear": 0.8
+      },
+      {
+        "name": "fitting_cap",
+        "shape": "cylinder",
+        "size": [
+          0.042,
+          0.04,
+          0.042
+        ],
+        "offset": [
+          0,
+          -0.095,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "copper",
+        "color": "#8a5a3a",
+        "wear": 0.8
+      },
+      {
+        "name": "lashing_lower",
+        "shape": "cylinder",
+        "size": [
+          0.05,
+          0.05,
+          0.05
+        ],
+        "offset": [
+          0,
+          0.345,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "wire",
+        "color": "#5a5347",
+        "wear": 0.7
+      },
+      {
+        "name": "lashing_upper",
+        "shape": "cylinder",
+        "size": [
+          0.052,
+          0.05,
+          0.052
+        ],
+        "offset": [
+          0,
+          0.39,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "tape",
+        "color": "#3f3c36",
+        "wear": 0.8
+      },
+      {
+        "name": "knot_head",
+        "shape": "sphere",
+        "size": [
+          0.15,
+          0.13,
+          0.18
+        ],
+        "offset": [
+          0,
+          0.435,
+          0.01
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "material": "wood",
+        "color": "#5c462f",
+        "wear": 0.85
+      },
+      {
+        "name": "face_stud",
+        "shape": "cylinder",
+        "size": [
+          0.028,
+          0.19,
+          0.028
+        ],
+        "offset": [
+          0,
+          0.435,
+          0.02
+        ],
+        "rot": [
+          90,
+          0,
+          0
+        ],
+        "material": "steel",
+        "color": "#767269",
+        "wear": 0.6
+      },
+      {
+        "name": "face_cap",
+        "shape": "cylinder",
+        "size": [
+          0.05,
+          0.022,
+          0.05
+        ],
+        "offset": [
+          0,
+          0.435,
+          0.105
+        ],
+        "rot": [
+          90,
+          0,
+          0
+        ],
+        "material": "steel",
+        "color": "#8a867d",
+        "wear": 0.55
+      }
+    ],
+    "trail_color": "#c0b49c",
+    "impact": "wood",
+    "notes": "Short pipe handle capped with a knotted chunk of wood and a bolted iron face, crude, top-heavy and quick."
+  },
+  "salvaged_spear": {
+    "hold": "two_hand",
+    "length": 1.4,
+    "grip_length": 0.22,
+    "second_grip": 0.55,
+    "parts": [
+      {
+        "name": "grip_wrap",
+        "shape": "cylinder",
+        "size": [0.044, 0.22, 0.044],
+        "offset": [0, 0, 0],
+        "rot": [0, 0, 0],
+        "material": "leather",
+        "color": "#5a4330",
+        "wear": 0.65
+      },
+      {
+        "name": "butt_cap",
+        "shape": "cylinder",
+        "size": [0.05, 0.03, 0.05],
+        "offset": [0, -0.105, 0],
+        "rot": [0, 0, 0],
+        "material": "steel",
+        "color": "#5c5954",
+        "wear": 0.75
+      },
+      {
+        "name": "shaft",
+        "shape": "cylinder",
+        "size": [0.036, 1.12, 0.036],
+        "offset": [0, 0.45, 0],
+        "rot": [0, 0, 0],
+        "material": "wood",
+        "color": "#7a5f3e",
+        "wear": 0.6
+      },
+      {
+        "name": "second_grip_wrap",
+        "shape": "cylinder",
+        "size": [0.042, 0.16, 0.042],
+        "offset": [0, 0.55, 0],
+        "rot": [0, 0, 0],
+        "material": "cloth",
+        "color": "#5b5446",
+        "wear": 0.7
+      },
+      {
+        "name": "mid_tape_band",
+        "shape": "cylinder",
+        "size": [0.04, 0.05, 0.04],
+        "offset": [0, 0.3, 0],
+        "rot": [0, 0, 0],
+        "material": "tape",
+        "color": "#33312d",
+        "wear": 0.55
+      },
+      {
+        "name": "steel_collar",
+        "shape": "cylinder",
+        "size": [0.05, 0.05, 0.05],
+        "offset": [0, 0.975, 0],
+        "rot": [0, 0, 0],
+        "material": "steel",
+        "color": "#77736b",
+        "wear": 0.7
+      },
+      {
+        "name": "wire_binding",
+        "shape": "cylinder",
+        "size": [0.058, 0.025, 0.058],
+        "offset": [0, 1.015, 0],
+        "rot": [0, 0, 0],
+        "material": "wire",
+        "color": "#8b8578",
+        "wear": 0.55
+      },
+      {
+        "name": "spear_socket",
+        "shape": "cylinder",
+        "size": [0.048, 0.11, 0.048],
+        "offset": [0, 1.065, 0],
+        "rot": [0, 0, 0],
+        "material": "tape",
+        "color": "#2c2b28",
+        "wear": 0.5
+      },
+      {
+        "name": "binding_bolt",
+        "shape": "cylinder",
+        "size": [0.02, 0.065, 0.02],
+        "offset": [0, 1.045, 0],
+        "rot": [0, 0, 90],
+        "material": "steel",
+        "color": "#6a6258",
+        "wear": 0.65
+      },
+      {
+        "name": "blade",
+        "shape": "blade",
+        "size": [0.012, 0.26, 0.075],
+        "offset": [0, 1.16, 0.02],
+        "rot": [0, 0, 0],
+        "material": "steel",
+        "color": "#8d8a82",
+        "wear": 0.7
+      },
+      {
+        "name": "cutting_edge",
+        "shape": "wedge",
+        "size": [0.006, 0.22, 0.03],
+        "offset": [0, 1.15, 0.062],
+        "rot": [0, 0, 0],
+        "material": "steel",
+        "color": "#a3a098",
+        "wear": 0.6
+      }
+    ],
+    "trail_color": "#cfb692",
+    "impact": "flesh",
+    "notes": "A long two-handed spear: a taped wooden haft, bolted steel collar and a scavenged blade lashed into a wire-wrapped socket."
+  }
+}

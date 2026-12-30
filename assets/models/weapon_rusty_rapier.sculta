@@ -1,0 +1,12 @@
+# rusty_rapier - generated from data/weapon_designs.json (AAA scavenged detail pass)
+# Z-up, metres, grip centre at origin, +Z (design +Y) along weapon, -Y (design +Z) striking side.
+smooth(40)
+_p0 = cyl(0.0150, 0.1200, segs=10) | deform("noise", amount=0.00090, scale=0.035, seed=11) | mat("leather_3b2e25", color=(0.200, 0.156, 0.125), metallic=0.00, roughness=0.78)
+_p1 = union([torus(0.0154, 0.0024, segs=10, rings=3) | rot(9.0, 0, 0) | move(0, 0, -0.0381) | mat("leather_4f433b", color=(0.266, 0.227, 0.199), metallic=0.00, roughness=0.78), torus(0.0154, 0.0024, segs=10, rings=3) | rot(-9.0, 0, 0) | move(0, 0, 0.0000) | mat("leather_4f433b", color=(0.266, 0.227, 0.199), metallic=0.00, roughness=0.78), torus(0.0154, 0.0024, segs=10, rings=3) | rot(9.0, 0, 0) | move(0, 0, 0.0381) | mat("leather_4f433b", color=(0.266, 0.227, 0.199), metallic=0.00, roughness=0.78)])
+_p2 = cyl(0.0170, 0.0280, segs=10) | deform("noise", amount=0.00040, scale=0.035, seed=25) | move(0.00000, -0.00000, 0.04000) | mat("wire_5d5549", color=(0.324, 0.296, 0.254), metallic=0.78, roughness=0.61)
+_p3 = sphere(1, segs=12, rings=6) | scale(0.0260, 0.0260, 0.0260) | deform("noise", amount=0.00120, scale=0.035, seed=32) | move(0.00000, -0.00000, -0.07000) | mat("rust_5b3a2b", color=(0.305, 0.195, 0.144), metallic=0.28, roughness=0.91)
+_p4 = sphere(1, segs=12, rings=6) | scale(0.0700, 0.0700, 0.0250) | deform("noise", amount=0.00120, scale=0.035, seed=39) | move(0.00000, -0.00000, 0.08200) | mat("rust_58392c", color=(0.295, 0.191, 0.148), metallic=0.28, roughness=0.91)
+_p5 = cyl(0.0160, 0.0550, segs=10) | deform("noise", amount=0.00088, scale=0.035, seed=46) | move(0.00000, -0.00000, 0.12500) | mat("steel_6a5e51", color=(0.359, 0.318, 0.274), metallic=0.88, roughness=0.67)
+_p6 = extrude2d([(0.02250, -0.21000), (-0.01350, -0.21000), (-0.02250, -0.17640), (-0.02250, 0.13860), (-0.00000, 0.21000), (0.01440, 0.16800), (0.02250, 0.08400)], -0.00500, 0.00500, plane="yz") | move(0.00000, -0.00000, 0.32000) | mat("steel_8b7a68", color=(0.467, 0.410, 0.349), metallic=0.88, roughness=0.69)
+_p7 = extrude2d([(-0.00470, 0.00585), (0.00470, 0.00585), (0, -0.00585)], -0.17640, 0.17640, plane="xy") | move(0.00000, -0.01733, 0.31370) | mat("steel_a09283", color=(0.562, 0.513, 0.461), metallic=0.88, roughness=0.57)
+weapon = union([_p0, _p1, _p2, _p3, _p4, _p5, _p6, _p7])

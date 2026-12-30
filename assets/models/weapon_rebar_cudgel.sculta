@@ -1,0 +1,13 @@
+# rebar_cudgel - generated from data/weapon_designs.json (AAA scavenged detail pass)
+# Z-up, metres, grip centre at origin, +Z (design +Y) along weapon, -Y (design +Z) striking side.
+smooth(40)
+_p0 = cyl(0.0180, 0.1600, segs=12) | deform("noise", amount=0.00080, scale=0.035, seed=11) | mat("tape_2a2a28", color=(0.153, 0.153, 0.146), metallic=0.02, roughness=0.84)
+_p1 = union([torus(0.0184, 0.0029, segs=10, rings=3) | rot(9.0, 0, 0) | move(0, 0, -0.0510) | mat("tape_3f3f3e", color=(0.230, 0.230, 0.224), metallic=0.02, roughness=0.84), torus(0.0184, 0.0029, segs=10, rings=3) | rot(-9.0, 0, 0) | move(0, 0, 0.0000) | mat("tape_3f3f3e", color=(0.230, 0.230, 0.224), metallic=0.02, roughness=0.84), torus(0.0184, 0.0029, segs=10, rings=3) | rot(9.0, 0, 0) | move(0, 0, 0.0510) | mat("tape_3f3f3e", color=(0.230, 0.230, 0.224), metallic=0.02, roughness=0.84)])
+_p2 = cyl(0.0100, 0.4600, segs=8) | deform("noise", amount=0.00120, scale=0.035, seed=25) | move(0.00000, -0.00000, 0.17000) | mat("rust_6e4a32", color=(0.376, 0.253, 0.171), metallic=0.28, roughness=0.88)
+_p3 = cyl(0.0160, 0.0700, segs=10) | deform("noise", amount=0.00080, scale=0.035, seed=32) | move(0.00000, -0.00000, 0.36000) | mat("tape_33312d", color=(0.189, 0.181, 0.167), metallic=0.02, roughness=0.84)
+_p4 = union([torus(0.0164, 0.0026, segs=10, rings=3) | rot(9.0, 0, 0) | move(0, 0, -0.0160) | move(0.00000, -0.00000, 0.36000) | mat("tape_474642", color=(0.264, 0.258, 0.244), metallic=0.02, roughness=0.84), torus(0.0164, 0.0026, segs=10, rings=3) | rot(-9.0, 0, 0) | move(0, 0, 0.0160) | move(0.00000, -0.00000, 0.36000) | mat("tape_474642", color=(0.264, 0.258, 0.244), metallic=0.02, roughness=0.84)])
+_p5 = cyl(0.0200, 0.0350, segs=10) | deform("noise", amount=0.00088, scale=0.035, seed=46) | move(0.00000, -0.00000, 0.41500) | mat("steel_8a8a86", color=(0.489, 0.489, 0.475), metallic=0.88, roughness=0.55)
+_p6 = cyl(0.0100, 0.1600, segs=8) | deform("noise", amount=0.00120, scale=0.035, seed=53) | rot(55.00, -0.00, 0.00) | move(0.00000, -0.06600, 0.45000) | mat("rust_6e4a32", color=(0.376, 0.253, 0.171), metallic=0.28, roughness=0.88)
+_p7 = sphere(1, segs=12, rings=6) | scale(0.0225, 0.0225, 0.0225) | deform("noise", amount=0.00120, scale=0.035, seed=60) | move(0.00000, -0.12500, 0.49000) | mat("rust_5f3f2c", color=(0.322, 0.213, 0.149), metallic=0.28, roughness=0.89)
+_p8 = cyl(0.0220, 0.0300, segs=10) | deform("noise", amount=0.00040, scale=0.035, seed=67) | move(0.00000, -0.00000, -0.07500) | mat("steel_7c7a74", color=(0.432, 0.425, 0.404), metallic=0.88, roughness=0.60)
+weapon = union([_p0, _p1, _p2, _p3, _p4, _p5, _p6, _p7, _p8])
