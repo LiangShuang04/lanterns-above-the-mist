@@ -1,0 +1,76 @@
+{
+  "realms": [
+    {
+      "id": "dew_gathering",
+      "name": "Dew Gathering",
+      "order": 1,
+      "stages": ["Low", "Middle", "Full"],
+      "description": "The first realm. The cultivator learns to feel the spirit fog in the air and gather it drop by drop into the body, like dew collecting on a leaf at dawn.",
+      "breakthrough": "It feels like waking very early and finding every breath already cool and sweet. The spirit settles in the lungs and stays there, small but steady, and the world looks slightly sharper than it did the night before."
+    },
+    {
+      "id": "rill_opening",
+      "name": "Rill Opening",
+      "order": 2,
+      "stages": ["Low", "Middle", "Full"],
+      "description": "The gathered dew becomes a moving stream. The spirit channels open and begin to carry energy through the body instead of letting it pool.",
+      "breakthrough": "It feels like a frozen stream cracking loose in spring. Something that was still begins to run through the arms and down the spine, and every tight place in the body sighs open at once."
+    },
+    {
+      "id": "deep_well",
+      "name": "Deep Well",
+      "order": 3,
+      "stages": ["Low", "Middle", "Full"],
+      "description": "The flowing rill deepens into a well. The cultivator stores spirit energy in the core of the body and draws on it slowly, without losing the calm surface.",
+      "breakthrough": "It feels like sinking a bucket into dark water and finding that the rope goes deeper than expected. The breath grows quiet and heavy; the body holds more than it ever could, and holds it without strain."
+    },
+    {
+      "id": "river_forging",
+      "name": "River Forging",
+      "order": 4,
+      "stages": ["Low", "Middle", "Full"],
+      "description": "The stored spirit is forced through the channels under pressure, tempering the body and the will. Each breakthrough is earned by steady work, not luck.",
+      "breakthrough": "It feels like a river cutting a new bed through stone. The channels burn as they widen, then settle into a deep, strong current; every movement carries a new weight and a new ease."
+    },
+    {
+      "id": "still_lake",
+      "name": "Still Lake",
+      "order": 5,
+      "stages": ["Low", "Middle", "Full"],
+      "description": "The river widens into a lake with no wind on it. The cultivator's spirit turns mirror-still, reflecting the surroundings before acting.",
+      "breakthrough": "It feels like the wind dropping all at once over open water. Thought and breath become one smooth surface, and for a moment the cultivator sees the whole valley as clearly as their own reflection."
+    },
+    {
+      "id": "cloud_rising",
+      "name": "Cloud Rising",
+      "order": 6,
+      "stages": ["Low", "Middle", "Full"],
+      "description": "The still spirit warms and lifts. The cultivator can draw spirit from thinner air and move with the lightness of a rising cloud.",
+      "breakthrough": "It feels like stepping off the ground and being lifted by warm air. The body seems to weigh less than the mist it breathes, and the peaks that were far below no longer look untouchable."
+    },
+    {
+      "id": "rain_calling",
+      "name": "Rain Calling",
+      "order": 7,
+      "stages": ["Low", "Middle", "Full"],
+      "description": "The rising cloud answers the cultivator's will. Spirit energy can be sent outward, falling on the surroundings like rain from a gathered sky.",
+      "breakthrough": "It feels like a held breath finally releasing into a downpour. The spirit does not only stay inside the body anymore; it goes out when called and returns when satisfied, like rain returning to the earth."
+    },
+    {
+      "id": "thunder_ford",
+      "name": "Thunder Ford",
+      "order": 8,
+      "stages": ["Low", "Middle", "Full"],
+      "description": "The rain gathers into storm. The cultivator crosses the ford of lightning: spirit moves with a shock and speed that tests body, mind and nerve together.",
+      "breakthrough": "It feels like standing in a cold river while lightning strikes the water around you and stepping through anyway. Every channel flashes open at once, bright and ringing, and then the storm settles into the bones as quiet power."
+    },
+    {
+      "id": "sky_sea",
+      "name": "Sky Sea",
+      "order": 9,
+      "stages": ["Low", "Middle", "Full"],
+      "description": "The final realm. The cultivator's spirit is as vast as the sky above the Mistsea, holding storm and stillness in the same breath and seeing the whole of the peaks below.",
+      "breakthrough": "It feels like the fog finally thinning at the top of the ninth peak. The body is light, the spirit is wide, and for one breath the cultivator understands both the sea below and the sky above as parts of the same weather."
+    }
+  ]
+}
