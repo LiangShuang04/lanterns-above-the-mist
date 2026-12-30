@@ -1,703 +1,695 @@
 [
   {
-    "id": "rust_hound",
-    "name": "Mistgaunt Hound",
+    "attack_cooldown": 1.8,
+    "attack_range": 2.2,
+    "behaviour": "pack",
+    "body": {
+      "accent": "#9ac7b1",
+      "build": "quadruped",
+      "color": "#6b6f6a",
+      "features": [
+        "mist-dulled grey hide",
+        "spirit-fog breath",
+        "bared fang ridge",
+        "wide tracking ears"
+      ],
+      "height": 1.05
+    },
+    "damage": 12,
     "description": "A lean grey hound half-drunk on spirit fog; it hunts by scent and lunges out of the mist.",
     "faction": "beast",
-    "tier": 1,
-    "health": 44,
-    "damage": 6,
-    "move_speed": 6.9,
-    "attack_range": 1.4,
-    "attack_cooldown": 1.0,
-    "windup": 0.35,
-    "sight_range": 22,
-    "behaviour": "pack",
-    "pack_size": [
-      2,
-      4
-    ],
-    "body": {
-      "build": "quadruped",
-      "height": 0.95,
-      "color": "#6e5b4b",
-      "accent": "#9a6b3d",
-      "features": [
-        "grey coat beaded with mist",
-        "pale clouded eyes",
-        "lean ribs under fog-damp fur",
-        "one torn ear"
-      ]
-    },
+    "health": 90,
+    "id": "rust_hound",
     "loot": [
       {
-        "id": "charred_radroach_jerky",
         "chance": 0.5,
         "count": [
-          1,
-          2
-        ]
+          1.0,
+          2.0
+        ],
+        "id": "charred_radroach_jerky"
       },
       {
-        "id": "twisted_scrap_metal",
         "chance": 0.35,
         "count": [
-          1,
-          2
-        ]
+          1.0,
+          2.0
+        ],
+        "id": "twisted_scrap_metal"
       },
       {
-        "id": "rubber_tire_strip",
         "chance": 0.2,
         "count": [
-          1,
-          1
-        ]
+          1.0,
+          1.0
+        ],
+        "id": "rubber_tire_strip"
       }
     ],
+    "move_speed": 4.6,
+    "name": "Mistgaunt Hound",
+    "pack_size": [
+      2,
+      2
+    ],
+    "sight_range": 18,
     "spawn": {
+      "groups": 2,
       "where": [
-        "ruin",
-        "car",
-        "open"
-      ],
-      "groups": 2
-    }
+        "track",
+        "ruin"
+      ]
+    },
+    "tier": 1,
+    "windup": 0.9
   },
   {
-    "id": "sump_crawler",
-    "name": "Oil-mire Crawler",
+    "attack_cooldown": 1.8,
+    "attack_range": 2.4,
+    "behaviour": "ambusher",
+    "body": {
+      "accent": "#a8d7c1",
+      "build": "crawler",
+      "color": "#39453f",
+      "features": [
+        "oily dark carapace",
+        "many low scuttling legs",
+        "pale fen-silk streamers",
+        "jade fog-mist eyes"
+      ],
+      "height": 0.65
+    },
+    "damage": 9,
     "description": "A low, many-legged beast that nests in oily sumps and wells, snapping at anything that moves.",
     "faction": "beast",
-    "tier": 2,
-    "health": 85,
-    "damage": 9,
-    "move_speed": 6.3,
-    "attack_range": 1.7,
-    "attack_cooldown": 1.3,
-    "windup": 0.55,
-    "sight_range": 14,
-    "behaviour": "ambusher",
-    "pack_size": [
-      1,
-      2
-    ],
-    "body": {
-      "build": "crawler",
-      "height": 0.55,
-      "color": "#4f5a4a",
-      "accent": "#8d7a4e",
-      "features": [
-        "slick oil-dark carapace",
-        "many hooked digging legs",
-        "mouth full of needle teeth",
-        "torn frill along spine"
-      ]
-    },
+    "health": 70,
+    "id": "sump_crawler",
     "loot": [
       {
-        "id": "blighted_mushroom_cap",
         "chance": 0.4,
         "count": [
-          1,
-          2
-        ]
+          1.0,
+          2.0
+        ],
+        "id": "blighted_mushroom_cap"
       },
       {
-        "id": "cave_scum_brew",
         "chance": 0.25,
         "count": [
-          1,
-          1
-        ]
+          1.0,
+          1.0
+        ],
+        "id": "cave_scum_brew"
       },
       {
-        "id": "broken_bottle_glass",
         "chance": 0.2,
         "count": [
-          1,
-          2
-        ]
+          1.0,
+          2.0
+        ],
+        "id": "broken_bottle_glass"
       },
       {
-        "id": "scavenger_cloth_bundle",
         "chance": 0.15,
         "count": [
-          1,
-          1
-        ]
+          1.0,
+          1.0
+        ],
+        "id": "scavenger_cloth_bundle"
       }
     ],
+    "move_speed": 6.3,
+    "name": "Oil-mire Crawler",
+    "pack_size": [
+      1,
+      1
+    ],
+    "sight_range": 16,
     "spawn": {
+      "groups": 0,
       "where": [
         "ruin",
-        "barrels",
         "open"
-      ],
-      "groups": 2
-    }
+      ]
+    },
+    "tier": 1,
+    "windup": 0.6
   },
   {
-    "id": "dust_reaver",
-    "name": "Crag Reaver",
+    "attack_cooldown": 2.0,
+    "attack_range": 2.6,
+    "behaviour": "flanker",
+    "body": {
+      "accent": "#d69a54",
+      "build": "humanoid",
+      "color": "#384852",
+      "features": [
+        "slate mountain robes",
+        "wind-worn talisman sash",
+        "amber focus bead",
+        "cracked wooden tally-frame"
+      ],
+      "height": 1.85
+    },
+    "damage": 12,
     "description": "A rogue cultivator who robs travellers on the high passes, blade quick and temper short.",
     "faction": "raider",
-    "tier": 1,
-    "health": 62,
-    "damage": 11,
-    "move_speed": 5.9,
-    "attack_range": 2.2,
-    "attack_cooldown": 1.15,
-    "windup": 0.45,
-    "sight_range": 22,
-    "behaviour": "flanker",
-    "pack_size": [
-      2,
-      4
-    ],
-    "body": {
-      "build": "humanoid",
-      "height": 1.78,
-      "color": "#6a5c50",
-      "accent": "#8c3b2e",
-      "features": [
-        "lacquered travelling hat",
-        "wind-torn grey robes",
-        "short blade bound to wrist",
-        "weathered scowling face"
-      ]
-    },
+    "health": 85,
+    "id": "dust_reaver",
     "loot": [
       {
-        "id": "rusty_machete",
         "chance": 0.35,
         "count": [
-          1,
-          1
-        ]
+          1.0,
+          1.0
+        ],
+        "id": "rusty_machete"
       },
       {
-        "id": "scavenger_cloth_bundle",
         "chance": 0.5,
         "count": [
-          1,
-          2
-        ]
+          1.0,
+          2.0
+        ],
+        "id": "scavenger_cloth_bundle"
       },
       {
-        "id": "canned_mystery_meat",
         "chance": 0.35,
         "count": [
-          1,
-          2
-        ]
+          1.0,
+          2.0
+        ],
+        "id": "canned_mystery_meat"
       },
       {
-        "id": "expired_iodine_tablets",
         "chance": 0.2,
         "count": [
-          1,
-          2
-        ]
+          1.0,
+          2.0
+        ],
+        "id": "expired_iodine_tablets"
       },
       {
-        "id": "tarnished_brass_candlestick",
         "chance": 0.08,
         "count": [
-          1,
-          1
-        ]
+          1.0,
+          1.0
+        ],
+        "id": "tarnished_brass_candlestick"
       }
     ],
-    "spawn": {
-      "where": [
-        "ruin",
-        "track",
-        "car"
-      ],
-      "groups": 3
-    }
-  },
-  {
-    "id": "scrap_slinger",
-    "name": "Shard Slinger",
-    "description": "A bandit who hurls splinters of mistglass from a sling, keeping their distance.",
-    "faction": "raider",
-    "tier": 2,
-    "health": 58,
-    "damage": 15,
-    "move_speed": 4.8,
-    "attack_range": 10.0,
-    "attack_cooldown": 2.2,
-    "windup": 0.8,
-    "sight_range": 28,
-    "behaviour": "thrower",
-    "pack_size": [
-      1,
-      3
-    ],
-    "body": {
-      "build": "humanoid",
-      "height": 1.72,
-      "color": "#5e5a52",
-      "accent": "#9c7c3f",
-      "features": [
-        "pouch of mistglass splinters",
-        "coiled leather sling",
-        "bandolier of pale shards",
-        "bandaged throwing fingers"
-      ]
-    },
-    "loot": [
-      {
-        "id": "box_of_screws",
-        "chance": 0.6,
-        "count": [
-          2,
-          4
-        ]
-      },
-      {
-        "id": "duct_tape_roll",
-        "chance": 0.4,
-        "count": [
-          1,
-          2
-        ]
-      },
-      {
-        "id": "prying_crowbar",
-        "chance": 0.25,
-        "count": [
-          1,
-          1
-        ]
-      },
-      {
-        "id": "copper_wire_spool",
-        "chance": 0.3,
-        "count": [
-          1,
-          2
-        ]
-      },
-      {
-        "id": "chalky_antacid_tin",
-        "chance": 0.15,
-        "count": [
-          1,
-          1
-        ]
-      }
-    ],
-    "spawn": {
-      "where": [
-        "ruin",
-        "barrels",
-        "track"
-      ],
-      "groups": 2
-    }
-  },
-  {
-    "id": "cinder_ghoul",
-    "name": "Ember Husk",
-    "description": "A traveller lost in the fog whose body still smoulders from within; it attacks without thought.",
-    "faction": "ghoul",
-    "tier": 1,
-    "health": 72,
-    "damage": 8,
-    "move_speed": 6.1,
-    "attack_range": 1.5,
-    "attack_cooldown": 1.0,
-    "windup": 0.3,
-    "sight_range": 17,
-    "behaviour": "rusher",
-    "pack_size": [
-      1,
-      3
-    ],
-    "body": {
-      "build": "humanoid",
-      "height": 1.65,
-      "color": "#7a6a5a",
-      "accent": "#b25a35",
-      "features": [
-        "drifting charred rags",
-        "eyes glowing like low embers",
-        "fused fingers like claws",
-        "ribs glowing faintly"
-      ]
-    },
-    "loot": [
-      {
-        "id": "murky_tincture",
-        "chance": 0.3,
-        "count": [
-          1,
-          1
-        ]
-      },
-      {
-        "id": "expired_iodine_tablets",
-        "chance": 0.25,
-        "count": [
-          1,
-          2
-        ]
-      },
-      {
-        "id": "bone_lockpick",
-        "chance": 0.15,
-        "count": [
-          1,
-          1
-        ]
-      },
-      {
-        "id": "cracked_geiger_counter",
-        "chance": 0.1,
-        "count": [
-          1,
-          1
-        ]
-      },
-      {
-        "id": "rust_filtered_rainwater",
-        "chance": 0.25,
-        "count": [
-          1,
-          1
-        ]
-      }
-    ],
-    "spawn": {
-      "where": [
-        "ruin",
-        "car",
-        "open"
-      ],
-      "groups": 2
-    }
-  },
-  {
-    "id": "bloated_penitent",
-    "name": "Fog-swollen",
-    "description": "A person drowned in the Mistsea and swollen with spirit fog, wandering the shrines in a daze.",
-    "faction": "ghoul",
-    "tier": 3,
-    "health": 250,
-    "damage": 28,
-    "move_speed": 3.1,
-    "attack_range": 2.4,
-    "attack_cooldown": 2.4,
-    "windup": 1.05,
-    "sight_range": 18,
-    "behaviour": "brute",
+    "move_speed": 5.5,
+    "name": "Crag Reaver",
     "pack_size": [
       1,
       1
     ],
-    "body": {
-      "build": "hulk",
-      "height": 2.35,
-      "color": "#6d7458",
-      "accent": "#a6853f",
-      "features": [
-        "translucent distended belly",
-        "shrine tablet bound to wrist",
-        "pale swollen shoulders",
-        "one eye clouded shut"
-      ]
-    },
-    "loot": [
-      {
-        "id": "road_sign_pauldrons",
-        "chance": 0.35,
-        "count": [
-          1,
-          1
-        ]
-      },
-      {
-        "id": "synth_stim_injector",
-        "chance": 0.3,
-        "count": [
-          1,
-          1
-        ]
-      },
-      {
-        "id": "salvaged_saline_pouch",
-        "chance": 0.4,
-        "count": [
-          1,
-          2
-        ]
-      },
-      {
-        "id": "blighted_mushroom_cap",
-        "chance": 0.3,
-        "count": [
-          1,
-          2
-        ]
-      },
-      {
-        "id": "twisted_scrap_metal",
-        "chance": 0.5,
-        "count": [
-          2,
-          3
-        ]
-      }
-    ],
+    "sight_range": 22,
     "spawn": {
+      "groups": 0,
       "where": [
         "ruin",
-        "barrels"
-      ],
-      "groups": 1
-    }
+        "track"
+      ]
+    },
+    "tier": 1,
+    "windup": 0.8
   },
   {
-    "id": "scrap_sentinel",
-    "name": "Pillar Sentinel",
-    "description": "A stone construct left by the Lantern Hall to pace the terrace stairs and turn away intruders.",
-    "faction": "construct",
+    "attack_cooldown": 2.4,
+    "attack_range": 10.0,
+    "behaviour": "thrower",
+    "body": {
+      "accent": "#7fd6c7",
+      "build": "humanoid",
+      "color": "#4e443c",
+      "features": [
+        "layered dusty robes",
+        "mistglass sling-beads",
+        "pale jade talisman",
+        "tall conical hat"
+      ],
+      "height": 1.85
+    },
+    "damage": 13,
+    "description": "A bandit who hurls splinters of mistglass from a sling, keeping their distance.",
+    "faction": "raider",
+    "health": 95,
+    "id": "scrap_slinger",
+    "loot": [
+      {
+        "chance": 0.6,
+        "count": [
+          2.0,
+          4.0
+        ],
+        "id": "box_of_screws"
+      },
+      {
+        "chance": 0.4,
+        "count": [
+          1.0,
+          2.0
+        ],
+        "id": "duct_tape_roll"
+      },
+      {
+        "chance": 0.25,
+        "count": [
+          1.0,
+          1.0
+        ],
+        "id": "prying_crowbar"
+      },
+      {
+        "chance": 0.3,
+        "count": [
+          1.0,
+          2.0
+        ],
+        "id": "copper_wire_spool"
+      },
+      {
+        "chance": 0.15,
+        "count": [
+          1.0,
+          1.0
+        ],
+        "id": "chalky_antacid_tin"
+      }
+    ],
+    "move_speed": 4.7,
+    "name": "Shard Slinger",
+    "pack_size": [
+      1,
+      1
+    ],
+    "sight_range": 26,
+    "spawn": {
+      "groups": 0,
+      "where": [
+        "ruin",
+        "track"
+      ]
+    },
     "tier": 2,
-    "health": 145,
-    "damage": 19,
-    "move_speed": 3.9,
-    "attack_range": 2.3,
-    "attack_cooldown": 1.8,
-    "windup": 0.9,
-    "sight_range": 16,
-    "behaviour": "brute",
+    "windup": 1.0
+  },
+  {
+    "attack_cooldown": 2.0,
+    "attack_range": 3.0,
+    "behaviour": "rusher",
+    "body": {
+      "accent": "#ff6a1a",
+      "build": "humanoid",
+      "color": "#4b3b32",
+      "features": [
+        "ash-grey smouldering motes",
+        "cracked ember veins",
+        "singed straw mantle",
+        "hot coal core"
+      ],
+      "height": 1.3
+    },
+    "damage": 10,
+    "description": "A traveller lost in the fog whose body still smoulders from within; it attacks without thought.",
+    "faction": "ghoul",
+    "health": 80,
+    "id": "cinder_ghoul",
+    "loot": [
+      {
+        "chance": 0.3,
+        "count": [
+          1.0,
+          1.0
+        ],
+        "id": "murky_tincture"
+      },
+      {
+        "chance": 0.25,
+        "count": [
+          1.0,
+          2.0
+        ],
+        "id": "expired_iodine_tablets"
+      },
+      {
+        "chance": 0.15,
+        "count": [
+          1.0,
+          1.0
+        ],
+        "id": "bone_lockpick"
+      },
+      {
+        "chance": 0.1,
+        "count": [
+          1.0,
+          1.0
+        ],
+        "id": "cracked_geiger_counter"
+      },
+      {
+        "chance": 0.25,
+        "count": [
+          1.0,
+          1.0
+        ],
+        "id": "rust_filtered_rainwater"
+      }
+    ],
+    "move_speed": 6.0,
+    "name": "Ember Husk",
     "pack_size": [
       1,
       2
     ],
-    "body": {
-      "build": "hulk",
-      "height": 2.15,
-      "color": "#5b5b56",
-      "accent": "#b0482d",
-      "features": [
-        "carved stone shoulder plates",
-        "pillar-fragment torso",
-        "red scanning lens",
-        "stone legs trailing talisman strips"
-      ]
-    },
-    "loot": [
-      {
-        "id": "twisted_scrap_metal",
-        "chance": 0.7,
-        "count": [
-          2,
-          4
-        ]
-      },
-      {
-        "id": "copper_wire_spool",
-        "chance": 0.45,
-        "count": [
-          1,
-          2
-        ]
-      },
-      {
-        "id": "box_of_screws",
-        "chance": 0.4,
-        "count": [
-          1,
-          3
-        ]
-      },
-      {
-        "id": "cracked_geiger_counter",
-        "chance": 0.2,
-        "count": [
-          1,
-          1
-        ]
-      },
-      {
-        "id": "furnace_door_cuirass",
-        "chance": 0.1,
-        "count": [
-          1,
-          1
-        ]
-      }
-    ],
+    "sight_range": 20,
     "spawn": {
+      "groups": 2,
       "where": [
         "ruin",
-        "barrels",
         "track"
-      ],
-      "groups": 2
-    }
-  },
-  {
-    "id": "rail_scarecrow",
-    "name": "Cliff Scarecrow",
-    "description": "A tall wicker-and-plate ward-crow stuck on poles, flinging stone spines at passers-by.",
-    "faction": "construct",
-    "tier": 3,
-    "health": 175,
-    "damage": 32,
-    "move_speed": 3.5,
-    "attack_range": 11.5,
-    "attack_cooldown": 3.1,
-    "windup": 1.15,
-    "sight_range": 32,
-    "behaviour": "thrower",
-    "pack_size": [
-      1,
-      1
-    ],
-    "body": {
-      "build": "humanoid",
-      "height": 2.55,
-      "color": "#59564e",
-      "accent": "#9e6b3b",
-      "features": [
-        "stone-spine launcher arm",
-        "tattered woven tarp coat",
-        "ward-charm pouch at back",
-        "lantern-like headlamp face"
       ]
     },
+    "tier": 1,
+    "windup": 0.9
+  },
+  {
+    "attack_cooldown": 2.2,
+    "attack_range": 2.0,
+    "behaviour": "brute",
+    "body": {
+      "accent": "#8ccbe8",
+      "build": "hulk",
+      "color": "#6b8580",
+      "features": [
+        "fog-swollen pale hide",
+        "rime-crusted belly",
+        "dripping mist sac",
+        "clouded glassy eyes"
+      ],
+      "height": 2.0
+    },
+    "damage": 12,
+    "description": "A person drowned in the Mistsea and swollen with spirit fog, wandering the shrines in a daze.",
+    "faction": "ghoul",
+    "health": 120,
+    "id": "bloated_penitent",
     "loot": [
       {
-        "id": "rail_spike_maul",
-        "chance": 0.25,
+        "chance": 0.35,
         "count": [
-          1,
-          1
-        ]
+          1.0,
+          1.0
+        ],
+        "id": "road_sign_pauldrons"
       },
       {
-        "id": "cauterizing_torch_lance",
-        "chance": 0.12,
-        "count": [
-          1,
-          1
-        ]
-      },
-      {
-        "id": "cracked_geiger_counter",
         "chance": 0.3,
         "count": [
-          1,
-          1
-        ]
+          1.0,
+          1.0
+        ],
+        "id": "synth_stim_injector"
       },
       {
-        "id": "synth_stim_injector",
-        "chance": 0.2,
+        "chance": 0.4,
         "count": [
-          1,
-          1
-        ]
+          1.0,
+          2.0
+        ],
+        "id": "salvaged_saline_pouch"
       },
       {
-        "id": "copper_wire_spool",
+        "chance": 0.3,
+        "count": [
+          1.0,
+          2.0
+        ],
+        "id": "blighted_mushroom_cap"
+      },
+      {
         "chance": 0.5,
         "count": [
-          1,
-          2
-        ]
-      },
-      {
-        "id": "pre_war_trauma_kit",
-        "chance": 0.1,
-        "count": [
-          1,
-          1
-        ]
+          2.0,
+          3.0
+        ],
+        "id": "twisted_scrap_metal"
       }
     ],
-    "spawn": {
-      "where": [
-        "track",
-        "ruin",
-        "barrels"
-      ],
-      "groups": 1
-    }
-  },
-  {
-    "id": "bell_warden",
-    "name": "The Unstruck Bell",
-    "description": "A silent bronze guardian bound to an ancient oath. It tolls only when roused, and each stroke carries the weight of a sealed vow.",
-    "faction": "construct",
-    "tier": 4,
-    "health": 900,
-    "damage": 30,
-    "move_speed": 2.8,
-    "attack_range": 3.0,
-    "attack_cooldown": 2.4,
-    "windup": 1.2,
-    "sight_range": 22,
-    "behaviour": "brute",
+    "move_speed": 3.0,
+    "name": "Fog-swollen",
     "pack_size": [
       1,
       1
     ],
-    "body": {
-      "build": "hulk",
-      "height": 3.0,
-      "color": "#4f5a52",
-      "accent": "#c9a24a",
-      "features": [
-        "weathered bronze body",
-        "slowly pulsing core",
-        "sealed oath bands"
-      ]
-    },
-    "loot": [
-      {
-        "id": "furnace_door_cuirass",
-        "chance": 0.6,
-        "count": [
-          1,
-          1
-        ]
-      },
-      {
-        "id": "pre_war_trauma_kit",
-        "chance": 0.5,
-        "count": [
-          1,
-          2
-        ]
-      },
-      {
-        "id": "synth_stim_injector",
-        "chance": 0.4,
-        "count": [
-          1,
-          2
-        ]
-      },
-      {
-        "id": "glass_shard_spear",
-        "chance": 0.25,
-        "count": [
-          1,
-          1
-        ]
-      }
-    ],
+    "sight_range": 16,
     "spawn": {
+      "groups": 0,
       "where": [
         "ruin"
+      ]
+    },
+    "tier": 3,
+    "windup": 0.9
+  },
+  {
+    "attack_cooldown": 1.8,
+    "attack_range": 1.9,
+    "behaviour": "brute",
+    "body": {
+      "accent": "#35e08a",
+      "build": "hulk",
+      "color": "#6b7061",
+      "features": [
+        "stacked stone pillar body",
+        "jade-lit boundary inscriptions",
+        "mossy plinth feet",
+        "glowing heart seal"
       ],
-      "groups": 0
-    }
+      "height": 2.6
+    },
+    "damage": 15,
+    "description": "A stone construct left by the Lantern Hall to pace the terrace stairs and turn away intruders.",
+    "faction": "construct",
+    "health": 120,
+    "id": "scrap_sentinel",
+    "loot": [
+      {
+        "chance": 0.7,
+        "count": [
+          2.0,
+          4.0
+        ],
+        "id": "twisted_scrap_metal"
+      },
+      {
+        "chance": 0.45,
+        "count": [
+          1.0,
+          2.0
+        ],
+        "id": "copper_wire_spool"
+      },
+      {
+        "chance": 0.4,
+        "count": [
+          1.0,
+          3.0
+        ],
+        "id": "box_of_screws"
+      },
+      {
+        "chance": 0.2,
+        "count": [
+          1.0,
+          1.0
+        ],
+        "id": "cracked_geiger_counter"
+      },
+      {
+        "chance": 0.1,
+        "count": [
+          1.0,
+          1.0
+        ],
+        "id": "furnace_door_cuirass"
+      }
+    ],
+    "move_speed": 3.2,
+    "name": "Pillar Sentinel",
+    "pack_size": [
+      1,
+      1
+    ],
+    "sight_range": 16,
+    "spawn": {
+      "groups": 2,
+      "where": [
+        "ruin"
+      ]
+    },
+    "tier": 2,
+    "windup": 0.9
+  },
+  {
+    "attack_cooldown": 2.4,
+    "attack_range": 9.0,
+    "behaviour": "thrower",
+    "body": {
+      "accent": "#d9a03a",
+      "build": "humanoid",
+      "color": "#2a2a30",
+      "features": [
+        "tall wicker-and-plate ward-crow",
+        "hooked bronze beak",
+        "tattered straw cloak",
+        "amber ward-lantern core"
+      ],
+      "height": 2.4
+    },
+    "damage": 12,
+    "description": "A tall wicker-and-plate ward-crow stuck on poles, flinging stone spines at passers-by.",
+    "faction": "construct",
+    "health": 110,
+    "id": "rail_scarecrow",
+    "loot": [
+      {
+        "chance": 0.25,
+        "count": [
+          1.0,
+          1.0
+        ],
+        "id": "rail_spike_maul"
+      },
+      {
+        "chance": 0.12,
+        "count": [
+          1.0,
+          1.0
+        ],
+        "id": "cauterizing_torch_lance"
+      },
+      {
+        "chance": 0.3,
+        "count": [
+          1.0,
+          1.0
+        ],
+        "id": "cracked_geiger_counter"
+      },
+      {
+        "chance": 0.2,
+        "count": [
+          1.0,
+          1.0
+        ],
+        "id": "synth_stim_injector"
+      },
+      {
+        "chance": 0.5,
+        "count": [
+          1.0,
+          2.0
+        ],
+        "id": "copper_wire_spool"
+      },
+      {
+        "chance": 0.1,
+        "count": [
+          1.0,
+          1.0
+        ],
+        "id": "pre_war_trauma_kit"
+      }
+    ],
+    "move_speed": 4.8,
+    "name": "Cliff Scarecrow",
+    "pack_size": [
+      1,
+      1
+    ],
+    "sight_range": 24,
+    "spawn": {
+      "groups": 1,
+      "where": [
+        "ruin",
+        "open"
+      ]
+    },
+    "tier": 3,
+    "windup": 1.1
+  },
+  {
+    "attack_cooldown": 2.4,
+    "attack_range": 3.0,
+    "behaviour": "brute",
+    "body": {
+      "accent": "#4f8a68",
+      "build": "hulk",
+      "color": "#8c6a34",
+      "features": [
+        "weathered bronze bell body",
+        "carved scripture bands",
+        "verdigris shoulders",
+        "violet spirit core"
+      ],
+      "height": 4.0
+    },
+    "damage": 30,
+    "description": "The Hall's last stone guardian, carrying a great bell that never sounds; it guards the ninth lantern against everyone.",
+    "faction": "construct",
+    "health": 900,
+    "id": "bell_warden",
+    "loot": [
+      {
+        "chance": 0.6,
+        "count": [
+          1.0,
+          1.0
+        ],
+        "id": "furnace_door_cuirass"
+      },
+      {
+        "chance": 0.5,
+        "count": [
+          1.0,
+          2.0
+        ],
+        "id": "pre_war_trauma_kit"
+      },
+      {
+        "chance": 0.4,
+        "count": [
+          1.0,
+          2.0
+        ],
+        "id": "synth_stim_injector"
+      },
+      {
+        "chance": 0.25,
+        "count": [
+          1.0,
+          1.0
+        ],
+        "id": "glass_shard_spear"
+      }
+    ],
+    "move_speed": 2.8,
+    "name": "The Unstruck Bell",
+    "pack_size": [
+      1,
+      1
+    ],
+    "sight_range": 22,
+    "spawn": {
+      "groups": 0,
+      "where": [
+        "ruin"
+      ]
+    },
+    "tier": 4,
+    "windup": 1.2
   }
 ]

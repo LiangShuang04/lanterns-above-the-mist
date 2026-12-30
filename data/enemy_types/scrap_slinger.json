@@ -1,0 +1,113 @@
+{
+  "attack_cooldown": 2.4,
+  "attack_range": 10.0,
+  "attacks": [
+    {
+      "active": 0.25,
+      "counter": "The orbiting beads are the tell: strafe as the fan flies, because the beads land where you stood. The volley bares the violet master bead for a few breaths while the adept counts the miss.",
+      "damage": 13.0,
+      "name": "bead_volley",
+      "range": 10.0,
+      "recover": 0.7,
+      "telegraph": "The right sleeve sweeps up and loose beads leap off the abacus to orbit the raised hand while the amber crown bead flares; then a fan of counting-beads whistles out and lands where you were standing.",
+      "windup": 0.9
+    },
+    {
+      "active": 0.2,
+      "counter": "The frame rises before it crosses: step inside the arc as it wrenches up and strike the glowing master bead while the abacus drags itself back level.",
+      "damage": 18.0,
+      "name": "abacus_sweep",
+      "range": 2.6,
+      "recover": 0.8,
+      "telegraph": "The adept wrenches the whole bone frame up on its gold hanging loop, the rails flashing violet, then hauls it across in a wide, humming arc.",
+      "windup": 0.7
+    },
+    {
+      "active": 0.6,
+      "counter": "The ring crawls along the ground and cannot climb: hop the crest as it passes or break its line behind a ruin wall, then close in while the adept hauls the bead back up.",
+      "damage": 15.0,
+      "name": "debt_mark",
+      "range": 8.0,
+      "recover": 1.0,
+      "telegraph": "The adept plants the abacus and drags one bead down its rod; a violet ledger-ring etches itself outward across the ground from their feet, humming, before it flares and closes.",
+      "windup": 1.2
+    }
+  ],
+  "behaviour": "thrower",
+  "body": {
+    "accent": "#7fd6c7",
+    "build": "abacus_adept",
+    "color": "#4e443c",
+    "features": [
+      "layered dusty robes",
+      "mistglass sling-beads",
+      "pale jade talisman",
+      "tall conical hat"
+    ],
+    "height": 1.85
+  },
+  "damage": 13,
+  "death_fx": "abacus_adept",
+  "description": "A bandit who hurls splinters of mistglass from a sling, keeping their distance.",
+  "element": "metal",
+  "faction": "raider",
+  "health": 95,
+  "id": "scrap_slinger",
+  "loot": [
+    {
+      "chance": 0.45,
+      "count": [
+        1.0,
+        1.0
+      ],
+      "id": "note_raider_toll_tally"
+    },
+    {
+      "chance": 0.4,
+      "count": [
+        1.0,
+        2.0
+      ],
+      "id": "tarnished_brass_candlestick"
+    },
+    {
+      "chance": 0.35,
+      "count": [
+        1.0,
+        2.0
+      ],
+      "id": "scavenger_cloth_bundle"
+    },
+    {
+      "chance": 0.2,
+      "count": [
+        1.0,
+        1.0
+      ],
+      "id": "bottle_cap_collection"
+    }
+  ],
+  "move_speed": 4.7,
+  "name": "Shard Slinger",
+  "pack_size": [
+    1,
+    1
+  ],
+  "quirk": "opportunist",
+  "sight_range": 26,
+  "spawn": {
+    "groups": 0,
+    "where": [
+      "ruin",
+      "track"
+    ]
+  },
+  "tier": 2,
+  "weak_point": {
+    "exposed": "after:bead_volley",
+    "multiplier": 2.2,
+    "part": "weak_point"
+  },
+  "weakness": "fire",
+  "windup": 1.0
+}

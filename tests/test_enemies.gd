@@ -139,6 +139,8 @@ func _run() -> void:
 	check(safe_route and detour > start.distance_to(finish) + 1, "Navigation path detours around a ruin (%.2f m)" % detour)
 	var data: Dictionary = Spawner.definitions()[2].duplicate(true)
 	data.behaviour = "rusher"
+	data.erase("attacks")
+	data.erase("weak_point")
 	data.loot = [{"id": "box_of_screws", "chance": 1.0, "count": [2, 2]}]
 	var subject := WastelandEnemy.new()
 	subject.configure(data, "test#0", player, nav)
@@ -238,6 +240,7 @@ func _run() -> void:
 	await limbo_ai_tests(main, player, nav)
 	await extension_tests(main, player, nav)
 	await spawner_tests(main, player, nav)
+	await roster_tests(main, player, nav)
 	await beast_tests(main, player, nav)
 	await attack_tests(main, player, nav)
 	await material_tests(main, player, nav)
@@ -825,11 +828,17 @@ func extension_tests(main: Node3D, player: CharacterBody3D, nav: EnemyNavigation
 	check(windup_ok and hook.strikes == ["heavy"] and hook.state == "attack", "on_windup/choose_attack/on_strike hooks drive the windup and blow")
 	hook.free()
 
-	var weak_actor := test_actor(main, player, nav, (Spawner.definitions()[0] as Dictionary).duplicate(true), "weak#0")
+	var weak_def := (Spawner.definitions()[0] as Dictionary).duplicate(true)
+	weak_def.erase("attacks")
+	weak_def.erase("weak_point")
+	var weak_actor := test_actor(main, player, nav, weak_def, "weak#0")
 	weak_actor.global_position = Vector3(5, 0.5, 5)
-	var weak := Node3D.new()
-	weak.name = "weak_point"
-	weak_actor.model.add_child(weak)
+	var weak := weak_actor.model.find_child("weak_point", true, false) as Node3D
+	if weak == null:
+		weak = Node3D.new()
+		weak.name = "weak_point"
+		weak_actor.model.add_child(weak)
+	weak.visible = true
 	weak.global_position = weak_actor.global_position + Vector3.UP * 1.0
 	weak_actor.data.weak_point = {"multiplier": 2.5}
 	var near: float = weak_actor.weak_point_multiplier(weak.global_position)
@@ -876,7 +885,7 @@ func spawner_tests(main: Node3D, player: CharacterBody3D, nav: EnemyNavigation) 
 	var probe_count := loaded.filter(func(e): return str(e.get("id", "")) == "probe_type").size()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(probe_path))
 	check(probe_count == 1, "Spawner.definitions loads data/enemy_types/*.json after enemies.json")
-	var override_path := "res://data/enemy_types/_test_override.json"
+	var override_path := "res://data/enemy_types/zz_test_override.json"
 	var override_file := FileAccess.open(override_path, FileAccess.WRITE)
 	if override_file:
 		var override_entry := base.duplicate(true)
@@ -997,6 +1006,73 @@ func type_definitions() -> Array:
 				result.append(item)
 	return result
 
+func roster_tests(main: Node3D, player: CharacterBody3D, nav: EnemyNavigation) -> void:
+	var type_ids := {}
+	for entry in type_definitions():
+		type_ids[str(entry.get("id", ""))] = true
+	var defs := Spawner.definitions()
+	var random_ok := true
+	var random_ids := []
+	for entry in defs:
+		var groups := int((entry.get("spawn", {}) as Dictionary).get("groups", 0))
+		if groups > 0:
+			var id := str(entry.get("id", ""))
+			random_ids.append(id)
+			random_ok = random_ok and type_ids.has(id)
+	check(random_ok and random_ids.size() >= 8, "Every random-spawn definition comes from data/enemy_types (%d roster ids)" % random_ids.size())
+	var required := {}
+	var quests: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/quests.json"))
+	if quests is Array:
+		for quest in quests:
+			if quest is Dictionary:
+				for step in quest.get("steps", []):
+					if step is Dictionary and str(step.get("type", "")) == "kill":
+						required[str(step.get("target", ""))] = true
+	var encounters: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/encounters.json"))
+	if encounters is Dictionary:
+		for encounter in encounters.get("encounters", []):
+			if encounter is Dictionary:
+				for member in encounter.get("members", []):
+					if member is Dictionary:
+						required[str(member.get("enemy", ""))] = true
+	var def_ids := {}
+	for entry in defs:
+		def_ids[str(entry.get("id", ""))] = true
+	var missing: Array[String] = []
+	for id in required:
+		if not def_ids.has(id):
+			missing.append(str(id))
+	check(missing.is_empty(), "Quest/encounter enemy ids still exist in Spawner.definitions (%d referenced)" % required.size())
+	var name_map_data: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/name_map.json"))
+	var mapped: Dictionary = name_map_data.get("enemies", {}) if name_map_data is Dictionary else {}
+	var names_ok := true
+	for entry in defs:
+		var mapped_entry: Variant = mapped.get(str(entry.get("id", "")), {})
+		if not (mapped_entry is Dictionary and mapped_entry.has("name")):
+			names_ok = false
+	var legacy := test_actor(main, player, nav, (Spawner.definitions()[0] as Dictionary).duplicate(true), "name_map_test#0")
+	var expected_legacy := str((mapped.get(legacy.enemy_id, {}) as Dictionary).get("name", ""))
+	names_ok = names_ok and legacy.display_name == expected_legacy and expected_legacy != ""
+	legacy.free()
+	check(names_ok, "Enemy display names come from data/name_map.json")
+	var abacus := spawn_typed_actor(main, player, nav, type_def("abacus_adept"), "abacus_rig#0")
+	abacus.global_position = terrain_point(main, 0, 0)
+	var rig_keys := ["torso", "head", "arm_l", "arm_r", "thigh_l", "thigh_r", "shin_l", "shin_r"]
+	var parts_ok := true
+	var before := {}
+	for key in rig_keys:
+		parts_ok = parts_ok and abacus.parts.has(key)
+		if abacus.parts.has(key):
+			before[key] = (abacus.parts[key] as Node3D).transform
+	abacus.animate(0.016, 2.0)
+	var moved := false
+	for key in before:
+		if (abacus.parts[key] as Node3D).transform != before[key]:
+			moved = true
+	check(parts_ok and moved, "Abacus Adept humanoid rig finds and animates its articulated parts")
+	abacus.free()
+	Game.vitals().reset()
+
 func beast_tests(main: Node3D, player: CharacterBody3D, _nav: EnemyNavigation) -> void:
 	var types := type_definitions()
 	check(types.size() >= 4, "data/enemy_types supplies the new beast definitions (%d)" % types.size())
@@ -1115,12 +1191,14 @@ func attack_tests(main: Node3D, player: CharacterBody3D, nav: EnemyNavigation) -
 	var sleeve := type_def("sleeve_silk_weaver")
 	check(not pangolin.is_empty() and not bell.is_empty() and not heron.is_empty() and not slagtusk.is_empty() and not cairnback.is_empty() and not sleeve.is_empty(), "All enemy type attack definitions load")
 	var all_names_ok := true
-	for def in [pangolin, heron, slagtusk, cairnback, sleeve]:
+	for def in type_definitions():
+		if str(def.get("id", "")) == "bell_warden":
+			continue
 		var actor := spawn_typed_actor(main, player, nav, def, "attack_names_%s#0" % str(def.id))
 		var expected: Array[String] = []
 		for attack in def.get("attacks", []):
 			expected.append(str((attack as Dictionary).get("name", "")))
-		all_names_ok = all_names_ok and actor.attack_names() == expected and not actor.attack_data(expected[0]).is_empty()
+		all_names_ok = all_names_ok and expected.size() >= 1 and actor.attack_names() == expected and not actor.attack_data(expected[0]).is_empty()
 		all_names_ok = all_names_ok and actor.begin_attack("not_an_attack") == false
 		actor.free()
 	check(all_names_ok, "Every enemy type exposes its JSON attacks and rejects unknown attack names")

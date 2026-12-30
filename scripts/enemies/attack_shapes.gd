@@ -45,9 +45,29 @@ const TABLE := {
 		"frost_leap": {"shape": "leap", "radius": 2.0, "moving": true},
 		"rime_burst": {"shape": "ring", "start_radius": 0.4},
 	},
+	"abacus_adept": {
+		"bead_volley": {"shape": "projectile", "targeted": true, "radius": 2.0, "arc_height": 0.9},
+		"abacus_sweep": {"shape": "arc", "arc": 130.0},
+		"debt_mark": {"shape": "ring", "start_radius": 0.4},
+	},
+	"petalgill_serpent": {
+		"coil_strike": {"shape": "line", "width": 0.9},
+		"petal_burst": {"shape": "ring", "start_radius": 0.4},
+		"spring_jet": {"shape": "line", "width": 1.1},
+	},
+	"stele_warden": {
+		"seal_stamp": {"shape": "leap", "radius": 2.2, "moving": false, "strength": 4.0},
+		"arm_sweep": {"shape": "arc", "arc": 140.0, "strength": 3.0},
+		"inscription_line": {"shape": "line", "width": 1.4, "strength": 3.5},
+	},
+	"thousandwick_motes": {
+		"cyclone_surge": {"shape": "ring", "start_radius": 0.4},
+		"wick_gust": {"shape": "line", "width": 1.1},
+		"mote_rain": {"shape": "leap", "radius": 2.4, "moving": false},
+	},
 }
 
-static func config(enemy_id: String, attack_name: String, attack_data: Dictionary = {}) -> Dictionary:
+static func config(enemy_id: String, attack_name: String, attack_data: Dictionary = {}, build: String = "") -> Dictionary:
 	var result := {
 		"shape": "arc",
 		"arc": 90.0,
@@ -66,19 +86,28 @@ static func config(enemy_id: String, attack_name: String, attack_data: Dictionar
 		result["shape"] = str(attack_data.shape)
 		return merge(result, attack_data)
 	var by_enemy: Dictionary = TABLE.get(enemy_id, {})
-	if by_enemy.has(attack_name):
+	if not by_enemy.is_empty() and by_enemy.has(attack_name):
 		return merge(result, by_enemy[attack_name])
+	if not build.is_empty() and build != enemy_id:
+		var by_build: Dictionary = TABLE.get(build, {})
+		if by_build.has(attack_name):
+			return merge(result, by_build[attack_name])
+	if not by_enemy.is_empty():
+		# The enemy has its own table but this is a new attack: use keyword rules.
+		pass
 	# Keyword fallback for attacks added later.
 	var lower := attack_name.to_lower()
-	if "spit" in lower or "volley" in lower or "shard" in lower or "shot" in lower or "bolt" in lower:
+	if "spit" in lower or "volley" in lower or "shard" in lower or "shot" in lower or "bolt" in lower or "spray" in lower or "droplet" in lower or "dart" in lower or "mote" in lower:
 		result["shape"] = "projectile"
-		result["targeted"] = "spit" in lower or "shot" in lower
-	elif "toll" in lower or "stomp" in lower or "ring" in lower or "shock" in lower:
+		result["targeted"] = "spit" in lower or "shot" in lower or "volley" in lower
+		result["fan"] = 3 if "volley" in lower or "fan" in lower else 1
+		result["spread"] = 0.28 if int(result["fan"]) > 1 else 0.0
+	elif "toll" in lower or "stomp" in lower or "ring" in lower or "shock" in lower or "burst" in lower or "surge" in lower or "cyclone" in lower or "storm" in lower or "nova" in lower:
 		result["shape"] = "ring"
-	elif "drop" in lower or "leap" in lower or "pounce" in lower:
+	elif "stamp" in lower or "drop" in lower or "leap" in lower or "pounce" in lower:
 		result["shape"] = "leap"
-		result["moving"] = true
-	elif "thrust" in lower or "stab" in lower or "gore" in lower or "beam" in lower or "rush" in lower or "dash" in lower or "roll" in lower or "charge" in lower:
+		result["moving"] = not ("stamp" in lower)
+	elif "thrust" in lower or "stab" in lower or "gore" in lower or "beam" in lower or "rush" in lower or "dash" in lower or "roll" in lower or "charge" in lower or "jet" in lower or "line" in lower or "lance" in lower or "inscription" in lower:
 		result["shape"] = "line"
 		result["moving"] = "rush" in lower or "dash" in lower or "roll" in lower or "charge" in lower
 	return result

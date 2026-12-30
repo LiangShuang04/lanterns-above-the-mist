@@ -1,31 +1,43 @@
 {
-  "id": "thousandwick_motes",
-  "name": "Thousand-Wick Motes",
-  "faction": "beast",
-  "tier": 3,
-  "behaviour": "pack",
-  "description": "A cyclone of wick-moth motes — spent lantern seeds still burning their pinch of incense — that drifts the open mist above the spirit sea and draws in anything warm. At its heart a violet spirit fire beats like a pulse, and when the whirl tightens, the whole swarm exhales its gathered flame at once.",
-  "element": "wind",
-  "weakness": "earth",
-  "movement": "swarm",
-  "quirk": "pack",
-  "health": 300,
-  "damage": 22,
-  "move_speed": 8,
-  "sight_range": 18,
-  "attack_range": 3.6,
   "attack_cooldown": 2.0,
-  "windup": 1.4,
-  "pack_size": [2, 3],
-  "spawn": {
-    "groups": 3,
-    "where": ["open"]
-  },
+  "attack_range": 3.6,
+  "attacks": [
+    {
+      "active": 0.3,
+      "counter": "The burst only reaches the ring the tightening column marks: step back out of it or put a stone between you, and the scattered motes take a long breath to re-form, leaving the heart bare.",
+      "damage": 22.0,
+      "name": "cyclone_surge",
+      "range": 3.6,
+      "recover": 0.9,
+      "telegraph": "The motes spin faster and pull inward, tightening into a lean gold whirlwind around the violet heart; the air hums as the column narrows, then the whole vortex bursts outward in a ring of burning motes.",
+      "windup": 1.4
+    },
+    {
+      "active": 0.2,
+      "counter": "The gust travels dead straight and cannot turn: one sidestep as the cluster leans leaves the streak spent, and the swarm drifts wide while it gathers its strays.",
+      "damage": 12.0,
+      "name": "wick_gust",
+      "range": 7.0,
+      "recover": 0.6,
+      "telegraph": "The leading cluster flares gold and leans toward you, and a straight streak of pale motes streams out from it as the swarm inhales.",
+      "windup": 0.7
+    },
+    {
+      "active": 0.4,
+      "counter": "Watch the circle, not the motes: walk out of it before the rain falls, and the swarm thins while its motes descend — the heart shows through the gap.",
+      "damage": 15.0,
+      "name": "mote_rain",
+      "range": 5.5,
+      "recover": 0.8,
+      "telegraph": "A ring of motes spirals up out of the vortex and hangs trembling overhead while a pale circle of light opens on the ground beneath them.",
+      "windup": 1.1
+    }
+  ],
+  "behaviour": "pack",
   "body": {
-    "build": "thousandwick_motes",
-    "height": 2.0,
-    "color": "#8a7a62",
     "accent": "#e8c88a",
+    "build": "thousandwick_motes",
+    "color": "#8a7a62",
     "features": [
       "a dense twisting column of wick-moth motes, wide at the base and drawn tight toward the crown",
       "each mote a warm amber paper-lantern body with a small gold wick burning at its crown",
@@ -34,50 +46,64 @@
       "tangent streaks of drifting gold where the column turns fastest",
       "a violet spirit fire beating at the heart, ringed by two orbiting gold wicks",
       "dark ash husks drifting out of the swirl below, already spent"
-    ]
+    ],
+    "height": 2.0
   },
+  "damage": 22.0,
+  "death_fx": "thousandwick_motes",
+  "description": "A cyclone of wick-moth motes — spent lantern seeds still burning their pinch of incense — that drifts the open mist above the spirit sea and draws in anything warm. At its heart a violet spirit fire beats like a pulse, and when the whirl tightens, the whole swarm exhales its gathered flame at once.",
+  "element": "wind",
+  "faction": "beast",
+  "health": 300.0,
+  "id": "thousandwick_motes",
+  "king": false,
   "loot": [
-    {"id": "amber_glow_tea", "chance": 0.5, "count": [1, 2]},
-    {"id": "broken_bottle_glass", "chance": 0.35, "count": [1, 3]},
-    {"id": "murky_tincture", "chance": 0.25, "count": [1, 1]}
-  ],
-  "weak_point": {
-    "part": "weak_point",
-    "multiplier": 2.2,
-    "exposed": "after:cyclone_surge"
-  },
-  "attacks": [
     {
-      "name": "cyclone_surge",
-      "windup": 1.4,
-      "active": 0.3,
-      "recover": 0.9,
-      "damage": 22,
-      "range": 3.6,
-      "telegraph": "The motes spin faster and pull inward, tightening into a lean gold whirlwind around the violet heart; the air hums as the column narrows, then the whole vortex bursts outward in a ring of burning motes.",
-      "counter": "The burst only reaches the ring the tightening column marks: step back out of it or put a stone between you, and the scattered motes take a long breath to re-form, leaving the heart bare."
+      "chance": 0.5,
+      "count": [
+        1.0,
+        2.0
+      ],
+      "id": "amber_glow_tea"
     },
     {
-      "name": "wick_gust",
-      "windup": 0.7,
-      "active": 0.2,
-      "recover": 0.6,
-      "damage": 12,
-      "range": 7.0,
-      "telegraph": "The leading cluster flares gold and leans toward you, and a straight streak of pale motes streams out from it as the swarm inhales.",
-      "counter": "The gust travels dead straight and cannot turn: one sidestep as the cluster leans leaves the streak spent, and the swarm drifts wide while it gathers its strays."
+      "chance": 0.35,
+      "count": [
+        1.0,
+        3.0
+      ],
+      "id": "broken_bottle_glass"
     },
     {
-      "name": "mote_rain",
-      "windup": 1.1,
-      "active": 0.4,
-      "recover": 0.8,
-      "damage": 15,
-      "range": 5.5,
-      "telegraph": "A ring of motes spirals up out of the vortex and hangs trembling overhead while a pale circle of light opens on the ground beneath them.",
-      "counter": "Watch the circle, not the motes: walk out of it before the rain falls, and the swarm thins while its motes descend — the heart shows through the gap."
+      "chance": 0.25,
+      "count": [
+        1.0,
+        1.0
+      ],
+      "id": "murky_tincture"
     }
   ],
-  "death_fx": "thousandwick_motes",
-  "king": false
+  "move_speed": 8.0,
+  "movement": "swarm",
+  "name": "Thousand-Wick Motes",
+  "pack_size": [
+    2.0,
+    3.0
+  ],
+  "quirk": "pack",
+  "sight_range": 18.0,
+  "spawn": {
+    "groups": 2,
+    "where": [
+      "open"
+    ]
+  },
+  "tier": 3.0,
+  "weak_point": {
+    "exposed": "after:cyclone_surge",
+    "multiplier": 2.2,
+    "part": "weak_point"
+  },
+  "weakness": "earth",
+  "windup": 1.4
 }
