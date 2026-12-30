@@ -61,6 +61,7 @@ func _ready() -> void:
 	var pack := InventoryUI.new()
 	pack.interactor = hands
 	add_child(pack)
+	GameUI.install(self)
 	add_child(Ambience.new())
 	add_child(preload("res://scripts/quality.gd").new())
 

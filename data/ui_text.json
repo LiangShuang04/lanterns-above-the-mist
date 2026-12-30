@@ -19,7 +19,27 @@
     "Dead things attract live ones. Clear out fast after a fight.",
     "Check your gear before a fight, not after. After is too late.",
     "The wasteland is dry and grim. So is your humor. Keep it anyway.",
-    "Running away is a valid tactic. The wasteland respects survivors."
+    "Running away is a valid tactic. The wasteland respects survivors.",
+    "Press C or Left Alt to dodge. Standing still is a donation to the wasteland.",
+    "Hold attack for a heavy swing. Slower, but it argues louder.",
+    "Stamina drains with every swing and sprint. Empty lungs lose fights.",
+    "Craft at workbenches. Campfires handle the rest. Neither takes payment.",
+    "A campfire cooks and mends. Also the only warm thing left out here.",
+    "Workbenches turn scrap into gear. Bring parts, not optimism.",
+    "The radio posts jobs. Some pay. All are dangerous.",
+    "Notes you find contain quests. The authors rarely kept theirs.",
+    "Read every note. Last words double as directions.",
+    "Elite mutants wear a name prefix. It is not a compliment.",
+    "Elites glow a different tint. If it shines, it can kill you twice.",
+    "Some elites burst when they die. Win from further away.",
+    "Elite prefixes tell you what went wrong with them. Guess before engaging.",
+    "Heavy attacks cost stamina. So does missing with them.",
+    "Craft before you need it. The wasteland has no store open late.",
+    "Stamina regenerates when you stop. Stop before it matters.",
+    "The radio operator repeats himself. So does the danger.",
+    "Some jobs only exist on paper. Literacy is a survival skill.",
+    "If it explodes on death, do not stand in the memo.",
+    "Dodging is cheaper than dying. Cheap is good out here."
   ],
   "death_messages": [
     "You died as you lived: scavenging the wrong ruin.",
@@ -67,5 +87,90 @@
   ],
   "level_names": {
     "wasteland": "The Rust Flats"
+  },
+  "quest_ui": {
+    "new": [
+      "Work came in",
+      "A job just landed",
+      "Errand posted",
+      "Someone needs something"
+    ],
+    "updated": [
+      "Job updated",
+      "Terms changed",
+      "Fine print grew",
+      "The errand shifted"
+    ],
+    "done": [
+      "Job done",
+      "Paid in full",
+      "Ledger closed",
+      "Debt cleared"
+    ],
+    "failed": [
+      "Job failed",
+      "The trail went cold",
+      "Nobody is paying for that"
+    ]
+  },
+  "craft_ui": {
+    "missing": [
+      "Not enough parts. Scavenge more.",
+      "Missing: everything worth having.",
+      "Your pack lacks the ingredients.",
+      "Come back with the rest of it."
+    ],
+    "crafted": [
+      "Made. Try not to break it.",
+      "Crafted. It will do.",
+      "Another relic for the pack.",
+      "Done. Hope it holds."
+    ],
+    "station_needed": [
+      "Needs a workbench.",
+      "Campfire required for that.",
+      "Not here. Find the right station."
+    ]
+  },
+  "elite_warnings": [
+    "Something big hums nearby. It has a title.",
+    "Elite nearby. The glow is not decorative.",
+    "That one has a prefix. Prefixes kill.",
+    "An elite marks you. Mark it back.",
+    "Heavy footsteps ahead. The titled kind.",
+    "Elite close. Dying is extra loud today.",
+    "You hear an elite. It hears you better.",
+    "A tinted one hunts. Do not curate it."
+  ],
+  "radio_chatter": [
+    "Depot to anyone. Still here. Still broadcasting. Still mostly sure the static agrees with me.",
+    "If you hear scratching on this channel, that is rats. The big kind. Do not check.",
+    "Day... forty? No, sixty. The calendar union walked out. Nobody noticed.",
+    "Found a crate of jam today. The label lied. It was not jam. It is jam now, though.",
+    "Anyone selling working batteries? Asking for the depot. The depot is the radio. Please.",
+    "Reminder: the dead do not need supplies. Politely liberate them.",
+    "Weather report: dust, then more dust, then a dramatic pause, then dust.",
+    "Someone keeps leaving caps under the door. I do not have a door. I sleep better anyway.",
+    "Scanner says movement in the Flats. Scanner says a lot of things. Sleep tight.",
+    "This is a friendly reminder that the sky is still up there. Use accordingly.",
+    "Lost: one tractor, one hope. Reward for either. The tractor drives smoother.",
+    "Say hi to the mutants for me. Say it from far away. Running-distance far."
+  ],
+  "save_ui": {
+    "saved": [
+      "Scratched into the rock.",
+      "Progress preserved. Briefly.",
+      "The record survives."
+    ],
+    "loaded": [
+      "Back on your feet. Again.",
+      "Awake. The wasteland moved on.",
+      "Rewound. Consequences pending."
+    ],
+    "failed": [
+      "The record cracked. Try again.",
+      "Save refused. Try again.",
+      "Nothing was written down."
+    ]
   }
 }

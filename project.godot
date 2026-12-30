@@ -29,7 +29,7 @@ renderer/rendering_method="forward_plus"
 enabled=PackedStringArray("res://addons/terrain_3d/plugin.cfg", "res://addons/effekseer/plugin.cfg")
 
 [input]
-}
+
 move_forward={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,"physical_keycode":4194320), Object(InputEventKey,"physical_keycode":87)]
@@ -70,7 +70,6 @@ ragdoll={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,"physical_keycode":82)]
 }
-
 dodge={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,"physical_keycode":67), Object(InputEventKey,"physical_keycode":4194328,"location":1)]
@@ -83,3 +82,12 @@ quickload={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,"physical_keycode":4194340)]
 }
+pause={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":80)]
+}
+journal={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":74)]
+}
+
