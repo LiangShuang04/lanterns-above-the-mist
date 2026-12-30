@@ -1,0 +1,136 @@
+{
+  "version": 1,
+  "replace_random_spawns": false,
+  "rings": [
+    {"max_dist": 22, "name": "Platform Shade", "danger": 0},
+    {"max_dist": 36, "name": "Switch Flats", "danger": 1},
+    {"max_dist": 48, "name": "Outer Rails", "danger": 2},
+    {"max_dist": 99, "name": "Dead Line", "danger": 3}
+  ],
+  "encounters": [
+    {
+      "id": "camp_ticket_yard",
+      "kind": "camp",
+      "name": "Ticket Yard Camp",
+      "anchor": "Ruin01",
+      "offset": [2, 2],
+      "danger": 1,
+      "members": [{"enemy": "dust_reaver", "count": 2}, {"enemy": "scrap_slinger", "count": 1}],
+      "cache": {"tier": 1, "rolls": 3},
+      "xp_bonus": 40
+    },
+    {
+      "id": "camp_dispatch",
+      "kind": "camp",
+      "name": "Dispatch Quarter Camp",
+      "anchor": "Ruin12",
+      "offset": [-2, -2],
+      "danger": 1,
+      "members": [{"enemy": "dust_reaver", "count": 2}, {"enemy": "scrap_slinger", "count": 1}],
+      "cache": {"tier": 1, "rolls": 3},
+      "xp_bonus": 45
+    },
+    {
+      "id": "camp_switchyard",
+      "kind": "camp",
+      "name": "Switchyard Camp",
+      "anchor": "Ruin10",
+      "offset": [-1, -2],
+      "danger": 2,
+      "members": [{"enemy": "dust_reaver", "count": 2}, {"enemy": "scrap_slinger", "count": 1}],
+      "cache": {"tier": 2, "rolls": 4},
+      "xp_bonus": 70
+    },
+    {
+      "id": "camp_east_platform",
+      "kind": "camp",
+      "name": "East Platform Camp",
+      "anchor": "Ruin02",
+      "offset": [2, -2],
+      "danger": 2,
+      "members": [{"enemy": "dust_reaver", "count": 2}, {"enemy": "scrap_slinger", "count": 1}],
+      "cache": {"tier": 2, "rolls": 3},
+      "xp_bonus": 70
+    },
+    {
+      "id": "trap_drift_a",
+      "kind": "ambush",
+      "anchor": "Ruin14",
+      "offset": [3, 0],
+      "danger": 1,
+      "trigger_radius": 6.0,
+      "members": [{"enemy": "sump_crawler", "count": 2}]
+    },
+    {
+      "id": "trap_drift_b",
+      "kind": "ambush",
+      "anchor": "Ruin15",
+      "offset": [4, 0],
+      "danger": 1,
+      "trigger_radius": 6.0,
+      "members": [{"enemy": "sump_crawler", "count": 2}]
+    },
+    {
+      "id": "trap_drift_c",
+      "kind": "ambush",
+      "anchor": "Ruin04",
+      "offset": [2, -2],
+      "danger": 2,
+      "trigger_radius": 6.0,
+      "members": [{"enemy": "sump_crawler", "count": 2}]
+    },
+    {
+      "id": "patrol_switchyard",
+      "kind": "patrol",
+      "danger": 1,
+      "route": [[24, -14], [30, -16], [22, -26], [16, -20]],
+      "members": [{"enemy": "dust_reaver", "count": 2}]
+    },
+    {
+      "id": "patrol_outer_loop",
+      "kind": "patrol",
+      "danger": 2,
+      "route": [[42, -15], [44, 0], [38, 16]],
+      "members": [{"enemy": "dust_reaver", "count": 1}]
+    },
+    {
+      "id": "dread_penitents_dock",
+      "kind": "dread",
+      "name": "The Penitent's Dock",
+      "anchor": "Ruin05",
+      "offset": [-3, 3],
+      "danger": 3,
+      "members": [{"enemy": "bloated_penitent", "count": 1, "elite": true}],
+      "cache": {"tier": 3, "rolls": 4},
+      "xp_bonus": 150
+    },
+    {
+      "id": "relay_platform",
+      "kind": "relay",
+      "name": "Platform Relay",
+      "at": [5, 7],
+      "xp_bonus": 25
+    },
+    {
+      "id": "relay_north",
+      "kind": "relay",
+      "name": "Switch Flats Relay",
+      "at": [-14, 22],
+      "xp_bonus": 25
+    },
+    {
+      "id": "relay_east",
+      "kind": "relay",
+      "name": "Outer Rails Relay",
+      "at": [30, -30],
+      "xp_bonus": 25
+    },
+    {
+      "id": "relay_dead_line",
+      "kind": "relay",
+      "name": "Dead Line Relay",
+      "at": [-44, 30],
+      "xp_bonus": 25
+    }
+  ]
+}
