@@ -7,16 +7,6 @@ var failures := 0
 var gs: Node
 var test_dir := "user://test_enc_%d" % OS.get_process_id()
 
-const FAKE_PROGRESSION := """
-extends Node
-var xp_calls: Array = []
-var signal_calls: Array = []
-func add_xp(amount: int, tag: String, at: Vector3) -> void:
-	xp_calls.append([amount, tag, at])
-func add_signal(amount: int, tag: String, at: Vector3) -> void:
-	signal_calls.append([amount, tag, at])
-"""
-
 func _initialize() -> void:
 	call_deferred("_run")
 	create_timer(150.0).timeout.connect(func():
@@ -140,7 +130,9 @@ func _run() -> void:
 	check(ids.size() == encs.size() and kinds.get("camp", 0) == 4 and kinds.get("ambush", 0) == 3 and kinds.get("patrol", 0) == 2 and kinds.get("dread", 0) == 1 and kinds.get("relay", 0) == 4 and encs.all(func(e): return str(e.kind) in known_kinds), "encounters.json: %d encounters, ids unique, kinds 4 camps / 3 ambushes / 2 patrols / 1 dread / 4 relays" % encs.size())
 	check(bad_enemy.is_empty() and bad_tier.is_empty() and bad_anchor.is_empty() and total_members <= 22, "encounters.json: enemy ids exist, anchors Ruin*, cache tiers 1-3, %d total members (<= 22)" % total_members)
 
-	# --- spawn ---
+	# --- spawn (world.gd -> Gameplay.install already adds World/Encounters) ---
+	var killed_uid := "patrol_outer_loop#0"
+	gs.killed.append(killed_uid)
 	var main := load("res://scenes/main.tscn").instantiate() as Node3D
 	root.add_child(main)
 	current_scene = main
@@ -155,17 +147,17 @@ func _run() -> void:
 			anchors_ok = false
 	check(anchors_ok, "encounters.json: every anchor names an existing World/Ruins node")
 
-	var fake_prog_script := GDScript.new()
-	fake_prog_script.source_code = FAKE_PROGRESSION
-	fake_prog_script.reload()
-	var prog: Node = fake_prog_script.new()
-	prog.name = "Progression"
-	root.add_child(prog)
+	var prog: Node = root.get_node_or_null("Progression")
+	check(prog != null and prog.has_method("add_xp") and Gameplay.progression() == prog, "Real /root/Progression autoload is present")
+	prog.reset()
+	var gains: Array = []
+	var on_gain := func(amount: int, source: String, at: Vector3): gains.append([amount, source, at])
+	prog.xp_gained.connect(on_gain)
 
-	var killed_uid := "patrol_outer_loop#0"
-	gs.killed.append(killed_uid)
+	var hooked_enc := main.get_node_or_null("Encounters")
 	var enc_node := Encounters.spawn(main)
-	check(enc_node != null and enc_node.name == "Encounters" and enc_node.get_parent() == main, "Encounters.spawn creates World/Encounters")
+	var enc_again := Encounters.spawn(main)
+	check(enc_node != null and hooked_enc is Encounters and enc_node == hooked_enc and enc_again == enc_node and enc_node.name == "Encounters" and enc_node.get_parent() == main, "Gameplay.install created World/Encounters; Encounters.spawn is idempotent")
 	var enc := enc_node as Encounters
 	await frames(2)
 
@@ -251,8 +243,8 @@ func _run() -> void:
 	for uid in camp_uids:
 		by_uid[uid].take_hit(999999.0, by_uid[uid].global_position)
 	await frames(2)
-	var xp_camp: bool = prog.xp_calls.any(func(c): return int(c[0]) == int(camp_rec.xp_bonus) and str(c[1]) == "camp")
-	check(cache.unlocked and not cache.is_open and cache.lamp_mat.emission.is_equal_approx(SalvageCache.OPEN_COLOR) and xp_camp, "Killing every camp member unlocks the cache (lamp cyan) and awards %d camp xp" % int(camp_rec.xp_bonus))
+	var xp_camp: bool = gains.any(func(g): return str(g[1]) == "camp" and int(g[0]) == int(camp_rec.xp_bonus))
+	check(cache.unlocked and not cache.is_open and cache.lamp_mat.emission.is_equal_approx(SalvageCache.OPEN_COLOR) and xp_camp, "Killing every camp member unlocks the cache (lamp cyan) and awards %d camp xp through real Progression" % int(camp_rec.xp_bonus))
 	var before_open := get_nodes_in_group("pickup").size()
 	var opened_ok: bool = cache.open(main, terrain)
 	await frames(2)
@@ -339,10 +331,9 @@ func _run() -> void:
 	var prompt_ok: bool = enc._prompt != null and "Rewire" in enc._prompt.text and enc._nearest_interactable() == relay_a
 	await _key_interact()
 	var near_ok: bool = gs.start_position.distance_to(relay_a.global_position) < 0.1
-	var xp_relay: bool = prog.xp_calls.any(func(c): return int(c[0]) == relay_a.xp_bonus and str(c[1]) == "relay")
-	var signal_ok: bool = prog.signal_calls.any(func(c): return int(c[0]) == 1 and str(c[1]) == "relay")
+	var xp_relay: bool = gains.any(func(g): return str(g[1]) == "relay" and int(g[0]) == relay_a.xp_bonus)
 	check(prompt_ok and relay_a.lit and relay_a.current and enc.current_relay_id == "relay_platform", "Looking at a relay shows the prompt; E rewires it and makes it current")
-	check(near_ok and vitals.health >= 64.9 and vitals.health <= 66.0 and xp_relay and signal_ok, "Rewiring sets start_position to the relay, +15 health (%.1f) and Signal/xp" % vitals.health)
+	check(near_ok and vitals.health >= 64.9 and vitals.health <= 66.0 and xp_relay, "Rewiring sets start_position to the relay, +15 health (%.1f) and %d Signal/xp through real Progression" % [vitals.health, relay_a.xp_bonus])
 
 	var at_b := relay_b.global_position + Vector3(1.4, 0, 0)
 	at_b.y = terrain.data.get_height(at_b) + 0.05
@@ -373,7 +364,6 @@ func _run() -> void:
 	check(ok_load and got[0] == "enc1" and main != null, "Loading rebuilds the world")
 	var enc2 := Encounters.spawn(main) as Encounters
 	await frames(2)
-	enc2._on_loaded("enc1")
 	var new_cache: SalvageCache = enc2.caches.get(camp_id)
 	var new_a: RelayMast = enc2.relays.get("relay_platform")
 	var new_b: RelayMast = enc2.relays.get("relay_north")
@@ -420,7 +410,10 @@ func _run() -> void:
 	var share1 := float(t1_common) / maxf(1.0, float(t1_total))
 	check(share1 >= 0.68 and share1 <= 0.82, "LootTiers tier 1: common share %.1f%% over 1000 rolls (~75%%)" % (share1 * 100.0))
 
-	prog.queue_free()
+	if prog and prog.xp_gained.is_connected(on_gain):
+		prog.xp_gained.disconnect(on_gain)
+	if prog:
+		prog.reset()
 	_wipe(test_dir)
 	inv.clear()
 	vitals.reset()

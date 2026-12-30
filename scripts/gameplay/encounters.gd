@@ -48,6 +48,11 @@ var _pending_sidecar: Dictionary = {}
 var _has_pending_sidecar := false
 
 static func spawn(target_world: Node3D) -> Node3D:
+	if target_world == null:
+		return null
+	var existing := target_world.get_node_or_null("Encounters")
+	if existing is Encounters:
+		return existing
 	var root := Encounters.new()
 	root.name = "Encounters"
 	target_world.add_child(root)
@@ -664,7 +669,6 @@ func _rewire_relay(relay: RelayMast) -> void:
 		v.health = minf(100.0, v.health + 15.0)
 		v.changed.emit()
 		_add_xp(relay.xp_bonus, "relay", relay.global_position)
-		_add_signal(1, "relay", relay.global_position)
 	if current_relay_id != "" and current_relay_id != relay.relay_id and relays.has(current_relay_id):
 		var prev := relays[current_relay_id] as RelayMast
 		if is_instance_valid(prev):
@@ -729,10 +733,6 @@ func _call_prog(method: String, amount: int, tag: String, at: Vector3) -> bool:
 
 func _add_xp(amount: int, tag: String, at: Vector3) -> void:
 	_call_prog("add_xp", amount, tag, at)
-
-func _add_signal(amount: int, tag: String, at: Vector3) -> void:
-	if not _call_prog("add_signal", amount, tag, at):
-		_call_prog("add_signal_points", amount, tag, at)
 
 # --- save sidecar -----------------------------------------------------------------
 
