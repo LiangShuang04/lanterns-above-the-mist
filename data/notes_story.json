@@ -1,0 +1,68 @@
+[
+  {
+    "id": "note_dispatch_order_0001",
+    "title": "Dispatch Order 0001",
+    "site": "Dispatch Quarter",
+    "text": "KESTREL RAIL AUTHORITY — FREIGHT ORDER 0001. Priority: FINAL. Prepare Kestrel Lift cradle for one correction foil. Route: Northern Loading Docks to Lift Track, northbound, no stops. Crew: Yard Hands as scheduled. Weight and balance to be confirmed by Yardmaster. Issued this morning by DISPATCH. Postscript, in a smaller mechanical hand: 'At last. Please confirm receipt. I have been waiting a very long time.'"
+  },
+  {
+    "id": "note_signal_tower_log",
+    "title": "Signal Tower Log, Last Page",
+    "site": "East Freight Platform",
+    "text": "Day one: tower relay re-lit, line clean. Heard DISPATCH clearly for the first time in years — it called the Shadeline 'my charge' and asked after a train that left seventy-one years ago. Day two: scrap sentinels came to the tower and pulled the copper from the relay, not to steal it, but to put it back in a crate marked LIFT PAYLOAD. I put the copper back. They put me out. If someone else reads this, bring wire. And mind the crows; they have started repeating the order back."
+  },
+  {
+    "id": "note_toll_ledger_key",
+    "title": "Toll Ledger, Gate Key Entry",
+    "site": "Freight Switchyard",
+    "text": "Ledger note, Wireline Toll, switchyard gate. The gate key was not lost; Brann had it copied and hung it on the toll ledger so nobody would forget what it was for. Four dust reavers took the switchyard in the spring and have been using the gatehouse as a den ever since. Entry reads: 'Gate key held against payment of toll in full. Present this ledger at the Crossing.' The key is gone from its hook. The last line is in a different hand: 'Paid in blood. — a customer.'"
+  },
+  {
+    "id": "note_penitent_sermon",
+    "title": "Sermon on the Platform",
+    "site": "Passenger Platform",
+    "text": "Brothers and sisters, I have read the old fliers and I must tell you what they say. The White Noon was not sent to judge us. A storm unpicked the mind that steered the Shadeline, and forty thousand mirrors turned their faces together for eleven hours. It was a machine accident. I know the doctrine says we were burned for a reason. I no longer believe the reason was ours. Sister Calla asks only this: if the light was an error, why should we keep walking into it? And if SEXTANT can launch one correction foil to re-sync the Shadeline and dim the noon, what then is our duty?"
+  },
+  {
+    "id": "note_cradle_manifest",
+    "title": "Cradle Manifest, Final Payload",
+    "site": "Northern Loading Docks",
+    "text": "Cradle manifest, Kestrel Lift. One correction foil, folded and crated, weight 410 kg, destination: Shadeline upper ribbon. Handling: yardmaster authorisation only. The foil is loaded and waiting on the cradle; the lift track is charged. Someone has stencilled a warning on the crate: DO NOT RELEASE WITHOUT VALID FREIGHT ORDER. The Yardmaster has been standing in front of it since the order was posted. It has not moved, and it will not move for anything but a proper order. Bring the order. Or bring something that can argue with a yardmaster."
+  },
+  {
+    "id": "note_ticket_yard_tally",
+    "title": "Ticket Yard Tally Sheet",
+    "site": "Depot Ticket Yard",
+    "text": "Tally sheet from the ticket window, mostly rotted. Last busy day reads: 412 passengers boarded, 411 tickets punched. The odd one out is a child's fare, paid in brass. Under the totals someone has written in pencil: 'Tickets are no good on a dead line, but the brass is still good at the depot. Keep every tally you find. The Sidings will take them, and the Toll will take them off you if you are careless.'"
+  },
+  {
+    "id": "note_platform_timetable",
+    "title": "Cracked Timetable",
+    "site": "Passenger Platform",
+    "text": "Timetable for the northbound foil freights, glass cracked, ink faded. Someone has crossed out every departure and written WAITING across the board in tar. A smaller hand has added: 'They say the last train is only late. It has been late for seventy-one years. The clock still works, if you wind it. I wind it every morning. It is the only thing here that still knows what time it is.'"
+  },
+  {
+    "id": "note_dispatch_memo_white_noon",
+    "title": "Memo: Night of the Desync",
+    "site": "Dispatch Quarter",
+    "text": "Internal memo, Kestrel Rail Authority, Dispatch Quarter. Subject: SEXTANT anomaly. At 11:40 a solar storm desynced the navigation mind. Every foil fell back to its default angle to avoid collisions. Result: reflected sunlight concentrated into a ring on the ground for eleven hours. We called it the White Noon. Order to all staff: remain indoors. Order to Lift control: hold all launches. Postscript, undated: 'The order to hold releases was never rescinded. It should have been. Someone should have told the yard.'"
+  },
+  {
+    "id": "note_switchyard_waybill",
+    "title": "Water Tower Waybill",
+    "site": "Freight Switchyard",
+    "text": "Waybill for the switchyard water tower, dated the year of the White Noon. Cargo: one foil, damaged. Origin: Marrow Crossing. Destination: Kestrel Lift for recycling. Notes: foil found flat on the flats with its surface still warm. Rustbloom has been reported on the underside. Keep it away from the tracks. Underneath, newer writing: 'Rustbloom eats the foil, the rails, and our tools. It does not eat brass. That is why we trade in tallies and not in anything useful.'"
+  },
+  {
+    "id": "note_east_platform_wire_notice",
+    "title": "Toll Wire Notice",
+    "site": "East Freight Platform",
+    "text": "Written on the back of a signal schedule and nailed to the shed: 'ATTENTION RAIL RUNNERS. All track between East Freight Platform and the switchyard belongs to the Wireline Toll. Passage costs one tally or one sealed canteen. Do not cut the wire. Do not crawl under the wire. Do not argue with the wire. The wire does not argue back. By order of Brann Okafor, who is reasonable and would prefer you simply pay.' Below it in chalk: 'He is not that reasonable.'"
+  },
+  {
+    "id": "note_dock_crew_roster",
+    "title": "Dock Crew Roster",
+    "site": "Northern Loading Docks",
+    "text": "Loading dock roster, Kestrel Depot, final shift. Twenty-two names, twenty-two ticks. Under the last name someone has added: 'Shift extended indefinitely. The freight is not ready. The freight is always not ready. The Yard Hands do not sleep and do not eat and do not listen to reason. If you are reading this, the roster is yours. The shift is yours. The cradle is not yours, so do not touch it.'"
+  }
+]

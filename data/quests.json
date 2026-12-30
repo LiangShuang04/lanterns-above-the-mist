@@ -464,5 +464,403 @@
       "caps": 120
     },
     "complete_text": "The sump is quiet and the ledger balances. You pour one bottle cap out for the scavenger who kept the books."
+  },
+  {
+    "id": "q_main_dead_air",
+    "title": "Dead Air",
+    "giver": "npc",
+    "start_note": null,
+    "summary": "Odessa Varn has kept the depot radio alive for decades, mostly to hear static. Today DISPATCH broke its seventy-one-year silence with a new freight order, and Odessa wants someone with steady hands to find out what it really means.",
+    "steps": [
+      {
+        "type": "read",
+        "target": "talk_odessa_dead_air",
+        "count": 1,
+        "text": "Hear Odessa out about the new signal"
+      },
+      {
+        "type": "visit",
+        "target": "Dispatch Quarter",
+        "count": 1,
+        "text": "Search the Dispatch Quarter for the order"
+      },
+      {
+        "type": "read",
+        "target": "note_dispatch_order_0001",
+        "count": 1,
+        "text": "Read DISPATCH's new freight order"
+      }
+    ],
+    "reward": {
+      "items": [
+        {
+          "id": "duct_tape_roll",
+          "count": 1
+        },
+        {
+          "id": "canned_mystery_meat",
+          "count": 2
+        }
+      ],
+      "caps": 40
+    },
+    "complete_text": "The order is real: 'Prepare Lift for final payload.' Odessa reads it twice, laughs without much humour, and tells you to start gathering wire. If SEXTANT is waking up, the depot needs a louder voice."
+  },
+  {
+    "id": "q_main_signal",
+    "title": "A Louder Voice",
+    "giver": "npc",
+    "start_note": null,
+    "summary": "To hear SEXTANT clearly, the Sidings need the old signal tower re-lit. Odessa has a short list: copper, a climb across the East Freight Platform, and an argument with whatever is guarding the relay.",
+    "steps": [
+      {
+        "type": "collect",
+        "target": "copper_wire_spool",
+        "count": 3,
+        "text": "Gather copper wire spools for the relay (3)"
+      },
+      {
+        "type": "visit",
+        "target": "East Freight Platform",
+        "count": 1,
+        "text": "Reach the signal tower at the East Freight Platform"
+      },
+      {
+        "type": "kill",
+        "target": "scrap_sentinel",
+        "count": 2,
+        "text": "Put down Scrap Sentinels at the tower (2)"
+      },
+      {
+        "type": "read",
+        "target": "note_signal_tower_log",
+        "count": 1,
+        "text": "Read the signal tower log"
+      }
+    ],
+    "reward": {
+      "items": [
+        {
+          "id": "box_of_screws",
+          "count": 3
+        },
+        {
+          "id": "scrap_helmet",
+          "count": 1
+        }
+      ],
+      "caps": 60
+    },
+    "complete_text": "The relay hums, the tower throws a clean line, and DISPATCH comes through loud and polite. Odessa listens for a while and says the voice sounds older than the hills. It also sounds worried."
+  },
+  {
+    "id": "q_main_toll",
+    "title": "The Price of Passage",
+    "giver": "npc",
+    "start_note": null,
+    "summary": "The Wireline Toll holds the switchyard gate key, and Brann Okafor does not give anything away for free. Pay in tallies, or pay in the coin he respects least: clearing his rivals off the rails.",
+    "steps": [
+      {
+        "type": "read",
+        "target": "talk_brann_toll",
+        "count": 1,
+        "text": "Talk to Brann Okafor about the gate key"
+      },
+      {
+        "type": "kill",
+        "target": "dust_reaver",
+        "count": 4,
+        "text": "Clear the Dust Reavers from the Toll's rails (4)"
+      },
+      {
+        "type": "read",
+        "target": "note_toll_ledger_key",
+        "count": 1,
+        "text": "Read the toll ledger's gate key entry"
+      }
+    ],
+    "reward": {
+      "items": [
+        {
+          "id": "rubber_tire_strip",
+          "count": 2
+        },
+        {
+          "id": "rusty_machete",
+          "count": 1
+        }
+      ],
+      "caps": 90
+    },
+    "complete_text": "Brann counts the reaver ears like a man closing a fair day's trade, then points at the ledger with his chin. The gate key is missing from its hook. 'Somebody paid in blood,' he says. 'Find them and the switchyard is yours. Consider it a discount.'"
+  },
+  {
+    "id": "q_main_noonward",
+    "title": "A Doubt in the Light",
+    "giver": "npc",
+    "start_note": null,
+    "summary": "Sister Calla has started to doubt the Penitent sermon, and doubt is contagious. Meet her at the Passenger Platform and learn what the White Noon really was.",
+    "steps": [
+      {
+        "type": "read",
+        "target": "talk_calla_doubt",
+        "count": 1,
+        "text": "Hear Sister Calla's doubt"
+      },
+      {
+        "type": "visit",
+        "target": "Passenger Platform",
+        "count": 1,
+        "text": "Meet Calla at the Passenger Platform"
+      },
+      {
+        "type": "read",
+        "target": "note_penitent_sermon",
+        "count": 1,
+        "text": "Read Calla's sermon on the platform"
+      }
+    ],
+    "reward": {
+      "items": [
+        {
+          "id": "expired_iodine_tablets",
+          "count": 2
+        },
+        {
+          "id": "salvaged_saline_pouch",
+          "count": 1
+        }
+      ],
+      "caps": 130
+    },
+    "complete_text": "The White Noon was a desync, not a verdict, and SEXTANT means to launch a correction foil to re-sync the Shadeline and dim the noon. Calla folds the sermon and asks you not to tell her sisters yet. 'Some of them are not ready to stop burning,' she says."
+  },
+  {
+    "id": "q_main_yard_hands",
+    "title": "The Yard's Hands",
+    "giver": "npc",
+    "start_note": null,
+    "summary": "The correction foil is crated at the Northern Loading Docks, and the Yard Hands are still loading freight from a schedule nobody cancelled. Brann's key gets you onto the dock; it does not get the Yardmaster to listen.",
+    "steps": [
+      {
+        "type": "visit",
+        "target": "Northern Loading Docks",
+        "count": 1,
+        "text": "Reach the Northern Loading Docks"
+      },
+      {
+        "type": "kill",
+        "target": "rail_scarecrow",
+        "count": 2,
+        "text": "Destroy Rail Scarecrows guarding the dock (2)"
+      },
+      {
+        "type": "read",
+        "target": "note_cradle_manifest",
+        "count": 1,
+        "text": "Read the cradle manifest"
+      }
+    ],
+    "reward": {
+      "items": [
+        {
+          "id": "scrap_chestplate",
+          "count": 1
+        },
+        {
+          "id": "twisted_scrap_metal",
+          "count": 3
+        }
+      ],
+      "caps": 180
+    },
+    "complete_text": "The manifest says the foil is loaded and the lift is charged. It also says the Yardmaster will not release the cradle without a valid freight order. Odessa can write one, if the Sidings still have the authority's old stamps. Bootleg authority, she calls it."
+  },
+  {
+    "id": "q_main_last_freight",
+    "title": "The Last Freight",
+    "giver": "npc",
+    "start_note": null,
+    "summary": "One freight order stands between the Rust Flats and a dimmer noon. Bring Odessa's order to the Freight Switchyard, get past the Yardmaster, and put the correction foil on the lift.",
+    "steps": [
+      {
+        "type": "visit",
+        "target": "Freight Switchyard",
+        "count": 1,
+        "text": "Reach the Freight Switchyard"
+      },
+      {
+        "type": "kill",
+        "target": "yardmaster",
+        "count": 1,
+        "text": "Defeat the Yardmaster (1)"
+      },
+      {
+        "type": "read",
+        "target": "talk_odessa_last_freight",
+        "count": 1,
+        "text": "Tell Odessa what happened at the switchyard"
+      }
+    ],
+    "reward": {
+      "items": [
+        {
+          "id": "salvaged_radio",
+          "count": 1
+        },
+        {
+          "id": "amber_glow_tea",
+          "count": 2
+        }
+      ],
+      "caps": 300
+    },
+    "complete_text": "The Yardmaster falls in a clatter of bolts, the cradle releases, and somewhere above the rust the lift whines and sends a bright new kite climbing to join the Shadeline. Odessa's voice comes over the radio, steady for once: 'Order filled. Good work, foil-picker.' Elsewhere the noon grows one shade softer."
+  },
+  {
+    "id": "q_side_dead_channel",
+    "title": "Dead Channel",
+    "giver": "npc",
+    "start_note": null,
+    "summary": "Odessa has lost another receiver to a dead valve and wants enough copper to lash up a spare channel before the next storm. She also wants to know what the old dispatch memo really said.",
+    "steps": [
+      {
+        "type": "collect",
+        "target": "copper_wire_spool",
+        "count": 2,
+        "text": "Bring Odessa copper wire spools (2)"
+      },
+      {
+        "type": "read",
+        "target": "note_dispatch_memo_white_noon",
+        "count": 1,
+        "text": "Read the old dispatch memo for Odessa"
+      }
+    ],
+    "reward": {
+      "items": [
+        {
+          "id": "duct_tape_roll",
+          "count": 2
+        },
+        {
+          "id": "amber_glow_tea",
+          "count": 1
+        }
+      ],
+      "caps": 50
+    },
+    "complete_text": "Odessa winds the new coil with hands that have done it a thousand times. When you read her the memo she is quiet for a moment. 'So it was an accident,' she says. 'Seventy-one years of penance for a storm. Somebody should tell the Penitents.'"
+  },
+  {
+    "id": "q_side_toll_booth",
+    "title": "The Toll Booth Repair",
+    "giver": "npc",
+    "start_note": null,
+    "summary": "Brann's toll booth at the switchyard has lost its rubber seals and its patience. He pays for tire strips and wants proof the gate still stands.",
+    "steps": [
+      {
+        "type": "collect",
+        "target": "rubber_tire_strip",
+        "count": 2,
+        "text": "Scrounge rubber tire strips for the toll booth (2)"
+      },
+      {
+        "type": "visit",
+        "target": "Freight Switchyard",
+        "count": 1,
+        "text": "Check that the switchyard gate still stands"
+      }
+    ],
+    "reward": {
+      "items": [
+        {
+          "id": "rusty_machete",
+          "count": 1
+        },
+        {
+          "id": "box_of_screws",
+          "count": 2
+        }
+      ],
+      "caps": 60
+    },
+    "complete_text": "Brann takes the tire strips with visible relief and stows them under the booth. 'A sealed booth is a happy booth,' he says, and pays without haggling, which from him is almost tender."
+  },
+  {
+    "id": "q_side_water_for_doubters",
+    "title": "Water for the Doubters",
+    "giver": "npc",
+    "start_note": null,
+    "summary": "Sister Calla has begun to doubt the sermon and asks you to bring clean water to the Penitents who can no longer walk into the noon light.",
+    "steps": [
+      {
+        "type": "visit",
+        "target": "Passenger Platform",
+        "count": 1,
+        "text": "Meet Calla at the Passenger Platform"
+      },
+      {
+        "type": "collect",
+        "target": "rust_filtered_rainwater",
+        "count": 2,
+        "text": "Bring sealed rust-filtered rainwater (2)"
+      }
+    ],
+    "reward": {
+      "items": [
+        {
+          "id": "expired_iodine_tablets",
+          "count": 2
+        },
+        {
+          "id": "salvaged_saline_pouch",
+          "count": 1
+        }
+      ],
+      "caps": 70
+    },
+    "complete_text": "The water goes to the ones who stay in the shade. Calla watches them drink and says nothing for a long time. 'A verdict can wait,' she says at last. 'Thirst cannot.'"
+  },
+  {
+    "id": "q_side_rumour_mill",
+    "title": "Rumour Mill",
+    "giver": "npc",
+    "start_note": null,
+    "summary": "Jory pays for gossip, and the best gossip is written down. Check the old notes at the ticket yard, the platform and the loading docks and bring back what they say.",
+    "steps": [
+      {
+        "type": "read",
+        "target": "note_ticket_yard_tally",
+        "count": 1,
+        "text": "Read the tally sheet at the Depot Ticket Yard"
+      },
+      {
+        "type": "read",
+        "target": "note_platform_timetable",
+        "count": 1,
+        "text": "Read the cracked timetable at the Passenger Platform"
+      },
+      {
+        "type": "read",
+        "target": "note_dock_crew_roster",
+        "count": 1,
+        "text": "Read the dock crew roster at the Northern Loading Docks"
+      }
+    ],
+    "reward": {
+      "items": [
+        {
+          "id": "flickering_flashlight",
+          "count": 1
+        },
+        {
+          "id": "scavengers_ticket",
+          "count": 1
+        }
+      ],
+      "caps": 45
+    },
+    "complete_text": "Jory listens to all three notes, asks you to repeat the bit about the clock twice, and pays in the cheerful way of someone who already has a buyer. 'Rumours are freight too,' Jory says. 'They just weigh less.'"
   }
 ]
