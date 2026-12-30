@@ -1,0 +1,15 @@
+{
+  "_about": "Spirit-array fast travel: four ancient rune circles on open ground (x, z in metres). Walking into one attunes it; attuned arrays can be travelled between from the full map. Tuning values for discovery and margin notes live here too.",
+  "arrays": [
+    {"id": "dewglass", "name": "Dewglass Conduit", "position": [-30, -28]},
+    {"id": "bambooheart", "name": "Bambooheart Circle", "position": [30, 26]},
+    {"id": "pinecloud", "name": "Pinecloud Gate", "position": [-28, 28]},
+    {"id": "starfrost", "name": "Starfrost Mirror", "position": [32, -26]}
+  ],
+  "attune_radius": 2.4,
+  "region_radius": 22.0,
+  "safe_enemy_radius": 15.0,
+  "insight": 30,
+  "max_notes": 20,
+  "note_max_length": 60
+}
