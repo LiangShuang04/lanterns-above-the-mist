@@ -75,8 +75,34 @@ static func write_fog(img: Image, cells: PackedByteArray) -> void:
 		for x in n:
 			img.set_pixel(x, y, Color.WHITE if cells[y * n + x] != 0 else Color.BLACK)
 
+static var _color_cache := {}       # type -> {base: Color, color: Color}
+static var _options_checked := false
+static var _options: Script
+
+## Every marker colour, through GameOptions.marker_color when that global class exists
+## (colour-blind safe markers), once per type (cached).
 static func color_of(data: MapData, type: String) -> Color:
-	return data.types.get(type, {}).get("color", Color.WHITE)
+	var base: Color = data.types.get(type, {}).get("color", Color.WHITE)
+	var hit: Dictionary = _color_cache.get(type, {})
+	if not hit.is_empty() and hit.base == base:
+		return hit.color
+	var col := base
+	var opt := _game_options()
+	if opt:
+		col = opt.call("marker_color", base)
+	_color_cache[type] = {"base": base, "color": col}
+	return col
+
+static func _game_options() -> Script:
+	if not _options_checked:
+		_options_checked = true
+		for c in ProjectSettings.get_global_class_list():
+			if str(c.get("class", "")) == "GameOptions":
+				var s = load(str(c.get("path", "")))
+				if s is Script and s.get_script_method_list().any(func(m): return str(m.get("name", "")) == "marker_color"):
+					_options = s
+				break
+	return _options
 
 static func glyph_of(data: MapData, type: String) -> String:
 	return data.types.get(type, {}).get("glyph", "square")

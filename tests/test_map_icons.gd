@@ -91,10 +91,16 @@ func _run() -> void:
 	check(probe.drew, "every glyph draws without a script error")
 	probe.queue_free()
 
-	# --- landmarks keep their names (no data/lore.json in this build)
-	check(not FileAccess.file_exists("res://data/lore.json"), "no lore.json yet")
+	# --- landmarks: data/lore.json exists and sites show their name_map.json "sites" names
+	check(FileAccess.file_exists("res://data/lore.json"), "data/lore.json exists")
 	var sites := data.places.filter(func(m): return m.type == "site")
-	check(sites.any(func(m): return m.label == "Freight Switchyard"), "sites keep their landmark names")
+	var nm: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/name_map.json"))
+	var expected: Array = nm.get("sites", {}).values() if nm is Dictionary else []
+	expected.sort()
+	var shown := sites.map(func(m): return m.label)
+	shown.sort()
+	check(not expected.is_empty() and shown == expected, "sites show the name_map.json \"sites\" names (%s)" % str(shown))
+	check(sites.any(func(m): return m.label == data.mapped_name("Freight Switchyard")), "sites are mapped through MapData.mapped_name")
 
 	# --- N expands and collapses the round minimap with a tween
 	_key(KEY_N)

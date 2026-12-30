@@ -211,14 +211,14 @@ func _update_area() -> void:
 	var hud := get_tree().get_first_node_in_group("hud")
 	var lm = hud.get("landmarks") if hud else null
 	if lm and str(lm.get("current")) != "":
-		text = str(lm.get("current")).to_upper()
+		text = data.mapped_name(str(lm.get("current"))).to_upper()
 	else:
 		var best := INF
 		for r in data.regions:
 			var d := r.pos.distance_squared_to(player_xz)
 			if d < best:
 				best = d
-				text = r.label
+				text = data.mapped_name(r.label)
 	if area.text != text:
 		area.text = text
 
