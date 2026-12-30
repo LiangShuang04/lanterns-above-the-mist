@@ -1,0 +1,67 @@
+# Ballast Tamper ("tamper") — a rail ballast-tamping machine the orbital mind SEXTANT
+# pulled off the line and set on four stubby legs that end in old flanged rail wheels.
+# Low crab-like slab, hazard-striped bumper, a portcullis comb of eight tamping tines
+# under the nose, a cracked-glass operator cab with a cyan SEXTANT eye inside, and a
+# hydraulic reservoir on the rear deck that glows amber when it overheats (weak point).
+# Z-up, metres, +Y forward. ~1.6 m tall, ~2.5 m long, ~1.5 m wide. Articulated parts
+# carry an explicit pivot() at their joint: torso, head, thigh_l/r, shin_l/r, tines, weak_point.
+smooth(40)
+
+# ---- chassis (part torso) ----
+_chassis = box(1.44, 2.3, 0.62, at=(0, 0, 0.83)) | bevel(all, 0.035) | mat("plate", color=(0.45, 0.30, 0.13), metallic=0.5, roughness=0.8)
+_skirts = union([box(0.10, 1.7, 0.30, at=(sx*0.73, -0.15, 0.44)) for sx in (-1, 1)]) | bevel(all, 0.02) | mat("rust", color=(0.24, 0.15, 0.07), metallic=0.6, roughness=0.95)
+_belly = box(1.18, 1.7, 0.09, at=(0, 0.05, 0.48)) | mat("rust", color=(0.24, 0.15, 0.07), metallic=0.6, roughness=0.95)
+_deck = box(1.30, 1.5, 0.06, at=(0, -0.10, 1.15)) | bevel(all, 0.015) | mat("plate", color=(0.45, 0.30, 0.13), metallic=0.5, roughness=0.8)
+_bumper = box(1.5, 0.16, 0.34, at=(0, 1.19, 0.50)) | bevel(all, 0.02) | mat("rust", color=(0.24, 0.15, 0.07), metallic=0.6, roughness=0.95)
+_stripes_y = union([box(0.17, 0.03, 0.28, at=(-0.60 + i*0.48, 1.26, 0.50)) for i in range(3)]) | mat("accent_stripe", color=(0.80, 0.62, 0.10), metallic=0.25, roughness=0.7)
+_stripes_d = union([box(0.17, 0.03, 0.28, at=(-0.36 + i*0.48, 1.26, 0.50)) for i in range(3)]) | mat("stripe_dark", color=(0.10, 0.09, 0.07), metallic=0.25, roughness=0.7)
+_lamps = union([box(0.09, 0.04, 0.06, at=(sx*0.62, -1.16, 0.98)) for sx in (-1, 1)]) | mat("emit_red", color=(0.85, 0.10, 0.05), emissive=(0.9, 0.08, 0.04), roughness=0.4)
+_arms = union([box(0.06, 0.24, 0.10, at=(sx*0.52, 1.24, 0.80)) for sx in (-1, 1)]) | mat("rust", color=(0.24, 0.15, 0.07), metallic=0.6, roughness=0.95)
+_hose_l = tube([(-0.62, -0.24, 1.08), (-0.73, -0.55, 0.92), (-0.60, -0.74, 0.58)], r=0.026) | mat("strap_hose", color=(0.06, 0.05, 0.045), roughness=0.92)
+_hose_r = tube([(0.62, -0.24, 1.08), (0.73, -0.55, 0.92), (0.60, -0.74, 0.58)], r=0.026) | mat("strap_hose", color=(0.06, 0.05, 0.045), roughness=0.92)
+_hose_f = tube([(-0.26, 0.98, 1.08), (-0.20, 1.22, 0.92), (-0.10, 1.32, 0.83)], r=0.022) | mat("strap_hose", color=(0.06, 0.05, 0.045), roughness=0.92)
+_hose_t = tube([(0.16, -0.24, 1.12), (0.13, -0.42, 1.30), (0.06, -0.50, 1.45)], r=0.020) | mat("strap_hose", color=(0.06, 0.05, 0.045), roughness=0.92)
+torso = union([_chassis, _skirts, _belly, _deck, _bumper, _stripes_y, _stripes_d, _lamps, _arms, _hose_l, _hose_r, _hose_f, _hose_t]) | pivot((0, 0, 0.85))
+
+# ---- operator cab (part head, swivels at its base) ----
+_cab = box(0.84, 0.90, 0.44, at=(0, 0.50, 1.36)) | bevel(all, 0.03) | mat("plate", color=(0.45, 0.30, 0.13), metallic=0.5, roughness=0.8)
+_roof = box(0.94, 1.00, 0.05, at=(0, 0.50, 1.605)) | bevel(all, 0.015) | mat("plate", color=(0.45, 0.30, 0.13), metallic=0.5, roughness=0.8)
+_glass = box(0.66, 0.03, 0.28, at=(0, 0.96, 1.38)) | mat("lens_glass", color=(0.05, 0.08, 0.10), alpha=0.45, metallic=0.1, roughness=0.12)
+_cracks = union([box(0.015, 0.012, 0.26) | rot(0, 38, 0) | move(0.06, 0.978, 1.38), box(0.015, 0.012, 0.20) | rot(0, -52, 0) | move(-0.10, 0.978, 1.42)]) | mat("lens_glass", color=(0.01, 0.01, 0.015), alpha=0.85, roughness=0.2)
+_eye = icosphere(0.055, subdiv=1, at=(0, 0.86, 1.40)) | mat("emit_cyan", color=(0.15, 0.85, 0.95), emissive=(0.15, 0.85, 0.95), roughness=0.3)
+_socket = torus(0.075, 0.014, segs=10, rings=6) | rot(90, 0, 0) | move(0, 0.86, 1.40) | mat("metal", color=(0.33, 0.31, 0.28), metallic=0.85, roughness=0.45)
+_grilles = union([box(0.02, 0.5, 0.05, at=(sx*0.425, 0.50, 1.22 + z*0.09)) for sx in (-1, 1) for z in range(3)]) | mat("rust", color=(0.24, 0.15, 0.07), metallic=0.6, roughness=0.95)
+_flood = box(0.12, 0.06, 0.06, at=(0, 0.88, 1.66)) | mat("emit_cyan", color=(0.15, 0.85, 0.95), emissive=(0.2, 0.9, 1.0), roughness=0.3)
+_ant = cyl(0.010, 0.28, segs=5, at=(0.38, 0.18, 1.77)) | mat("metal", color=(0.33, 0.31, 0.28), metallic=0.85, roughness=0.45)
+_anttip = icosphere(0.022, subdiv=0, at=(0.38, 0.18, 1.92)) | mat("emit_red", color=(0.85, 0.10, 0.05), emissive=(0.9, 0.08, 0.04), roughness=0.4)
+head = union([_cab, _roof, _glass, _cracks, _eye, _socket, _grilles, _flood, _ant, _anttip]) | pivot((0, 0.50, 1.14))
+
+# ---- tine bank (part tines, hinge at its top so it can rise and slam) ----
+_hinge = cyl(0.05, 1.20, segs=10, axis="x", at=(0, 1.34, 0.80)) | mat("metal", color=(0.33, 0.31, 0.28), metallic=0.85, roughness=0.45)
+_rack = box(1.16, 0.05, 0.34, at=(0, 1.29, 0.60)) | mat("plate", color=(0.45, 0.30, 0.13), metallic=0.5, roughness=0.8)
+_teeth = union([cone(0.016, 0.05, 0.72, segs=6, at=(-0.63 + i*0.18, 1.34, 0.42)) for i in range(8)]) | mat("metal", color=(0.36, 0.34, 0.31), metallic=0.85, roughness=0.4)
+tines = union([_hinge, _rack, _teeth]) | pivot((0, 1.34, 0.80))
+
+# ---- hydraulic reservoir (part weak_point, glows amber when it overheats) ----
+_tank = union([cyl(0.22, 0.55, segs=12, axis="y", at=(0, -0.62, 1.40)), icosphere(0.22, subdiv=1, at=(0, -0.90, 1.40)), icosphere(0.22, subdiv=1, at=(0, -0.34, 1.40))]) | mat("plate", color=(0.45, 0.30, 0.13), metallic=0.5, roughness=0.8)
+_band = cyl(0.232, 0.10, segs=12, axis="y", at=(0, -0.62, 1.40)) | mat("emit_amber", color=(1.0, 0.60, 0.12), emissive=(1.0, 0.50, 0.08), roughness=0.4)
+_straps = union([torus(0.230, 0.020, segs=10, rings=6) | rot(90, 0, 0) | move(0, -0.78, 1.40), torus(0.230, 0.020, segs=10, rings=6) | rot(90, 0, 0) | move(0, -0.46, 1.40)]) | mat("metal", color=(0.33, 0.31, 0.28), metallic=0.85, roughness=0.45)
+_hatch = box(0.13, 0.16, 0.05, at=(0, -0.62, 1.63)) | bevel(all, 0.01) | mat("plate", color=(0.45, 0.30, 0.13), metallic=0.5, roughness=0.8)
+_valve = cyl(0.03, 0.08, segs=6, at=(0.10, -0.48, 1.63)) | mat("metal", color=(0.33, 0.31, 0.28), metallic=0.85, roughness=0.45)
+_feet = union([cyl(0.04, 0.10, segs=8, at=(sx*0.13, -0.60, 1.16)) for sx in (-1, 1)]) | mat("metal", color=(0.33, 0.31, 0.28), metallic=0.85, roughness=0.45)
+weak_point = union([_tank, _band, _straps, _hatch, _valve, _feet]) | pivot((0, -0.62, 1.40))
+
+# ---- four stubby walking legs on flanged rail wheels (thighs front, shins rear) ----
+def _leg(sx, y) = union([
+    box(0.20, 0.26, 0.12, at=(sx*0.56, y, 0.50)) | bevel(all, 0.015) | mat("rust", color=(0.24, 0.15, 0.07), metallic=0.6, roughness=0.95),
+    box(0.13, 0.16, 0.36, at=(sx*0.56, y, 0.35)) | bevel(all, 0.015) | mat("plate", color=(0.45, 0.30, 0.13), metallic=0.5, roughness=0.8),
+    cyl(0.030, 0.26, segs=8, at=(sx*0.46, y + 0.05, 0.38)) | mat("metal", color=(0.33, 0.31, 0.28), metallic=0.85, roughness=0.45),
+    cyl(0.014, 0.20, segs=6, at=(sx*0.46, y + 0.05, 0.23)) | mat("metal", color=(0.33, 0.31, 0.28), metallic=0.85, roughness=0.45),
+    cyl(0.22, 0.09, segs=12, axis="x", at=(sx*0.56, y, 0.22)) | mat("metal", color=(0.30, 0.28, 0.26), metallic=0.85, roughness=0.5),
+    cyl(0.245, 0.035, segs=12, axis="x", at=(sx*0.50, y, 0.22)) | mat("metal", color=(0.30, 0.28, 0.26), metallic=0.85, roughness=0.5),
+    cyl(0.06, 0.12, segs=8, axis="x", at=(sx*0.56, y, 0.22)) | mat("rust", color=(0.24, 0.15, 0.07), metallic=0.6, roughness=0.9)
+  ])
+thigh_l = _leg(-1, 0.72) | pivot((-0.56, 0.72, 0.52))
+thigh_r = _leg(1, 0.72) | pivot((0.56, 0.72, 0.52))
+shin_l = _leg(-1, -0.72) | pivot((-0.56, -0.72, 0.52))
+shin_r = _leg(1, -0.72) | pivot((0.56, -0.72, 0.52))
