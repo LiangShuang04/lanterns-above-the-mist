@@ -100,4 +100,12 @@ perks={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,"physical_keycode":75)]
 }
+fly={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":86)]
+}
+fly_down={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":88)]
+}
 

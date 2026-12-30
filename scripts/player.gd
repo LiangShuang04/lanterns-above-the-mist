@@ -33,6 +33,7 @@ const IK = preload("res://scripts/character/limb_ik.gd")
 const ActiveRagdoll = preload("res://scripts/character/active_ragdoll.gd")
 const Gait = preload("res://scripts/character/run_gait.gd")
 const MoveKit = preload("res://scripts/character/move_kit.gd")
+const SwordFlight = preload("res://scripts/character/sword_flight.gd")
 const RUN_ANKLE := 0.235
 const RUN_LIFT := 0.028
 @onready var model: Node3D = $Model
@@ -103,6 +104,7 @@ var cast_release := 0.0
 var cast_sent := false
 var meditating := false
 var meditate_weight := 0.0
+var flight: Node3D
 
 func _ready() -> void:
 	body = model.get_child(0)
@@ -135,6 +137,9 @@ func _ready() -> void:
 		a.unit_size = 4.0
 		return a, 4)
 	add_child(steps)
+	flight = SwordFlight.new()
+	flight.name = "SwordFlight"
+	add_child(flight)
 	fall_peak = global_position.y
 
 func _set_state(next: String) -> void:
@@ -149,6 +154,9 @@ func _set_state(next: String) -> void:
 func _physics_process(delta: float) -> void:
 	time += delta
 	state_age += delta
+	if flight and flight.tick(delta):
+		_animate(delta, flight.animate_speed)
+		return
 	if Input.is_action_just_pressed("ragdoll"):
 		set_ragdoll(state != "ragdoll")
 	if state == "ragdoll":
@@ -411,6 +419,8 @@ func _animate(delta: float, speed: float) -> void:
 	if meditate_weight > 0.001:
 		MoveKit.blend(targets, MoveKit.meditate_pose(time).get("pose", {}), meditate_weight)
 	_combat_pose(targets, delta)
+	if flight and flight.active:
+		flight.pose(targets, delta)
 	for n in parts:
 		var p: Node3D = parts[n]
 		var rest: Transform3D = rests[n]
@@ -432,7 +442,7 @@ func _animate(delta: float, speed: float) -> void:
 	if recovering and state_age > 0.65:
 		recovering = false
 	changed_state = false
-	if is_on_floor() and state not in ["climb", "ragdoll", "meditate"]:
+	if is_on_floor() and state not in ["climb", "ragdoll", "meditate", "fly", "plunge"]:
 		if run_blend > 0.05:
 			_run_pose(speed, run_blend)
 		else:
@@ -637,6 +647,8 @@ func _mantle(_delta: float) -> void:
 
 ## External combat code can pass an impulse; hard impacts activate the joint rig.
 func apply_hit(impulse: Vector3) -> void:
+	if flight and flight.active:
+		flight.on_hit()
 	if state == "meditate":
 		set_meditating(false)
 	if impulse.length() >= 8.0:
@@ -650,6 +662,8 @@ func set_ragdoll(on: bool) -> void:
 	if on == (state == "ragdoll"):
 		return
 	if on:
+		if flight and flight.active:
+			flight.dismount("ragdoll")
 		attack_clock = -1.0
 		dodge_clock = -1.0
 		cast_clock = -1.0
@@ -730,7 +744,7 @@ func play_attack(kind: String) -> float:
 		attack_buffer = kind
 		attack_buffer_clock = INPUT_BUFFER
 		return 0.0
-	if state in ["attack", "dodge", "climb", "ragdoll", "meditate"] or not is_on_floor():
+	if state in ["attack", "dodge", "climb", "ragdoll", "meditate", "fly", "plunge"] or not is_on_floor():
 		return 0.0
 	jump_pending = false
 	cast_clock = -1.0
@@ -743,7 +757,7 @@ func play_attack(kind: String) -> float:
 
 ## Casting: returns seconds until the release, emits cast_released once at that time.
 func play_cast(kind: String) -> float:
-	if not MoveKit.CAST_TIMES.has(kind) or state in ["attack", "dodge", "climb", "ragdoll", "cast", "meditate"]:
+	if not MoveKit.CAST_TIMES.has(kind) or state in ["attack", "dodge", "climb", "ragdoll", "cast", "meditate", "fly", "plunge"]:
 		return 0.0
 	jump_pending = false
 	jump_buffer = 0.0
@@ -762,7 +776,7 @@ func play_cast(kind: String) -> float:
 ## Seated cross-legged cultivation pose with a slight hover and breathing.
 func set_meditating(on: bool) -> void:
 	if on:
-		if state in ["ragdoll", "climb"]:
+		if state in ["ragdoll", "climb", "fly", "plunge"]:
 			return
 		meditating = true
 		jump_pending = false
@@ -784,7 +798,7 @@ func set_meditating(on: bool) -> void:
 			_set_state("idle")
 
 func dodge(direction: Vector3) -> void:
-	if state in ["climb", "ragdoll"]:
+	if state in ["climb", "ragdoll", "fly", "plunge"]:
 		return
 	var dir := Vector3(direction.x, 0.0, direction.z)
 	if dir.length_squared() < 0.1:
@@ -825,6 +839,8 @@ func dodge(direction: Vector3) -> void:
 	_set_state("dodge")
 
 func hit_react(from: Vector3, strength: float) -> void:
+	if flight and flight.active:
+		flight.on_hit()
 	if invulnerable or strength <= 0.0:
 		return
 	if state == "meditate":
@@ -1007,9 +1023,9 @@ func set_off_hand_target(node: Node3D) -> void:
 	off_hand_target = node
 
 func _hold_weapon(delta: float) -> void:
-	var active := is_instance_valid(off_hand_target) and state not in ["climb", "ragdoll", "dodge", "cast", "meditate"] and reach_time < 0.0
+	var active := is_instance_valid(off_hand_target) and state not in ["climb", "ragdoll", "dodge", "cast", "meditate", "fly", "plunge"] and reach_time < 0.0
 	off_hand_weight = move_toward(off_hand_weight, 1.0 if active else 0.0, delta * 8.0)
-	if off_hand_weight <= 0.0 or state in ["climb", "ragdoll", "dodge", "cast", "meditate"]:
+	if off_hand_weight <= 0.0 or state in ["climb", "ragdoll", "dodge", "cast", "meditate", "fly", "plunge"]:
 		return
 	# Bring the right arm into a carrying pose before resolving the target, which
 	# may be parented to a weapon on that very hand.
