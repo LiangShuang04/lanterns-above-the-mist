@@ -56,6 +56,13 @@ var animation_clock := 0.0
 var animation_distance := 0.0
 var ai_clock := 0.0
 var slept_delta := 0.0
+var hsm: LimboHSM
+var state_nodes := {}
+var current_attack := "attack"
+var last_seen_pos := Vector3.ZERO
+var moving := false
+var goal := Vector3.ZERO
+var weak_point_exposed := true
 
 func configure(entry: Dictionary, uid: String, target: CharacterBody3D, nav: EnemyNavigation) -> void:
 	data = entry.duplicate(true)
@@ -84,7 +91,7 @@ func _ready() -> void:
 	collision_mask = 3
 	var collider := CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()
-	capsule.radius = 0.32 if data.body.build != "hulk" else 0.5
+	capsule.radius = float(data.body.get("radius", 0.32 if data.body.build != "hulk" else 0.5))
 	capsule.height = maxf(capsule.radius * 2, float(data.body.height))
 	collider.shape = capsule
 	collider.position.y = capsule.height * 0.5
@@ -94,8 +101,8 @@ func _ready() -> void:
 	var asset := "res://assets/models/enemy_%s.glb" % data.body.build
 	if ResourceLoader.exists(asset):
 		model.add_child((load(asset) as PackedScene).instantiate())
-	var base_height: float = {"humanoid": 1.8, "quadruped": 0.95, "crawler": 0.55, "hulk": 2.35}.get(data.body.build, 1.8)
-	model.scale = Vector3.ONE * float(data.body.height) / base_height
+	var base_height: float = float({"humanoid": 1.8, "quadruped": 0.95, "crawler": 0.55, "hulk": 2.35}.get(data.body.build, float(data.body.height)))
+	model.scale = Vector3.ONE * float(data.body.height) / maxf(base_height, 0.001)
 	for part_name in ["torso", "head", "thigh_l", "thigh_r", "shin_l", "shin_r", "arm_l", "arm_r", "fore_l", "fore_r", "tail"]:
 		var part := model.find_child(part_name, true, false) as Node3D
 		if part:
@@ -153,25 +160,127 @@ func _ready() -> void:
 		enemy_bark_data = JSON.parse_string(FileAccess.get_file_as_string("res://data/enemy_barks.json"))
 	if bark_data.is_empty() and FileAccess.file_exists("res://data/barks.json"):
 		bark_data = JSON.parse_string(FileAccess.get_file_as_string("res://data/barks.json"))
+	last_seen_pos = global_position
+	_build_ai()
 
-func transition(next: String) -> void:
+func _build_ai() -> void:
+	hsm = LimboHSM.new()
+	hsm.name = "AI"
+	add_child(hsm)
+	var state_script := preload("res://scripts/enemies/ai/enemy_state.gd")
+	for key in ["idle", "patrol", "alert", "windup", "attack", "recover", "flee", "dead"]:
+		var state_node = state_script.new()
+		state_node.name = key
+		state_node.set("state_name", key)
+		hsm.add_child(state_node)
+		state_nodes[key] = state_node
+	var chase := BTState.new()
+	chase.name = "chase"
+	chase.behavior_tree = preload("res://scripts/enemies/bt/trees.gd").for_behaviour(behaviour)
+	chase.set_scene_root_hint(self)
+	hsm.add_child(chase)
+	state_nodes["chase"] = chase
+	hsm.set_initial_state(state_nodes["idle"])
+	for key in state_nodes:
+		hsm.add_transition(hsm.anystate(), state_nodes[key], StringName(key))
+	hsm.active_state_changed.connect(_on_active_state_changed)
+	hsm.update_mode = LimboHSM.MANUAL
+	hsm.initialize(self, null)
+	hsm.set_active(true)
+
+func _on_active_state_changed(current, previous) -> void:
+	if current == null:
+		return
+	var next := String(current.name)
 	state = next
 	state_time = 0
 	state_changed.emit(self, state)
-	if next == "alert":
-		bark("alert")
-		Game.sfx("enemy_alert", global_position)
-		if faction in ["beast", "construct"]:
-			Game.sfx("beast_growl" if faction == "beast" else "construct_whir", global_position)
-	elif next == "idle" and rng.randf() < 0.15:
-		bark("idle")
-	elif next == "flee":
-		bark("flee")
-	elif next == "windup":
-		attack_direction = (player.global_position - global_position).normalized()
-		attack_direction.y = 0
-		attack_direction = attack_direction.normalized()
-		bark("attack")
+	if previous == null:
+		return
+	_enter_state_effects(next)
+
+func _enter_state_effects(next: String) -> void:
+	match next:
+		"alert":
+			bark("alert")
+			Game.sfx("enemy_alert", global_position)
+			if faction in ["beast", "construct"]:
+				Game.sfx("beast_growl" if faction == "beast" else "construct_whir", global_position)
+		"idle":
+			if rng.randf() < 0.15:
+				bark("idle")
+		"flee":
+			bark("flee")
+		"windup":
+			if is_instance_valid(player):
+				attack_direction = (player.global_position - global_position).normalized()
+				attack_direction.y = 0
+				attack_direction = attack_direction.normalized()
+			current_attack = choose_attack(distance_to_player())
+			bark("attack")
+			on_windup(current_attack, maxf(float(data.windup), 0.1))
+
+func transition(next: String) -> void:
+	if not state_nodes.has(next):
+		return
+	if hsm == null:
+		state = next
+		state_time = 0
+		state_changed.emit(self, state)
+		_enter_state_effects(next)
+		return
+	if state == next:
+		state_time = 0
+		state_changed.emit(self, state)
+		_enter_state_effects(next)
+		return
+	if not hsm.dispatch(StringName(next)):
+		hsm.change_active_state(state_nodes[next])
+
+func _on_state_enter(_state_name: String) -> void:
+	pass
+
+func _on_state_exit(_state_name: String) -> void:
+	pass
+
+func _on_state_update(state_name: String, _delta: float) -> void:
+	match state_name:
+		"idle":
+			if state_time > 3 and behaviour != "ambusher":
+				destination = home + Vector3(rng.randf_range(-4, 4), 0, rng.randf_range(-4, 4))
+				transition("patrol")
+		"patrol":
+			goal = destination
+			moving = true
+			if global_position.distance_to(goal) < 1 or state_time > 5:
+				transition("idle")
+		"alert":
+			if state_time >= 0.45:
+				transition("chase")
+		"windup":
+			if state_time >= maxf(float(data.windup), 0.1):
+				transition("attack")
+				on_strike(current_attack)
+		"attack":
+			if state_time > 0.15:
+				transition("recover")
+		"recover":
+			if state_time >= maxf(0.25, attack_interval() * 0.45):
+				transition("chase")
+		"flee":
+			if faction == "beast" and health >= max_health * 0.22:
+				transition("chase")
+			elif is_instance_valid(player):
+				var away := global_position - player.global_position
+				away.y = 0
+				away = away.normalized() if away.length_squared() > 0.001 else Vector3.FORWARD
+				goal = global_position + away * 9.0
+				moving = true
+
+func distance_to_player() -> float:
+	if not is_instance_valid(player):
+		return INF
+	return global_position.distance_to(player.global_position)
 
 func bark(event: String) -> void:
 	var lines: Array = enemy_bark_data.get(enemy_id, {}).get(event, [])
@@ -222,8 +331,8 @@ func _tick(delta: float) -> void:
 	if not is_instance_valid(player):
 		return
 	var distance := global_position.distance_to(player.global_position)
-	var moving := false
-	var goal := global_position
+	moving = false
+	goal = global_position
 	sense_clock -= delta
 	if sense_clock <= 0:
 		sense_clock = (0.2 if distance < 12 else 0.4) + rng.randf() * 0.08
@@ -232,6 +341,7 @@ func _tick(delta: float) -> void:
 			can_see_player = sight_line()
 		if distance < sight and not Game.vitals().dead and can_see_player:
 			last_seen = 0
+			last_seen_pos = player.global_position
 			if Game.vitals().health > 30:
 				low_health_barked = false
 			elif not low_health_barked and state not in ["idle", "patrol", "alert"]:
@@ -241,48 +351,24 @@ func _tick(delta: float) -> void:
 				transition("alert")
 		else:
 			last_seen += sense_clock
-	match state:
-		"idle":
-			if state_time > 3 and behaviour != "ambusher":
-				destination = home + Vector3(rng.randf_range(-4, 4), 0, rng.randf_range(-4, 4))
-				transition("patrol")
-		"patrol":
-			goal = destination
-			moving = true
-			if global_position.distance_to(goal) < 1 or state_time > 5:
-				transition("idle")
-		"alert":
-			if state_time >= 0.45:
-				transition("chase")
-		"chase", "flee":
-			if Game.vitals().dead or last_seen > 8 or distance > float(data.sight_range) * 2:
-				transition("idle")
-			elif faction == "beast" and health < max_health * 0.22:
-				if state != "flee":
-					transition("flee")
-				goal = global_position + (global_position - player.global_position).normalized() * 9
-				moving = true
-			elif behaviour == "thrower" and distance < float(data.attack_range) * 0.6:
-				goal = global_position + (global_position - player.global_position).normalized() * 5
-				moving = true
-			elif distance <= float(data.attack_range) and cooldown <= 0 and can_see_player:
-				transition("windup")
-			else:
-				goal = player.global_position
-				if behaviour in ["flanker", "pack"] and distance > float(data.attack_range) * 1.3:
-					var flank := (global_position - player.global_position).normalized().rotated(Vector3.UP, (-1 if pack_slot % 2 == 0 else 1) * 0.95)
-					goal += flank * minf(3.5, distance * 0.4)
-				moving = distance > float(data.attack_range) * 0.85
-		"windup":
-			if state_time >= maxf(float(data.windup), 0.1):
-				transition("attack")
-				strike()
-		"attack":
-			if state_time > 0.15:
-				transition("recover")
-		"recover":
-			if state_time >= maxf(0.25, attack_interval() * 0.45):
-				transition("chase")
+	if state in ["chase", "flee"] and (Game.vitals().dead or last_seen > 8 or distance > float(data.sight_range) * 2):
+		transition("idle")
+	if hsm:
+		if can_see_player:
+			last_seen_pos = player.global_position
+		var bb: Blackboard = hsm.blackboard
+		bb.set_var("target", player)
+		bb.set_var("last_seen_pos", last_seen_pos)
+		bb.set_var("path", path)
+		bb.set_var("timers", {"cooldown": cooldown, "sense": sense_clock, "path": path_clock})
+		bb.set_var("distance", distance)
+		bb.set_var("can_see_player", can_see_player)
+		bb.set_var("state_time", state_time)
+		if state != "dead":
+			var ai_started := Time.get_ticks_usec() if EnemyProfiler.enabled else 0
+			hsm.update(delta)
+			if EnemyProfiler.enabled:
+				EnemyProfiler.add("ai", ai_started)
 	var direction := Vector3.ZERO
 	path_clock -= delta
 	if moving and navigation.ready_for_paths:
@@ -348,9 +434,101 @@ func strike() -> void:
 		if CombatDamage.hurt_player(player, float(data.damage), global_position, 5 if behaviour == "brute" else 2):
 			EliteAffixes.on_hit(player, elite, global_position)
 
-func take_hit(damage: float, from: Vector3, force := Vector3.ZERO) -> void:
+func attack_names() -> Array[String]:
+	return ["attack"]
+
+func choose_attack(_distance: float) -> String:
+	return "attack"
+
+func on_windup(_attack: String, _duration: float) -> void:
+	pass
+
+func on_strike(_attack: String) -> void:
+	strike()
+
+func weak_point_multiplier(point: Vector3) -> float:
+	if point == Vector3.INF or not data.has("weak_point") or model == null:
+		return 1.0
+	var weak := model.find_child("weak_point", true, false) as Node3D
+	if weak == null or not weak.is_visible_in_tree():
+		return 1.0
+	var spec: Variant = data.weak_point
+	var multiplier := 1.0
+	if spec is Dictionary:
+		var exposed_value: Variant = spec.get("exposed", true)
+		if exposed_value is bool:
+			if not exposed_value:
+				return 1.0
+		elif exposed_value is String:
+			if exposed_value == "never":
+				return 1.0
+			if exposed_value != "always" and not weak_point_exposed:
+				return 1.0
+		multiplier = float(spec.get("multiplier", 1.0))
+	elif spec is float or spec is int:
+		multiplier = float(spec)
+	if point.distance_to(weak.global_position) <= 0.45:
+		return multiplier
+	return 1.0
+
+func on_death_fx() -> void:
+	var requested := str(data.get("death_fx", ""))
+	if requested.is_empty():
+		return
+	var names: Array[String] = [requested]
+	var id_class := str(enemy_id).to_pascal_case().replace(" ", "") + "Fx"
+	if id_class != requested:
+		names.append(id_class)
+	if not requested.ends_with("Fx") and requested.to_pascal_case() + "Fx" != requested:
+		names.append(requested.to_pascal_case() + "Fx")
+	for class_name_value in names:
+		var script := _find_script_class(class_name_value)
+		if script == null:
+			continue
+		if not _script_has_method(script, "death"):
+			continue
+		_invoke_death_fx(script)
+		return
+
+func _find_script_class(class_name_value: String) -> Script:
+	for entry in ProjectSettings.get_global_class_list():
+		if str(entry.get("class", "")) == class_name_value:
+			return load(str(entry.get("path", ""))) as Script
+	for folder in ["res://scripts/enemies/fx/", "res://scripts/enemies/types/", "res://scripts/combat/", "res://scripts/"]:
+		var path: String = str(folder) + class_name_value + ".gd"
+		if ResourceLoader.exists(path):
+			return load(path) as Script
+	return null
+
+func _script_has_method(script: Script, method_name_value: String) -> bool:
+	for method in script.get_script_method_list():
+		if str(method.get("name", "")) == method_name_value:
+			return true
+	return false
+
+func _invoke_death_fx(script: Script) -> void:
+	var arg_count := 0
+	for method in script.get_script_method_list():
+		if str(method.get("name", "")) == "death":
+			arg_count = (method.get("args", []) as Array).size()
+			break
+	if arg_count <= 0:
+		script.call("death")
+	elif arg_count == 1:
+		script.call("death", self)
+	elif arg_count == 2:
+		var parent_node: Node3D = get_parent() as Node3D
+		if parent_node == null:
+			parent_node = self
+		script.call("death", parent_node, Transform3D(Basis(), global_position))
+	else:
+		script.call("death", get_parent(), Transform3D(Basis(), global_position), data)
+
+func take_hit(damage: float, from: Vector3, force := Vector3.ZERO, point := Vector3.INF) -> void:
 	if health <= 0 or damage <= 0:
 		return
+	if point != Vector3.INF:
+		damage *= weak_point_multiplier(point)
 	since_hit = 0
 	if shield > 0:
 		var blocked := minf(shield, damage)
@@ -386,6 +564,7 @@ func take_hit(damage: float, from: Vector3, force := Vector3.ZERO) -> void:
 		set_collision_mask_value(1, false)
 		set_collision_mask_value(2, false)
 		drop_loot()
+		on_death_fx()
 		died.emit(self)
 	else:
 		bark("hurt")

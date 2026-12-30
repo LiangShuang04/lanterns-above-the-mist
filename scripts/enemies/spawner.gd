@@ -3,7 +3,69 @@ extends RefCounted
 
 static func definitions() -> Array:
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/enemies.json"))
-	return parsed if parsed is Array else parsed.get("enemies", [])
+	var result: Array = []
+	if parsed is Array:
+		result = (parsed as Array).duplicate()
+	elif parsed is Dictionary:
+		result = (parsed.get("enemies", []) as Array).duplicate()
+	var dir := DirAccess.open("res://data/enemy_types")
+	if dir:
+		var names: Array[String] = []
+		for file_name in dir.get_files():
+			if file_name.ends_with(".json"):
+				names.append(file_name)
+		names.sort()
+		for file_name in names:
+			var item: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/enemy_types/" + file_name))
+			if item is Dictionary:
+				var replaced := false
+				for index in result.size():
+					if result[index] is Dictionary and str((result[index] as Dictionary).get("id", "")) == str((item as Dictionary).get("id", "")):
+						result[index] = item
+						replaced = true
+						break
+				if not replaced:
+					result.append(item)
+	return result
+
+static func encounters_replace_random_spawns() -> bool:
+	if not FileAccess.file_exists("res://data/encounters.json"):
+		return false
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/encounters.json"))
+	return parsed is Dictionary and bool((parsed as Dictionary).get("replace_random_spawns", false))
+
+static func enemy_script(id: String) -> Script:
+	var path := "res://scripts/enemies/types/%s.gd" % id
+	if ResourceLoader.exists(path):
+		return load(path) as Script
+	return load("res://scripts/enemies/enemy.gd") as Script
+
+static func make_enemy(def: Dictionary, uid: String, at: Vector3, world: Node3D) -> WastelandEnemy:
+	var killed: Variant = Game.state().get("killed") if Game.state() else null
+	if killed is Array and uid in killed:
+		return null
+	var root := world.get_node_or_null("Enemies")
+	if root == null:
+		return null
+	var player := world.get_node_or_null("Player") as CharacterBody3D
+	var nav := root.get_node_or_null("Navigation") as EnemyNavigation
+	var script := enemy_script(str(def.get("id", "")))
+	if script == null or player == null or nav == null:
+		return null
+	var enemy := script.new() as WastelandEnemy
+	if enemy == null:
+		return null
+	enemy.configure(EliteAffixes.roll(def, uid), uid, player, nav)
+	root.add_child(enemy)
+	enemy.global_position = at
+	enemy.home = at
+	return enemy
+
+static func spawn_boss(world: Node3D, id: String, at: Vector3) -> Node:
+	for entry: Dictionary in definitions():
+		if str(entry.get("id", "")) == id:
+			return make_enemy(entry, "%s#0" % id, at, world)
+	return null
 
 static func spawn(world: Node3D, terrain: Terrain3D, rects: Array[Rect2]) -> Node3D:
 	var root := Node3D.new()
@@ -17,12 +79,17 @@ static func spawn(world: Node3D, terrain: Terrain3D, rects: Array[Rect2]) -> Nod
 	var combat := preload("res://scripts/combat/player_combat.gd").new()
 	combat.name = "PlayerCombat"
 	player.add_child(combat)
+	if encounters_replace_random_spawns():
+		return root
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 71239
 	var occupied: Array[Vector2] = []
 	for data: Dictionary in definitions():
+		var groups := int(data.get("spawn", {}).get("groups", 0))
+		if groups <= 0:
+			continue
 		var serial := 0
-		for group_index in int(data.spawn.groups):
+		for group_index in groups:
 			var center := _location(data.spawn.where, rng, rects)
 			var count := rng.randi_range(int(data.pack_size[0]), int(data.pack_size[1]))
 			for member in count:
@@ -39,18 +106,12 @@ static func spawn(world: Node3D, terrain: Terrain3D, rects: Array[Rect2]) -> Nod
 				if location == Vector2.INF:
 					continue
 				occupied.append(location)
-				# Still consume all RNG draws for killed enemies, preserving other spawns.
-				var killed: Variant = Game.state().get("killed") if Game.state() else null
-				if killed is Array and uid in killed:
-					continue
-				var enemy := preload("res://scripts/enemies/enemy.gd").new()
-				enemy.configure(EliteAffixes.roll(data, uid), uid, player, nav)
-				enemy.pack_slot = member
-				root.add_child(enemy)
 				var p := Vector3(location.x, 0, location.y)
 				p.y = terrain.data.get_height(p) + 0.05
-				enemy.global_position = p
-				enemy.home = p
+				var enemy := make_enemy(data, uid, p, world)
+				if enemy == null:
+					continue
+				enemy.pack_slot = member
 	return root
 
 static func valid_location(p: Vector2, rects: Array[Rect2], start: Vector2) -> bool:

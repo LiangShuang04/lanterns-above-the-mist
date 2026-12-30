@@ -140,11 +140,11 @@ func land_attack(kind: String) -> void:
 		if not CombatDamage.clear_line(player, enemy.global_position + Vector3.UP * 0.5, enemy):
 			continue
 		swing_hits[enemy.get_instance_id()] = true
-		enemy.take_hit(amount, player.global_position, offset.normalized() * float(attack_move.knockback))
+		var contact: Vector3 = enemy.global_position + Vector3.UP * 0.8 - offset.normalized() * 0.25
+		enemy.take_hit(amount, player.global_position, offset.normalized() * float(attack_move.knockback), contact)
 		enemy.hit_pause = stop
 		Game.sfx(str(moveset.hit_sound), enemy.global_position)
-		var contact: Vector3 = enemy.global_position + Vector3.UP * 0.8 - offset.normalized() * 0.25
-		hit_landed.emit(enemy, contact, str(moveset.hit_sound))
+		hit_landed.emit(enemy, contact, kind)
 		hits += 1
 	if hits > 0 and stop > 0:
 		# Authored local freeze; UI/camera/audio keep running.
