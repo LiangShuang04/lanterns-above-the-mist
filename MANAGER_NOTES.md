@@ -30,3 +30,7 @@
 ## Next steps
 Review REPORT.md of each agent → tests → amendments (one batched message, written to a file in its worktree +
 cmux send pointer + enter) → merge into story → close tab (soclaas_close.sh) → READY milestone 1 to hub.
+
+## Added from hub (map review)
+- Milestone 3 must include: journal (scripts/ui/quest_log.gd) cannot read the real Game.state().quests (it is a quests.gd object with active{}/done[], not a Dictionary) — make it show live quests.
+- story-rename — tab surface:1000020068, .worktrees/story-rename, deepseek (specs/story-rename.md: franchise renames + validator). story-lore got AMENDMENTS.md #1 (no "scorched"). Journal bug sent to RELEASE team (surface:1000020065; scripts/ui is theirs). Lore still needs: quests.json "caps" display strings (from rename report); notes_story notes must be placed in game (milestone 2/3).
