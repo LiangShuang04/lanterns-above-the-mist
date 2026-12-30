@@ -108,11 +108,13 @@ func _run() -> void:
 					glow_ok = true
 	check(glow_ok, "player 'jade_glow' keeps its emission as a spirit_glow library material")
 
-	# Spawned enemies keep their owner shader (hit flash / elite tint) untouched.
+	# Spawned enemies dress their own surfaces with library materials; the dresser only
+	# marks them visited and never replaces their owner overrides.
 	var enemies := get_nodes_in_group("enemy")
 	var enemy_done := 0
-	var enemy_override_ok := true
-	var enemy_override_count := 0
+	var enemy_surfaces := 0
+	var enemy_dressed := 0
+	var enemy_override_bad := 0
 	for e in enemies:
 		if not _main.is_ancestor_of(e):
 			continue
@@ -120,18 +122,39 @@ func _run() -> void:
 			enemy_done += 1
 		for m in e.find_children("*", "MeshInstance3D", true, false):
 			var mi := m as MeshInstance3D
-			if mi.material_override == null:
+			if mi.material_override != null and not (mi.material_override is ShaderMaterial):
+				enemy_override_bad += 1
+			if mi.mesh == null:
 				continue
-			enemy_override_count += 1
-			if not (mi.material_override is ShaderMaterial):
-				enemy_override_ok = false
-			if mi.mesh != null:
-				for i in range(mi.mesh.get_surface_count()):
-					var ov := mi.get_surface_override_material(i)
-					if ov != null and _looks_like_library(ov):
-						enemy_override_ok = false
+			for i in range(mi.mesh.get_surface_count()):
+				enemy_surfaces += 1
+				var ov := mi.get_surface_override_material(i)
+				if ov is BaseMaterial3D and _looks_like_library(ov):
+					enemy_dressed += 1
 	check(enemies.size() > 0 and enemy_done == enemies.size(), "all %d world enemies visited once (%d marked)" % [enemies.size(), enemy_done])
-	check(enemy_override_count > 0 and enemy_override_ok, "enemy material_override shaders are preserved (%d meshes)" % enemy_override_count)
+	check(enemy_surfaces > 0 and enemy_dressed == enemy_surfaces, "real enemies keep their owner library surface materials (%d/%d)" % [enemy_dressed, enemy_surfaces])
+	check(enemy_override_bad == 0, "real enemy material_override shaders stay shaders (%d bad)" % enemy_override_bad)
+
+	# An enemy with an owner material_override shader is visited but left untouched.
+	var root_enemy := Node3D.new()
+	root_enemy.name = "TestEnemyOverride"
+	root_enemy.add_to_group("enemy")
+	var owner_shader := ShaderMaterial.new()
+	owner_shader.resource_name = "enemy_owner_shader"
+	var enemy_ov_mi := _part(root_enemy, _std("iron_plate", Color(0.4, 0.4, 0.45)))
+	enemy_ov_mi.material_override = owner_shader
+	var owner_lib := Materials.get_material("iron", Color(0.35, 0.35, 0.38), false, 1.0)
+	var enemy_lib_mi := _part(root_enemy, _std("iron_plate", Color(0.4, 0.4, 0.45)))
+	enemy_lib_mi.set_surface_override_material(0, owner_lib)
+	_main.add_child(root_enemy)
+	await frames(3)
+	check(root_enemy.has_meta(ModelDresser.META_DONE), "an enemy with a material_override is visited")
+	check(enemy_ov_mi.material_override == owner_shader and enemy_ov_mi.get_surface_override_material(0) == null,
+			"enemy material_override shaders are preserved (own case)")
+	check(enemy_lib_mi.get_surface_override_material(0) == owner_lib,
+			"enemy owner library surface overrides are not re-dressed")
+	root_enemy.queue_free()
+	await frames(2)
 
 	# Story NPCs are dressed when they appear; their hats/props (material_override) stay.
 	var npcs := get_nodes_in_group("npc")
