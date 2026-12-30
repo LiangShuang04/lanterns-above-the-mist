@@ -1,34 +1,34 @@
 {
   "raider": {
     "alert": [
-      "Scrap's mine. Move and you're scrap too.",
-      "Fresh meat walks in on two legs. Grab it.",
+      "This pass is mine. Move and you're mist-meat too.",
+      "Fresh blood walks in on two legs. Grab it.",
       "Eyes up! Someone's still breathing over there.",
       "Another stray. Let's see what they're carrying.",
-      "You lost, wastelander? Wrong grave to dig in."
+      "You lost, climber? Wrong terrace to climb."
     ],
     "attack": [
-      "Cut him open, take what's left!",
+      "Cut them open, take what's left!",
       "Dibs on the boots!",
       "Bleed quiet, nobody's coming.",
-      "Off the road, dust-eater!",
+      "Off the path, fog-eater!",
       "Knife's hungry. Feed it."
     ],
     "hurt": [
       "Gah—my arm! You'll pay for that!",
-      "Cheap shot, you rot-sucking rat!",
+      "Cheap shot, you fog-sucking rat!",
       "Fine, fight back. Makes it fun.",
       "Not the face, you animal!"
     ],
     "death": [
-      "Told you... road's mine...",
+      "Told you... path's mine...",
       "Can't feel my... legs...",
-      "Should've... shared the scrap...",
-      "Damn... wasteland wins... again."
+      "Should've... shared the shards...",
+      "Damn... mountain wins... again."
     ],
     "idle": [
-      "Nothing out here but bones and rust.",
-      "Boss says the vault's still sealed.",
+      "Nothing out here but stone and fog.",
+      "Boss says the old shrine's still sealed.",
       "Water's low. Everything's low.",
       "Smell that? Something's gone off."
     ]
@@ -42,9 +42,9 @@
       "Step in the swing zone, little bug."
     ],
     "attack": [
-      "DOWN GOES THE WALL!",
+      "DOWN GOES THE PILLAR!",
       "Smash! Ha ha! SMASH!",
-      "Hold STILL, dust-meat!",
+      "Hold STILL, mist-meat!",
       "Big swing, bigger dent!",
       "This one's for the pile!"
     ],
@@ -69,35 +69,35 @@
   },
   "ghoul": {
     "alert": [
-      "[rasping hiss] Fresh... warm... meat.",
-      "Another... soft one... come to rot.",
+      "[rasping hiss] Fresh... warm... breath.",
+      "Another... soft one... come to wander.",
       "[wet rattle] I smell your salt.",
       "Eat... or be eaten... I forgot which.",
       "[cracked whisper] Stay... I'll be quick."
     ],
     "attack": [
       "[snarl] Closer... closer...",
-      "Skin first... then the rest.",
+      "Warmth first... then the rest.",
       "[gurgling shriek] Bite the throat!",
       "Warm. Still warm... give it.",
       "[wet snapping] Come here, morsel."
     ],
     "hurt": [
       "[pained hiss] It... bites back...",
-      "Rot take... you... [spitting]",
+      "Fog take... you... [spitting]",
       "[shrill wail] My side... torn!",
       "Pain... still feels... like pain."
     ],
     "death": [
       "[gurgle] Colder... than before...",
       "Finally... the quiet... [sigh]",
-      "One more... meal... owed...",
+      "One more... offering... owed...",
       "[bones clatter] ...not yet..."
     ],
     "idle": [
       "[labored breathing] Hungry... always.",
       "[flies buzzing] So many holes now.",
-      "Was a man... once... maybe.",
+      "Was a keeper... once... maybe.",
       "[distant moan] Where's... the light..."
     ]
   },
@@ -129,7 +129,7 @@
       "[choked growl, still]"
     ],
     "idle": [
-      "[sniffing the dirt]",
+      "[sniffing the dust]",
       "[whines, paces in circle]",
       "[panting, tongue lolling]",
       "[distant bark, ears perk]"
@@ -137,34 +137,34 @@
   },
   "construct": {
     "alert": [
-      "[servo whine, targeting click]",
-      "[metallic thrum, alarm ping]",
-      "[gears grinding into motion]",
-      "[horn blast, targeting sweep]",
-      "[hydraulic hiss, lock-on]"
+      "[stone-grind whir, ward ping]",
+      "[metallic thrum, alarm chime]",
+      "[carved gears grinding into motion]",
+      "[deep horn blast, warding sweep]",
+      "[dry stone hiss, lock-on]"
     ],
     "attack": [
-      "[piston slam, metal shriek]",
-      "[blade spin, steel screams]",
-      "[clanking charge, impact]",
-      "[saw whir, sparks fly]",
-      "[steam vent, heavy swing]"
+      "[pillar slam, stone shriek]",
+      "[arm swing, grating screech]",
+      "[heavy charge, impact]",
+      "[spine launch, chips fly]",
+      "[dust vent, heavy swing]"
     ],
     "hurt": [
-      "[groaning steel, sparks]",
-      "[dented plate, shrieking gear]",
-      "[short-circuit buzz]",
+      "[groaning stone, chips fly]",
+      "[cracked plate, shrieking gear]",
+      "[short ward buzz]",
       "[warped metal screech]"
     ],
     "death": [
       "[grinding halt, power down]",
-      "[clatter of falling scrap]",
+      "[clatter of falling stone]",
       "[dying hum, systems fail]",
       "[sheared bolts, collapse]"
     ],
     "idle": [
       "[idle humming, scan loop]",
-      "[tick of cooling metal]",
+      "[tick of cooling stone]",
       "[lens whirs, pivots slowly]",
       "[hollow clank, standby]"
     ]
@@ -173,20 +173,20 @@
     "alert": [
       "[chitinous clicking underground]",
       "[rumble of shifting earth]",
-      "[hiss from the dirt]",
-      "[mandibles clicking, dirt sprays]",
+      "[hiss from the mire]",
+      "[mandibles clicking, mud sprays]",
       "[low burrowing growl]"
     ],
     "attack": [
       "[erupting lunge, chittering]",
-      "[mandible snap, dirt spray]",
+      "[mandible snap, mud spray]",
       "[scuttling charge, hiss]",
       "[shriek and burrow strike]",
       "[hard shell slams flesh]"
     ],
     "hurt": [
       "[cracked shell shriek]",
-      "[hissing recoil, dirt flew]",
+      "[hissing recoil, mud flew]",
       "[chittering in pain]",
       "[wet squelch, shrill hiss]"
     ],

@@ -1,12 +1,12 @@
 [
   {
     "id": "rebar_cudgel",
-    "name": "Rebar Cudgel",
+    "name": "Ironwood Cudgel",
     "category": "weapon",
     "rarity": "common",
     "value": 12,
     "weight": 2.4,
-    "description": "A bent length of rebar wrapped in electrical tape. It has ended more arguments than it has started.",
+    "description": "A knot of spirit-hardened ironwood; plain, heavy and honest in the hand.",
     "stats": {
       "damage": 7,
       "attackSpeed": 0.8
@@ -34,12 +34,12 @@
   },
   {
     "id": "rusty_machete",
-    "name": "Rusty Machete",
+    "name": "Patinated Cleaver",
     "category": "weapon",
     "rarity": "common",
     "value": 24,
     "weight": 1.1,
-    "description": "A sharpened lawn-mower blade with a garden-hose grip. Tetanus included at no extra charge.",
+    "description": "A wide-bladed mountain cleaver, its edge clouded green from years of cutting brush and fog-herbs.",
     "stats": {
       "damage": 12,
       "attackSpeed": 1.3
@@ -67,12 +67,12 @@
   },
   {
     "id": "cauterizing_torch_lance",
-    "name": "Cauterizing Torch Lance",
+    "name": "Emberwick Lance",
     "category": "weapon",
     "rarity": "uncommon",
     "value": 95,
     "weight": 3.6,
-    "description": "A welding torch lashed to a spear shaft. Seals wounds while opening new ones.",
+    "description": "A spear whose tip carries a slow-burning ember-wick that seals small wounds as it strikes.",
     "stats": {
       "damage": 26,
       "attackSpeed": 1.2
@@ -99,12 +99,12 @@
   },
   {
     "id": "tire_tread_vest",
-    "name": "Tire Tread Vest",
+    "name": "Lacquered Hide Vest",
     "category": "armor",
     "rarity": "common",
     "value": 20,
     "weight": 4.5,
-    "description": "Cut treads strapped over a leather jacket. Smells like a burnout and stops a knife.",
+    "description": "A stiff vest of lacquered beast-hide, banded to turn a claw.",
     "stats": {
       "armor": 4
     },
@@ -131,12 +131,12 @@
   },
   {
     "id": "lead_lined_poncho",
-    "name": "Lead-Lined Poncho",
+    "name": "Mist-warded Poncho",
     "category": "armor",
     "rarity": "uncommon",
     "value": 110,
     "weight": 3.2,
-    "description": "A salvaged X-ray apron sewn into a ragged cloak. Heavy, warm, and mildly ominous.",
+    "description": "A heavy waxed wrap lined with spirit-ore thread; fog beads and runs off it.",
     "stats": {
       "armor": 15
     },
@@ -161,12 +161,12 @@
   },
   {
     "id": "stagnant_water_jug",
-    "name": "Stagnant Water Jug",
+    "name": "Still-water Gourd",
     "category": "consumable",
     "rarity": "common",
     "value": 6,
     "weight": 1.8,
-    "description": "Greenish water in a dented plastic jug. Hydrates you and glows faintly in the dark.",
+    "description": "A clay gourd of flat mountain water; it slakes thirst but does little else.",
     "stats": {
       "heal": 10,
       "radiation": 12
@@ -194,12 +194,12 @@
   },
   {
     "id": "canned_mystery_meat",
-    "name": "Canned Mystery Meat",
+    "name": "Pickled Beast-jar",
     "category": "consumable",
     "rarity": "common",
     "value": 10,
     "weight": 0.4,
-    "description": "An unlabeled tin from a collapsed grocery store. The meat is nutritious; the origin is not.",
+    "description": "A sealed clay jar of pickled beast meat; tasty is a matter of opinion.",
     "stats": {
       "heal": 22,
       "radiation": 4
@@ -227,12 +227,12 @@
   },
   {
     "id": "pre_war_trauma_kit",
-    "name": "Pre-War Trauma Kit",
+    "name": "Field-wound Kit",
     "category": "consumable",
     "rarity": "rare",
     "value": 220,
     "weight": 1.2,
-    "description": "A sealed military medical pouch, still sterile. Bandages, stims, and one very expired painkiller.",
+    "description": "An old herbalist's kit of needle, thread and styptic leaves for closing wounds.",
     "stats": {
       "heal": 60,
       "radiation": -25
@@ -259,12 +259,12 @@
   },
   {
     "id": "twisted_scrap_metal",
-    "name": "Twisted Scrap Metal",
+    "name": "Spirit-touched Iron",
     "category": "material",
     "rarity": "common",
     "value": 5,
     "weight": 6,
-    "description": "A warped heap of rebar and sheet metal. Worthless alone, vital at a workbench.",
+    "description": "A twisted lump of iron that hums faintly when the fog rises.",
     "stats": {},
     "stack": 10,
     "look": {
@@ -290,12 +290,12 @@
   },
   {
     "id": "cracked_geiger_counter",
-    "name": "Cracked Geiger Counter",
+    "name": "Cracked Fog-meter",
     "category": "junk",
     "rarity": "uncommon",
     "value": 35,
     "weight": 0.8,
-    "description": "Glass cracked, needle stuck on three. Still clicks when you shake it, which is not reassuring.",
+    "description": "A brass dial that once ticked when the mist grew thick; its needle is stuck now.",
     "stats": {},
     "stack": 5,
     "look": {
@@ -319,13 +319,13 @@
   },
   {
     "id": "pipe_wrench_club",
-    "name": "Pipe Wrench Club",
+    "name": "Bronze Bell-clapper",
     "category": "weapon",
     "rarity": "common",
     "value": 24,
     "weight": 3.2,
     "stack": 1,
-    "description": "Heavy enough to loosen a rusted bolt or a skull. The previous owner used it for both, judging by the teeth marks.",
+    "description": "A heavy bronze clapper from a fallen temple bell; swings like a mace and rings like a warning.",
     "stats": {
       "damage": 9,
       "attackSpeed": 0.9
@@ -352,13 +352,13 @@
   },
   {
     "id": "glass_shard_spear",
-    "name": "Glass Shard Spear",
+    "name": "Mistglass Spear",
     "category": "weapon",
     "rarity": "uncommon",
     "value": 58,
     "weight": 1.8,
     "stack": 1,
-    "description": "A broom handle with a windshield for a point. The edge dulls on the first stab, but the first stab is usually enough.",
+    "description": "A long spear tipped with a splinter of mistglass that never clouds.",
     "stats": {
       "damage": 12,
       "attackSpeed": 1.3
@@ -385,13 +385,13 @@
   },
   {
     "id": "radiator_axe",
-    "name": "Radiator Axe",
+    "name": "Tidefire Axe",
     "category": "weapon",
     "rarity": "uncommon",
     "value": 92,
     "weight": 4.5,
     "stack": 1,
-    "description": "A cast-iron radiator fin welded to a sledge handle. It splits wood fine; it splits people less fine, but it still splits them.",
+    "description": "An axe with a banked ember in its cheek, warming the haft against the mountain chill.",
     "stats": {
       "damage": 24,
       "attackSpeed": 0.8
@@ -417,13 +417,13 @@
   },
   {
     "id": "rail_spike_maul",
-    "name": "Rail Spike Maul",
+    "name": "Stair-spike Maul",
     "category": "weapon",
     "rarity": "rare",
     "value": 180,
     "weight": 8.5,
     "stack": 1,
-    "description": "A length of rail with a spike driven through the head. Swings slow, lands like a train, and the last owner is still holding the handle somewhere.",
+    "description": "A great iron maul studded with old stair-bolts from the Lantern Stair.",
     "stats": {
       "damage": 34,
       "attackSpeed": 0.55
@@ -448,13 +448,13 @@
   },
   {
     "id": "road_sign_pauldrons",
-    "name": "Road Sign Pauldrons",
+    "name": "Terrace-plate Pauldrons",
     "category": "armor",
     "rarity": "common",
     "value": 32,
     "weight": 2.4,
     "stack": 1,
-    "description": "Two stop signs bent over the shoulders and wired to a belt. The paint says STOP; the dents suggest nobody did.",
+    "description": "Shoulder plates hammered from an old terrace signboard and studded with brass.",
     "stats": {
       "armor": 5
     },
@@ -479,13 +479,13 @@
   },
   {
     "id": "kevlar_rag_coat",
-    "name": "Kevlar Rag Coat",
+    "name": "Woven Ward-coat",
     "category": "armor",
     "rarity": "rare",
     "value": 120,
     "weight": 3.6,
     "stack": 1,
-    "description": "Stitched from old body-armour scraps under a layer of scavenged cloth. Smells like a fire that lost, but it stops bullets better than a prayer.",
+    "description": "A coat of layered hemp and spirit-silk strips, stitched with protective sigils.",
     "stats": {
       "armor": 18
     },
@@ -510,13 +510,13 @@
   },
   {
     "id": "furnace_door_cuirass",
-    "name": "Furnace Door Cuirass",
+    "name": "Kiln-door Cuirass",
     "category": "armor",
     "rarity": "rare",
     "value": 240,
     "weight": 9.5,
     "stack": 1,
-    "description": "An industrial furnace door hammered flat and strapped across the chest. The hinges still work, so you can open yourself up for repairs.",
+    "description": "A breastplate made from a pill-kiln door, heat-darkened but nearly unbreakable.",
     "stats": {
       "armor": 22
     },
@@ -541,13 +541,13 @@
   },
   {
     "id": "prying_crowbar",
-    "name": "Prying Crowbar",
+    "name": "Iron Lever Bar",
     "category": "tool",
     "rarity": "common",
     "value": 28,
     "weight": 2.6,
     "stack": 1,
-    "description": "Opens crates, doors and arguments. The red paint is mostly dried blood now, or mostly rust; nobody wants to lick it to find out.",
+    "description": "A bent iron bar for shifting lids, stones and stubborn doors.",
     "stats": {},
     "look": {
       "shape": "rod",
@@ -571,13 +571,13 @@
   },
   {
     "id": "bone_lockpick",
-    "name": "Bone Lockpick",
+    "name": "Bone Pick Set",
     "category": "tool",
     "rarity": "uncommon",
     "value": 46,
     "weight": 0.08,
     "stack": 1,
-    "description": "Ground down from a human femur with a file and a lot of patience. Works on most padlocks and every conscience.",
+    "description": "A bundle of filed bone picks rolled in oilcloth; quiet and reliable.",
     "stats": {},
     "look": {
       "shape": "rod",
@@ -600,13 +600,13 @@
   },
   {
     "id": "flickering_flashlight",
-    "name": "Flickering Flashlight",
+    "name": "Firefly Lantern",
     "category": "tool",
     "rarity": "uncommon",
     "value": 65,
     "weight": 0.45,
     "stack": 1,
-    "description": "Works whenever it feels like it, which is usually right after something growls. The batteries are held in with tape and spite.",
+    "description": "A palm-sized paper lantern holding a trapped firefly spirit; its glow wavers but holds.",
     "stats": {},
     "look": {
       "shape": "cylinder",
@@ -630,13 +630,13 @@
   },
   {
     "id": "rust_filtered_rainwater",
-    "name": "Rust-Filtered Rainwater",
+    "name": "Mist-filtered Springwater",
     "category": "consumable",
     "rarity": "uncommon",
     "value": 18,
     "weight": 0.9,
     "stack": 8,
-    "description": "Run through a sock and a tin can, it is almost certainly water. The rust adds character and possibly tetanus.",
+    "description": "Rain caught through a charcoal and spirit-salt filter; clean and cold.",
     "stats": {
       "water": 35,
       "radiation": 4
@@ -662,13 +662,13 @@
   },
   {
     "id": "expired_iodine_tablets",
-    "name": "Expired Iodine Tablets",
+    "name": "Cloud-mint Tablets",
     "category": "consumable",
     "rarity": "uncommon",
     "value": 30,
     "weight": 0.08,
     "stack": 20,
-    "description": "Thirty years past their date, they still taste like chalk and regret. The thyroid does not complain much anymore.",
+    "description": "Faintly sweet pellets that cool the blood and settle a churning stomach.",
     "stats": {
       "heal": 5,
       "radiation": -15
@@ -694,13 +694,13 @@
   },
   {
     "id": "synth_stim_injector",
-    "name": "Synth-Stim Injector",
+    "name": "Ember-sap Ampoule",
     "category": "consumable",
     "rarity": "rare",
     "value": 180,
     "weight": 0.25,
     "stack": 6,
-    "description": "One dose of pre-collapse chemistry that tells your body to keep going. It also tells your heart to run a bit faster than strictly advised.",
+    "description": "A glass ampoule of warming ember-sap, snapped under the tongue for a sudden burst of strength.",
     "stats": {
       "heal": 45
     },
@@ -725,13 +725,13 @@
   },
   {
     "id": "murky_tincture",
-    "name": "Murky Tincture",
+    "name": "Herbal Tincture",
     "category": "consumable",
     "rarity": "uncommon",
     "value": 35,
     "weight": 0.4,
     "stack": 10,
-    "description": "A cloudy homebrew that closes wounds and opens stomachs. The sediment is either medicine or the reason you need more medicine.",
+    "description": "A cloudy brown tincture of bitter roots; restores a second wind.",
     "stats": {
       "heal": 20,
       "radiation": 6
@@ -757,13 +757,13 @@
   },
   {
     "id": "cave_scum_brew",
-    "name": "Cave Scum Brew",
+    "name": "Moss Tea",
     "category": "consumable",
     "rarity": "common",
     "value": 12,
     "weight": 0.7,
     "stack": 12,
-    "description": "Harvested from standing water that had clearly been left to think. Tastes earthy, with notes of tyre.",
+    "description": "A thin green brew steeped from cave moss; tastes of wet stone but revives.",
     "stats": {
       "water": 30,
       "food": 10,
@@ -791,13 +791,13 @@
   },
   {
     "id": "charred_radroach_jerky",
-    "name": "Charred Radroach Jerky",
+    "name": "Smoked Gloomcap Strips",
     "category": "consumable",
     "rarity": "common",
     "value": 10,
     "weight": 0.1,
     "stack": 30,
-    "description": "High in protein, low in dignity. The crunch is the exoskeleton; the aftertaste is the apocalypse.",
+    "description": "Chewy strips of smoked mushroom and mountain root; keeps for months.",
     "stats": {
       "food": 15,
       "radiation": 5
@@ -824,13 +824,13 @@
   },
   {
     "id": "salvaged_saline_pouch",
-    "name": "Salvaged Saline Pouch",
+    "name": "Salt-spring Pouch",
     "category": "consumable",
     "rarity": "uncommon",
     "value": 55,
     "weight": 0.35,
     "stack": 8,
-    "description": "A medical bag pulled from a wreck, still sealed, mostly. Rehydrates you from both ends of the problem.",
+    "description": "A waxed pouch of mineral brine, sipped slowly to restore the body's water.",
     "stats": {
       "heal": 30,
       "water": 12
@@ -856,13 +856,13 @@
   },
   {
     "id": "blighted_mushroom_cap",
-    "name": "Blighted Mushroom Cap",
+    "name": "Gloomcap Mushroom",
     "category": "consumable",
     "rarity": "common",
     "value": 5,
     "weight": 0.12,
     "stack": 20,
-    "description": "Grown in the shade of a rusty barrel, which apparently counts as a habitat. Filling, and faintly glowing.",
+    "description": "A pale mushroom that grows in shrines where the mist pools; bitter, but lamp-oil and tonics need it.",
     "stats": {
       "food": 15,
       "radiation": 6
@@ -888,13 +888,13 @@
   },
   {
     "id": "chalky_antacid_tin",
-    "name": "Chalky Antacid Tin",
+    "name": "Chalk-root Tin",
     "category": "consumable",
     "rarity": "uncommon",
     "value": 25,
     "weight": 0.1,
     "stack": 15,
-    "description": "Half a tin of tablets that soothe a sour stomach and, allegedly, scrub a little fallout from the gut. The lid is rusted shut.",
+    "description": "Chalky tablets of antacid root for a sour stomach after strange meals.",
     "stats": {
       "heal": 10,
       "radiation": -8
@@ -921,13 +921,13 @@
   },
   {
     "id": "copper_wire_spool",
-    "name": "Copper Wire Spool",
+    "name": "Copper Spirit Wire",
     "category": "material",
     "rarity": "common",
     "value": 14,
     "weight": 0.6,
     "stack": 25,
-    "description": "A half-wound spool of scavenged copper wire, insulation stripped off by someone who is no longer around to miss it.",
+    "description": "A spool of fine copper wire used in lantern wicks and protective charms.",
     "stats": {},
     "look": {
       "shape": "cylinder",
@@ -951,13 +951,13 @@
   },
   {
     "id": "scavenger_cloth_bundle",
-    "name": "Scavenger Cloth Bundle",
+    "name": "Trailcloth Bundle",
     "category": "material",
     "rarity": "common",
     "value": 8,
     "weight": 0.25,
     "stack": 30,
-    "description": "Rags salvaged from a collapsed laundry. Mostly clean, which is more than the water can say.",
+    "description": "Strips of sturdy cloth, clean enough to bind a wound or patch a sleeve.",
     "stats": {},
     "look": {
       "shape": "bundle",
@@ -981,13 +981,13 @@
   },
   {
     "id": "box_of_screws",
-    "name": "Box of Screws",
+    "name": "Box of Iron Pins",
     "category": "material",
     "rarity": "common",
     "value": 11,
     "weight": 0.4,
     "stack": 20,
-    "description": "Assorted rusted screws in a soggy cardboard box. Half are stripped, the other half will be after one use.",
+    "description": "A small box of nails and pins; the price of every repair on the mountain.",
     "stats": {},
     "look": {
       "shape": "box",
@@ -1011,13 +1011,13 @@
   },
   {
     "id": "duct_tape_roll",
-    "name": "Duct Tape Roll",
+    "name": "Spirit-resin Roll",
     "category": "material",
     "rarity": "common",
     "value": 18,
     "weight": 0.35,
     "stack": 15,
-    "description": "A partly used roll of grey duct tape. Holds the world together and, occasionally, the people in it.",
+    "description": "A sticky ribbon of resin-soaked cloth; mends torn leather and hasty bandages alike.",
     "stats": {},
     "look": {
       "shape": "cylinder",
@@ -1041,13 +1041,13 @@
   },
   {
     "id": "broken_bottle_glass",
-    "name": "Broken Bottle Glass",
+    "name": "Broken Glass Shards",
     "category": "material",
     "rarity": "uncommon",
     "value": 16,
     "weight": 0.5,
     "stack": 25,
-    "description": "Jagged shards swept from a bar that closed a century ago. Sharp enough to be a tool, or a warning.",
+    "description": "Jagged pieces of melted bottle-glass, sharp and easy to come by.",
     "stats": {},
     "look": {
       "shape": "sheet",
@@ -1071,13 +1071,13 @@
   },
   {
     "id": "rubber_tire_strip",
-    "name": "Rubber Tire Strip",
+    "name": "Stretched Resin Strip",
     "category": "material",
     "rarity": "common",
     "value": 9,
     "weight": 1.4,
     "stack": 10,
-    "description": "A shoulder-width strip cut from a truck tyre. Flexible, foul-smelling, and stubbornly indestructible.",
+    "description": "A flexible strip of boiled tree resin, good for binding and slinging.",
     "stats": {},
     "look": {
       "shape": "sheet",
@@ -1101,13 +1101,13 @@
   },
   {
     "id": "cracked_snow_globe",
-    "name": "Cracked Snow Globe",
+    "name": "Cracked Mist-globe",
     "category": "junk",
     "rarity": "uncommon",
     "value": 48,
     "weight": 0.6,
     "stack": 1,
-    "description": "A souvenir globe from a city that no longer exists. Shake it and the dust inside outnumbers the snow by a wide margin.",
+    "description": "A glass orb holding a tiny mountain and a drifting wisp of fog; the water has leaked.",
     "stats": {},
     "look": {
       "shape": "sphere",
@@ -1130,13 +1130,13 @@
   },
   {
     "id": "melted_vinyl_record",
-    "name": "Melted Vinyl Record",
+    "name": "Singed Song-disc",
     "category": "junk",
     "rarity": "uncommon",
     "value": 40,
     "weight": 0.2,
     "stack": 1,
-    "description": "Some pre-war song warped into an unrecognisable bowl. Collectors pay well to pretend they can still hear it.",
+    "description": "A black wax disc of an old mountain ballad, its grooves warped by heat.",
     "stats": {},
     "look": {
       "shape": "sheet",
@@ -1160,13 +1160,13 @@
   },
   {
     "id": "pre_war_coffee_tin",
-    "name": "Pre-War Coffee Tin",
+    "name": "Old Tea Tin",
     "category": "junk",
     "rarity": "rare",
     "value": 120,
     "weight": 0.45,
     "stack": 1,
-    "description": "A sealed tin of real coffee, worth its weight in clean water and then some. Opening it would be a war crime in most settlements.",
+    "description": "A dented tin that once held dark roast leaves; it still smells faintly of them.",
     "stats": {},
     "look": {
       "shape": "can",
@@ -1189,13 +1189,13 @@
   },
   {
     "id": "tarnished_brass_candlestick",
-    "name": "Tarnished Brass Candlestick",
+    "name": "Tarnished Brass Lamp",
     "category": "junk",
     "rarity": "uncommon",
     "value": 65,
     "weight": 0.8,
     "stack": 1,
-    "description": "A heavy brass candlestick from a dining table nobody survived. Still shines if you rub it; still dents skulls if you swing it.",
+    "description": "A small brass lamp for one wick; the tarnish doesn't stop it holding oil.",
     "stats": {},
     "look": {
       "shape": "rod",
@@ -1218,13 +1218,13 @@
   },
   {
     "id": "pipe_cleaver",
-    "name": "Pipe Cleaver",
+    "name": "Butcher's Cleaver",
     "category": "weapon",
     "rarity": "common",
     "value": 32,
     "weight": 2.1,
     "stack": 1,
-    "description": "A length of rusted pipe with a sharpened end, useful for both stabbing and prying open crates you shouldn't have opened.",
+    "description": "A broad, ugly cleaver from a Mistgrange kitchen; still sharp enough for the trail.",
     "stats": {
       "damage": 16,
       "attackSpeed": 1.1
@@ -1250,13 +1250,13 @@
   },
   {
     "id": "scavenger_tomahawk",
-    "name": "Scavenger Tomahawk",
+    "name": "Pathfinder Hatchet",
     "category": "weapon",
     "rarity": "uncommon",
     "value": 78,
     "weight": 1.6,
     "stack": 1,
-    "description": "A repurposed pickaxe head on a haft, balanced for throwing or swinging—either way, somebody's getting a headache.",
+    "description": "A light hatchet balanced for a quick throw or a quicker chop.",
     "stats": {
       "damage": 24,
       "attackSpeed": 0.9
@@ -1282,13 +1282,13 @@
   },
   {
     "id": "rebar_trident",
-    "name": "Rebar Trident",
+    "name": "Three-tine Trident",
     "category": "weapon",
     "rarity": "uncommon",
     "value": 85,
     "weight": 2.8,
     "stack": 1,
-    "description": "A forked length of rebar welded to a pipe shaft; three prongs mean three ways to skewer your problems.",
+    "description": "A foraged trident of twisted spirit-iron, good for keeping beasts at bay.",
     "stats": {
       "damage": 22,
       "attackSpeed": 0.85
@@ -1314,13 +1314,13 @@
   },
   {
     "id": "junk_sledgehammer",
-    "name": "Junk Sledgehammer",
+    "name": "Stonebreaker Sledge",
     "category": "weapon",
     "rarity": "rare",
     "value": 210,
     "weight": 6.3,
     "stack": 1,
-    "description": "A sledgehead bound to a broken shaft, slow but when it connects, the echo lasts longer than the silence after.",
+    "description": "A quarry sledge from the lower terraces; its weight does most of the arguing.",
     "stats": {
       "damage": 38,
       "attackSpeed": 0.55
@@ -1346,13 +1346,13 @@
   },
   {
     "id": "scrap_knife",
-    "name": "Scrap Knife",
+    "name": "Wick-knife",
     "category": "weapon",
     "rarity": "common",
     "value": 18,
     "weight": 0.35,
     "stack": 1,
-    "description": "A repurposed blade with a rawhide grip, sharp enough for gutting fish or cutting throats, whichever comes first.",
+    "description": "A short blade every lamp-oil carrier keeps for trimming wicks and cutting cord.",
     "stats": {
       "damage": 12,
       "attackSpeed": 1.6
@@ -1378,13 +1378,13 @@
   },
   {
     "id": "rusty_rapier",
-    "name": "Rusty Rapier",
+    "name": "Tarnished Swiftblade",
     "category": "weapon",
     "rarity": "uncommon",
     "value": 62,
     "weight": 0.9,
     "stack": 1,
-    "description": "A long, slender blade that sees more rust than blood, but a precise thrust still finds gaps in any scrap armor.",
+    "description": "A slim duelling blade, its guard worn smooth by a careful hand.",
     "stats": {
       "damage": 14,
       "attackSpeed": 1.7
@@ -1410,13 +1410,13 @@
   },
   {
     "id": "salvaged_spear",
-    "name": "Salvaged Spear",
+    "name": "Weir-hunter's Spear",
     "category": "weapon",
     "rarity": "rare",
     "value": 195,
     "weight": 3.4,
     "stack": 1,
-    "description": "A ash shaft tipped with a triangle of scrap metal, keeping the enemy at bay while you backpedal into a ruin.",
+    "description": "A sturdy spear left on the old weirs; its shaft is wrapped in oilcloth.",
     "stats": {
       "damage": 28,
       "attackSpeed": 0.95
@@ -1442,13 +1442,13 @@
   },
   {
     "id": "improvised_hammer",
-    "name": "Improvised Hammer",
+    "name": "Smith's Hand-hammer",
     "category": "weapon",
     "rarity": "common",
     "value": 24,
     "weight": 1.4,
     "stack": 1,
-    "description": "A heavy knot head lashed to a pipe, designed for nails or skulls—whichever you run into more often in the wasteland.",
+    "description": "A small hammer from a village forge, thrown together but well balanced.",
     "stats": {
       "damage": 20,
       "attackSpeed": 0.7
@@ -1474,13 +1474,13 @@
   },
   {
     "id": "scrap_helmet",
-    "name": "Scrap Helmet",
+    "name": "Smith's Helm",
     "category": "armor",
     "rarity": "common",
     "value": 15,
     "weight": 1.8,
     "stack": 1,
-    "description": "A metal basin with straps, worn low over the eyes; stops a blade, leaves you looking like a drowned rat.",
+    "description": "A dented iron cap with a leather brow-guard; fits well enough.",
     "stats": {
       "armor": 6
     },
@@ -1505,13 +1505,13 @@
   },
   {
     "id": "scrap_chestplate",
-    "name": "Scrap Chestplate",
+    "name": "Wardman's Chestplate",
     "category": "armor",
     "rarity": "uncommon",
     "value": 68,
     "weight": 5.2,
     "stack": 1,
-    "description": "Interlocking steel plates stitched onto a leather backing, heavy but it stops more than just rain.",
+    "description": "A lamellar chest piece left by a Hall wardman, still bearing a faint wick-mark.",
     "stats": {
       "armor": 14
     },
@@ -1536,13 +1536,13 @@
   },
   {
     "id": "scrap_armplates",
-    "name": "Scrap Armplates",
+    "name": "Bronze Armplates",
     "category": "armor",
     "rarity": "uncommon",
     "value": 42,
     "weight": 2.1,
     "stack": 1,
-    "description": "Hardened metal cuffs for the forearms, because blocking with your bare arms is a losing strategy.",
+    "description": "Paired forearm guards of dark bronze, dented from blocking claws.",
     "stats": {
       "armor": 10
     },
@@ -1567,13 +1567,13 @@
   },
   {
     "id": "scrap_gauntlets",
-    "name": "Scrap Gauntlets",
+    "name": "Oil-tender's Gauntlets",
     "category": "armor",
     "rarity": "common",
     "value": 22,
     "weight": 1.3,
     "stack": 1,
-    "description": "Riveted metal plates over leather, protecting your hands when you're too angry to dodge.",
+    "description": "Thick leather gauntlets stained with lamp-oil; they grip well in the damp.",
     "stats": {
       "armor": 8
     },
@@ -1598,13 +1598,13 @@
   },
   {
     "id": "scrap_coat",
-    "name": "Scrap Coat",
+    "name": "Travelling Coat",
     "category": "armor",
     "rarity": "rare",
     "value": 145,
     "weight": 4.8,
     "stack": 1,
-    "description": "A long, patched greatcoat lined with lead sheets, heavy enough to block cold and light enough to let you move while shivering.",
+    "description": "A long grey mountain coat with deep inner pockets for herbs and shards.",
     "stats": {
       "armor": 20
     },
@@ -1629,13 +1629,13 @@
   },
   {
     "id": "irradiated_mutagen",
-    "name": "Irradiated Mutagen",
+    "name": "Spirit-surge Draught",
     "category": "consumable",
     "rarity": "uncommon",
     "value": 55,
     "weight": 0.15,
     "stack": 5,
-    "description": "A glowing amber liquid in a cracked vial—drink and feel your limbs grow, though you might not like what's growing under your skin.",
+    "description": "A sharp, fizzing draught that pushes the spirit channels hard; potent and a little risky.",
     "stats": {
       "heal": 35,
       "radiation": 25
@@ -1661,13 +1661,13 @@
   },
   {
     "id": "preserved_rat_meat",
-    "name": "Preserved Rat Meat",
+    "name": "Cured Hill-meat",
     "category": "consumable",
     "rarity": "common",
     "value": 12,
     "weight": 0.25,
     "stack": 10,
-    "description": "Smoke-cured and salted, because in the wasteland, protein is protein—rat, squirrel, whatever didn't kill you first.",
+    "description": "Salted strips of hill-hare meat wrapped in leaves; plain and filling.",
     "stats": {
       "food": 25,
       "radiation": 8
@@ -1693,13 +1693,13 @@
   },
   {
     "id": "brackish_tea",
-    "name": "Brackish Tea",
+    "name": "Mountain Tea",
     "category": "consumable",
     "rarity": "common",
     "value": 8,
     "weight": 0.1,
     "stack": 15,
-    "description": "Steeped in collected rainwater with dried leaves and a hint of ash, warm and marginally more appealing than drinking from a puddle.",
+    "description": "A humble cup of mountain tea; warms the chest and clears the head.",
     "stats": {
       "water": 30,
       "heal": 5
@@ -1725,13 +1725,13 @@
   },
   {
     "id": "bottle_cap_brew",
-    "name": "Bottle Cap Brew",
+    "name": "Shard-Ale",
     "category": "consumable",
     "rarity": "uncommon",
     "value": 42,
     "weight": 0.12,
     "stack": 8,
-    "description": "Fermented sludge left to stew in a tin can; one sip steadies your nerves, the next has you seeing radiation ghosts.",
+    "description": "A clay cup of strong rice brew paid for with spirit shards; restores water and courage.",
     "stats": {
       "heal": 15,
       "radiation": -10
@@ -1757,13 +1757,13 @@
   },
   {
     "id": "amber_glow_tea",
-    "name": "Amber Glow Tea",
+    "name": "Emberleaf Tea",
     "category": "consumable",
     "rarity": "rare",
     "value": 180,
     "weight": 0.18,
     "stack": 3,
-    "description": "A potent pre-war chem distilled into tea form; it cures what ails you and makes the darkness look friendly.",
+    "description": "A fragrant amber tea brewed from emberleaf; soothes the body and steadies breathing.",
     "stats": {
       "heal": 40,
       "radiation": -20
@@ -1789,13 +1789,13 @@
   },
   {
     "id": "stale_bread",
-    "name": "Stale Bread",
+    "name": "Trail Bread",
     "category": "consumable",
     "rarity": "common",
     "value": 5,
     "weight": 0.15,
     "stack": 20,
-    "description": "A hardened loaf that could double as a weapon or sustenance; crunch carefully, the teeth you save might be your own.",
+    "description": "A dense round of steamed bread, stale but filling.",
     "stats": {
       "food": 15,
       "heal": 8
@@ -1821,13 +1821,13 @@
   },
   {
     "id": "contaminated_soup",
-    "name": "Contaminated Soup",
+    "name": "Cloudy Stew",
     "category": "consumable",
     "rarity": "uncommon",
     "value": 35,
     "weight": 0.22,
     "stack": 6,
-    "description": "A murky broth of foraged mushrooms and collected water, filling but with enough fallout to remind you why you're hungry.",
+    "description": "A thin stew of roots and peelings; safe enough, barely.",
     "stats": {
       "water": 20,
       "food": 12,
@@ -1854,13 +1854,13 @@
   },
   {
     "id": "radsafe_tablets",
-    "name": "Radsafe Tablets",
+    "name": "Mist-shield Tablets",
     "category": "consumable",
     "rarity": "rare",
     "value": 120,
     "weight": 0.08,
     "stack": 20,
-    "description": "Pre-war anti-radiation pills that settle the stomach and strip the glow from your veins—taste like chalk and hope.",
+    "description": "Tablets of grey spirit-salt that hold off the fog's ache for a while.",
     "stats": {
       "heal": 25,
       "radiation": -30
@@ -1886,13 +1886,13 @@
   },
   {
     "id": "signal_jammer",
-    "name": "Signal Jammer",
+    "name": "Tide-hush Charm",
     "category": "tool",
     "rarity": "uncommon",
     "value": 85,
     "weight": 0.4,
     "stack": 1,
-    "description": "A hunk of copper wire and circuitry that blocks nearby scanners; raiders with tech will think twice before targeting you.",
+    "description": "A small inscribed charm that quiets spirit chimes and ward-bells nearby.",
     "stats": {},
     "look": {
       "shape": "box",
@@ -1915,13 +1915,13 @@
   },
   {
     "id": "salvaged_radio",
-    "name": "Salvaged Radio",
+    "name": "Resonance Bowl",
     "category": "tool",
     "rarity": "common",
     "value": 38,
     "weight": 0.6,
     "stack": 1,
-    "description": "A crackling speaker unit from a pre-war vehicle; plays static and the occasional faint broadcast from a city that no longer exists.",
+    "description": "A bronze sound-bowl on a wooden stand, keyed to carry a voice across a valley.",
     "stats": {},
     "look": {
       "shape": "cylinder",
@@ -1944,13 +1944,13 @@
   },
   {
     "id": "scrap_saw",
-    "name": "Scrap Saw",
+    "name": "Iron-wood Saw",
     "category": "tool",
     "rarity": "uncommon",
     "value": 62,
     "weight": 0.9,
     "stack": 1,
-    "description": "A hand saw with a blade welded from repurposed metal; cuts through wood, bone, or whatever gets in your way.",
+    "description": "A short saw for cutting timber and bone; the teeth are still keen.",
     "stats": {},
     "look": {
       "shape": "rod",
@@ -1973,13 +1973,13 @@
   },
   {
     "id": "bottle_cap_collection",
-    "name": "Bottle Cap Collection",
+    "name": "Spirit Shard Pouch",
     "category": "junk",
     "rarity": "common",
     "value": 35,
     "weight": 0.8,
     "stack": 5,
-    "description": "A pouch of meticulously sorted bottle caps, the universal currency of the wasteland—count them and wonder what they could have bought.",
+    "description": "A pouch of carefully sorted spirit shards, the common currency of the Mistsea peaks.",
     "stats": {},
     "look": {
       "shape": "bag",
@@ -2002,13 +2002,13 @@
   },
   {
     "id": "rusty_compass",
-    "name": "Rusty Compass",
+    "name": "Patinated Compass",
     "category": "junk",
     "rarity": "uncommon",
     "value": 48,
     "weight": 0.15,
     "stack": 15,
-    "description": "A spinning needle that points somewhere between 'north' and 'danger,' useful only if you're feeling lucky.",
+    "description": "A brass compass whose needle wanders when the fog is near; still useful when it is clear.",
     "stats": {},
     "look": {
       "shape": "cylinder",
@@ -2031,13 +2031,13 @@
   },
   {
     "id": "broken_watch",
-    "name": "Broken Watch",
+    "name": "Stopped Timepiece",
     "category": "junk",
     "rarity": "common",
     "value": 12,
     "weight": 0.12,
     "stack": 20,
-    "description": "A stopped timepiece from before the collapse; the hands are frozen at 9:12, just another reminder that time stopped for someone.",
+    "description": "A pocket watch that stopped at the hour the lanterns went out.",
     "stats": {},
     "look": {
       "shape": "cylinder",
@@ -2060,13 +2060,13 @@
   },
   {
     "id": "scavengers_ticket",
-    "name": "Scavenger's Ticket",
+    "name": "Mistgrange Token",
     "category": "junk",
     "rarity": "uncommon",
     "value": 62,
     "weight": 0.05,
     "stack": 30,
-    "description": "A faded transit pass from a dead city, good for nothing now except as a souvenir of a world that used to move.",
+    "description": "A stamped clay token good for one hot meal at a Mistgrange stall.",
     "stats": {},
     "look": {
       "shape": "sheet",
@@ -2089,13 +2089,13 @@
   },
   {
     "id": "rusty_spinner",
-    "name": "Rusty Spinner",
+    "name": "Whirl-wood Toy",
     "category": "junk",
     "rarity": "rare",
     "value": 165,
     "weight": 0.25,
     "stack": 1,
-    "description": "A bent metal toy that once spun fast; now it wobbles and catches the light, a small amusement in a world that has none left to give.",
+    "description": "A little carved spinner that hums as it turns; a child's toy, or a charm against restlessness.",
     "stats": {},
     "look": {
       "shape": "blade",
@@ -2118,15 +2118,15 @@
   },
   {
     "id": "note_last_train_out",
-    "name": "Last Train Out",
+    "name": "The Last Ferry Out",
     "category": "junk",
     "rarity": "common",
     "value": 3,
     "weight": 0.08,
     "stack": 1,
     "readable": true,
-    "text": "The 4:10 to Kestrel never left. I was on the platform when the Flash came, and the rails turned to glass. I keep thinking if I shovel enough ash off the track, someone will blow the whistle. Twenty years now. The town is gone, the depot is a skeleton, and I still hear the schedule bell in my teeth.",
-    "description": "A water-stained diary page torn from a pocket notebook, its ink faded to rust-brown.",
+    "text": "The last mist-ferry left the landing at dusk, the letter begins, before the lanterns went dark. I watched its lamp dwindle into the fog and thought it would come again with the morning tide. It never did. If you find this at the dock, tell the ferryman I kept my coin ready.",
+    "description": "A letter left at the landing about the last mist-ferry to leave before the lanterns went dark.",
     "stats": {},
     "look": {
       "shape": "sheet",
@@ -2149,15 +2149,15 @@
   },
   {
     "id": "note_track_warning_sign",
-    "name": "Track Warning Sign",
+    "name": "Stair Warning Plaque",
     "category": "junk",
     "rarity": "common",
     "value": 2,
     "weight": 0.12,
     "stack": 1,
     "readable": true,
-    "text": "KEEP OFF THE RAILS.\nThis means you.\nThe raiders string wire between the ties and they don't care whose leg it takes. If you hear the chain rattle, lie down and stay down. The old depot was ours once. Now it belongs to whoever holds the track.",
-    "description": "A bent metal warning sign, its lettering hand-painted over old depot stencils.",
+    "text": "KEEP OFF THE LANTERN STAIR AFTER DARK.\nThis means you.\nLoose stones and fog-blind drops wait on the upper steps, and the old ward-stones do not warn twice. If you hear a bell that does not ring, lie flat and stay still. The Hall built this stair for keepers, not for the curious.",
+    "description": "A weathered plaque warning travellers to keep off the lantern stair at night.",
     "stats": {},
     "look": {
       "shape": "box",
@@ -2180,15 +2180,15 @@
   },
   {
     "id": "note_raider_toll_tally",
-    "name": "Raider Toll Tally",
+    "name": "Weir-wayfarer's Ledger",
     "category": "junk",
     "rarity": "uncommon",
     "value": 5,
     "weight": 0.07,
     "stack": 1,
     "readable": true,
-    "text": "Toll paid this week:\nIIII IIII IIII\n— three walked, one ran, one fed the wire.\nCrossing fee: one canteen or one can.\nWe don't take caps no more. The depot ghouls remember who paid. Ask them, if you like. They only remember the track.",
-    "description": "A scrap of bark scored with tally marks and soot-scrawled notes.",
+    "text": "Weir-wayfarer's ledger, crossings this season:\nIIII IIII IIII\n— three crossed by daylight, one at dusk, one did not return.\nCrossing fee: one bundle of herbs or a handful of spirit shards.\nThe weir-keepers no longer answer. The gate remembers who paid. Ask the stones, if you like. They only remember the path.",
+    "description": "A ledger of crossing fees paid by travellers who walked the old weirs.",
     "stats": {},
     "look": {
       "shape": "sheet",
@@ -2211,15 +2211,15 @@
   },
   {
     "id": "note_childs_drawing_caption",
-    "name": "Child's Drawing Caption",
+    "name": "Child's Drawing of the Lanterns",
     "category": "junk",
     "rarity": "uncommon",
     "value": 6,
     "weight": 0.06,
     "stack": 1,
     "readable": true,
-    "text": "MY HOUSE IS BY THE BIG DEPOT\nMama says the trains sleep under the dirt. I drew the water tower with a face because it watches me. The Flash was a bright day. Mama doesn't like when I say that. I left this in the caboose so someone knows we lived here before the ruins got teeth.",
-    "description": "A crayon drawing of a water tower beside a crooked depot, captioned in a child's block letters.",
+    "text": "MY HOUSE IS BY THE NINE LANTERNS\nMama says the lanterns on the peaks are sleeping, not gone. I drew all nine with their little flames so they remember how to wake. The big fog came on the night they went out, and Mama does not like when I talk about it. I left this by the old stair so someone knows we watched them from here.",
+    "description": "A charcoal drawing of nine bright lanterns on their peaks, with a caption in a child's hand.",
     "stats": {},
     "look": {
       "shape": "sheet",
@@ -2242,15 +2242,15 @@
   },
   {
     "id": "note_merchants_price_list",
-    "name": "Merchant's Price List",
+    "name": "Mistgrange Price List",
     "category": "junk",
     "rarity": "common",
     "value": 4,
     "weight": 0.08,
     "stack": 1,
     "readable": true,
-    "text": "SCAVENGER'S PRICE LIST\nClean water, 3 cans\nFilter cartridge (used), 2 cans\nPainkillers (mostly real), 5 cans\nMap scrap, depot tracks, 4 cans\nGhoul-badge, 1 can — sorry, old friend\nNo credit. No haggling. I lost a finger learning the second rule.",
-    "description": "A grease-spotted price sheet nailed between two crate slats.",
+    "text": "MISTGRANGE PRICE LIST\nSpring water, 3 shards\nCharcoal filter, 2 shards\nCloud-mint tablets, 5 shards\nMap slip of the weirs, 4 shards\nGloomcap basket, 2 shards — dried by Lin herself\nNo credit. No haggling. I lost a thumb learning the second rule.",
+    "description": "A market list of fair prices for herbs, oil and shards.",
     "stats": {},
     "look": {
       "shape": "sheet",
@@ -2273,15 +2273,15 @@
   },
   {
     "id": "note_depot_closure_memo",
-    "name": "Depot Closure Memo",
+    "name": "Hall Closure Notice",
     "category": "junk",
     "rarity": "rare",
     "value": 8,
     "weight": 0.1,
     "stack": 1,
     "readable": true,
-    "text": "KESTREL RAIL AUTHORITY — MEMO 114\nTo all depot staff: The town line closes Friday. Platform two is condemned. Turn in your badges to the foreman. Air-raid drills are routine — when the sky goes white, shelter in the lower yard. Keep the water purifier running until the last train is gone.",
-    "description": "A yellowed official memo in a cracked plastic sleeve, stamped RECEIVED.",
+    "text": "LANTERN HALL — NOTICE 114\nTo all keepers on the lower paths: the stair is closed from the next new moon. The upper landing is unsafe. Return your lamp tokens to the hall wardens. If the fog thickens, shelter in the market cellars. Keep the living oil sealed until a keeper comes who can carry it up. The Hall will not answer while the lamps are dark.",
+    "description": "A terse notice that the lantern paths are closed and the Hall will not answer.",
     "stats": {},
     "look": {
       "shape": "sheet",
@@ -2304,15 +2304,15 @@
   },
   {
     "id": "note_last_will_and_canteen",
-    "name": "Last Will and Canteen",
+    "name": "Last Will and Gourd",
     "category": "junk",
     "rarity": "rare",
     "value": 10,
     "weight": 0.09,
     "stack": 1,
     "readable": true,
-    "text": "I, Marta Voss, depot clerk, being of sound enough mind, leave my water filter to whoever finds my bones in the signal shed. My boots go to my brother, if the raiders left him any feet. Bury me facing the track. And for the love of God, somebody turn off that schedule bell.",
-    "description": "A folded will written on the back of a depot inventory form, signed and thumbprinted.",
+    "text": "I, Marta Voss, lamp-tender of the lower terrace, leave my water gourd to whoever finds my bones at the stair foot. My boots go to my brother, if the fog left him any feet. Bury me facing the nine peaks. And for the love of the mountain, somebody keep the ninth lantern dark until the sea is calm.",
+    "description": "A dying traveller's will and the gourd of water left beside it.",
     "stats": {},
     "look": {
       "shape": "sheet",
@@ -2335,15 +2335,15 @@
   },
   {
     "id": "note_graffiti_on_track_sign",
-    "name": "Graffiti on Track Sign",
+    "name": "Chalk Mark on the Stair",
     "category": "junk",
     "rarity": "common",
     "value": 3,
     "weight": 0.15,
     "stack": 1,
     "readable": true,
-    "text": "THE FLASH WAS OUR FAULT\nWe ran the depot. We let them store the cargo in the town.\nNow the town glows and the depot haunts.\n— a worker, before he stopped being one",
-    "description": "A depot sign half-covered in white paint scrawl that flakes at the edges.",
+    "text": "DO NOT LIGHT THE LANTERNS\nThe sea beneath us is thirsting.\nEvery flame you wake takes a drop from its heart.\nLet the fog lie thick and let the peaks sleep.\n— a lamp-tender who carried cold oil up the stair",
+    "description": "A chalk mark scratched on a stair post begging travellers not to light the lanterns.",
     "stats": {},
     "look": {
       "shape": "box",
@@ -2366,15 +2366,15 @@
   },
   {
     "id": "note_water_purifier_instructions",
-    "name": "Water Purifier Instructions",
+    "name": "Spring-water Instructions",
     "category": "junk",
     "rarity": "uncommon",
     "value": 7,
     "weight": 0.1,
     "stack": 1,
     "readable": true,
-    "text": "DEPOT PURIFIER — START-UP\n1. Unseat the ash from the intake.\n2. Replace cartridge; a grey one will poison you.\n3. Pump until the gauge hits yellow, not red.\n4. If the water smells like pennies, dump it.\n5. Never drink from the lower yard tap. That's where the Flash settled.",
-    "description": "A laminated instruction card riveted to a battered purifier housing.",
+    "text": "SPRING-WATER FILTER — START-UP\n1. Shake the ash from the charcoal bed.\n2. Fit a fresh spirit-salt layer; a grey one will poison you.\n3. Pour until the run-off clears, not before.\n4. If the water smells of iron, cast it out.\n5. Never drink straight from the lower weir. That is where the fog settles.",
+    "description": "A leaflet explaining how to filter mountain spring-water with charcoal and spirit-salt.",
     "stats": {},
     "look": {
       "shape": "sheet",
@@ -2397,15 +2397,15 @@
   },
   {
     "id": "note_map_fragment_hint",
-    "name": "Map Fragment Hint",
+    "name": "Map Fragment",
     "category": "junk",
     "rarity": "rare",
     "value": 12,
     "weight": 0.07,
     "stack": 1,
     "readable": true,
-    "text": "...rail spur ends at the old depot, north of the dry lake. Two water towers marked in pencil — one is real. The red X is the signal shed. Follow the ties, not the wires. If you reach the raider gate, you went too far and should already be running.",
-    "description": "A torn corner of a survey map with pencil annotations and a wax-pencil red X.",
+    "text": "...the old path crosses the weirs north of the dry basin. Two lantern posts marked in pencil — one still stands. The red cross is the shrine. Follow the stepping stones, not the fog lights. If you reach the weir-gate market, you went too far and should already be climbing.",
+    "description": "A torn corner of a mountain map showing a hidden way to the old weirs.",
     "stats": {},
     "look": {
       "shape": "sheet",
@@ -2428,15 +2428,15 @@
   },
   {
     "id": "note_shelter_diary_scrap",
-    "name": "Shelter Diary Scrap",
+    "name": "Shelter Diary Page",
     "category": "junk",
     "rarity": "uncommon",
     "value": 6,
     "weight": 0.07,
     "stack": 1,
     "readable": true,
-    "text": "Day twelve in the depot. The sky is still white at noon. We ate the emergency rations and then the emergency. The foreman says the depot will be fine — concrete and iron. He's down in the yard now, hissing at the tracks. I'm locking the signal shed.",
-    "description": "A torn diary page with a rusted paperclip still clinging to the corner.",
+    "text": "Day twelve in the shelter. The fog is still thick at noon. We ate the trail rations and then the emergency. The lamp-keeper says the walls will hold — stone and old oaths. He went out to the stair this morning, humming to the ward-stones. I am locking the inner door.",
+    "description": "A torn diary page from a traveller sheltering from the rising fog.",
     "stats": {},
     "look": {
       "shape": "sheet",
@@ -2459,15 +2459,15 @@
   },
   {
     "id": "note_raider_gate_rules",
-    "name": "Raider Gate Rules",
+    "name": "Weir-gate Rules",
     "category": "junk",
     "rarity": "common",
     "value": 3,
     "weight": 0.18,
     "stack": 1,
     "readable": true,
-    "text": "RAIDER TRACK RULES\n1. Pay the toll.\n2. Stay off the ties after dark.\n3. Don't trust the grey men in depot caps — they remember the schedule.\n4. The depot is scrap. The track is ours.\n5. If the wire sings, you're already too close.",
-    "description": "A plywood board of rules nailed to a rail tie, edges blackened from fire.",
+    "text": "WEIR-GATE RULES\n1. Pay the crossing fee.\n2. Stay off the stepping stones after dark.\n3. Do not trust the grey-robed keepers — they still hear the lanterns.\n4. The terraces are ours. The stair is forbidden.\n5. If the ward-bell hums, you are already too close.",
+    "description": "A list of rules posted on the old weir gate.",
     "stats": {},
     "look": {
       "shape": "box",
@@ -2490,15 +2490,15 @@
   },
   {
     "id": "note_foremans_safety_notice",
-    "name": "Foreman's Safety Notice",
+    "name": "Keeper's Safety Notice",
     "category": "junk",
     "rarity": "uncommon",
     "value": 5,
     "weight": 0.12,
     "stack": 1,
     "readable": true,
-    "text": "LOWER YARD SAFETY NOTICE\nAll staff wear badges at all times. The new cargo from the town is sealed and does not need checking. If a container hums, do not open it — report it to the foreman and wash your hands. White-sky drills continue Friday. The water purifier must stay online.",
-    "description": "A safety notice still pinned to a depot bulletin board, corners curling with damp.",
+    "text": "KEEPER'S SAFETY NOTICE\nAll keepers carry a lamp token at all times. The sealed crates from the market are not to be opened. If a crate hums, do not touch it — report it to the head keeper and wash your hands in spring water. Fog drills continue each dusk. The living oil must stay sealed and cool.",
+    "description": "A notice from a lamp-keeper warning of unsafe walkways and loose stones.",
     "stats": {},
     "look": {
       "shape": "sheet",
@@ -2521,15 +2521,15 @@
   },
   {
     "id": "note_scavengers_pickings_ledger",
-    "name": "Scavenger's Pickings Ledger",
+    "name": "Gatherer's Ledger",
     "category": "junk",
     "rarity": "uncommon",
     "value": 7,
     "weight": 0.1,
     "stack": 1,
     "readable": true,
-    "text": "Found: 6 cans, brass whistle, schedule book, one child's boot.\nNote: depot ghouls don't chase if you hold up a badge. They just ask if your shift is done. I said yes. One nodded. I didn't sleep after that.",
-    "description": "A bundle of ledger pages tied with twine, margins crowded with scavenger's notes.",
+    "text": "Gathered: 6 bundles of gloomcap, copper wire spool, charcoal, one child's boot.\nOwed: Lin, 12 shards for filter herbs. Paid: 4.\nNote: the fog-swollen ones by the steps do not chase if you hold up a lamp token. They just ask if your watch is done. I said yes. One nodded. I did not sleep after that.",
+    "description": "A herbalist's ledger of what was gathered, what was spent and what was owed.",
     "stats": {},
     "look": {
       "shape": "bundle",
@@ -2552,15 +2552,15 @@
   },
   {
     "id": "note_old_town_sign",
-    "name": "Old Town Sign",
+    "name": "Old Market Sign",
     "category": "junk",
     "rarity": "uncommon",
     "value": 6,
     "weight": 0.2,
     "stack": 1,
     "readable": true,
-    "text": "WELCOME TO MARROW CROSSING\nPop. 412 — Home of the Kestrel Depot\nPlease mind the tracks. The Flash took the town, the rails took the rest. Depot is farther on; ask the grey men, they were here first.",
-    "description": "A weathered wooden town boundary sign with the depot logo painted beneath the welcome.",
+    "text": "WELCOME TO MISTGRANGE\nPop. 412 — Home of the Lower Market\nPlease mind the stepping stones. The fog took the old road, the tide took the rest. The lantern stair is farther up; ask the grey keepers, they were here first.",
+    "description": "A faded sign from the market gate naming the old stalls.",
     "stats": {},
     "look": {
       "shape": "box",

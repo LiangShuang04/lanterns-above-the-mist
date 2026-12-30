@@ -2,7 +2,7 @@
   {
     "id": "ember_touched",
     "prefix": "Ember-Touched",
-    "description": "Its wounds smolder with chemical fire, setting anything it claws ablaze.",
+    "description": "Its wounds smoulder with banked ember-fire, setting anything it strikes ablaze.",
     "factions": [
       "beast",
       "raider",
@@ -20,8 +20,8 @@
   },
   {
     "id": "glow_veined",
-    "prefix": "Glowveined",
-    "description": "Radiation boils in its veins, irradiating anyone caught in its strikes.",
+    "prefix": "Fogveined",
+    "description": "Spirit fog coils in its veins, chilling anyone caught in its strikes.",
     "factions": [
       "beast",
       "ghoul",
@@ -39,8 +39,8 @@
   },
   {
     "id": "scrap_plated",
-    "prefix": "Scrap-Plated",
-    "description": "Salvaged plate armor bolts itself to its frame, blunting every blow.",
+    "prefix": "Stone-plated",
+    "description": "Temple stone bolts itself to its frame, blunting every blow.",
     "factions": [
       "raider",
       "construct"
@@ -58,7 +58,7 @@
   {
     "id": "berserk",
     "prefix": "Berserk",
-    "description": "Adrenaline-fueled and rabid, it attacks faster the longer the fight drags on.",
+    "description": "Frenzied and rabid, it attacks faster the longer the fight drags on.",
     "factions": [
       "beast",
       "raider",
@@ -77,7 +77,7 @@
   {
     "id": "festerant",
     "prefix": "Festerant",
-    "description": "Its mutating flesh knits itself back together between blows.",
+    "description": "Its spirit-bloated flesh knits itself back together between blows.",
     "factions": [
       "ghoul",
       "beast"
@@ -94,8 +94,8 @@
   },
   {
     "id": "volatile_core",
-    "prefix": "Volatile",
-    "description": "A destabilized power cell makes its death a final, violent gift.",
+    "prefix": "Ember-cored",
+    "description": "A destabilized spirit core makes its death a final, violent gift.",
     "factions": [
       "construct"
     ],
@@ -112,7 +112,7 @@
   {
     "id": "null_field",
     "prefix": "Null-Field",
-    "description": "A crackling emitter shields it, forcing players to break through before they can hurt it.",
+    "description": "A humming ward shields it, forcing attackers to break through before they can hurt it.",
     "factions": [
       "construct",
       "ghoul"
@@ -130,7 +130,7 @@
   {
     "id": "dire",
     "prefix": "Dire",
-    "description": "A seasoned killer, larger and far more lethal than its kin.",
+    "description": "A seasoned spirit beast, larger and far more lethal than its kin.",
     "factions": [
       "beast",
       "raider",
@@ -150,7 +150,7 @@
   {
     "id": "ghost_step",
     "prefix": "Ghost-Step",
-    "description": "It moves like smoke, its strikes arriving before its body does.",
+    "description": "It moves like mist, its strikes arriving before its body does.",
     "factions": [
       "raider",
       "ghoul"
@@ -167,8 +167,8 @@
   },
   {
     "id": "overcharged",
-    "prefix": "Overcharged",
-    "description": "Its failing reactor floods its systems with power at the cost of control.",
+    "prefix": "Storm-charged",
+    "description": "Its fraying ward floods its limbs with power at the cost of control.",
     "factions": [
       "construct"
     ],

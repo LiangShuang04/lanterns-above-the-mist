@@ -380,7 +380,7 @@ func _run() -> void:
 	var repo_notes: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/notes_story.json"))
 	if repo_notes is Array:
 		story_notes = repo_notes.duplicate(true)
-	story_notes.append({"id": "note_story_test", "title": "Story Note", "site": "Passenger Platform", "text": "A note."})
+	story_notes.append({"id": "note_story_test", "title": "Story Note", "site": "Pilgrim's Rest", "text": "A note."})
 	var write_story := func(notes: Variant):
 		for f in story_data:
 			var sfa := FileAccess.open(TEST_DATA + "/%s.json" % f, FileAccess.WRITE)
@@ -515,16 +515,16 @@ func _quest_tests(main: Node) -> void:
 	var first: bool = q.active.keys() == [radio[0]]
 	q.tick(Quests.RADIO_EVERY)
 	check(none_yet and first and q.active.has(radio[1]) and q.active.size() == 2 and started == [radio[0], radio[1]], "Quests: radio quests come one at a time (%s, then %s)" % [radio[0], radio[1]])
-	# kill: q_hound_cull, 6 rust hounds; other kinds do not count
-	_kill(main, "rust_hound", 5)
+	# kill: q_hound_cull, 4 rust hounds; other kinds do not count
+	_kill(main, "rust_hound", 3)
 	_kill(main, "cinder_ghoul", 2)
 	var mid: int = q.active.q_hound_cull.progress
 	_kill(main, "rust_hound")
-	check(mid == 5 and "q_hound_cull" in finished and "q_hound_cull" in q.done and gs.caps == 60 and inv.count_of("scrap_knife") == 1 and inv.count_of("charred_radroach_jerky") == 2, "Kill quest: 5/6 then done, reward in the pack, caps %d" % gs.caps)
+	check(mid == 3 and "q_hound_cull" in finished and "q_hound_cull" in q.done and gs.caps == 60 and inv.count_of("scrap_knife") == 1 and inv.count_of("charred_radroach_jerky") == 2, "Kill quest: 3/4 then done, reward in the pack, caps %d" % gs.caps)
 	# note start + visit + read
 	gs.read_note("note_old_town_sign")
 	var note_started: bool = q.active.has("q_ticket_yard_tour")
-	_stand_at_ruin(main, q.sites["Depot Ticket Yard"][0])
+	_stand_at_ruin(main, q.sites["Shardgate Market"][0])
 	await frames(45)
 	var visited: bool = q.active.has("q_ticket_yard_tour") and q.active.q_ticket_yard_tour.step == 1
 	gs.read_note("note_childs_drawing_caption")
@@ -532,7 +532,7 @@ func _quest_tests(main: Node) -> void:
 	# a note read before its step counts when the step comes up
 	gs.read_note("note_map_fragment_hint")
 	gs.read_note("note_merchants_price_list")
-	_stand_at_ruin(main, q.sites["Dispatch Quarter"][0])
+	_stand_at_ruin(main, q.sites["Tidewatch Terrace"][0])
 	await frames(45)
 	var skipped: int = q.active.get("q_dispatch_errands", {}).get("step", -1)
 	gs.read_note("note_raider_gate_rules")
@@ -558,7 +558,7 @@ func _quest_tests(main: Node) -> void:
 	# saved and loaded mid-quest
 	inv.clear()
 	gs.read_note("note_foremans_safety_notice")
-	_kill(main, "cinder_ghoul", 3)
+	_kill(main, "cinder_ghoul", 1)
 	var caps_saved: int = gs.caps
 	var done_saved: Array = q.done.duplicate()
 	var read_saved: Array = q.read_notes.duplicate()
@@ -568,7 +568,7 @@ func _quest_tests(main: Node) -> void:
 	gs.read_note("note_last_train_out")
 	var loaded: bool = gs.load_game("q1") and await _wait_loaded("q1")
 	q = gs.quests
-	check(ok and loaded and q.active.q_ghouls_on_the_line.progress == 3 and q.done == done_saved and q.read_notes == read_saved and gs.caps == caps_saved and not q.active.has("q_last_train_vigil"), "Quests saved: progress 3/8, %d done, %d notes read, %d caps restored" % [q.done.size(), q.read_notes.size(), gs.caps])
+	check(ok and loaded and q.active.q_ghouls_on_the_line.progress == 1 and q.done == done_saved and q.read_notes == read_saved and gs.caps == caps_saved and not q.active.has("q_last_train_vigil"), "Quests saved: progress 1/2, %d done, %d notes read, %d caps restored" % [q.done.size(), q.read_notes.size(), gs.caps])
 	# a version-1 save (before quests) still loads
 	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(gs.save_path("q1")))
 	d.erase("quests")

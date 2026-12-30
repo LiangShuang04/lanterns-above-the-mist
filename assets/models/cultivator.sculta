@@ -16,10 +16,10 @@ def _cord(mesh) = mesh | mat("cord", color=(0.18, 0.12, 0.07), roughness=0.90)
 def _jade(mesh) = mesh | mat("jade_glow", color=(0.25, 0.95, 0.55), emissive=(0.25, 0.95, 0.55), emissive_strength=3.0, roughness=0.25)
 def _pin_glow(mesh) = mesh | mat("pin_glow", color=(0.35, 0.95, 0.65), emissive=(0.35, 0.95, 0.65), emissive_strength=1.5, roughness=0.30)
 def _hair(mesh) = mesh | mat("hair", color=(0.045, 0.038, 0.035), roughness=0.72)
-def _skin(mesh) = mesh | mat("skin", color=(0.64, 0.48, 0.37), roughness=0.55)
+def _skin(mesh) = mesh | mat("skin", color=(0.58, 0.355, 0.235), roughness=0.55)
 def _indigo(mesh, zlo=0.62, zhi=1.50) = mesh | mat("coat", color=(0.085, 0.115, 0.22), roughness=0.93) | vcolor(ramp=[(zlo, (0.72, 0.72, 0.70)), ((zlo+zhi)/2, (0.95, 0.95, 0.97)), (zhi, (1.0, 0.99, 0.97))], axis=z)
-# Slightly raised cloth wrap band that spirals around and hugs the leg/arm surface.
-def _wrap_band(s, z0, h, turns, cx, cy, rx, ry, r=0.0042, n=36, phase=0) = tube([(s*cx + (rx+0.0032)*cos(phase + 2*pi*turns*i/n), cy + (ry+0.0032)*sin(phase + 2*pi*turns*i/n), z0 - h/2 + h*i/n) for i in range(n+1)], r=r)
+# Broad, thin cloth ribbons: overlapping helical bands with a soft uneven hem.
+def _wrap_band(s, z0, h, turns, cx, cy, rx, ry, r=0.0042, n=36, phase=0) = sheet([[(s*cx + (rx+0.0035)*cos(phase+2*pi*turns*i/n), cy + (ry+0.0035)*sin(phase+2*pi*turns*i/n), z0-h/2+h*i/n+edge*(0.017+0.001*sin(i*pi/4))) for edge in (-1,1)] for i in range(n+1)], t=0.0025)
 def _wrap_line(z0, h, cx, cy, rx, ry, r=0.0035, n=24, a0=0.62, a1=1.38) = tube([(cx + (rx+0.004)*cos(pi*(a0 + (a1-a0)*i/n)), cy + (ry+0.004)*sin(pi*(a0 + (a1-a0)*i/n)), z0 + h*(i/n - 0.5)*sin(pi*(a0 + (a1-a0)*i/n))) for i in range(n+1)], r=r)
 
 # ---- legs: wrapped trousers + cloth-and-leather boots
@@ -74,9 +74,10 @@ scarf = union([_collar_band, _collar_v]) | decimate(ratio=0.7) | pivot((-0.07, -
 # ---- head: smooth blended face (jaw, chin, integrated nose, inset features), dark hair with one rounded topknot, pin and cord
 _face_core = ellipsoid(0.077, 0.091, 0.102, at=(0, 0.004, 1.643)) | smooth_add(ellipsoid(0.066, 0.070, 0.036, at=(0, 0.010, 1.582)), 0.016) | smooth_add(ellipsoid(0.026, 0.028, 0.024, at=(0, 0.060, 1.562)), 0.014) | smooth_add(ellipsoid(0.014, 0.018, 0.024, at=(0, 0.089, 1.632)), 0.012) | smooth_add(ellipsoid(0.009, 0.012, 0.022, at=(0, 0.085, 1.655)), 0.010) | smooth_add(ellipsoid(0.012, 0.020, 0.026, at=(0.078, -0.004, 1.638)), 0.007) | smooth_add(ellipsoid(0.012, 0.020, 0.026, at=(-0.078, -0.004, 1.638)), 0.007) | smooth_add(cyl(0.050, 0.12, at=(0, -0.01, 1.52)), 0.010)
 _face = _skin(_face_core | decimate(ratio=0.48))
-_brows = _hair(union([box(0.026, 0.0045, 0.0045) | rot(0, 0, -8) | move(0.030, 0.0825, 1.679), box(0.026, 0.0045, 0.0045) | rot(0, 0, 8) | move(-0.030, 0.0825, 1.679)]))
-_eyes = union([ellipsoid(0.013, 0.005, 0.0055, at=(0.030, 0.083, 1.665)), ellipsoid(0.013, 0.005, 0.0055, at=(-0.030, 0.083, 1.665))]) | mat("eye_white", color=(0.72, 0.68, 0.60), roughness=0.4)
-_pupils = union([ellipsoid(0.0055, 0.0035, 0.0055, at=(0.030, 0.0865, 1.665)), ellipsoid(0.0055, 0.0035, 0.0055, at=(-0.030, 0.0865, 1.665))]) | mat("lens", color=(0.06, 0.045, 0.035), roughness=0.35)
+_brows = _hair(union([sheet([[(sx*0.014,0.088,1.680),(sx*0.014,0.088,1.687)],[(sx*0.030,0.090,1.684),(sx*0.030,0.090,1.691)],[(sx*0.049,0.080,1.680),(sx*0.049,0.080,1.684)]],t=0.004) for sx in (-1,1)]))
+_eyes = union([ellipsoid(0.016,0.006,0.008,at=(sx*0.030,0.088,1.664)) for sx in (-1,1)]) | mat("eye_white",color=(0.82,0.77,0.65),roughness=0.5)
+_pupils = union([ellipsoid(0.0065,0.0035,0.007,at=(sx*0.030,0.093,1.664)) for sx in (-1,1)]) | mat("lens",color=(0.035,0.024,0.018),roughness=0.35)
+_lids = _hair(union([tube([(sx*0.014,0.088,1.665),(sx*0.028,0.093,1.672),(sx*0.044,0.085,1.667)],r=0.0025) for sx in (-1,1)]))
 _mouth = tube([(-0.021, 0.072, 1.579), (0.0, 0.083, 1.576), (0.021, 0.072, 1.579)], r=0.0025) | mat("lip", color=(0.40, 0.24, 0.19), roughness=0.6)
 # Smooth hair mass framing the face, one rounded topknot, tapered strands to the shoulders.
 _hair_cap = ellipsoid(0.086, 0.101, 0.104, at=(0, -0.006, 1.656)) | cut(box(0.130, 0.116, 0.160, at=(0, 0.100, 1.605))) | cut(box(0.20, 0.20, 0.20, at=(0, 0, 1.54))) | decimate(ratio=0.5)
@@ -98,23 +99,27 @@ _pin = union([
   _cord(tube([(0.024, -0.050, 1.722), (0.038, -0.070, 1.67), (0.032, -0.080, 1.63)], r=0.0035)),
   _cord(tube([(-0.020, -0.050, 1.722), (-0.034, -0.070, 1.67), (-0.030, -0.082, 1.625)], r=0.0035))
 ])
-_head_feats = union([_face, _brows, _eyes, _pupils, _mouth]) | decimate(ratio=0.55)
-_head_hair = _hair(union([_hair_cap, _hair_knot, _hair_back, _strands]) | decimate(ratio=0.50))
+# Tapered, swept fringe leaves the brows visible.
+_fringe = union([sheet([[(x-0.014,0.067,1.735),(x+0.014,0.067,1.735)],[(x-0.011,0.085,1.712),(x+0.013,0.085,1.712)],[(x+0.006,0.092,z),(x+0.010,0.092,z+0.003)]],t=0.006) for (x,z) in [(-0.047,1.687),(-0.022,1.696),(0.004,1.700),(0.030,1.690),(0.050,1.678)]])
+_head_feats = union([_face, _brows, _eyes, _pupils, _lids, _mouth])
+_head_hair = _hair(union([_hair_cap, _hair_knot, _hair_back, _strands, _fringe]) | decimate(ratio=0.50))
 head = union([_head_feats, _head_hair, _pin]) | pivot((0, -0.01, 1.50)) | intent("seated")
 
 # ---- arms: indigo sleeves, LEFT bamboo-and-leather shoulder mantle, open forearm wraps with leather bracers, bare hands
 def _upper(s=1) = loft([(z,_cloth(rx,ry,s*cx,-0.015,z,s,amp)) for (z,rx,ry,cx,amp) in [(1.14,0.048,0.052,0.25,0.003),(1.19,0.052,0.054,0.244,0.007),(1.23,0.056,0.059,0.237,0.004),(1.29,0.062,0.064,0.225,0.004),(1.36,0.064,0.067,0.21,0.003),(1.42,0.058,0.062,0.195,0.002),(1.455,0.048,0.052,0.190,0.002),(1.472,0.034,0.038,0.186,0.001)]]) | subsurf(levels=1,crease=true) | mat("coat",color=(0.085, 0.115, 0.22),roughness=0.93) | vcolor(ramp=[(1.14,(0.80,0.80,0.80)),(1.27,(0.95,0.95,0.97)),(1.50,(1.0,0.98,0.95))],axis=z)
 # LEFT-only mantle: leather base draped around the shoulder and upper arm, 3 overlapping rows of woven bamboo slats, cord binding.
 _mantle_base = loft([(z, _cloth(rx, ry, cx, cy, z, 0, 0.003, 24)) for (z,rx,ry,cx,cy) in [(1.484,0.044,0.044,-0.190,-0.009),(1.465,0.056,0.055,-0.193,-0.009),(1.435,0.064,0.064,-0.197,-0.010),(1.390,0.067,0.066,-0.206,-0.011),(1.330,0.067,0.066,-0.217,-0.012),(1.280,0.064,0.063,-0.230,-0.013),(1.245,0.058,0.058,-0.238,-0.013)]]) | subsurf(levels=1,crease=true) | cut(box(0.14, 0.6, 0.6, at=(-0.078, -0.010, 1.36)))
-def _mantle_slat_row(z, cx, cy, rx, ry, n=6, a0=0.62, a1=1.38) = [box(0.011, 0.034, 0.088) | bevel(all, 0.003) | rot(0, 0, deg(atan2(sin(pi*(a0 + (a1-a0)*k/(n-1)))/ry, cos(pi*(a0 + (a1-a0)*k/(n-1)))/rx))) | move(cx + rx*cos(pi*(a0 + (a1-a0)*k/(n-1))), cy + ry*sin(pi*(a0 + (a1-a0)*k/(n-1))), z) for k in range(n)]
+# Continuous split bamboo warp strips follow the shoulder; cross strips alternate
+# above/below each warp, producing actual open basket weave rather than blocks.
+def _mantle_point(a, z, relief=0) = (-0.195-0.19*(1.46-z)+(0.070+relief)*cos(a), -0.011+(0.069+relief)*sin(a), z)
+def _mantle_warp(k) = sheet([[_mantle_point(pi*(0.52+0.96*k/12)+edge*0.045,1.465-0.215*j/16,0.0015*cos(j*pi/2+k*pi)) for edge in (-1,1)] for j in range(17)],t=0.0025)
+def _mantle_weft(j) = sheet([[_mantle_point(pi*(0.48+1.04*i/52),1.449-j*0.026+edge*0.004,0.0035*cos((i/4+j)*pi)) for edge in (-1,1)] for i in range(53)],t=0.002)
 def _mantle() = union([
   _leather(_mantle_base),
-  _bamboo(union(_mantle_slat_row(1.420, -0.201, -0.010, 0.0735, 0.0725) + _mantle_slat_row(1.355, -0.213, -0.0115, 0.073, 0.0715) + _mantle_slat_row(1.290, -0.230, -0.013, 0.071, 0.070) + [box(0.100, 0.016, 0.010) | bevel(all, 0.003) | rot(0, -18, 0) | move(-0.212, y, 1.486) for y in (-0.045, -0.005, 0.035)]) | decimate(ratio=0.6)),
-  _cord(union([
-    _wrap_line(1.392, 0.0, -0.207, -0.011, 0.073, 0.072, 0.0035, 20, 0.62, 1.38),
-    _wrap_line(1.327, 0.0, -0.220, -0.012, 0.072, 0.071, 0.0035, 20, 0.62, 1.38),
-    _wrap_line(1.262, 0.0, -0.236, -0.013, 0.068, 0.067, 0.0035, 20, 0.62, 1.38)
-  ]))
+  union([_mantle_warp(k) for k in range(13)]) | mat("bamboo_split",color=(0.38,0.30,0.15),roughness=0.92),
+  union([_mantle_weft(j) for j in range(8)]) | mat("bamboo_weave",color=(0.49,0.40,0.23),roughness=0.9),
+  _bamboo(union([sheet([[(-0.162,y-0.004,1.477),(-0.162,y+0.004,1.477)],[(-0.200,y-0.004,1.490),(-0.200,y+0.004,1.490)],[(-0.246,y-0.004,1.463),(-0.246,y+0.004,1.463)]],t=0.0025) for y in (-0.044,-0.022,0,0.022)])),
+  _cord(union([_wrap_line(z,0,-0.195-0.19*(1.46-z),-0.011,0.070,0.069,0.002,32,0.48,1.52) for z in (1.459,1.252)]))
 ])
 def _bracer(s=1) = union([
   _leather(union([box(0.016, 0.062, 0.080, at=(s*0.322, 0.002, 1.035)) | bevel(all, 0.006), box(0.050, 0.012, 0.080, at=(s*0.292, 0.048, 1.035)) | bevel(all, 0.005)]) | decimate(ratio=0.6)),
@@ -128,8 +133,9 @@ arm_r = _upper(1) | cut(_elbow_cuts(1)) | pivot((0.19, -0.01, 1.44)) | intent("s
 arm_l = union([_upper(-1) | cut(_elbow_cuts(-1)), _mantle()]) | pivot((-0.19, -0.01, 1.44)) | intent("seated")
 fore_r = _fore(1) | cut(box(2,2,2,at=(0,0,-0.080))) | pivot((0.25,-0.02,1.16)) | intent("seated")
 fore_l = _fore(-1) | cut(box(2,2,2,at=(0,0,-0.080))) | pivot((-0.25,-0.02,1.16)) | intent("seated")
-# Bare hands with four individually blocked fingers and opposed thumbs.
-def _hand(s=1) = _skin(union([box(0.047,0.063,0.059,at=(s*0.29,0.01,0.906)) | bevel(all,0.012), union([capsule(0.009,0.050,at=(s*(0.275+0.010*i),0.012+i*0.006,0.856+0.004*abs(i-1))) for i in range(4)]), tube([(s*0.27,0.035,0.915),(s*0.254,0.052,0.887),(s*0.265,0.060,0.875)],r=0.011)]))
+# Rounded tapered palm, articulated relaxed fingers, and an opposed thumb.
+def _finger(s,i) = sweep(circle2d(0.0085,segs=10),bezier([(s*(0.274+0.011*i),0.012,0.889),(s*(0.273+0.012*i),0.019,0.860),(s*(0.274+0.012*i),0.032,0.835+0.006*abs(i-1)),(s*(0.274+0.012*i),0.042,0.841+0.006*abs(i-1))],segs=10),scale_end=0.65)
+def _hand(s=1) = _skin(union([ellipsoid(0.028,0.027,0.041,at=(s*0.290,0.010,0.904)),ellipsoid(0.019,0.022,0.028,at=(s*0.279,0.026,0.899)),union([_finger(s,i) for i in range(4)]),sweep(circle2d(0.012,segs=12),bezier([(s*0.274,0.024,0.918),(s*0.253,0.042,0.895),(s*0.255,0.058,0.878),(s*0.264,0.061,0.876)],segs=12),scale_end=0.65)]))
 hand_r = _hand(1) | decimate(ratio=0.8) | pivot((0.286,0.008,0.935)) | intent("seated")
 hand_l = _hand(-1) | decimate(ratio=0.8) | pivot((-0.286,0.008,0.935)) | intent("seated")
 
