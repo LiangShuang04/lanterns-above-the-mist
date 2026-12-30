@@ -44,6 +44,7 @@ func _populate() -> void:
 	_spawn_dialogues()
 	_spawn_notes()
 	_build_prompt()
+	Cinematics.install(self)
 
 static func _sites() -> Dictionary:
 	if not _site_cache.is_empty():
