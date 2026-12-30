@@ -42,7 +42,7 @@
     ]},
     {"id": "scrounge", "name": "River's Bounty", "color": "#e8b45a", "blurb": "What the water carries, you keep.", "traces": [
       {"id": "magpie_eye", "name": "River Finds", "ranks": 3, "requires": [], "min_tier": 1, "text": "Kills have a 10% chance per rank to leave a useful item behind.", "trigger": {"kind": "extra_drop", "chance_per_rank": 0.10}},
-      {"id": "strip_down", "name": "Tide Tithe", "ranks": 2, "requires": ["magpie_eye"], "min_tier": 2, "text": "Kills yield 2-5 caps per rank.", "trigger": {"kind": "kill_caps", "min": 2, "max": 5}},
+      {"id": "strip_down", "name": "Tide Tithe", "ranks": 2, "requires": ["magpie_eye"], "min_tier": 2, "text": "Kills yield 2-5 spirit shards per rank.", "trigger": {"kind": "spirit_shards", "min": 2, "max": 5}},
       {"id": "tuned_ear", "name": "Still Water", "ranks": 2, "requires": ["strip_down"], "min_tier": 4, "text": "+15% cultivation gain and +10% qi pool per rank.", "effects": [{"stat": "xp_gain", "per_rank": 0.15}, {"stat": "qi_max", "per_rank": 0.10}]},
       {"id": "lucky_static", "name": "Favored Current", "ranks": 1, "requires": ["tuned_ear"], "min_tier": 7, "text": "River Finds drops roll one rarity higher.", "trigger": {"kind": "rarity_up"}}
     ]},

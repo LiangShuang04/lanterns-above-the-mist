@@ -137,8 +137,8 @@ func _run() -> void:
 	check(is_equal_approx(vitals.health, 80.0), "tier_up heals 30 (health %.1f)" % vitals.health)
 	check(events.tier.size() == 1 and events.tier[0][0] == 2 and events.tier[0][1] == 1, "tier_up emitted once with (2, 1): %s" % str(events.tier))
 	var ri0: Dictionary = prog.realm_info()
-	check(ri0.get("realm") == 1 and ri0.get("stage") == 2 and ri0.get("name") == str(prog.data.get("realms", [])[0].get("name", "")) and not bool(ri0.get("ready_to_break")),
-		"realm_info after 1 stage: realm %s stage %s name %s ready %s" % [str(ri0.get("realm")), str(ri0.get("stage")), str(ri0.get("name")), str(ri0.get("ready_to_break"))])
+	check(ri0.get("realm") == 1 and ri0.get("stage") == 2 and ri0.get("name") == "Dew Gathering" and ri0.get("stage_name") == "Middle" and not bool(ri0.get("ready_to_break")),
+		"realm_info after 1 stage: realm %s stage %s name %s stage_name %s ready %s" % [str(ri0.get("realm")), str(ri0.get("stage")), str(ri0.get("name")), str(ri0.get("stage_name")), str(ri0.get("ready_to_break"))])
 
 	# crossing two tiers at once gives 2 points and 2 signals
 	prog.reset()
@@ -230,8 +230,8 @@ func _run() -> void:
 	events.tier.clear()
 	var advanced: bool = prog.complete_breakthrough()
 	var after: Dictionary = prog.realm_info()
-	check(advanced and prog.tier == 4 and after.get("realm") == 2 and after.get("stage") == 1 and after.get("name") == str(prog.data.get("realms", [])[1].get("name", "")) and prog.points == 3,
-		"complete_breakthrough: tier %d, realm %s stage %s name %s, points %d" % [prog.tier, str(after.get("realm")), str(after.get("stage")), str(after.get("name")), prog.points])
+	check(advanced and prog.tier == 4 and after.get("realm") == 2 and after.get("stage") == 1 and after.get("name") == "Rill Opening" and after.get("stage_name") == "Low" and prog.points == 3,
+		"complete_breakthrough: tier %d, realm %s stage %s name %s stage_name %s, points %d" % [prog.tier, str(after.get("realm")), str(after.get("stage")), str(after.get("name")), str(after.get("stage_name")), prog.points])
 	check(events.tier.size() == 1 and events.tier[0][0] == 4 and events.bend == [true] and events.realm.size() == 1 and int(events.realm[0].get("realm", 0)) == 2,
 		"breakthrough success emits tier_up(4,..), breakthrough_ended(true), realm_changed(realm 2): tier %s end %s realm %s" % [str(events.tier), str(events.bend), str(events.realm)])
 	check(events.gs_realm.size() == 1 and int(events.gs_realm[0].get("realm", 0)) == 2 and gs.realm_info().get("name", "") == after.get("name", ""),
@@ -251,7 +251,31 @@ func _run() -> void:
 	prog.add_xp(399 - prog.xp, "test", Vector3.INF)
 	check(prog.ready_to_break(), "after regaining the small loss the player is ready to retry")
 
-	# realm names from data/realms.json (story file) override placeholders
+	# real data/realms.json (story file): object realms with stage-name arrays,
+	# descriptions and breakthrough texts drive realm_info, stage_name and the HUD
+	var realms_file: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/realms.json"))
+	var real_first: Dictionary = realms_file.realms[0]
+	var real_second: Dictionary = realms_file.realms[1]
+	prog.realms_path = prog.DEFAULT_REALMS_PATH
+	prog.reload_data()
+	prog.reset()
+	check(prog.realms.size() == 9 and prog.max_tier() == 27 and str(prog.realms[0].get("name", "")) == "Dew Gathering" \
+		and str(prog.realms[0].get("id", "")) == "dew_gathering" and int(prog.realms[0].get("stages", 0)) == 3 \
+		and prog.realms[0].get("stage_names", []) == ["Low", "Middle", "Full"],
+		"real realms.json loads 9 realms x 3 named stages (max tier %d)" % prog.max_tier())
+	var real_info: Dictionary = prog.realm_info()
+	check(real_info.get("name") == "Dew Gathering" and real_info.get("stage") == 1 and real_info.get("stage_name") == "Low" \
+		and real_info.get("description") == str(real_first.get("description", "")) \
+		and real_info.get("breakthrough") == str(real_first.get("breakthrough", "")),
+		"real realms.json realm_info carries realm name, stage name, description and breakthrough text (%s · %s)" % [real_info.get("name"), real_info.get("stage_name")])
+	prog.tier = 5
+	var mid_info: Dictionary = prog.realm_info()
+	check(mid_info.get("name") == "Rill Opening" and mid_info.get("stage") == 2 and mid_info.get("stage_name") == "Middle" \
+		and prog.stage_name(5) == "Rill Opening · Middle" and prog.stage_name(9) == "Deep Well · Full" \
+		and mid_info.get("breakthrough") == str(real_second.get("breakthrough", "")),
+		"stage_name/realm_info follow the story stage names across realms (%s, %s)" % [str(prog.stage_name(5)), str(prog.stage_name(9))])
+	prog.reset()
+	# legacy simple string-list realms file still overrides by index
 	var rpath := "user://test_gameplay_realms.json"
 	var rf := FileAccess.open(rpath, FileAccess.WRITE)
 	if rf:
@@ -260,11 +284,11 @@ func _run() -> void:
 	prog.realms_path = rpath
 	prog.reload_data()
 	check(prog.realm_info().get("name") == "Tide One" and prog.data.get("realms", []).size() == 9 and prog.max_tier() == 27,
-		"realms.json names override placeholders: %s" % str(prog.realm_info().get("name")))
+		"simple string-list realms override by index: %s" % str(prog.realm_info().get("name")))
 	prog.realms_path = prog.DEFAULT_REALMS_PATH
 	prog.reload_data()
 	DirAccess.remove_absolute(rpath)
-	check(prog.realm_info().get("name") == str(prog.data.get("realms", [])[0].get("name", "")), "reload_data restores the progression.json realm names")
+	check(prog.realm_info().get("name") == "Dew Gathering", "reload_data restores the story realm names")
 
 	# to_save / from_save round trip
 	prog.reset()
@@ -370,6 +394,7 @@ func _run() -> void:
 	_wipe(TEST_SAVES)
 
 	# --- world: main.tscn -----------------------------------------------------------
+	root.size = Vector2i(1280, 720)
 	var main := load("res://scenes/main.tscn").instantiate() as Node3D
 	root.add_child(main)
 	current_scene = main
@@ -377,6 +402,57 @@ func _run() -> void:
 	var player := main.get_node("Player") as CharacterBody3D
 	var used := {}
 	prog.reset()
+
+	# HUD block: realm name + stage, placed above the vitals panel at 1280x720
+	var ui_hud := main.get_node_or_null("HUD") as Hud
+	var phud: ProgressionHud = null
+	for n in main.get_children():
+		if n is ProgressionHud:
+			phud = n
+	var block_ok := false
+	var block_info := "missing hud"
+	if ui_hud and phud:
+		var anchor := ui_hud.health_bar as Control
+		var vit: Control = anchor
+		while vit != null and not (vit is PanelContainer):
+			vit = vit.get_parent()
+		if vit:
+			var br := phud.block.get_global_rect()
+			var vr := vit.get_global_rect()
+			var info: Dictionary = prog.realm_info()
+			var stage_nm := str(info.get("stage_name", ""))
+			var want_label := "%s · %s" % [str(info.get("name", "")), stage_nm if stage_nm != "" else "Stage %d" % int(info.get("stage", 1))]
+			block_ok = br.size.y > 0.0 and br.position.x >= 0.0 and br.position.y >= 0.0 \
+				and br.end.y <= vr.position.y - 1.0 and br.end.x <= 1280.0 \
+				and phud.tier_label.text == want_label and phud.block.visible
+			block_info = "block y %.1f..%.1f, vitals top %.1f, label '%s'" % [br.position.y, br.end.y, vr.position.y, phud.tier_label.text]
+	check(block_ok, "HUD cultivation block sits above the vitals panel and shows realm + stage (%s)" % block_info)
+
+	# Real Insights screen (story data, real Progression) fits 1280x720 without card overflow
+	var ts := load("res://scripts/gameplay/trace_screen.gd").new() as TraceScreen
+	main.add_child(ts)
+	await frames(2)
+	ts.toggle()
+	await frames(2)
+	var tsp := ts.root.get_child(1) as Control
+	var ts_ok := tsp != null and ts.cards.size() == 12
+	var ts_info := ""
+	if tsp:
+		var tr := Rect2(tsp.position, tsp.size)
+		ts_ok = ts_ok and tr.position.x >= 0.0 and tr.position.y >= 0.0 and tr.end.x <= 1280.5 and tr.end.y <= 720.5
+		ts_info = "panel %s" % str(tr)
+	for card in ts.cards:
+		var cv := card.get_child(0) as VBoxContainer
+		for lbl in cv.get_children():
+			if lbl is Label and lbl.visible:
+				var lr := Rect2(cv.position + lbl.position, lbl.size)
+				if lr.end.x > card.size.x + 0.5 or lr.end.y > card.size.y + 0.5:
+					ts_ok = false
+					ts_info += " overflow %s %.1f>%.1f" % [card.name, lr.end.y, card.size.y]
+	check(ts_ok, "Real Insights screen fits 1280x720 with no card overflow (%s)" % ts_info)
+	ts.toggle()
+	ts.queue_free()
+	await frames(1)
 
 	# real enemy kill gives the right Signal exactly once
 	_clear(events)

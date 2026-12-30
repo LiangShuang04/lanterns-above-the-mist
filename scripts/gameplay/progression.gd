@@ -103,7 +103,8 @@ func _ensure_data() -> void:
 	_parse_realms()
 
 ## Realms come from progression.json (structure, stages, placeholder names); when the story
-## team's data/realms.json exists its names override ours by index.
+## team's data/realms.json exists its names, stage names (array or count), descriptions and
+## breakthrough texts override ours by index.
 func _parse_realms() -> void:
 	realms.clear()
 	for r in data.get("realms", []):
@@ -133,22 +134,46 @@ func _load_realms_override() -> void:
 		var nm := ""
 		var rid := ""
 		var stages := 0
+		var stage_names: Array = []
+		var desc := ""
+		var breakthrough := ""
 		if e is String:
 			nm = e
 		elif e is Dictionary:
-			nm = str(e.get("name", e.get("title", "")))
-			rid = str(e.get("id", ""))
-			stages = int(e.get("stages", 0))
+			var ed: Dictionary = e
+			nm = str(ed.get("name", ed.get("title", "")))
+			rid = str(ed.get("id", ""))
+			var raw_stages: Variant = ed.get("stages", null)
+			if raw_stages is Array:
+				for s in raw_stages:
+					stage_names.append(str(s))
+				stages = maxi(1, stage_names.size())
+			elif raw_stages is int or raw_stages is float:
+				stages = maxi(0, int(raw_stages))
+			elif raw_stages is String and str(raw_stages).is_valid_int():
+				stages = maxi(0, int(str(raw_stages)))
+			desc = str(ed.get("description", ed.get("blurb", "")))
+			breakthrough = str(ed.get("breakthrough", ""))
 		if nm == "":
 			continue
+		var entry: Dictionary
 		if i < realms.size():
-			realms[i]["name"] = nm
-			if rid != "" and str(realms[i].get("id", "")) == "":
-				realms[i]["id"] = rid
-			if stages > 0:
-				realms[i]["stages"] = stages
+			entry = realms[i]
 		else:
-			realms.append({"id": rid if rid != "" else "realm_%d" % (i + 1), "name": nm, "stages": stages if stages > 0 else 3})
+			entry = {"id": rid if rid != "" else "realm_%d" % (i + 1), "name": nm, "stages": stages if stages > 0 else 3}
+			realms.append(entry)
+		entry["name"] = nm
+		if rid != "":
+			entry["id"] = rid
+		if stages > 0:
+			entry["stages"] = stages
+		if not stage_names.is_empty():
+			entry["stage_names"] = stage_names
+		if desc != "":
+			entry["blurb"] = desc
+			entry["description"] = desc
+		if breakthrough != "":
+			entry["breakthrough"] = breakthrough
 
 ## Re-reads progression.json and realms.json (used after data changes and by tests).
 func reload_data() -> void:
@@ -239,24 +264,48 @@ func ready_to_break() -> bool:
 		return false
 	return xp >= xp_for_tier(tier + 1)
 
-## {realm (1-based), stage (1-based within the realm), name, progress, ready_to_break, ...}
+func _stage_name_at(r: Dictionary, stage: int) -> String:
+	var names_v: Variant = r.get("stage_names", [])
+	if names_v is Array and stage >= 1 and stage <= (names_v as Array).size():
+		return str((names_v as Array)[stage - 1])
+	return "Stage %d" % stage
+
+## "Dew Gathering · Middle" for any linear stage index (used for insight unlock labels).
+func stage_name(t: int) -> String:
+	_ensure_data()
+	var tt := clampi(t, 1, max_tier())
+	var i := _realm_of_tier(tt)
+	var r: Dictionary = realms[i] if i >= 0 and i < realms.size() else {}
+	return "%s · %s" % [str(r.get("name", "Realm %d" % (i + 1))), _stage_name_at(r, _realm_stage(tt))]
+
+## {realm (1-based), stage (1-based within the realm), stage_name, name, blurb,
+## description, breakthrough, progress, ready_to_break, ...}
 func realm_info() -> Dictionary:
 	_ensure_data()
 	var idx := _realm_of_tier(tier)
 	var r: Dictionary = realms[idx] if idx >= 0 and idx < realms.size() else {}
 	var stages := maxi(1, int(r.get("stages", 1)))
+	var stage := _realm_stage(tier)
+	var stage_nm := _stage_name_at(r, stage)
 	var ready := ready_to_break()
 	var prog := tier_progress()
 	if ready:
 		prog = 1.0
+	var names_v: Variant = r.get("stage_names", [])
+	var desc := str(r.get("description", r.get("blurb", "")))
+	var blurb := str(r.get("blurb", r.get("description", "")))
 	return {
 		"realm": idx + 1,
 		"realm_index": idx,
 		"realm_id": str(r.get("id", "")),
-		"stage": _realm_stage(tier),
+		"stage": stage,
+		"stage_name": stage_nm,
+		"stage_names": (names_v as Array).duplicate() if names_v is Array else [],
 		"stages": stages,
 		"name": str(r.get("name", "Realm %d" % (idx + 1))),
-		"blurb": str(r.get("blurb", "")),
+		"blurb": blurb,
+		"description": desc,
+		"breakthrough": str(r.get("breakthrough", "")),
 		"progress": clampf(prog, 0.0, 1.0),
 		"ready_to_break": ready,
 		"tier": tier,

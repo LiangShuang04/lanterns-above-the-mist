@@ -1,25 +1,29 @@
 class_name TraceScreen
 extends UiScreen
-## The Lattice screen (K, the "perks" action): Signal progress, three Circuits (Arc,
-## Scrounge, Marrow) of four Traces each, bought with trace points and reset with Reroute.
-## Real-time like the Journal: the world keeps running, the mouse is freed while open and
-## restored after, Esc or the key closes it, and it does not open over another ui_screen.
+## The Insights screen (K, the "perks" action): cultivation progress, three schools
+## (Thunder Palm, River's Bounty, Tide Body) of four insights each, bought with insight
+## points and reset with "Reset Insights". Real-time like the Journal: the world keeps
+## running, the mouse is freed while open and restored after, Esc or the key closes it,
+## and it does not open over another ui_screen.
 
-## Re-skin point: player-facing strings of the Trace screen live here; circuit/trace names,
+## Every player-facing string of the Insights screen lives here; school/insight names,
 ## colours and blurbs come from data/progression.json via the Progression autoload.
-const CYAN := Color("#7fd4ff")          # Signal bar colour (Arc cyan)
+const CYAN := Color("#7fd4ff")          # cultivation bar colour
 const CARD := Vector2(240, 78)
-const TITLE := "Lattice"                # screen title
-const TIER_LABEL := "Tier %d · %d trace point%s"   # right of the title
-const SIGNAL_TEXT := "%d / %d Signal"   # under the title
-const BTN_REROUTE := "Reroute"
+const CARD_PAD_X := 20.0
+const CARD_PAD_Y := 10.0
+const TITLE := "Insights"                # screen title
+const TIER_LABEL := "%s · %d insight point%s"   # right of the title (realm · stage · points)
+const STAGE_FALLBACK := "Stage %d"
+const SIGNAL_TEXT := "%d / %d cultivation"   # under the title
+const BTN_REROUTE := "Reset Insights"
 const BTN_CLOSE := "Close"
 const PIP_FILLED := "●"
 const PIP_EMPTY := "○"
-const REROUTE_TOAST := "Traces rerouted"
-const REASON_NO_POINTS := "No trace points"
+const REROUTE_TOAST := "Insights reset"
+const REASON_NO_POINTS := "No insight points"
 const REASON_MAXED := "Maxed"
-const REASON_TIER := "Tier %d"
+const REASON_TIER := "Requires %s"
 const REASON_NEEDS := "Needs %s"
 
 var prog: Node
@@ -44,7 +48,7 @@ func _ready() -> void:
 	p.set_anchors_preset(Control.PRESET_CENTER)
 	p.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	p.grow_vertical = Control.GROW_DIRECTION_BOTH
-	p.custom_minimum_size = Vector2(860, 520)
+	p.custom_minimum_size = Vector2(860, 0)
 	root.add_child(p)
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 8)
@@ -55,8 +59,8 @@ func _ready() -> void:
 	var t := UiTheme.label(head, 22, UiTheme.WARM)
 	t.text = TITLE
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tier_label = UiTheme.label(head, 14)
-	reroute_button = UiTheme.button(head, BTN_REROUTE, _on_reroute, Vector2(96, 28))
+	tier_label = UiTheme.label(head, 13)
+	reroute_button = UiTheme.button(head, BTN_REROUTE, _on_reroute, Vector2(132, 28))
 	UiTheme.button(head, BTN_CLOSE, toggle, Vector2(80, 28))
 	var srow := HBoxContainer.new()
 	srow.add_theme_constant_override("separation", 10)
@@ -102,6 +106,21 @@ func _on_traces_changed() -> void:
 	if visible:
 		refresh()
 
+func _realm_text() -> String:
+	if prog and prog.has_method("realm_info"):
+		var info: Variant = prog.call("realm_info")
+		if info is Dictionary and str((info as Dictionary).get("name", "")) != "":
+			var d: Dictionary = info
+			var stage_nm := str(d.get("stage_name", ""))
+			var stage_txt := stage_nm if stage_nm != "" else "Stage %d" % int(d.get("stage", 1))
+			return "%s · %s" % [str(d.get("name", "")), stage_txt]
+	return STAGE_FALLBACK % int(prog.tier) if prog else ""
+
+func _stage_text(t: int) -> String:
+	if prog and prog.has_method("stage_name"):
+		return str(prog.call("stage_name", t))
+	return STAGE_FALLBACK % t
+
 func refresh() -> void:
 	if prog == null:
 		return
@@ -112,7 +131,7 @@ func refresh() -> void:
 		columns.remove_child(c)
 		c.queue_free()
 	var pts := int(prog.points)
-	tier_label.text = TIER_LABEL % [int(prog.tier), pts, "s" if pts != 1 else ""]
+	tier_label.text = TIER_LABEL % [_realm_text(), pts, "s" if pts != 1 else ""]
 	signal_bar.value = clampf(float(prog.tier_progress()) * 100.0, 0.0, 100.0)
 	signal_text.text = SIGNAL_TEXT % [int(prog.xp), int(prog.xp_for_tier(int(prog.tier) + 1))]
 	for circuit in _circuits():
@@ -132,6 +151,7 @@ func refresh() -> void:
 func _build_column(circuit: Dictionary) -> void:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 0)
+	column.custom_minimum_size.x = CARD.x
 	columns.add_child(column)
 	var color := _circuit_color(circuit)
 	var name_l := UiTheme.label(column, 18, color)
@@ -154,6 +174,19 @@ func _build_column(circuit: Dictionary) -> void:
 		card.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		column.add_child(card)
 
+## Card heights follow the wrapped description and lock reason so nothing overflows.
+func _card_height(trace: Dictionary, reason: String) -> float:
+	var font := UiTheme.font()
+	var inner_w := CARD.x - CARD_PAD_X
+	var h := font.get_height(15) + 2.0
+	if reason != "":
+		var rs := font.get_multiline_string_size(_reason_text(reason, trace), HORIZONTAL_ALIGNMENT_LEFT, inner_w, 11)
+		h += maxf(rs.y, font.get_height(11)) + 2.0
+	var ts := font.get_multiline_string_size(str(trace.get("text", "")), HORIZONTAL_ALIGNMENT_LEFT, inner_w, 12)
+	h += maxf(ts.y, font.get_height(12))
+	h += CARD_PAD_Y + 8.0
+	return maxf(CARD.y, ceilf(h))
+
 func _make_card(trace: Dictionary, color: Color) -> Button:
 	var id := str(trace.get("id", ""))
 	var r := clampi(int(prog.rank(id)), 0, int(trace.get("ranks", 1)))
@@ -162,7 +195,7 @@ func _make_card(trace: Dictionary, color: Color) -> Button:
 	var locked := reason != "" and reason != "max_rank"
 	var b := Button.new()
 	b.name = "Trace_%s" % id
-	b.custom_minimum_size = CARD
+	b.custom_minimum_size = Vector2(CARD.x, _card_height(trace, reason))
 	b.focus_mode = Control.FOCUS_NONE
 	b.add_theme_font_size_override("font_size", 12)
 	var style := _card_style(reason, r, max_r, color)
@@ -195,6 +228,8 @@ func _make_card(trace: Dictionary, color: Color) -> Button:
 	var nm := UiTheme.label(row, 15)
 	nm.text = str(trace.get("name", id))
 	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	nm.clip_text = true
+	nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	if locked:
 		nm.add_theme_color_override("font_color", UiTheme.DIM)
 	elif r >= max_r:
@@ -203,11 +238,13 @@ func _make_card(trace: Dictionary, color: Color) -> Button:
 	pips.text = PIP_FILLED.repeat(r) + PIP_EMPTY.repeat(max_r - r)
 	var reason_l := UiTheme.label(v, 11, UiTheme.DIM)
 	reason_l.text = _reason_text(reason, trace)
+	reason_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	reason_l.visible = reason != ""
 	reason_labels[id] = reason_l
 	var tx := UiTheme.label(v, 12, UiTheme.DIM if locked else UiTheme.TEXT)
 	tx.text = str(trace.get("text", ""))
 	tx.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	tx.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	b.pressed.connect(_on_card_pressed.bind(id, reason))
 	cards.append(b)
 	return b
@@ -244,7 +281,7 @@ func _reason_text(reason: String, trace: Dictionary) -> String:
 	if reason == "max_rank":
 		return REASON_MAXED
 	if reason.begins_with("locked_tier"):
-		return REASON_TIER % int(trace.get("min_tier", 1))
+		return REASON_TIER % _stage_text(int(trace.get("min_tier", 1)))
 	if reason.begins_with("needs:"):
 		var need := reason.get_slice(":", 1)
 		return REASON_NEEDS % str(prog.trace(need).get("name", need))

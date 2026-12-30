@@ -16,7 +16,7 @@ static func mult(stat: String) -> float:
 	return float(p.call("mult", stat))
 
 ## World hook (called from world.gd right after the Spawner): hands the world to
-## Progression and adds the HUD / trace screen scripts when they exist.
+## Progression and adds the HUD / insights screen scripts when they exist.
 static func install(world: Node3D) -> void:
 	var p := progression()
 	if p and world:
