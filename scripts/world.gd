@@ -56,6 +56,7 @@ func _ready() -> void:
 	Loot.spawn(self, terrain, ruin_rects)
 	Spawner.spawn(self, terrain, ruin_rects)
 	MapUI.install(self)  # minimap and the full map (M)
+	Gameplay.install(self)
 	if Game.state() and Game.state().has_method("attach_world"):
 		Game.state().attach_world(self)  # saves, survival, respawn
 	var hands := Interactor.new()
