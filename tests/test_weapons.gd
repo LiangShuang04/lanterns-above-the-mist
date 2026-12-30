@@ -89,6 +89,21 @@ func _model_checks() -> void:
 		check(diff <= 0.10 and at_origin, "%s length %.3f m (design %.3f, %.1f%% off), grip at origin=%s" % [id, box.size.y, length, diff * 100.0, at_origin])
 		var tris := _triangles(model)
 		check(tris > 0 and tris <= 3000, "%s uses %d triangles (<= 3000)" % [id, tris])
+		var kinds := {}
+		var has_spirit := false
+		for raw in model.find_children("*", "MeshInstance3D", true, false):
+			var mi := raw as MeshInstance3D
+			if mi.mesh:
+				for i in mi.mesh.get_surface_count():
+					var mat := mi.mesh.surface_get_material(i) as StandardMaterial3D
+					if mat:
+						var kind := str(mat.resource_name).get_slice("_", 0)
+						kinds[kind] = true
+						if mat.emission_enabled and (mat.emission.r + mat.emission.g + mat.emission.b) > 0.1:
+							has_spirit = true
+		var allowed := ["steel", "bronze", "gold", "jade", "lacquer", "silk", "spirit"]
+		var kinds_ok: bool = kinds.size() >= 4 and has_spirit and kinds.keys().all(func(k): return k in allowed)
+		check(kinds_ok, "%s cultivation materials %s, emissive spirit inlay=%s" % [id, kinds.keys(), has_spirit])
 		model.free()
 
 func _gameplay_checks(main: Node3D) -> void:

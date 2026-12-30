@@ -1,0 +1,80 @@
+[
+  {
+    "id": "note_tidewatch_ledger",
+    "title": "Tidewatch Ledger, Last Entry",
+    "site": "Dispatch Quarter",
+    "text": "Tidewatch ledger, final entry, in a lamp-tender's hand. 'We count the lanterns every dusk: nine bright, the sea breathes out, the valleys sleep dry. Yet each year the flame takes more from the Mistsea's heart to push the fog down. Tonight we agreed: eight of us will carry cold oil to the peaks. Let the sea rest. If the Hall calls us traitors, let it. We light the lamps to keep people alive, not to kill the thing beneath them.'"
+  },
+  {
+    "id": "note_quenchers_confession",
+    "title": "Letter Left at the Old Weirs",
+    "site": "Freight Switchyard",
+    "text": "To whoever finds this at the weirs: I was the one who carried the cold oil to the third and fourth lanterns. My sister tended those lamps for twenty years do not think I hated them. But she grew thin as reeds, and the herb-wives showed us how each lighting pulled at the breath of the Mistsea's heart. We meant to quench all nine by dawn and let the sea sleep. The Warden woke at the ninth. I am sorry for the Hall. I am not sorry we tried."
+  },
+  {
+    "id": "note_ninth_lantern",
+    "title": "Inscription at the Ninth Lantern",
+    "site": "Northern Loading Docks",
+    "text": "Carved around the base of the ninth lantern: 'Here the Hall set its last ward, The Unstruck Bell, to keep the flame against any hand that would quench it or lift it. The bell has no striker, for its striker is the fog itself, and it will sound on the day the sea lets go. Until then the Warden keeps its oath, and no living step passes the top of the stair.' Below, in fresh chalk: 'The Warden will not hear reason. Perhaps it can hear a new oath.'"
+  },
+  {
+    "id": "note_pilgrims_stele",
+    "title": "The Pilgrim's Stele",
+    "site": "Passenger Platform",
+    "text": "Stele at Pilgrim's Rest: 'We climbed this terrace every autumn to watch the nine lanterns kindle. When the lamps went dark on the Long Night, the pilgrims waited here for a sign that the sea would ebb again. None came. Remember the pilgrims, traveller, and remember that the fog was not always so high. One day someone will light the lamps with clean oil, and the stair will be full of footsteps again.' Someone has laid a fresh bundle of rill-mint at the foot of the stone."
+  },
+  {
+    "id": "note_eastwind_shrine_letter",
+    "title": "Letter Nailed to Eastwind Shrine",
+    "site": "East Freight Platform",
+    "text": "Nailed to the shrine door: 'If you have come this far, the fog has not taken the east path yet. Take the little lamp from the niche and carry it to the Lantern Stair, so the wardens below know someone is still tending the lights. Do not let the Cliff Scarecrows see you carry it lit. When you reach the top, do not blame the Warden. It only knows the oath it was given.' The paper is dry and new, though the shrine has stood empty for years."
+  },
+  {
+    "id": "note_market_jade_slip",
+    "title": "Jade Slip from Shardgate Market",
+    "site": "Depot Ticket Yard",
+    "text": "A thin green jade slip, warm to the touch, found under the old ticket counter: 'To the last oil carrier: do not sell the flask. The quiet ones were right that the lamps hurt the sea, and the Hall was right that the fog drowns us without them. Neither could see a third way. Lin Zhaoyu knows how to press oil that asks the sea's heart instead of taking from it. Find her.' The characters are neat and careful, as if written slowly by someone who expected to be read."
+  },
+  {
+    "id": "note_warden_oath",
+    "title": "The Warden's Oath-stone",
+    "site": "Northern Loading Docks",
+    "text": "Fragment of the oath carved on the Warden's plinth: 'I was cut from the ninth peak to hold one promise: the nine lamps shall burn and the sea shall ebb. If the lamps go dark, I shall guard the last flame until a keeper returns who carries both the oil and the right to light it. I shall not ask if the keeper is kind. I shall not ask if the keeper is wise. I shall ask only whether the lamp is fed.' The stone around the words is worn smooth by centuries of the Warden's hand."
+  },
+  {
+    "id": "note_jade_slip_river",
+    "title": "Ambient: Jade Slip of the Rill",
+    "site": "Passenger Platform",
+    "text": "A cool blue jade slip left on a bench at Pilgrim's Rest: 'When you walk the mountain, let your breath move like a rill: small, steady, and always finding the low way down. Do not force the channels open. Water does not break stone by anger but by turning up again each morning. This is the first lesson of Rill Opening, carved here by a pilgrim who had forgotten it.'"
+  },
+  {
+    "id": "note_jade_slip_dew",
+    "title": "Ambient: Jade Slip of the Dew",
+    "site": "Depot Ticket Yard",
+    "text": "A small pale slip passed hand to hand in Shardgate Market: 'At dawn, sit where the fog is thin and breathe out slowly, then in. Each drop of mist on a leaf holds a little spirit; let your body learn how to gather it as the leaf does, without grasping. Rarely does a Dew Gathering cultivator need more than patience and a quiet morning.'"
+  },
+  {
+    "id": "note_stele_mistsea",
+    "title": "Ambient: Stele of the Rising Mist",
+    "site": "East Freight Platform",
+    "text": "Weather-worn stele at Eastwind Shrine: 'Thirteen years ago the nine lamps went out and the Mistsea climbed a hand's width every season. Measure the old water marks below this writing: once travelers sat here above the clouds. We who keep the shrine do not ask when the sea will fall. We sweep the steps, light what lamps we have, and help those who climb higher. The mountain remembers how to stand above the water.'"
+  },
+  {
+    "id": "note_letter_herbalist",
+    "title": "Ambient: Lin's Note on Lamp-oil",
+    "site": "Freight Switchyard",
+    "text": "A torn corner of recipe paper pinned at the Old Weirs: 'Ordinary lamp-oil feeds on the flame and the flame feeds on the sea's heart. Living oil is different: press it with rill-mint and springwater, warm it over a low ember, and speak a word of thanks to the sea before you light it. The flame will be smaller, but it will ask instead of taking. Bring me Gloomcap Mushrooms and I will show you.' — Lin Zhaoyu"
+  },
+  {
+    "id": "note_letter_rival",
+    "title": "Ambient: Letter from Cranecliff Pavilion",
+    "site": "Dispatch Quarter",
+    "text": "Sealed with a crane crest, left on Tidewatch Terrace: 'To the Pavilion disciples on the lower peaks: the Hall's lanterns are old and their oil is spent, but their stone wards still listen to an oath. Find the words the Warden was made to keep before you climb the stair. We did not come to save the valleys. We came to own the fire that saves them, and I will not pretend otherwise. — Shu Yunqi'"
+  },
+  {
+    "id": "note_letter_trader",
+    "title": "Ambient: An Xiao's List",
+    "site": "Northern Loading Docks",
+    "text": "A folded list tucked under the lantern stair post, in a young trader's quick hand: 'Things the climbers always need: lamp-oil, springwater, Gloomcap Mushrooms, dry cloth, a spare wick, and somebody to sell it to them at a fair price. Things they forget: a second gourd, a warm coat, and that the fog takes the careless first. If you find this and I am not at Mistgrange, buy the oil from Lin and tell my aunt I went up the stair.'"
+  }
+]

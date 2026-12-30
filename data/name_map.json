@@ -1,0 +1,541 @@
+{
+  "items": {
+    "rebar_cudgel": {
+      "name": "Ironwood Cudgel",
+      "description": "A knot of spirit-hardened ironwood; plain, heavy and honest in the hand."
+    },
+    "rusty_machete": {
+      "name": "Patinated Cleaver",
+      "description": "A wide-bladed mountain cleaver, its edge clouded green from years of cutting brush and fog-herbs."
+    },
+    "cauterizing_torch_lance": {
+      "name": "Emberwick Lance",
+      "description": "A spear whose tip carries a slow-burning ember-wick that seals small wounds as it strikes."
+    },
+    "pipe_wrench_club": {
+      "name": "Bronze Bell-clapper",
+      "description": "A heavy bronze clapper from a fallen temple bell; swings like a mace and rings like a warning."
+    },
+    "glass_shard_spear": {
+      "name": "Mistglass Spear",
+      "description": "A long spear tipped with a splinter of mistglass that never clouds."
+    },
+    "radiator_axe": {
+      "name": "Tidefire Axe",
+      "description": "An axe with a banked ember in its cheek, warming the haft against the mountain chill."
+    },
+    "rail_spike_maul": {
+      "name": "Stair-spike Maul",
+      "description": "A great iron maul studded with old stair-bolts from the Lantern Stair."
+    },
+    "pipe_cleaver": {
+      "name": "Butcher's Cleaver",
+      "description": "A broad, ugly cleaver from a Mistgrange kitchen; still sharp enough for the trail."
+    },
+    "scavenger_tomahawk": {
+      "name": "Pathfinder Hatchet",
+      "description": "A light hatchet balanced for a quick throw or a quicker chop."
+    },
+    "rebar_trident": {
+      "name": "Three-tine Trident",
+      "description": "A foraged trident of twisted spirit-iron, good for keeping beasts at bay."
+    },
+    "junk_sledgehammer": {
+      "name": "Stonebreaker Sledge",
+      "description": "A quarry sledge from the lower terraces; its weight does most of the arguing."
+    },
+    "scrap_knife": {
+      "name": "Wick-knife",
+      "description": "A short blade every lamp-oil carrier keeps for trimming wicks and cutting cord."
+    },
+    "rusty_rapier": {
+      "name": "Tarnished Swiftblade",
+      "description": "A slim duelling blade, its guard worn smooth by a careful hand."
+    },
+    "salvaged_spear": {
+      "name": "Weir-hunter's Spear",
+      "description": "A sturdy spear left on the old weirs; its shaft is wrapped in oilcloth."
+    },
+    "improvised_hammer": {
+      "name": "Smith's Hand-hammer",
+      "description": "A small hammer from a village forge, thrown together but well balanced."
+    },
+    "tire_tread_vest": {
+      "name": "Lacquered Hide Vest",
+      "description": "A stiff vest of lacquered beast-hide, banded to turn a claw."
+    },
+    "lead_lined_poncho": {
+      "name": "Mist-warded Poncho",
+      "description": "A heavy waxed wrap lined with spirit-ore thread; fog beads and runs off it."
+    },
+    "road_sign_pauldrons": {
+      "name": "Terrace-plate Pauldrons",
+      "description": "Shoulder plates hammered from an old terrace signboard and studded with brass."
+    },
+    "kevlar_rag_coat": {
+      "name": "Woven Ward-coat",
+      "description": "A coat of layered hemp and spirit-silk strips, stitched with protective sigils."
+    },
+    "furnace_door_cuirass": {
+      "name": "Kiln-door Cuirass",
+      "description": "A breastplate made from a pill-kiln door, heat-darkened but nearly unbreakable."
+    },
+    "scrap_helmet": {
+      "name": "Smith's Helm",
+      "description": "A dented iron cap with a leather brow-guard; fits well enough."
+    },
+    "scrap_chestplate": {
+      "name": "Wardman's Chestplate",
+      "description": "A lamellar chest piece left by a Hall wardman, still bearing a faint wick-mark."
+    },
+    "scrap_armplates": {
+      "name": "Bronze Armplates",
+      "description": "Paired forearm guards of dark bronze, dented from blocking claws."
+    },
+    "scrap_gauntlets": {
+      "name": "Oil-tender's Gauntlets",
+      "description": "Thick leather gauntlets stained with lamp-oil; they grip well in the damp."
+    },
+    "scrap_coat": {
+      "name": "Travelling Coat",
+      "description": "A long grey mountain coat with deep inner pockets for herbs and shards."
+    },
+    "prying_crowbar": {
+      "name": "Iron Lever Bar",
+      "description": "A bent iron bar for shifting lids, stones and stubborn doors."
+    },
+    "bone_lockpick": {
+      "name": "Bone Pick Set",
+      "description": "A bundle of filed bone picks rolled in oilcloth; quiet and reliable."
+    },
+    "flickering_flashlight": {
+      "name": "Firefly Lantern",
+      "description": "A palm-sized paper lantern holding a trapped firefly spirit; its glow wavers but holds."
+    },
+    "signal_jammer": {
+      "name": "Tide-hush Charm",
+      "description": "A small inscribed charm that quiets spirit chimes and ward-bells nearby."
+    },
+    "salvaged_radio": {
+      "name": "Resonance Bowl",
+      "description": "A bronze sound-bowl on a wooden stand, keyed to carry a voice across a valley."
+    },
+    "scrap_saw": {
+      "name": "Iron-wood Saw",
+      "description": "A short saw for cutting timber and bone; the teeth are still keen."
+    },
+    "stagnant_water_jug": {
+      "name": "Still-water Gourd",
+      "description": "A clay gourd of flat mountain water; it slakes thirst but does little else."
+    },
+    "canned_mystery_meat": {
+      "name": "Pickled Beast-jar",
+      "description": "A sealed clay jar of pickled beast meat; tasty is a matter of opinion."
+    },
+    "pre_war_trauma_kit": {
+      "name": "Field-wound Kit",
+      "description": "An old herbalist's kit of needle, thread and styptic leaves for closing wounds."
+    },
+    "rust_filtered_rainwater": {
+      "name": "Mist-filtered Springwater",
+      "description": "Rain caught through a charcoal and spirit-salt filter; clean and cold."
+    },
+    "expired_iodine_tablets": {
+      "name": "Cloud-mint Tablets",
+      "description": "Faintly sweet pellets that cool the blood and settle a churning stomach."
+    },
+    "synth_stim_injector": {
+      "name": "Ember-sap Ampoule",
+      "description": "A glass ampoule of warming ember-sap, snapped under the tongue for a sudden burst of strength."
+    },
+    "murky_tincture": {
+      "name": "Herbal Tincture",
+      "description": "A cloudy brown tincture of bitter roots; restores a second wind."
+    },
+    "cave_scum_brew": {
+      "name": "Moss Tea",
+      "description": "A thin green brew steeped from cave moss; tastes of wet stone but revives."
+    },
+    "charred_radroach_jerky": {
+      "name": "Smoked Gloomcap Strips",
+      "description": "Chewy strips of smoked mushroom and mountain root; keeps for months."
+    },
+    "salvaged_saline_pouch": {
+      "name": "Salt-spring Pouch",
+      "description": "A waxed pouch of mineral brine, sipped slowly to restore the body's water."
+    },
+    "blighted_mushroom_cap": {
+      "name": "Gloomcap Mushroom",
+      "description": "A pale mushroom that grows in shrines where the mist pools; bitter, but lamp-oil and tonics need it."
+    },
+    "chalky_antacid_tin": {
+      "name": "Chalk-root Tin",
+      "description": "Chalky tablets of antacid root for a sour stomach after strange meals."
+    },
+    "irradiated_mutagen": {
+      "name": "Spirit-surge Draught",
+      "description": "A sharp, fizzing draught that pushes the spirit channels hard; potent and a little risky."
+    },
+    "preserved_rat_meat": {
+      "name": "Cured Hill-meat",
+      "description": "Salted strips of hill-hare meat wrapped in leaves; plain and filling."
+    },
+    "brackish_tea": {
+      "name": "Mountain Tea",
+      "description": "A humble cup of mountain tea; warms the chest and clears the head."
+    },
+    "bottle_cap_brew": {
+      "name": "Shard-Ale",
+      "description": "A clay cup of strong rice brew paid for with spirit shards; restores water and courage."
+    },
+    "amber_glow_tea": {
+      "name": "Emberleaf Tea",
+      "description": "A fragrant amber tea brewed from emberleaf; soothes the body and steadies breathing."
+    },
+    "stale_bread": {
+      "name": "Trail Bread",
+      "description": "A dense round of steamed bread, stale but filling."
+    },
+    "contaminated_soup": {
+      "name": "Cloudy Stew",
+      "description": "A thin stew of roots and peelings; safe enough, barely."
+    },
+    "radsafe_tablets": {
+      "name": "Mist-shield Tablets",
+      "description": "Tablets of grey spirit-salt that hold off the fog's ache for a while."
+    },
+    "twisted_scrap_metal": {
+      "name": "Spirit-touched Iron",
+      "description": "A twisted lump of iron that hums faintly when the fog rises."
+    },
+    "copper_wire_spool": {
+      "name": "Copper Spirit Wire",
+      "description": "A spool of fine copper wire used in lantern wicks and protective charms."
+    },
+    "scavenger_cloth_bundle": {
+      "name": "Trailcloth Bundle",
+      "description": "Strips of sturdy cloth, clean enough to bind a wound or patch a sleeve."
+    },
+    "box_of_screws": {
+      "name": "Box of Iron Pins",
+      "description": "A small box of nails and pins; the price of every repair on the mountain."
+    },
+    "duct_tape_roll": {
+      "name": "Spirit-resin Roll",
+      "description": "A sticky ribbon of resin-soaked cloth; mends torn leather and hasty bandages alike."
+    },
+    "broken_bottle_glass": {
+      "name": "Broken Glass Shards",
+      "description": "Jagged pieces of melted bottle-glass, sharp and easy to come by."
+    },
+    "rubber_tire_strip": {
+      "name": "Stretched Resin Strip",
+      "description": "A flexible strip of boiled tree resin, good for binding and slinging."
+    },
+    "cracked_geiger_counter": {
+      "name": "Cracked Fog-meter",
+      "description": "A brass dial that once ticked when the mist grew thick; its needle is stuck now."
+    },
+    "cracked_snow_globe": {
+      "name": "Cracked Mist-globe",
+      "description": "A glass orb holding a tiny mountain and a drifting wisp of fog; the water has leaked."
+    },
+    "melted_vinyl_record": {
+      "name": "Singed Song-disc",
+      "description": "A black wax disc of an old mountain ballad, its grooves warped by heat."
+    },
+    "pre_war_coffee_tin": {
+      "name": "Old Tea Tin",
+      "description": "A dented tin that once held dark roast leaves; it still smells faintly of them."
+    },
+    "tarnished_brass_candlestick": {
+      "name": "Tarnished Brass Lamp",
+      "description": "A small brass lamp for one wick; the tarnish doesn't stop it holding oil."
+    },
+    "bottle_cap_collection": {
+      "name": "Spirit Shard Pouch",
+      "description": "A pouch of carefully sorted spirit shards, the common currency of the Mistsea peaks."
+    },
+    "rusty_compass": {
+      "name": "Patinated Compass",
+      "description": "A brass compass whose needle wanders when the fog is near; still useful when it is clear."
+    },
+    "broken_watch": {
+      "name": "Stopped Timepiece",
+      "description": "A pocket watch that stopped at the hour the lanterns went out."
+    },
+    "scavengers_ticket": {
+      "name": "Mistgrange Token",
+      "description": "A stamped clay token good for one hot meal at a Mistgrange stall."
+    },
+    "rusty_spinner": {
+      "name": "Whirl-wood Toy",
+      "description": "A little carved spinner that hums as it turns; a child's toy, or a charm against restlessness."
+    },
+    "note_last_train_out": {
+      "name": "The Last Ferry Out",
+      "description": "A letter left at the landing about the last mist-ferry to leave before the lanterns went dark."
+    },
+    "note_track_warning_sign": {
+      "name": "Stair Warning Plaque",
+      "description": "A weathered plaque warning travellers to keep off the lantern stair at night."
+    },
+    "note_raider_toll_tally": {
+      "name": "Weir-wayfarer's Ledger",
+      "description": "A ledger of crossing fees paid by travellers who walked the old weirs."
+    },
+    "note_childs_drawing_caption": {
+      "name": "Child's Drawing of the Lanterns",
+      "description": "A charcoal drawing of nine bright lanterns on their peaks, with a caption in a child's hand."
+    },
+    "note_merchants_price_list": {
+      "name": "Mistgrange Price List",
+      "description": "A market list of fair prices for herbs, oil and shards."
+    },
+    "note_depot_closure_memo": {
+      "name": "Hall Closure Notice",
+      "description": "A terse notice that the lantern paths are closed and the Hall will not answer."
+    },
+    "note_last_will_and_canteen": {
+      "name": "Last Will and Gourd",
+      "description": "A dying traveller's will and the gourd of water left beside it."
+    },
+    "note_graffiti_on_track_sign": {
+      "name": "Chalk Mark on the Stair",
+      "description": "A chalk mark scratched on a stair post begging travellers not to light the lanterns."
+    },
+    "note_water_purifier_instructions": {
+      "name": "Spring-water Instructions",
+      "description": "A leaflet explaining how to filter mountain spring-water with charcoal and spirit-salt."
+    },
+    "note_map_fragment_hint": {
+      "name": "Map Fragment",
+      "description": "A torn corner of a mountain map showing a hidden way to the old weirs."
+    },
+    "note_shelter_diary_scrap": {
+      "name": "Shelter Diary Page",
+      "description": "A torn diary page from a traveller sheltering from the rising fog."
+    },
+    "note_raider_gate_rules": {
+      "name": "Weir-gate Rules",
+      "description": "A list of rules posted on the old weir gate."
+    },
+    "note_foremans_safety_notice": {
+      "name": "Keeper's Safety Notice",
+      "description": "A notice from a lamp-keeper warning of unsafe walkways and loose stones."
+    },
+    "note_scavengers_pickings_ledger": {
+      "name": "Gatherer's Ledger",
+      "description": "A herbalist's ledger of what was gathered, what was spent and what was owed."
+    },
+    "note_old_town_sign": {
+      "name": "Old Market Sign",
+      "description": "A faded sign from the market gate naming the old stalls."
+    }
+  },
+  "enemies": {
+    "rust_hound": {
+      "name": "Mistgaunt Hound",
+      "description": "A lean grey hound half-drunk on spirit fog; it hunts by scent and lunges out of the mist."
+    },
+    "sump_crawler": {
+      "name": "Oil-mire Crawler",
+      "description": "A low, many-legged beast that nests in oily sumps and wells, snapping at anything that moves."
+    },
+    "dust_reaver": {
+      "name": "Crag Reaver",
+      "description": "A rogue cultivator who robs travellers on the high passes, blade quick and temper short."
+    },
+    "scrap_slinger": {
+      "name": "Shard Slinger",
+      "description": "A bandit who hurls splinters of mistglass from a sling, keeping their distance."
+    },
+    "cinder_ghoul": {
+      "name": "Ember Husk",
+      "description": "A traveller lost in the fog whose body still smoulders from within; it attacks without thought."
+    },
+    "bloated_penitent": {
+      "name": "Fog-swollen",
+      "description": "A person drowned in the Mistsea and swollen with spirit fog, wandering the shrines in a daze."
+    },
+    "scrap_sentinel": {
+      "name": "Pillar Sentinel",
+      "description": "A stone construct left by the Lantern Hall to pace the terrace stairs and turn away intruders."
+    },
+    "rail_scarecrow": {
+      "name": "Cliff Scarecrow",
+      "description": "A tall wicker-and-plate ward-crow stuck on poles, flinging stone spines at passers-by."
+    },
+    "pangolin": {
+      "name": "Glazeback Pangolin",
+      "description": "A plodding beast whose glassy overlapping scales catch the light like frozen fog."
+    },
+    "heron": {
+      "name": "Lantern-craw Heron",
+      "description": "A tall grey heron with a lantern-like wattle that lures prey through the mist."
+    },
+    "abacus_adept": {
+      "name": "Abacus Adept",
+      "description": "A demonic cultivator who counts lives like beads, trading blood for borrowed power."
+    },
+    "stele_warden": {
+      "name": "Stele-warden",
+      "description": "A stone guardian carved with old oaths, awakened to protect the Hall's boundary markers."
+    },
+    "bell_warden": {
+      "name": "The Unstruck Bell",
+      "description": "The Hall's last stone guardian, carrying a great bell that never sounds; it guards the ninth lantern against everyone."
+    },
+    "sleeve_silk_weaver": {
+      "name": "Sleeve-silk Weaver",
+      "description": "A midnight-black spider whose abdomen glows with pale drifting veils of silk that blend into the fog."
+    },
+    "slagtusk": {
+      "name": "Slagtusk",
+      "description": "A massive boar plated in glossy obsidian armour, its snout smouldering with a faint ember."
+    },
+    "cairnback_mimic": {
+      "name": "Cairnback Mimic",
+      "description": "A jagged stone beast that subtly rearranges its facets to mirror the cliffs around it."
+    },
+    "thousandwick_motes": {
+      "name": "Thousand-Wick Motes",
+      "description": "Countless glowing motes swirling into a shifting vortex of pale light within the mist."
+    },
+    "petalgill_serpent": {
+      "name": "Petal-gill Serpent",
+      "description": "A long translucent serpent dotted with radiant lotus petals that open and close as it glides."
+    },
+    "cinderbill": {
+      "name": "Cinderbill",
+      "description": "A sleek vulture whose ash-grey feathers flicker with ember specks along its horned beak."
+    },
+    "rimebelly_toad": {
+      "name": "Rime-belly Toad",
+      "description": "A plump toad with a crystal-blue belly that breathes out a faint icy mist."
+    },
+    "stormknot_elder": {
+      "name": "Stormknot Elder",
+      "description": "A towering woody ent whose bark crackles with trapped storm spirit and leaves hum with static."
+    },
+    "mistsea_ray": {
+      "name": "Mistsea Ray Sovereign",
+      "description": "A vast manta-shaped beast gliding through the mist with whip tails hung with drowned stone lanterns; a Beast King of the Mistsea."
+    },
+    "hollow_antler_king": {
+      "name": "Hollow-Antler King",
+      "description": "A regal elk-like creature with antlers of pure ice that hovers silently over the peaks; a Beast King of the high mist."
+    }
+  },
+  "sites": {
+    "Depot Ticket Yard": "Shardgate Market",
+    "Passenger Platform": "Pilgrim's Rest",
+    "Dispatch Quarter": "Tidewatch Terrace",
+    "Freight Switchyard": "The Old Weirs",
+    "East Freight Platform": "Eastwind Shrine",
+    "Northern Loading Docks": "The Lantern Stair"
+  },
+  "herbs": {
+    "dew_grass": {
+      "name": "Dew Grass",
+      "description": "A silver-green grass that gathers dawn mist in its blades; the first herb a Dew Gathering cultivator learns to brew."
+    },
+    "rill_mint": {
+      "name": "Rill Mint",
+      "description": "A sharp-smelling mint growing beside running rills; it opens the breath channels and clears a foggy head."
+    },
+    "well_moss": {
+      "name": "Well Moss",
+      "description": "A cool blue moss lifted from the walls of deep springs; it steadies the spirit and thickens the blood."
+    },
+    "river_lotus": {
+      "name": "River Lotus",
+      "description": "A pale lotus rooted in fast mountain rivers; its seeds store years of flowing spirit energy."
+    },
+    "still_lily": {
+      "name": "Still-lake Lily",
+      "description": "A white lily that opens only on windless evenings over still lakes; it calms a restless spirit."
+    },
+    "cloud_vine": {
+      "name": "Cloud Vine",
+      "description": "A thread-thin vine that climbs into the low clouds; its sap lifts the body's energy upward."
+    },
+    "rain_orchid": {
+      "name": "Rain Orchid",
+      "description": "A small orchid that blooms when the first rain of the season falls; it gathers water spirit energy."
+    },
+    "thunder_root": {
+      "name": "Thunder Root",
+      "description": "A gnarled root found where lightning has struck the peaks; it carries a sharp, waking spark."
+    }
+  },
+  "pills": {
+    "wick_mending_pill": {
+      "name": "Wick-mending Pill",
+      "description": "A warming pill that knits small wounds and steadies a shaky breath; a lamp-oil carrier's first friend."
+    },
+    "rill_opening_pill": {
+      "name": "Rill-opening Pill",
+      "description": "A crisp green pill that opens the spirit channels like a rill breaking its first channel."
+    },
+    "deep_well_pill": {
+      "name": "Deep-well Pill",
+      "description": "A dense, dark pill that gathers spirit energy deep in the body and holds it there."
+    },
+    "river_forging_pill": {
+      "name": "River-forging Pill",
+      "description": "A strong tempered pill that forges the body's strength along the spirit channels."
+    },
+    "still_lake_pill": {
+      "name": "Still-lake Pill",
+      "description": "A clear pill that settles a turbulent spirit into a mirror-still calm."
+    },
+    "mist_clearing_pill": {
+      "name": "Mist-clearing Pill",
+      "description": "A bright menthol-cool pill that burns fog from the lungs and clears the mind."
+    },
+    "marrow_warming_pill": {
+      "name": "Marrow-warming Pill",
+      "description": "A slow, deep-strengthening pill that warms the marrow and steadies the bones."
+    },
+    "sky_step_pill": {
+      "name": "Sky-step Pill",
+      "description": "A rare, airy pill that lightens the body and gives a glimpse of the sky beyond the clouds."
+    }
+  },
+  "comprehension_word": "Insight",
+  "insights": {
+    "still_waters": {
+      "name": "Still Waters",
+      "description": "You understand that spirit energy, like water, grows clearest when it is allowed to settle."
+    },
+    "first_drop": {
+      "name": "The First Drop",
+      "description": "You grasp that every great river begins as a single drop of condensation on a leaf."
+    },
+    "deep_well": {
+      "name": "The Deep Well",
+      "description": "You feel how a deep well holds its water without spilling, and learn to store your breath the same way."
+    },
+    "forging_banks": {
+      "name": "Forging the Banks",
+      "description": "You see that a river shapes its own banks; your spirit channels grow stronger through steady use."
+    },
+    "mirror_lake": {
+      "name": "The Mirror Lake",
+      "description": "You understand that a still lake reflects the sky without trying; your mind learns to reflect without grasping."
+    },
+    "rising_cloud": {
+      "name": "Rising Cloud",
+      "description": "You sense the moment warm breath leaves the mountain and becomes a cloud above it."
+    },
+    "answered_rain": {
+      "name": "Answered Rain",
+      "description": "You learn that rain answers the calling of the clouds; your spirit begins to answer its own call."
+    },
+    "crossing_ford": {
+      "name": "Crossing the Ford",
+      "description": "You feel the thunder cross the ford and understand the courage it takes to step through the shock."
+    }
+  }
+}
