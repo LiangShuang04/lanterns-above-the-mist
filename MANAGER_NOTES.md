@@ -18,3 +18,5 @@
 ## Originality checked
 ARC Raiders drones/giants, Doom mecha zombies, System Shock maintenance bots, Fallout ghouls, Guns of Eschaton turntable train boss; names Line Gleaner/Ballast Tamper/Yardkeeper/Signal-Sick unused.
 ## Hub rule: token budget: high-level orders, read REPORT + test output, no polling, STATUS every ~90 min.
+- Hub 03:5x: merge integrate (bfa4892) into enemies before next READY (after M2 commit). Bark-drawn-twice bug given to coder A with M2.
+- Hub: M1 merged to main (872d90f). Manager docs stay out of main. M3 review bar: strong silhouettes, emissive tech parts, textured worn materials (graphics Materials helper).
