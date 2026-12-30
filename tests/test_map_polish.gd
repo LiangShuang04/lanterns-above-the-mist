@@ -175,7 +175,7 @@ func _run() -> void:
 	await _wait(0.06)
 	var ht := full.hovered_text()
 	var d3 := roundi(me_xz.call().distance_to(pin.pos))
-	check(ht.contains("Test Lookout") and ht.contains("Objective"), "hovering a marker names it and its type (%s)" % ht)
+	check(ht.contains("Test Lookout") and ht.contains(data.types["quest"].label), "hovering a marker names it and its type (%s)" % ht)
 	check(ht.contains("%d m" % d3), "the tooltip shows the distance from the player (%d m)" % d3)
 	check(full.tooltip.visible and full.tooltip_label.text == ht, "the tooltip panel is shown with the hover text")
 	check(full.hovered_text() == full._hover_at(s3 + Vector2(4, 3)), "near the icon still hovers it")
@@ -197,7 +197,7 @@ func _run() -> void:
 		await _wait(0.06)
 		var hs := full._hover_at(s_site)
 		var ds := roundi(me_xz.call().distance_to(site.pos))
-		check(hs.contains(site.label) and hs.contains("Site") and hs.contains("%d m" % ds), "hovering a site gives name, type and distance (%s)" % hs)
+		check(hs.contains(site.label) and hs.contains(data.types["site"].label) and hs.contains("%d m" % ds), "hovering a site gives name, type and distance (%s)" % hs)
 
 	# --- 4. loot clustering: stacked pickups share one counted icon
 	var item_id := str(Game.items().all_items()[0].id)
@@ -315,7 +315,7 @@ func _run() -> void:
 	check(full.ink._wp_dist == want_d, "the line carries the distance (%s)" % full.ink._wp_dist)
 	# hovering the waypoint names it too
 	var hw := full._hover_at(full.world_to_sheet(site.pos))
-	check(hw.contains(site.label) and hw.contains("Waypoint"), "hovering the waypoint tooltip names it (%s)" % hw)
+	check(hw.contains(site.label) and hw.contains(data.types["waypoint"].label), "hovering the waypoint tooltip names it (%s)" % hw)
 	# right-clicking the waypoint clears it
 	full.set_waypoint_at_screen(sp + Vector2(2, 1))
 	check(data.waypoint == null, "right-clicking the waypoint clears it")
