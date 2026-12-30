@@ -1,0 +1,77 @@
+{
+  "id": "abacus_adept",
+  "name": "Abacus Adept",
+  "faction": "raider",
+  "tier": 2,
+  "behaviour": "thrower",
+  "description": "A rogue cultivator who counts debts in lives, draped in layered ink robes trimmed with rust red and crowned by a wide conical veil hat. A huge bone abacus hovers gripped before them, its violet master bead flicking loose counting-beads at trespassers while a ring of spirit beads orbits its master.",
+  "health": 95,
+  "damage": 13,
+  "move_speed": 4.6,
+  "sight_range": 26,
+  "attack_range": 10.0,
+  "attack_cooldown": 2.4,
+  "windup": 1.0,
+  "pack_size": [1, 2],
+  "spawn": {
+    "groups": 2,
+    "where": ["ruin", "open"]
+  },
+  "body": {
+    "build": "abacus_adept",
+    "height": 1.85,
+    "color": "#241f28",
+    "accent": "#a8402a",
+    "features": [
+      "layered ink robes with rust-red trim, long split skirts and wide sleeves",
+      "wide conical veil hat with a ghost-veil drape and glowing amber eyes beneath",
+      "huge bone abacus held upright before the body, beads snug on five rods",
+      "glowing violet master bead set in the abacus deck beam",
+      "loose spirit beads of bone and jade orbiting the adept in a slow ring"
+    ]
+  },
+  "loot": [
+    {"id": "note_raider_toll_tally", "chance": 0.45, "count": [1, 1]},
+    {"id": "tarnished_brass_candlestick", "chance": 0.4, "count": [1, 2]},
+    {"id": "scavenger_cloth_bundle", "chance": 0.35, "count": [1, 2]},
+    {"id": "bottle_cap_collection", "chance": 0.2, "count": [1, 1]}
+  ],
+  "weak_point": {
+    "part": "weak_point",
+    "multiplier": 2.2,
+    "exposed": "after:bead_volley"
+  },
+  "attacks": [
+    {
+      "name": "bead_volley",
+      "windup": 0.9,
+      "active": 0.25,
+      "recover": 0.7,
+      "damage": 13,
+      "range": 10.0,
+      "telegraph": "The right sleeve sweeps up and loose beads leap off the abacus to orbit the raised hand while the amber crown bead flares; then a fan of counting-beads whistles out and lands where you were standing.",
+      "counter": "The orbiting beads are the tell: strafe as the fan flies, because the beads land where you stood. The volley bares the violet master bead for a few breaths while the adept counts the miss."
+    },
+    {
+      "name": "abacus_sweep",
+      "windup": 0.7,
+      "active": 0.2,
+      "recover": 0.8,
+      "damage": 18,
+      "range": 2.6,
+      "telegraph": "The adept wrenches the whole bone frame up on its gold hanging loop, the rails flashing violet, then hauls it across in a wide, humming arc.",
+      "counter": "The frame rises before it crosses: step inside the arc as it wrenches up and strike the glowing master bead while the abacus drags itself back level."
+    },
+    {
+      "name": "debt_mark",
+      "windup": 1.2,
+      "active": 0.6,
+      "recover": 1.0,
+      "damage": 15,
+      "range": 8.0,
+      "telegraph": "The adept plants the abacus and drags one bead down its rod; a violet ledger-ring etches itself outward across the ground from their feet, humming, before it flares and closes.",
+      "counter": "The ring crawls along the ground and cannot climb: hop the crest as it passes or break its line behind a ruin wall, then close in while the adept hauls the bead back up."
+    }
+  ],
+  "death_fx": "abacus_adept"
+}
