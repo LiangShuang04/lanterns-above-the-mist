@@ -1,0 +1,81 @@
+{
+  "id": "rimebelly_toad",
+  "name": "Rime-belly Toad",
+  "description": "A plump spirit toad that settles in the mud of spring banks and breathes out slow banks of icy rime. Its crystal-blue belly stores the cold of the deep spring water, and it will not move from the shallow nests it guards, no matter how close you walk.",
+  "faction": "beast",
+  "tier": 1,
+  "behaviour": "sentinel",
+  "element": "ice",
+  "weakness": "fire",
+  "quirk": "protects_young",
+  "health": 60,
+  "damage": 8,
+  "move_speed": 5,
+  "sight_range": 18,
+  "attack_range": 2.0,
+  "attack_cooldown": 2.0,
+  "windup": 0.7,
+  "pack_size": [2, 3],
+  "spawn": {
+    "groups": 2,
+    "where": ["ruin", "open"]
+  },
+  "body": {
+    "build": "rimebelly_toad",
+    "height": 0.75,
+    "color": "#6b8580",
+    "accent": "#8ccbe8",
+    "features": [
+      "mid-tone frosty blue-green-grey hide with icy rime patches on the flanks and nape",
+      "one plump squat body with the broad flat head merged into it, no neck seam",
+      "wide dark mouth line across the whole snout, gold eyes seated in raised bulges",
+      "big rounded crystal-blue belly swelling forward under the chin, sweating frost",
+      "thick folded hind legs with webbed feet flat on the ground, stout front struts",
+      "glowing rime sac under the chin, collared in stony beads"
+    ]
+  },
+  "loot": [
+    {"id": "preserved_rat_meat", "chance": 0.7, "count": [1, 2]},
+    {"id": "cracked_snow_globe", "chance": 0.3, "count": [1, 1]},
+    {"id": "murky_tincture", "chance": 0.25, "count": [1, 1]}
+  ],
+  "weak_point": {
+    "part": "weak_point",
+    "multiplier": 2.0,
+    "exposed": "after:icy_tongue"
+  },
+  "attacks": [
+    {
+      "name": "icy_tongue",
+      "windup": 0.7,
+      "active": 0.2,
+      "recover": 0.5,
+      "damage": 8,
+      "range": 4.6,
+      "telegraph": "Its throat sac flares cyan and the tongue glistens, freezing into a sharp icicle that arcs forward; a hiss of rime-mist pours off it.",
+      "counter": "The icicle travels dead straight: one sidestep as the sac flares leaves it shattering against the mud, and the sac hangs exposed through the recovery."
+    },
+    {
+      "name": "frost_leap",
+      "windup": 1.0,
+      "active": 0.3,
+      "recover": 0.7,
+      "damage": 12,
+      "range": 5.5,
+      "telegraph": "It squats low, belly brightening, venting plumes of rime, then hurls itself bodily forward; a frost ring marks where it will land.",
+      "counter": "The leap cannot turn mid-air: read the frost ring, walk out of it, and the toad needs a long moment on its forelegs before it can face you again."
+    },
+    {
+      "name": "rime_burst",
+      "windup": 1.2,
+      "active": 0.25,
+      "recover": 0.9,
+      "damage": 10,
+      "range": 3.2,
+      "telegraph": "Its whole body swells and the belly blazes icy blue, rime crystals standing up along its back as pressure builds under the warts.",
+      "counter": "The burst only reaches three metres: back out of the swelling ring and let it spend itself, then punish the panting recovery at the sac."
+    }
+  ],
+  "death_fx": "rimebelly_toad",
+  "king": false
+}
