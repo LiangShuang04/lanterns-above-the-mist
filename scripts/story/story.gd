@@ -10,6 +10,12 @@ const NOTES_PATH := "res://data/notes_story.json"
 const LANDMARKS_PATH := "res://data/landmarks.json"
 const NOTE_REACH := 2.4
 const NUDGE_MARGIN := 0.8
+const MAP_SYNC_EVERY := 0.25
+const NPC_MAP_TYPE := "note"
+const CLEAR_RADIUS := 1.0
+const CLEAR_FRONT := 3.0
+const FRONT_HEIGHTS := [0.9, 1.3, 1.7]
+const SEARCH_RADII := [0.0, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 8.0]
 
 static var _site_cache := {}
 
@@ -24,6 +30,10 @@ var _prompt_text := ""
 var _active_note: Dictionary = {}
 var _player: Node3D
 var _time := 0.0
+var _npcs: Array[Npc] = []
+var _map_data: Node
+var _map_marks := {}
+var _map_t := 0.0
 
 ## Adds a Story node to the world and returns it. Heavy work is deferred so spawn is cheap.
 static func spawn(w: Node3D, t: Terrain3D, r: Array[Rect2]) -> Node:
@@ -37,6 +47,11 @@ static func spawn(w: Node3D, t: Terrain3D, r: Array[Rect2]) -> Node:
 	return story
 
 func _populate() -> void:
+	if is_inside_tree():
+		# let the physics space pick up the world's ruin/rock colliders before placing NPCs
+		await get_tree().physics_frame
+	if not is_inside_tree():
+		return
 	ui = DialogueUI.new()
 	ui.name = "DialogueUI"
 	add_child(ui)
@@ -44,6 +59,7 @@ func _populate() -> void:
 	_spawn_dialogues()
 	_spawn_notes()
 	_build_prompt()
+	_sync_map_markers()
 
 static func _sites() -> Dictionary:
 	if not _site_cache.is_empty():
@@ -71,8 +87,72 @@ static func site_base(w: Node3D, site: String) -> Vector2:
 	var p := ruin.global_position
 	return Vector2(p.x, p.z)
 
+static func _is_terrain(w: Node3D, col: Variant) -> bool:
+	if col == null:
+		return false
+	var tn := w.get_node_or_null("Terrain") if w != null else null
+	if col == tn:
+		return true
+	if col is Terrain3D:
+		return true
+	if col is Node and tn != null and (col as Node).is_ancestor_of(tn):
+		return true
+	return false
+
+## Real-collision clearance check: nothing (ruin, rock, prop) within `radius` metres of
+## the spot, and a clear line `front` metres ahead (-Z, the NPC's default facing) at
+## three body heights. Terrain counts only on the front line (rising ground blocks it).
+static func clear_spot(w: Node3D, at: Vector3, radius := CLEAR_RADIUS, front := CLEAR_FRONT) -> Dictionary:
+	if w == null or not w.is_inside_tree():
+		return {"ok": true, "reason": "no world"}
+	var world3d := w.get_world_3d()
+	if world3d == null:
+		return {"ok": true, "reason": "no world"}
+	var space := world3d.direct_space_state
+	if space == null:
+		return {"ok": true, "reason": "no world"}
+	var sphere := SphereShape3D.new()
+	sphere.radius = radius
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = sphere
+	q.transform = Transform3D(Basis.IDENTITY, at + Vector3.UP * maxf(1.0, radius))
+	q.collision_mask = 0xFFFFFFFF
+	q.collide_with_bodies = true
+	q.collide_with_areas = false
+	for hit in space.intersect_shape(q, 64):
+		var col: Variant = hit.get("collider")
+		if _is_terrain(w, col):
+			continue
+		return {"ok": false, "reason": "near", "collider": col}
+	for h in FRONT_HEIGHTS:
+		var from := at + Vector3.UP * float(h)
+		var to := from + Vector3(0, 0, -1) * front
+		var rq := PhysicsRayQueryParameters3D.create(from, to)
+		rq.collision_mask = 0xFFFFFFFF
+		rq.collide_with_bodies = true
+		rq.collide_with_areas = false
+		var ray := space.intersect_ray(rq)
+		if not ray.is_empty():
+			return {"ok": false, "reason": "front", "collider": ray.get("collider")}
+	return {"ok": true, "reason": ""}
+
+static func _ground_y(t: Terrain3D, x: float, z: float) -> float:
+	if t != null and t.data != null:
+		return t.data.get_height(Vector3(x, 0.0, z))
+	return 0.0
+
+static func _ground_ok(t: Terrain3D, x: float, z: float) -> bool:
+	if t == null or t.data == null:
+		return true
+	var h0 := _ground_y(t, x, z)
+	for d in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
+		if absf(_ground_y(t, x + d.x, z + d.y) - h0) > 0.7:
+			return false
+	return true
+
 ## The world position for a dialogue's NPC: site's first ruin + offset, on the terrain,
-## nudged out of the ruin footprints.
+## on clear ground found by real physics checks (nothing within 1 m, clear line 3 m in
+## front), searching rings outwards from the preferred spot.
 static func placement(w: Node3D, t: Terrain3D, r: Array[Rect2], data: Dictionary) -> Vector3:
 	var base := Vector2.ZERO
 	var site: Variant = data.get("site", null)
@@ -81,11 +161,20 @@ static func placement(w: Node3D, t: Terrain3D, r: Array[Rect2], data: Dictionary
 	var off: Variant = data.get("offset", [0.0, 0.0])
 	if off is Array and (off as Array).size() >= 2:
 		base += Vector2(float(off[0]), float(off[1]))
-	var p := _nudge(base, r)
-	var y := 0.0
-	if t != null and t.data != null:
-		y = t.data.get_height(Vector3(p.x, 0.0, p.y))
-	return Vector3(p.x, y, p.y)
+	var p0 := _nudge(base, r)
+	var fallback := Vector3(p0.x, _ground_y(t, p0.x, p0.y), p0.y)
+	for radius in SEARCH_RADII:
+		var steps := 1 if float(radius) <= 0.0 else maxi(8, int(float(radius) * 8.0))
+		for k in steps:
+			var ang := float(k) * TAU / float(steps)
+			var c := p0 + Vector2(cos(ang), sin(ang)) * float(radius)
+			c = _nudge(c, r)
+			if not _ground_ok(t, c.x, c.y):
+				continue
+			var pos := Vector3(c.x, _ground_y(t, c.x, c.y), c.y)
+			if bool(clear_spot(w, pos).get("ok", true)):
+				return pos
+	return fallback
 
 static func _nudge(p: Vector2, r: Array[Rect2]) -> Vector2:
 	p.x = clampf(p.x, -56.0, 56.0)
@@ -127,16 +216,18 @@ func _spawn_dialogues() -> void:
 		var d := Dialogue.load_file("%s/%s" % [DIALOGUE_DIR, f])
 		if d.is_empty():
 			continue
-		place_npc(world, terrain, rects, d)
+		var npc := place_npc(world, terrain, rects, d)
+		_npcs.append(npc)
 
 static func place_npc(w: Node3D, t: Terrain3D, r: Array[Rect2], data: Dictionary) -> Npc:
 	var npc := Npc.new()
 	npc.setup(data)
+	var pos := placement(w, t, r, data)
 	var parent: Node = w.get_node_or_null("Story")
 	if parent == null:
 		parent = w
 	parent.add_child(npc)
-	npc.global_position = placement(w, t, r, data)
+	npc.global_position = pos
 	return npc
 
 func _spawn_notes() -> void:
@@ -267,10 +358,65 @@ func _note_available(entry: Dictionary) -> bool:
 		return false
 	return _in_front_of_camera(node.global_position)
 
+func _map_node() -> Node:
+	if world == null or not is_instance_valid(world):
+		return null
+	return world.get_node_or_null("MapData")
+
+func _clear_map_marks() -> void:
+	if _map_data != null and is_instance_valid(_map_data) and _map_data.has_method("remove_marker"):
+		for id in _map_marks:
+			var m: Variant = _map_marks[id]
+			if m != null and is_instance_valid(m):
+				_map_data.call("remove_marker", m)
+	_map_marks.clear()
+
+## Puts each NPC on the minimap and the full map through MapData's own public marker API
+## (data/map_markers.json has no npc type; "note" is the quiet diamond, priority 1, so it
+## never steals a waypoint snap from a site marker under the NPC).
+func _sync_map_markers() -> void:
+	var md := _map_node()
+	if md != _map_data:
+		_clear_map_marks()
+		_map_data = md
+	if _map_data == null or not is_instance_valid(_map_data):
+		return
+	if not _map_data.has_method("add_marker") or not _map_data.has_method("remove_marker"):
+		return
+	var alive := {}
+	for npc in _npcs:
+		if npc == null or not is_instance_valid(npc):
+			continue
+		var id := "npc:%s" % npc.npc_id
+		alive[id] = true
+		var sym := npc.marker_text()
+		var label := npc.display_name if sym == "" else "%s %s" % [npc.display_name, sym]
+		var at := npc.global_position
+		if _map_marks.has(id) and is_instance_valid(_map_marks[id]):
+			var m: Variant = _map_marks[id]
+			m.pos = Vector2(at.x, at.z)
+			m.label = label
+		else:
+			_map_marks[id] = _map_data.call("add_marker", NPC_MAP_TYPE, at, label, id)
+	for id in _map_marks.keys():
+		if alive.has(id):
+			continue
+		var m: Variant = _map_marks[id]
+		if m != null and is_instance_valid(m):
+			_map_data.call("remove_marker", m)
+		_map_marks.erase(id)
+
+func _exit_tree() -> void:
+	_clear_map_marks()
+
 func _process(delta: float) -> void:
 	if _player == null or not is_instance_valid(_player):
 		_player = _find_player()
 	_time += delta
+	_map_t += delta
+	if _map_t >= MAP_SYNC_EVERY:
+		_map_t = 0.0
+		_sync_map_markers()
 	for entry in _note_props:
 		var node: Node3D = entry.get("node")
 		if node == null or not is_instance_valid(node):
