@@ -15,6 +15,14 @@ const VIEWS := [
 	["high", 60.0, 50.0, "", 0],
 ]
 
+## Time-of-day views: name, hour, storm (0 = calm). Same camera as the start view so the
+## before/after compare. DayNight is paused and the hour set by hand for determinism.
+const TIME_VIEWS := [
+	["dusk", 19.2, 0.0],
+	["night", 23.5, 0.0],
+	["storm", 16.5, 1.0],
+]
+
 func _init() -> void:
 	var args := OS.get_cmdline_user_args()
 	var out_dir: String = args[0] if args.size() > 0 else "user://shots"
@@ -25,6 +33,11 @@ func _init() -> void:
 	await _frames(120)
 	var player: Node3D = main.get_node("Player")
 	var rig = main.get_node("Player/CameraRig")
+	var dn: Node = main.get_node_or_null("DayNight")
+	var weather: Node = main.get_node_or_null("Weather")
+	if dn and dn.has_method("set_hour"):
+		dn.paused = true                 # the five standard views stay at the opening hour
+		dn.set_hour(16.5)
 	for v in VIEWS:
 		var yaw: float = deg_to_rad(v[1])
 		if v[0] == "sun":
@@ -45,6 +58,22 @@ func _init() -> void:
 		var img := root.get_viewport().get_texture().get_image()
 		img.save_png("%s/%s_%s.png" % [out_dir, label, v[0]])
 		print("%-7s %s" % [v[0], _measure(img, player, main)])
+	for tv in TIME_VIEWS:
+		if dn:
+			dn.set_hour(tv[1])
+		if weather:
+			weather.force(tv[2])
+		rig.yaw = 0.0
+		rig.pitch = deg_to_rad(20.0)
+		await _frames(30)
+		var timg := root.get_viewport().get_texture().get_image()
+		timg.save_png("%s/%s_%s.png" % [out_dir, label, tv[0]])
+		print("%-7s %s" % [tv[0], _measure(timg, player, main)])
+	if weather:
+		weather.force(0.0)             # the fps number below compares with the calm baseline
+	if dn:
+		dn.set_hour(16.5)
+	await _frames(30)
 	var t0 := Time.get_ticks_usec()
 	await _frames(180)
 	print("fps     %.1f" % (180.0 / ((Time.get_ticks_usec() - t0) / 1e6)))

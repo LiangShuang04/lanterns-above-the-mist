@@ -7,94 +7,106 @@
       "priority": 5
     },
     "ruin": {
-      "label": "Ruin",
-      "glyph": "square",
+      "label": "Ancient Ruin",
+      "glyph": "ruin",
       "color": "#e6d8b5",
       "priority": 2
     },
     "site": {
-      "label": "Site",
-      "glyph": "diamond",
+      "label": "Shrine",
+      "glyph": "pagoda",
       "color": "#e8c16a",
       "priority": 3
     },
     "car": {
       "label": "Ruined Cart",
-      "glyph": "square",
+      "glyph": "cart",
       "color": "#cfc4b0",
       "priority": 2
     },
     "barrels": {
       "label": "Offering Jars",
-      "glyph": "drop",
+      "glyph": "jar",
       "color": "#ffb347",
       "priority": 2
     },
     "track": {
       "label": "Stair Path",
-      "glyph": "cross",
+      "glyph": "road",
       "color": "#d8d2c0",
       "priority": 3
     },
     "loot_common": {
-      "label": "Common Loot",
-      "glyph": "square",
-      "color": "#ffffff",
+      "label": "Spirit Herb",
+      "glyph": "herb",
+      "color": "#7ed957",
       "priority": 2
     },
     "loot_uncommon": {
-      "label": "Uncommon Loot",
-      "glyph": "diamond",
-      "color": "#5ee06a",
+      "label": "Spirit Stone",
+      "glyph": "crystal",
+      "color": "#4f9fe8",
       "priority": 2
     },
     "loot_rare": {
-      "label": "Rare Loot",
+      "label": "Treasure",
       "glyph": "star",
       "color": "#9b7bff",
       "priority": 2
     },
     "note": {
       "label": "Note",
-      "glyph": "diamond",
+      "glyph": "scroll",
       "color": "#ffe9a8",
       "priority": 1
     },
     "enemy": {
-      "label": "Enemy",
-      "glyph": "skull",
+      "label": "Spirit Beast",
+      "glyph": "beast",
       "color": "#ff3b30",
       "priority": 3
     },
     "elite": {
-      "label": "Elite",
-      "glyph": "skull",
+      "label": "Demonic Cultivator",
+      "glyph": "demon",
       "color": "#ff5a1f",
       "priority": 4
     },
     "quest": {
-      "label": "Objective",
-      "glyph": "star",
+      "label": "Quest",
+      "glyph": "exclaim",
       "color": "#ffd23f",
       "priority": 5
     },
     "workbench": {
-      "label": "Workbench",
-      "glyph": "gear",
-      "color": "#c9d6dd",
+      "label": "Alchemy Furnace",
+      "glyph": "cauldron",
+      "color": "#ff9a3c",
       "priority": 1
     },
     "campfire": {
-      "label": "Campfire",
-      "glyph": "flame",
-      "color": "#ff9a3c",
+      "label": "Meditation Spot",
+      "glyph": "lotus",
+      "color": "#f29ac2",
       "priority": 2
     },
     "death": {
-      "label": "Grave",
-      "glyph": "cross",
+      "label": "Fallen",
+      "glyph": "stele",
       "color": "#d0c0b0",
       "priority": 1
+    },
+    "camp": {
+      "label": "Sect Camp",
+      "glyph": "tent",
+      "color": "#ff5470",
+      "priority": 4
+    },
+    "waypoint": {
+      "label": "Waypoint",
+      "glyph": "pin",
+      "color": "#3fe8a8",
+      "priority": 5
     }
   },
   "legend_title": "Mistsea Legend",

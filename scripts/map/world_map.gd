@@ -846,6 +846,11 @@ func _refresh_fog() -> void:
 	fog_tex.update(fog_img)
 
 
+## The marker type a marker draws as: the player's waypoint is the pin, not the quest "!".
+static func marker_type(d: MapData, m: MapData.Mark) -> String:
+	return "waypoint" if (m == d.waypoint or m.id == "waypoint") else m.type
+
+
 ## Everything inked on the sheet (redrawn while the map is open; the game is paused then).
 class WorldMapInk extends Control:
 	const K_REGION := 0
@@ -1091,11 +1096,12 @@ class WorldMapInk extends Control:
 		for m in d.extra:
 			var w := MinimapMarksLive.at(m)
 			var at := map.world_to_sheet(w)
+			var t := WorldMap.marker_type(d, m)
 			var r := glyph_r * 1.2
 			_add_icon(at, r)
-			var is_wp := m == d.waypoint
-			var tl := "Waypoint" if is_wp else _type_label(d, m.type)
-			_add_hover(m.label if m.label != "" else tl, tl, w, at, r, _type_prio(d, m.type), is_wp)
+			var is_wp := t == "waypoint"
+			var tl := _type_label(d, t)
+			_add_hover(m.label if m.label != "" else tl, tl, w, at, r, _type_prio(d, t), is_wp)
 		# 5) enemies shown on the map
 		for e in d.enemies:
 			if is_instance_valid(e) and d.enemy_shown(e, me_xz):
@@ -1435,7 +1441,7 @@ class WorldMapInk extends Control:
 		for m in d.dynamic:
 			_mark_glyph(m.type, MinimapMarksLive.at(m), glyph_r * (1.2 if m.type == "quest" else 0.9))
 		for m in d.extra:
-			_mark_glyph(m.type, MinimapMarksLive.at(m), glyph_r * 1.2)
+			_mark_glyph(WorldMap.marker_type(d, m), MinimapMarksLive.at(m), glyph_r * 1.2)
 		for i in _l_text.size():
 			if _l_kind[i] == K_MARK:
 				draw_string_outline(serif, _l_at[i], _l_text[i], HORIZONTAL_ALIGNMENT_LEFT, -1, _l_size[i], 5, Color(0.95, 0.92, 0.84, 0.88))
@@ -1488,6 +1494,10 @@ class WorldMapInk extends Control:
 		var d := map.data
 		var at := map.world_to_sheet(w)
 		var col := MapArt.color_of(d, type)
+		if type == "sense":
+			# a soft brushed jade stain under the temporary sense mark
+			draw_circle(at, r + 2.0, Color(0.27, 0.62, 0.52, 0.15))
+			draw_arc(at, r + 2.6, 0.0, TAU, 20, Color(0.20, 0.52, 0.44, 0.5), 1.0, true)
 		if type == "quest":
 			var p := fmod(_t * 0.8, 1.0)
 			draw_arc(at, r + 3.0 + p * 10.0, 0.0, TAU, 28, Color(col.darkened(0.3), 0.7 * (1.0 - p)), 2.0, true)

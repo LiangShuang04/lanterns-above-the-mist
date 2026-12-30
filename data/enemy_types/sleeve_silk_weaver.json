@@ -1,0 +1,80 @@
+{
+  "id": "sleeve_silk_weaver",
+  "name": "Sleeve-Silk Weaver",
+  "faction": "beast",
+  "tier": 1,
+  "behaviour": "ambusher",
+  "description": "A midnight-black spirit beast that waits in the fog at the bamboo forest's edge, its abdomen trailing pale veils of spirit silk that blur it into the mist. It drops from its anchor threads fangs-first, and when cornered it arches to unfurl a snaring net from the jade silk-core at its rear.",
+  "element": "wood",
+  "weakness": "fire",
+  "movement": "silk_drop",
+  "quirk": "ambush",
+  "health": 60,
+  "damage": 8,
+  "move_speed": 7,
+  "sight_range": 16,
+  "attack_range": 2.4,
+  "attack_cooldown": 1.5,
+  "windup": 0.6,
+  "pack_size": [1, 1],
+  "spawn": {
+    "groups": 3,
+    "where": ["ruin", "open"]
+  },
+  "body": {
+    "build": "sleeve_silk_weaver",
+    "height": 0.65,
+    "color": "#10151a",
+    "accent": "#bfe8d2",
+    "features": [
+      "midnight-black carapace with a faint wet sheen",
+      "pale jade veils of spirit silk drifting off the abdomen",
+      "eight high-arched legs ending in bone claws",
+      "ten pale-jade eyes catching light in the fog",
+      "a jade silk-core glowing at the rear ventral spinnerets"
+    ]
+  },
+  "loot": [
+    {"id": "scavenger_cloth_bundle", "chance": 1.0, "count": [1, 3]},
+    {"id": "copper_wire_spool", "chance": 0.45, "count": [1, 2]},
+    {"id": "duct_tape_roll", "chance": 0.2, "count": [1, 1]}
+  ],
+  "weak_point": {
+    "part": "weak_point",
+    "multiplier": 2.0,
+    "exposed": "after:veil_snare"
+  },
+  "attacks": [
+    {
+      "name": "veil_snare",
+      "windup": 1.2,
+      "active": 0.25,
+      "recover": 1.0,
+      "damage": 10,
+      "range": 6.0,
+      "telegraph": "The spider arches its back until the veils over its abdomen pull taut, and a wide net of pale silk unfurls across the ground, shimmering jade for a heartbeat before it tightens.",
+      "counter": "Strike the shimmering silk with fire before it tightens — flame is the weaver's bane — or step clear of the net's rim while it is still slack; the arched back leaves the silk-core bare for a heavy blow."
+    },
+    {
+      "name": "silk_drop",
+      "windup": 0.9,
+      "active": 0.3,
+      "recover": 0.8,
+      "damage": 14,
+      "range": 3.5,
+      "telegraph": "An anchor thread above swings taut and the weaver drops fangs-first along it, aiming for the exact spot where you were standing a breath ago.",
+      "counter": "Watch the swinging thread, not the spider: sidestep the instant it lands, then punish the tangle — its legs are busy and the silk-core is open while it reels itself back up."
+    },
+    {
+      "name": "fang_lash",
+      "windup": 0.45,
+      "active": 0.15,
+      "recover": 0.5,
+      "damage": 8,
+      "range": 2.2,
+      "telegraph": "The weaver flattens its body, its ten jade eyes flare pale, and its black fangs slide free of the chelicerae with a dry click.",
+      "counter": "A fast lunge with little warning: back one step out of the fangs' arc, or parry the strike and cut at the leg groups before the weaver resets its stance."
+    }
+  ],
+  "death_fx": "sleeve_silk_weaver"
+}
