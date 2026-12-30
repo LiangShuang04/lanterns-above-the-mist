@@ -82,9 +82,10 @@
     {
       "id": "patrol_switchyard",
       "kind": "patrol",
-      "danger": 1,
-      "route": [[24, -14], [30, -16], [22, -26], [16, -20]],
-      "members": [{"enemy": "dust_reaver", "count": 2}]
+      "danger": 0,
+      "safe_dist": 24,
+      "route": [[20, -18], [26, -20], [22, -28], [16, -24]],
+      "members": [{"enemy": "rust_hound", "count": 2}]
     },
     {
       "id": "patrol_outer_loop",

@@ -40,3 +40,11 @@ static func install(world: Node3D) -> void:
 				var node: Node = script.new()
 				if node:
 					world.add_child(node)
+	var objective_path := "res://scripts/gameplay/objective_line.gd"
+	if ResourceLoader.exists(objective_path):
+		var objective_script: Script = load(objective_path)
+		if objective_script:
+			var objective: Node = objective_script.new()
+			if objective:
+				objective.name = "ObjectiveLine"
+				world.add_child(objective)

@@ -237,19 +237,38 @@ func _run() -> void:
 	check(missing.is_empty() and by_uid.has(killed_uid) == false, "Every member spawns under Encounters with its uid (%d spawned), killed uid '%s' not respawned" % [expected.size(), killed_uid])
 	check(parent_ok and ground_ok and ruin_ok, "Members live under World/Enemies, on the ground, outside ruin rects (parent %s, ground %s, ruin %s)" % [parent_ok, ground_ok, ruin_ok])
 	check(hidden_ok, "Ambush members start hidden underground, invisible and disabled")
-	# safe start: every encounter member, cache and patrol waypoint we own is >= 40 m
-	# from the start point, and none of them has engaged before the player moves
+	# safe start: the dedicated first patrol (safe_dist < 40) stands a little beyond the
+	# terrace with two weak tier-1 members; every other member, cache and waypoint is
+	# >= 40 m from the start, and nothing here has engaged before the player moves
 	var closest_member := 999.0
 	var closest_uid := ""
 	var members_far := true
+	var early_members := 0
+	var early_members_ok := true
 	var engaged := []
+	var enc_by_id := {}
+	for entry: Dictionary in encs:
+		enc_by_id[str(entry.id)] = entry
 	for uid in expected:
 		var e: Node3D = by_uid[uid]
 		var d := Vector2(e.global_position.x, e.global_position.z).length()
 		if d < closest_member:
 			closest_member = d
 			closest_uid = uid
-		if d < 40.0:
+		var enc_id := ""
+		for key in enc_by_id:
+			if uid.begins_with(str(key) + "#"):
+				enc_id = str(key)
+				break
+		var need := 40.0
+		if enc_by_id.has(enc_id):
+			need = float((enc_by_id[enc_id] as Dictionary).get("safe_dist", 40.0))
+		if need < 40.0:
+			early_members += 1
+			var ed: Variant = e.get("data")
+			var tier := int((ed as Dictionary).get("tier", 9)) if ed is Dictionary else 9
+			early_members_ok = early_members_ok and d >= need and d < 40.0 and tier == 1
+		elif d < 40.0:
 			members_far = false
 		var st := str(e.get("state"))
 		if st in ["alert", "chase", "attack", "windup", "recover"]:
@@ -258,17 +277,19 @@ func _run() -> void:
 	var closest_wp := 999.0
 	for entry: Dictionary in encs:
 		if str(entry.kind) == "patrol":
+			var need := float(entry.get("safe_dist", 40.0))
 			for wp: Vector3 in enc.records[str(entry.id)].route:
 				var wd := Vector2(wp.x, wp.z).length()
 				closest_wp = minf(closest_wp, wd)
-				if wd < 40.0:
+				if wd < need or (need >= 40.0 and wd < 40.0):
 					waypoints_far = false
 	var caches_far := true
 	for id in enc.caches:
 		var c: Node3D = enc.caches[id]
 		if Vector2(c.global_position.x, c.global_position.z).length() < 40.0:
 			caches_far = false
-	check(members_far and waypoints_far and caches_far, "Safe start: every encounter member (closest %s@%.1f), cache and patrol waypoint (closest %.1f) is >= 40 m from start" % [closest_uid, closest_member, closest_wp])
+	check(early_members == 2 and early_members_ok, "First pack: two tier-1 members of the early patrol stand within the safe start band (%d members, ok %s)" % [early_members, str(early_members_ok)])
+	check(members_far and waypoints_far and caches_far, "Safe start: every other encounter member (closest overall %s@%.1f), cache and patrol waypoint (closest %.1f) is >= 40 m from start" % [closest_uid, closest_member, closest_wp])
 	check(engaged.is_empty(), "Safe start: no encounter enemy has engaged before the player moves %s" % str(engaged))
 	var dread_enemy: Node = by_uid.get("dread_penitents_dock#0")
 	check(dread_enemy != null and not (dread_enemy.elite as Dictionary).is_empty() and dread_enemy.enemy_id == "bloated_penitent", "Dread site spawns a forced-elite bloated_penitent")
