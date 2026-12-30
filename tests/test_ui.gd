@@ -414,7 +414,7 @@ func _run() -> void:
 	journal.selected = "_t_npc"
 	journal.visible = true
 	journal.refresh()
-	check(QuestLog.status("_t_npc").state == "active" and QuestLog.giver_line("_t_npc") == "FROM A SURVIVOR" and journal.giver.text == "FROM A SURVIVOR" and "npc" not in journal.giver.text.to_lower(), "Journal: giver 'npc' shows as '%s'" % journal.giver.text)
+	check(QuestLog.status("_t_npc").state == "active" and QuestLog.giver_line("_t_npc") == "FROM A KEEPER" and journal.giver.text == "FROM A KEEPER" and "npc" not in journal.giver.text.to_lower(), "Journal: giver 'npc' shows as '%s'" % journal.giver.text)
 	rq.active.erase("_t_npc")
 	QuestLog._defs.erase("_t_npc")
 	QuestLog._order.erase("_t_npc")
@@ -428,7 +428,7 @@ func _run() -> void:
 	check(not main.has_node("Loading"), "Loading overlay has faded away")
 	vitals.damage(1000.0)
 	await seconds(DeathScreen.DELAY + 0.3)
-	check(death.visible and UiTheme.lines("death_messages").has(death.message.text), "Death screen on died: '%s'" % death.message.text)
+	check(death.visible and death.title.text == "FALLEN" and DeathScreen.FALLEN_LINES.has(death.message.text), "Death screen on died: '%s' / '%s'" % [death.title.text, death.message.text])
 	_key(KEY_P)
 	await process_frame
 	check(not paused and not pause.visible, "No pause over the death screen")
