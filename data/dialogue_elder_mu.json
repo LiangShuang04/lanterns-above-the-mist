@@ -1,0 +1,220 @@
+{
+  "npc": "elder_mu",
+  "name": "Elder Mu",
+  "title": "Last Lamp-keeper of the Lantern Hall",
+  "site": "Shardgate Market",
+  "offset": [-5.0, 4.0],
+  "look": {"tint": [0.72, 0.64, 0.52], "hat": "hood", "prop": "lantern"},
+  "start": [
+    {"if": {"quest_done": "q_main_unstruck_bell"}, "node": "ending"},
+    {"if": {"quest_active": "q_main_unstruck_bell", "not_flag": "talk_elder_mu_warden_oath"}, "node": "warden_oath"},
+    {"if": {"quest_active": "q_main_unstruck_bell"}, "node": "warden_watch"},
+    {"if": {"quest_done": "q_main_weirs", "quest_not_started": "q_main_unstruck_bell"}, "node": "offer_bell"},
+    {"if": {"quest_active": "q_main_weirs"}, "node": "weirs_watch"},
+    {"if": {"quest_done": "q_main_crane_wager", "quest_not_started": "q_main_weirs"}, "node": "offer_weirs"},
+    {"if": {"quest_done": "q_main_quiet_tide", "quest_not_started": "q_main_crane_wager"}, "node": "go_to_shu"},
+    {"if": {"quest_active": "q_main_quiet_tide"}, "node": "quiet_watch"},
+    {"if": {"quest_done": "q_main_oil_round", "quest_not_started": "q_main_quiet_tide"}, "node": "offer_quiet"},
+    {"if": {"quest_done": "q_main_cold_wick", "quest_not_started": "q_main_oil_round"}, "node": "go_to_lin"},
+    {"if": {"quest_active": "q_main_cold_wick"}, "node": "cold_wick_watch"},
+    {"if": {"quest_not_started": "q_main_cold_wick"}, "node": "offer_cold"},
+    {"node": "idle"}
+  ],
+  "nodes": {
+    "offer_cold": {
+      "do": [{"start_quest": "q_main_cold_wick"}, {"flag": "talk_elder_mu_cold_wick"}],
+      "lines": [
+        {"speaker": "npc", "text": "The lanterns are tired people, and their wicks have been cold thirteen years. I kept one flask of oil for a keeper worth the carrying."},
+        {"speaker": "npc", "text": "Take it down to Shardgate Market. Gather four Gloomcap Mushrooms along the way. Lin Zhaoyu will know how to press them into oil that does not hurt the sea."},
+        {"speaker": "player", "text": "You are giving me the Hall's last flask?"},
+        {"speaker": "npc", "text": "I am lending it to your hands. The flask is older than both of us and has waited long enough."}
+      ],
+      "choices": [
+        {"text": "I'll carry the flask.", "next": "cold_wick_accept"},
+        {"text": "Why choose me?", "next": "cold_wick_why"},
+        {"text": "Not yet.", "next": null}
+      ]
+    },
+    "cold_wick_accept": {
+      "lines": [
+        {"speaker": "npc", "text": "Go gently. Shardgate is at the old ticket terrace, and Lin's hut stands where tickets were once counted."}
+      ],
+      "choices": [
+        {"text": "I'll be back.", "next": null}
+      ]
+    },
+    "cold_wick_why": {
+      "lines": [
+        {"speaker": "npc", "text": "Because you carried oil before and no one thought you worth a blade. That is not a small thing. The lanterns remember hands, not titles."}
+      ],
+      "choices": [
+        {"text": "Then I'll take it.", "next": "cold_wick_accept"},
+        {"text": "Not yet.", "next": null}
+      ]
+    },
+    "cold_wick_watch": {
+      "lines": [
+        {"speaker": "npc", "text": "Four Gloomcaps, and Lin's kettle is always on. The market still stands at the old ticket terrace."}
+      ],
+      "choices": [
+        {"text": "I'm on my way.", "next": null}
+      ]
+    },
+    "go_to_lin": {
+      "lines": [
+        {"speaker": "npc", "text": "The flask is at Shardgate now. Ask Lin how to press living oil. I will wait here and listen to the fog."}
+      ],
+      "choices": [
+        {"text": "I'll find Lin.", "next": null}
+      ]
+    },
+    "offer_quiet": {
+      "do": [{"start_quest": "q_main_quiet_tide"}, {"flag": "talk_elder_mu_quenchers"}],
+      "lines": [
+        {"speaker": "npc", "text": "You have light enough for eight lamps. Now I must tell you who put them out."},
+        {"speaker": "npc", "text": "The Quiet Tide. Lamp-tenders, herb-wives, people I knew. They believed the lanterns were drinking the Mistsea's heart, so they came on the Long Night with cold oil and quenched eight flames before the Warden woke."},
+        {"speaker": "player", "text": "They destroyed the Hall."},
+        {"speaker": "npc", "text": "The Hall and the Tide destroyed each other in one night. Their ledger waits on Tidewatch Terrace. Read it, and drive the hounds from the stones. Then tell me what you think."}
+      ],
+      "choices": [
+        {"text": "They were wrong.", "next": "quiet_answer_wrong"},
+        {"text": "Were they?", "next": "quiet_answer_ask"},
+        {"text": "I'll find the truth.", "next": "quiet_go"}
+      ]
+    },
+    "quiet_answer_wrong": {
+      "lines": [
+        {"speaker": "npc", "text": "Wrong or right is a long argument, and the fog listens to neither. Read their ledger at Tidewatch Terrace first. The Mistgaunt Hounds have made a den of the stones."}
+      ],
+      "choices": [
+        {"text": "I'll go to Tidewatch.", "next": null}
+      ]
+    },
+    "quiet_answer_ask": {
+      "lines": [
+        {"speaker": "npc", "text": "I ask it every night. Perhaps the ledger answers better than I can. Tidewatch Terrace keeps the old watchtower, under the cupola wall."}
+      ],
+      "choices": [
+        {"text": "I'll see for myself.", "next": null}
+      ]
+    },
+    "quiet_go": {
+      "lines": [
+        {"speaker": "npc", "text": "Tidewatch Terrace, on the old watchtower terrace. Read the ledger, and clear the Mistgaunt Hounds from the terrace. They have waited there too long."}
+      ],
+      "choices": [
+        {"text": "I'll go.", "next": null}
+      ]
+    },
+    "quiet_watch": {
+      "lines": [
+        {"speaker": "npc", "text": "The ledger waits on Tidewatch Terrace. Read it before you judge them. Judging is easy; reading is work."}
+      ],
+      "choices": [
+        {"text": "I'll read it.", "next": null}
+      ]
+    },
+    "go_to_shu": {
+      "lines": [
+        {"speaker": "npc", "text": "The Quiet Tide have spoken through their ledger. Now the Cranecliff disciple wants to be heard. Shu Yunqi waits on Tidewatch Terrace. Hear what the crane offers, and what it asks."}
+      ],
+      "choices": [
+        {"text": "I'll speak with Shu.", "next": null}
+      ]
+    },
+    "offer_weirs": {
+      "do": [{"start_quest": "q_main_weirs"}],
+      "lines": [
+        {"speaker": "npc", "text": "Shu will point you at the high pass. Beyond it the Old Weirs must be crossed, and the Hall's old wards still keep their watch."},
+        {"speaker": "npc", "text": "Pillar Sentinels on the weirs, Cliff Scarecrows at Eastwind Shrine. They will not know your face. Walk carefully, and let the fog do its worst."}
+      ],
+      "choices": [
+        {"text": "I'll cross the weirs.", "next": null},
+        {"text": "What are the sentinels?", "next": "weirs_ask"}
+      ]
+    },
+    "weirs_ask": {
+      "lines": [
+        {"speaker": "npc", "text": "Stone wards carved with the Hall's oath marks. They obey the last order given and cannot hear a new one. Put them to rest, gently if the mountain allows it."}
+      ],
+      "choices": [
+        {"text": "I'll see it done.", "next": null}
+      ]
+    },
+    "weirs_watch": {
+      "lines": [
+        {"speaker": "npc", "text": "The Old Weirs stand where the old weir-gate does. Eastwind Shrine is out on the east terrace. The sentinels and scarecrows there have waited thirteen years for someone to relieve them."}
+      ],
+      "choices": [
+        {"text": "I'm going.", "next": null}
+      ]
+    },
+    "offer_bell": {
+      "do": [{"start_quest": "q_main_unstruck_bell"}],
+      "lines": [
+        {"speaker": "npc", "text": "So the weirs are open. Then only the Lantern Stair remains."},
+        {"speaker": "npc", "text": "At the top stands the Hall's Warden, The Unstruck Bell. It keeps an oath I once swore beside. It will not hear reason. Perhaps it can hear a new oath, spoken by a keeper who carries oil and right together."}
+      ],
+      "choices": [
+        {"text": "How do I pass it?", "next": "bell_ask"},
+        {"text": "I'll climb.", "next": null}
+      ]
+    },
+    "bell_ask": {
+      "lines": [
+        {"speaker": "npc", "text": "Climb first to the Lantern Stair at the north edge of the mountain. When your lungs burn and the fog thins, come back and let me speak the old oath with you. Then go up to the ninth lantern and face what keeps it."}
+      ],
+      "choices": [
+        {"text": "I'll return.", "next": null}
+      ]
+    },
+    "warden_oath": {
+      "do": [{"flag": "talk_elder_mu_warden_oath"}, {"spawn_boss": ["bell_warden", "The Lantern Stair"]}],
+      "lines": [
+        {"speaker": "npc", "text": "Kneel, or stand, as you like. The oath does not care for posture."},
+        {"speaker": "npc", "text": "Hear it: I was cut from the ninth peak to hold one promise. The nine lamps shall burn and the sea shall ebb. If the lamps go dark, I shall guard the last flame until a keeper returns who carries both the oil and the right to light it."},
+        {"speaker": "npc", "text": "The Warden does not ask if the keeper is kind. It asks only whether the lamp is fed. Your oil is living oil. Your right is the Hall's last anointing. I have sent word up the Stair; the Warden has stirred."}
+      ],
+      "choices": [
+        {"text": "I'll face the Unstruck Bell.", "next": null},
+        {"text": "And if it still refuses?", "next": "warden_refuse"}
+      ]
+    },
+    "warden_refuse": {
+      "lines": [
+        {"speaker": "npc", "text": "Then it will ring, and the fog will answer. Better a bell that finally sounds than a stair no one climbs. Go, child. I will keep a wick lit for you."}
+      ],
+      "choices": [
+        {"text": "I'll go up.", "next": null}
+      ]
+    },
+    "warden_watch": {
+      "lines": [
+        {"speaker": "npc", "text": "The Lantern Stair is at the north edge of the mountain, and the Warden is awake. Carry the living oil high and do not stop for the bell."}
+      ],
+      "choices": [
+        {"text": "I'm climbing.", "next": null}
+      ]
+    },
+    "ending": {
+      "lines": [
+        {"speaker": "npc", "text": "The bell was silent at the end. I thought I would hear it in my sleep for the rest of my days, and now there is nothing to hear. Only fog, breathing out."},
+        {"speaker": "npc", "text": "Nine lanterns, and a keeper who was thought worth no blade. The valleys will wake to a lower sea. You gave them back their breath, and you gave the lanterns back their rest."},
+        {"speaker": "player", "text": "What happens now?"},
+        {"speaker": "npc", "text": "Now we keep them lit. Not with some dead keeper's oil, but with Lin's living oil, and hands that know when to let a flame rest. Sit with me a while. Then go down and tell the market the fog is falling."}
+      ],
+      "choices": [
+        {"text": "I'll tell them.", "next": null},
+        {"text": "I'll sit a while.", "next": null}
+      ]
+    },
+    "idle": {
+      "lines": [
+        {"speaker": "npc", "text": "The fog is patient and so am I. Walk softly, and come back when you have something worth telling the lanterns."}
+      ],
+      "choices": [
+        {"text": "I'll return.", "next": null}
+      ]
+    }
+  }
+}

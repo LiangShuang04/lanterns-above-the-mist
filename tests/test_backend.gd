@@ -5,14 +5,20 @@ extends SceneTree
 
 var failures := 0
 var gs: Node
-const TEST_SAVES := "user://test_saves"
-const TEST_SETTINGS := "user://test_settings.cfg"
-const TEST_DATA := "user://test_data"
+var run_id := ""
+var TEST_SAVES := ""
+var TEST_SETTINGS := ""
+var TEST_DATA := ""
 
 func _initialize() -> void:
+	run_id = "p%d_t%d" % [OS.get_process_id(), Time.get_ticks_usec()]
+	TEST_SAVES = "user://test_saves_" + run_id
+	TEST_SETTINGS = "user://test_settings_" + run_id + ".cfg"
+	TEST_DATA = "user://test_data_" + run_id
 	call_deferred("_run")
 	create_timer(90.0).timeout.connect(func():
 		push_error("Backend tests timed out")
+		_cleanup()
 		quit(1)
 	)
 
@@ -33,6 +39,17 @@ func _wipe(dir: String) -> void:
 	for f in d.get_files():
 		d.remove(f)
 	DirAccess.remove_absolute(dir)
+
+func _cleanup() -> void:
+	if TEST_SAVES != "":
+		_wipe(TEST_SAVES)
+	if TEST_DATA != "":
+		_wipe(TEST_DATA)
+	if TEST_SETTINGS != "":
+		DirAccess.remove_absolute(TEST_SETTINGS)
+
+func _finalize() -> void:
+	_cleanup()
 
 const FAKE_ENEMY := """extends Node3D
 signal died(enemy)
@@ -75,6 +92,7 @@ func _run() -> void:
 	gs = root.get_node("GameState")
 	_wipe(TEST_SAVES)
 	gs.save_dir = TEST_SAVES
+	gs.settings_path = TEST_SETTINGS
 	check(not gs.autosave_enabled and not gs.continue_on_start, "GameState: no autosave or auto-continue under a test script")
 	var main := load("res://scenes/main.tscn").instantiate() as Node3D
 	root.add_child(main)
@@ -300,6 +318,13 @@ func _run() -> void:
 	var broken := {}
 	for f in DataValidator.FILES:
 		broken[f] = JSON.parse_string(FileAccess.get_file_as_string("res://data/%s.json" % f))
+	# story files the validator also reads (not in FILES): copy them beside the temp data
+	for extra in ["notes_story", "bestiary"]:
+		var src_path := "res://data/%s.json" % extra
+		if FileAccess.file_exists(src_path):
+			var xf := FileAccess.open(TEST_DATA + "/%s.json" % extra, FileAccess.WRITE)
+			xf.store_string(FileAccess.get_file_as_string(src_path))
+			xf.close()
 	broken.items.append(broken.items[0].duplicate(true))  # duplicate id
 	broken.items[1].weight = -3  # out of range
 	broken.enemies[0].loot[0].id = "no_such_item"  # loot that does not exist
@@ -335,6 +360,12 @@ func _run() -> void:
 	var story_data := {}
 	for f in DataValidator.FILES:
 		story_data[f] = JSON.parse_string(FileAccess.get_file_as_string("res://data/%s.json" % f))
+	var bfa := FileAccess.open(TEST_DATA + "/bestiary.json", FileAccess.WRITE)
+	bfa.store_string(FileAccess.get_file_as_string("res://data/bestiary.json"))
+	bfa.close()
+	# keep only non-npc quests as the base, so the repo's own story note ids do not need
+	# to resolve here; the test quest supplies the note id it checks
+	story_data.quests = story_data.quests.filter(func(q): return q is Dictionary and q.get("giver") != "npc")
 	var npc_quest := {
 		"id": "q_main_test", "title": "Test Story Quest", "giver": "npc", "start_note": null,
 		"summary": "A test.", "complete_text": "Done.",
@@ -345,7 +376,11 @@ func _run() -> void:
 		"reward": {"items": [], "caps": 40},
 	}
 	story_data.quests.append(npc_quest)
-	var story_notes := [{"id": "note_story_test", "title": "Story Note", "site": "Passenger Platform", "text": "A note."}]
+	var story_notes: Array = []
+	var repo_notes: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/notes_story.json"))
+	if repo_notes is Array:
+		story_notes = repo_notes.duplicate(true)
+	story_notes.append({"id": "note_story_test", "title": "Story Note", "site": "Pilgrim's Rest", "text": "A note."})
 	var write_story := func(notes: Variant):
 		for f in story_data:
 			var sfa := FileAccess.open(TEST_DATA + "/%s.json" % f, FileAccess.WRITE)
@@ -362,6 +397,18 @@ func _run() -> void:
 	write_story.call(story_notes)
 	var story_ok: Array[String] = DataValidator.validate_dir(TEST_DATA)
 	check(story_ok.is_empty(), "validate_data: story quest with giver npc, notes_story id and talk_ flag passes (%d errors%s)" % [story_ok.size(), (": " + story_ok[0]) if story_ok.size() > 0 else ""])
+	var best_quest := {
+		"id": "q_side_bestiary_test", "title": "Bestiary Kill Test", "giver": "radio", "start_note": null,
+		"summary": "A test.", "complete_text": "Done.",
+		"steps": [{"type": "kill", "target": "bell_warden", "count": 1, "text": "Defeat The Unstruck Bell"}],
+		"reward": {"items": [], "caps": 40},
+	}
+	var quests_before: Array = story_data.quests.duplicate(true)
+	story_data.quests.append(best_quest)
+	write_story.call(story_notes)
+	var bestiary_ok: Array[String] = DataValidator.validate_dir(TEST_DATA)
+	check(bestiary_ok.is_empty(), "validate_data: kill target declared in bestiary.json (bell_warden) accepted (%d errors%s)" % [bestiary_ok.size(), (": " + bestiary_ok[0]) if bestiary_ok.size() > 0 else ""])
+	story_data.quests = quests_before
 	write_story.call(null)
 	var no_notes: Array[String] = DataValidator.validate_dir(TEST_DATA)
 	check(no_notes.size() == 1 and "note_story_test" in no_notes[0], "validate_data: read step needs a notes_story id or talk_ flag when notes_story.json is missing (%s)" % str(no_notes))
@@ -412,6 +459,7 @@ func _run() -> void:
 	vitals.reset()
 	main.queue_free()
 	await frames(3)
+	_cleanup()
 	print("Result: %d failure(s)" % failures)
 	quit(0 if failures == 0 else 1)
 
@@ -476,7 +524,7 @@ func _quest_tests(main: Node) -> void:
 	# note start + visit + read
 	gs.read_note("note_old_town_sign")
 	var note_started: bool = q.active.has("q_ticket_yard_tour")
-	_stand_at_ruin(main, q.sites["Depot Ticket Yard"][0])
+	_stand_at_ruin(main, q.sites["Shardgate Market"][0])
 	await frames(45)
 	var visited: bool = q.active.has("q_ticket_yard_tour") and q.active.q_ticket_yard_tour.step == 1
 	gs.read_note("note_childs_drawing_caption")
@@ -484,7 +532,7 @@ func _quest_tests(main: Node) -> void:
 	# a note read before its step counts when the step comes up
 	gs.read_note("note_map_fragment_hint")
 	gs.read_note("note_merchants_price_list")
-	_stand_at_ruin(main, q.sites["Dispatch Quarter"][0])
+	_stand_at_ruin(main, q.sites["Tidewatch Terrace"][0])
 	await frames(45)
 	var skipped: int = q.active.get("q_dispatch_errands", {}).get("step", -1)
 	gs.read_note("note_raider_gate_rules")

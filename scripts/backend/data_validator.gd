@@ -92,9 +92,17 @@ static func validate_dir(dir := "res://data") -> Array[String]:
 			for n in nj.data:
 				if n is Dictionary and n.get("id") is String:
 					story_notes[n.id] = true
+	var bestiary_ids := {}
+	var bestiary_path := "%s/bestiary.json" % dir
+	if FileAccess.file_exists(bestiary_path):
+		var bj := JSON.new()
+		if bj.parse(FileAccess.get_file_as_string(bestiary_path)) == OK and bj.data is Array:
+			for e in bj.data:
+				if e is Dictionary and e.get("id") is String:
+					bestiary_ids[e.id] = true
 	if data.has("quests"):
 		v._where = "quests.json"
-		v.check_quests(data.quests, item_ids, enemy_ids, sites, crafted, data.get("enemies", []), story_notes)
+		v.check_quests(data.quests, item_ids, enemy_ids, sites, crafted, data.get("enemies", []), story_notes, bestiary_ids)
 	if data.has("movesets"):
 		v._where = "movesets.json"
 		v.check_movesets(data.movesets, item_ids, data.get("sounds", {}))
@@ -408,7 +416,7 @@ func check_recipes(d: Variant, items: Dictionary) -> Dictionary:
 
 # --- quests ----------------------------------------------------------------------
 
-func check_quests(d: Variant, items: Dictionary, enemies: Dictionary, sites: Dictionary, crafted: Dictionary, enemy_list: Variant, story_notes := {}) -> void:
+func check_quests(d: Variant, items: Dictionary, enemies: Dictionary, sites: Dictionary, crafted: Dictionary, enemy_list: Variant, story_notes := {}, bestiary_ids := {}) -> void:
 	if not d is Array or d.is_empty():
 		_err("expected a non-empty array of quests")
 		return
@@ -476,7 +484,7 @@ func check_quests(d: Variant, items: Dictionary, enemies: Dictionary, sites: Dic
 						elif counted and items.has(st.target) and int(st.count) > 24 * int(items[st.target].get("stack", 1)):
 							_err("%s: count %d cannot fit in the pack" % [sa, int(st.count)])
 					"kill":
-						if not enemies.is_empty() and not enemies.has(st.target):
+						if not enemies.is_empty() and not enemies.has(st.target) and not bestiary_ids.has(st.target):
 							_err("%s: unknown enemy '%s'" % [sa, st.target])
 					"visit":
 						if not sites.has(st.target):

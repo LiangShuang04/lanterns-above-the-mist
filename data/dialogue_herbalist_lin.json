@@ -1,0 +1,111 @@
+{
+  "npc": "herbalist_lin",
+  "name": "Lin Zhaoyu",
+  "title": "Herbalist of Mistgrange",
+  "site": "Shardgate Market",
+  "offset": [5.0, 4.0],
+  "look": {"tint": [0.60, 0.70, 0.52], "hat": "cap", "prop": "satchel"},
+  "start": [
+    {"if": {"quest_active": "q_main_oil_round"}, "node": "oil_watch"},
+    {"if": {"quest_done": "q_main_oil_round", "quest_not_started": "q_main_quiet_tide"}, "node": "oil_done"},
+    {"if": {"quest_done": "q_main_cold_wick", "quest_not_started": "q_main_oil_round"}, "node": "offer_oil"},
+    {"if": {"quest_active": "q_side_lin_gloomcaps"}, "node": "side_watch"},
+    {"if": {"quest_done": "q_side_lin_gloomcaps"}, "node": "side_done"},
+    {"if": {"quest_not_started": "q_side_lin_gloomcaps"}, "node": "offer_gloomcaps"},
+    {"node": "idle"}
+  ],
+  "nodes": {
+    "offer_oil": {
+      "do": [{"start_quest": "q_main_oil_round"}, {"flag": "talk_herbalist_lin_oil_round"}],
+      "lines": [
+        {"speaker": "npc", "text": "So Mu has finally let someone carry the cold wick down from his room. Good. Put the flask on the bench, and do not knock over the kettle."},
+        {"speaker": "npc", "text": "I can press living oil, oil that asks the sea's heart instead of taking from it. I need three flasks of Mist-filtered Springwater, and the old stele at Pilgrim's Rest carries the words we speak over the first pressing."},
+        {"speaker": "player", "text": "Why not simply burn ordinary lamp-oil?"},
+        {"speaker": "npc", "text": "Because ordinary oil takes a breath from the sea every time it burns. A lamp fed on that is a small cruelty repeated all night. Living oil asks, and the sea can say yes or no."}
+      ],
+      "choices": [
+        {"text": "Where do I find the springwater?", "next": "oil_where"},
+        {"text": "I'll bring what you need.", "next": "oil_accept"},
+        {"text": "Is there anything else you need?", "if": {"quest_not_started": "q_side_lin_gloomcaps"}, "next": "offer_gloomcaps"}
+      ]
+    },
+    "oil_where": {
+      "lines": [
+        {"speaker": "npc", "text": "The sealed flasks in the ruins and along the old paths. Three of them. Pilgrim's Rest is the old landing; the stele stands among the bench stubs."}
+      ],
+      "choices": [
+        {"text": "I'll go.", "next": "oil_accept"}
+      ]
+    },
+    "oil_accept": {
+      "lines": [
+        {"speaker": "npc", "text": "Good. Three flasks, and the stele's words in your head. The kettle will be hot when you return."}
+      ],
+      "choices": [
+        {"text": "I'll be back.", "next": null}
+      ]
+    },
+    "oil_watch": {
+      "lines": [
+        {"speaker": "npc", "text": "Three flasks of springwater and a visit to Pilgrim's Stele. Roots grow best when you are patient, and so does oil."}
+      ],
+      "choices": [
+        {"text": "Is there anything else you need?", "if": {"quest_not_started": "q_side_lin_gloomcaps"}, "next": "offer_gloomcaps"},
+        {"text": "I'm working on it.", "next": null}
+      ]
+    },
+    "oil_done": {
+      "lines": [
+        {"speaker": "npc", "text": "There. Eight flasks, and the oil smells of rain and mint instead of fear. Mu will be pleased, though he will not say so."},
+        {"speaker": "npc", "text": "He knows better than I do what happened on the Long Night. Go and ask him who put out the lanterns."}
+      ],
+      "choices": [
+        {"text": "Is there anything else you need?", "if": {"quest_not_started": "q_side_lin_gloomcaps"}, "next": "offer_gloomcaps"},
+        {"text": "I'll go to Elder Mu.", "next": null}
+      ]
+    },
+    "offer_gloomcaps": {
+      "lines": [
+        {"speaker": "npc", "text": "While your boots are muddy, I could use more Gloomcaps. Five caps, and bring them back to the market. The shrines are thick with mist where they grow."},
+        {"speaker": "npc", "text": "Pick them whole and leave the root. A mushroom that is torn is a mushroom that stops growing."}
+      ],
+      "choices": [
+        {"text": "I'll gather them.", "do": [{"start_quest": "q_side_lin_gloomcaps"}], "next": "gloomcaps_accept"},
+        {"text": "Another time.", "next": null}
+      ]
+    },
+    "gloomcaps_accept": {
+      "do": [{"flag": "talk_herbalist_lin_gloomcaps"}],
+      "lines": [
+        {"speaker": "npc", "text": "Five caps, no more, no less. Bring them here when your pack is full of mist and patience."}
+      ],
+      "choices": [
+        {"text": "Understood.", "next": null}
+      ]
+    },
+    "side_watch": {
+      "lines": [
+        {"speaker": "npc", "text": "Five Gloomcaps and then back to the market. They bruise if you crush them into your pack."}
+      ],
+      "choices": [
+        {"text": "I'm on it.", "next": null}
+      ]
+    },
+    "side_done": {
+      "lines": [
+        {"speaker": "npc", "text": "The mushrooms are sorted and the kettle is on. You have a steady hand for a carrier."}
+      ],
+      "choices": [
+        {"text": "Glad to help.", "next": null}
+      ]
+    },
+    "idle": {
+      "lines": [
+        {"speaker": "npc", "text": "The kettle is always on. If you have no roots to bring, sit and let the steam clear your head."}
+      ],
+      "choices": [
+        {"text": "I'll rest here.", "next": null}
+      ]
+    }
+  }
+}

@@ -1,0 +1,103 @@
+{
+  "npc": "rival_shu",
+  "name": "Shu Yunqi",
+  "title": "Disciple of Cranecliff Pavilion",
+  "site": "Tidewatch Terrace",
+  "offset": [4.0, 2.5],
+  "look": {"tint": [0.86, 0.88, 0.92], "hat": "none", "prop": "staff"},
+  "start": [
+    {"if": {"quest_active": "q_main_crane_wager"}, "node": "wager_watch"},
+    {"if": {"quest_done": "q_main_crane_wager", "quest_not_started": "q_main_weirs"}, "node": "wager_done"},
+    {"if": {"quest_done": "q_main_quiet_tide", "quest_not_started": "q_main_crane_wager"}, "node": "offer_wager"},
+    {"if": {"quest_active": "q_side_rival_spar"}, "node": "spar_watch"},
+    {"if": {"quest_done": "q_side_rival_spar"}, "node": "after_spar"},
+    {"if": {"quest_not_started": "q_side_rival_spar"}, "node": "offer_spar"},
+    {"node": "idle"}
+  ],
+  "nodes": {
+    "offer_wager": {
+      "do": [{"start_quest": "q_main_crane_wager"}, {"flag": "talk_rival_shu_wager"}],
+      "lines": [
+        {"speaker": "npc", "text": "The Hall's last oil-carrier. I wondered when you would climb this far. You have the look of someone carrying a heavy thing carefully."},
+        {"speaker": "npc", "text": "Cranecliff will help you rekindle the lanterns. Crag Reavers have made a camp of the high pass, and our wicks need copper wire. Clear four Reavers and bring three copper spools. Then the Pavilion's help is yours."},
+        {"speaker": "player", "text": "What does Cranecliff want in return?"},
+        {"speaker": "npc", "text": "The fire, eventually. Not tonight. Power that governs the fog should belong to those who can govern it. You may decide that is us, or not. I am content to be measured against you."}
+      ],
+      "choices": [
+        {"text": "I'll take the wager.", "next": "wager_accept"},
+        {"text": "About that challenge of yours?", "if": {"quest_not_started": "q_side_rival_spar"}, "next": "offer_spar"},
+        {"text": "I'll think on it.", "next": null}
+      ]
+    },
+    "wager_accept": {
+      "lines": [
+        {"speaker": "npc", "text": "Good. The Crag Reavers wear dust and take orders from no one. When you have the wire, bring it here. I will be watching the terrace."}
+      ],
+      "choices": [
+        {"text": "I'll return.", "next": null}
+      ]
+    },
+    "wager_watch": {
+      "lines": [
+        {"speaker": "npc", "text": "Four Crag Reavers, three copper spools. The Pavilion keeps its accounts exact. So do I."}
+      ],
+      "choices": [
+        {"text": "About that challenge of yours?", "if": {"quest_not_started": "q_side_rival_spar"}, "next": "offer_spar"},
+        {"text": "I'll be back.", "next": null}
+      ]
+    },
+    "wager_done": {
+      "lines": [
+        {"speaker": "npc", "text": "You finished. Clumsy in places, but finished. Perhaps the Hall taught you something after all."},
+        {"speaker": "npc", "text": "The Old Weirs open onto the Lantern Stair. Elder Mu will know the words for the Warden. Go to him; I will keep the Pavilion's questions for later."}
+      ],
+      "choices": [
+        {"text": "About that challenge of yours?", "if": {"quest_not_started": "q_side_rival_spar"}, "next": "offer_spar"},
+        {"text": "I'll go to Elder Mu.", "next": null}
+      ]
+    },
+    "offer_spar": {
+      "lines": [
+        {"speaker": "npc", "text": "You are still standing. I had expected the mountain to have an opinion about that."},
+        {"speaker": "npc", "text": "A small test, then. The Oil-mire Crawlers have been breeding in the low sumps. Four of them, and come back to Tidewatch Terrace to tell me how you did it. I will pay for the lesson."}
+      ],
+      "choices": [
+        {"text": "I accept the challenge.", "do": [{"start_quest": "q_side_rival_spar"}], "next": "spar_accept"},
+        {"text": "Not now.", "next": null}
+      ]
+    },
+    "spar_accept": {
+      "do": [{"flag": "talk_rival_shu_spar"}],
+      "lines": [
+        {"speaker": "npc", "text": "The low sumps are below the weirs. Bring your weapon and your patience. I will wait."}
+      ],
+      "choices": [
+        {"text": "I'll be back.", "next": null}
+      ]
+    },
+    "spar_watch": {
+      "lines": [
+        {"speaker": "npc", "text": "Four Oil-mire Crawlers in the low sumps. Then back here with your report. The terrace is a good place to be seen returning."}
+      ],
+      "choices": [
+        {"text": "I'm going.", "next": null}
+      ]
+    },
+    "after_spar": {
+      "lines": [
+        {"speaker": "npc", "text": "So you can fight as well as carry a flask. I will revise my estimate of the Hall's outer disciples upward. Slightly."}
+      ],
+      "choices": [
+        {"text": "Until next time.", "next": null}
+      ]
+    },
+    "idle": {
+      "lines": [
+        {"speaker": "npc", "text": "The fog is thick on the terrace tonight. I am counting how long it takes the lower paths to vanish. You may keep me company, if you can stand the arithmetic."}
+      ],
+      "choices": [
+        {"text": "Another time.", "next": null}
+      ]
+    }
+  }
+}

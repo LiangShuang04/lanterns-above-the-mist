@@ -101,21 +101,21 @@
   "map_title": "The Mistsea Terraces",
   "fog_hint": "Unexplored path. Few who wandered here came back.",
   "region_names": [
-    "Mistgrange Steps",
-    "Shrine Ridge",
-    "Gloomcap Hollow",
-    "Wardstone Rise",
-    "Lanternfoot Flats",
-    "Old Weir Basin"
+    "Cloudrift Terrace",
+    "Bamboo Hush Hollow",
+    "Pine-Lantern Ridge",
+    "Bellwater Plateau",
+    "Cranesleep Basin",
+    "Frostreed Marsh"
   ],
   "map_notes": [
-    "Wayfarers still pay weir fees in herbs.",
-    "Fog-walkers nest under the old stalls.",
-    "Water here. Tastes of cold iron.",
-    "Do not trust the ward-bells.",
-    "Old cart yard picked clean. Mostly.",
-    "Offering jars glow at night. Avoid.",
-    "Found a workbench. Left it stocked.",
-    "Whoever reads this: turn back."
+    "Pilgrims still leave spirit-stones along the old stone road.",
+    "A sealed scripture vault sleeps beneath this shrine.",
+    "Sweet spring water here. Let it settle before drinking.",
+    "Do not follow the spirit lights after dusk.",
+    "An abandoned offering cart, picked clean by wanderers.",
+    "Cinnabar jars buried here. Breathe lightly.",
+    "An old mortar still holds warmth. A pill furnace, perhaps.",
+    "Turn back, wanderer. The mist thickens beyond."
   ]
 }
