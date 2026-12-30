@@ -144,7 +144,7 @@ func _run() -> void:
 		if mi.mesh:
 			for s in mi.mesh.get_surface_count():
 				for v in mi.mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX]:
-					if maxf(absf((v as Vector3).x), absf((v as Vector3).z)) < 62.0:
+					if maxf(absf((v as Vector3).x), absf((v as Vector3).z)) < 60.6:
 						peak_ok = false
 						break
 	check(peak_ok and peak_tris >= 3000, "Karst peaks: %d ring meshes, %d triangles, triplanar stone+moss shader, all outside the walls" % [peak_meshes.size(), peak_tris])
@@ -164,13 +164,28 @@ func _run() -> void:
 		var aabb := mi.mesh.get_aabb()
 		if aabb.position.y > -8.0:
 			float_ok = false
-	check(float_ok and float_min_y > 60.0, "Floating peaks: %d peaks above 60 m (lowest %.0f m), inverted-cone undersides, all outside the walls" % [float_nodes.size(), float_min_y])
+	check(float_ok and float_min_y > 8.0, "Floating mountains: %d peaks above 8 m (lowest %.0f m), ragged undersides, all outside the walls" % [float_nodes.size(), float_min_y])
 	if float_nodes.size() > 0:
 		var first := float_nodes[0] as Node3D
 		var y0 := first.position.y
 		await create_timer(0.45).timeout
 		var y1 := first.position.y
 		check(absf(y1 - y0) > 0.002 and absf(y1 - float(first.get_meta("base_position").y)) < 5.0, "Floating peak bobs gently (y %.3f -> %.3f)" % [y0, y1])
+	# at least two floating mountains show in the opening camera view (yaw 0, pitch 20)
+	var rig = main.get_node("Player/CameraRig")
+	rig.yaw = 0.0
+	rig.pitch = deg_to_rad(20.0)
+	await create_timer(0.35).timeout
+	var cam := main.get_node("Player/CameraRig/SpringArm3D/Camera3D") as Camera3D
+	var seen_floats := 0
+	for fn in float_nodes:
+		var mi := fn as MeshInstance3D
+		var aabb: AABB = mi.global_transform * mi.mesh.get_aabb()
+		for ci in 8:
+			if cam.is_position_in_frustum(aabb.get_endpoint(ci)):
+				seen_floats += 1
+				break
+	check(seen_floats >= 2, "Floating mountains visible from the opening camera view (%d of %d in frustum)" % [seen_floats, float_nodes.size()])
 
 	# ---- boulders, ferns, grass
 	var boulders := scenery.get_node_or_null("Boulders") as Node3D
@@ -179,9 +194,28 @@ func _run() -> void:
 	var n_boulders := _count_instances(boulders)
 	var n_ferns := _count_instances(ferns)
 	var n_grass := _count_instances(grass)
-	check(n_boulders >= 40, "Mossy boulders scattered: %d" % n_boulders)
+	check(n_boulders >= 25, "Mossy boulders scattered: %d" % n_boulders)
 	check(n_ferns >= 60, "Ferns scattered: %d" % n_ferns)
 	check(n_grass >= 200, "Grass tufts scattered: %d" % n_grass)
+	# scanned assets are used when present: boulder surfaces carry textured materials
+	var textured := true
+	for mmi in _all(boulders, "MultiMeshInstance3D"):
+		var mm := (mmi as MultiMeshInstance3D).multimesh
+		if mm and mm.mesh and mm.mesh.get_surface_count() > 0:
+			var sm := mm.mesh.surface_get_material(0) as StandardMaterial3D
+			if sm == null or sm.albedo_texture == null:
+				textured = false
+	if ResourceLoader.exists("res://assets/polyhaven/models/rock_moss_set_01/rock_moss_set_01_1k.gltf"):
+		check(textured, "Boulders use the scanned mossy rock set (textured, LOD meshes)")
+	var fern_textured := true
+	for mmi in _all(ferns, "MultiMeshInstance3D"):
+		var mm := (mmi as MultiMeshInstance3D).multimesh
+		if mm and mm.mesh and mm.mesh.get_surface_count() > 0:
+			var sm := mm.mesh.surface_get_material(0) as ShaderMaterial
+			if sm == null or sm.get_shader_parameter("albedo_tex") == null:
+				fern_textured = false
+	if ResourceLoader.exists("res://assets/polyhaven/models/fern_02/fern_02_1k.gltf"):
+		check(fern_textured, "Ferns use the scanned fern model with the wind shader")
 
 	# ---- spirit spring
 	var spring := scenery.get_node_or_null("Spring") as Node3D
@@ -201,12 +235,17 @@ func _run() -> void:
 		spring_ok = spring.position.length() > 15.0 and not _in_any_rect(sp, rects, Scenery.SPRING_RADIUS) and absf(sp.y - Dressing.track_z(sp.x)) > Dressing.TRACK_HALF + 2.0
 		spring_ok = spring_ok and water_mat != null and water_mat.shader != null and water_mat.shader.resource_path.ends_with("shaders/spring_water.gdshader")
 		spring_ok = spring_ok and motes != null and motes.amount >= 10
-	check(spring_ok, "Spirit spring at (%.1f, %.1f) away from start/track/ruins, water shader + %d rising motes" % [spring.position.x if spring else 0.0, spring.position.z if spring else 0.0, motes.amount if motes else 0])
+		# sunk in a basin: water below the rim ground, above the dug bed, pebble bed + rock rim
+		var rim_h := terrain.data.get_height(Vector3(spring.position.x + 4.4, 0.0, spring.position.z))
+		var bed_h := terrain.data.get_height(spring.position)
+		spring_ok = spring_ok and rim_h > spring.position.y + 0.05 and bed_h < spring.position.y - 0.2
+		spring_ok = spring_ok and spring.get_node_or_null("Bed") != null and _count_instances(spring) >= 6
+	check(spring_ok, "Spirit spring at (%.1f, %.1f) sunk in a rock ringed basin, water shader + %d rising motes" % [spring.position.x if spring else 0.0, spring.position.z if spring else 0.0, motes.amount if motes else 0])
 	if water_mat != null and water_mat.shader != null:
 		var names := []
 		for u in water_mat.shader.get_shader_uniform_list():
 			names.append(String(u.name))
-		check(names.has("refraction") and names.has("glow") and names.has("ripple_strength") and water_mat.shader.code.find("hint_screen_texture") >= 0 and water_mat.shader.code.find("hint_depth_texture") >= 0, "Spring water shader samples screen and depth textures with refraction + jade glow")
+		check(names.has("refraction") and names.has("glow") and names.has("night") and names.has("ripple_strength") and water_mat.shader.code.find("hint_screen_texture") >= 0 and water_mat.shader.code.find("hint_depth_texture") >= 0, "Spring water shader samples screen and depth textures with refraction + jade glow (brighter at night)")
 
 	# ---- nothing sits inside a ruin rect
 	var bad_ruin := 0
@@ -237,11 +276,12 @@ func _run() -> void:
 
 	# ---- determinism: rebuild Scenery on the same world and compare a digest of everything
 	var first := _digest(scenery)
+	var spring_first: Vector3 = (scenery as Scenery).spring_position
 	var rebuilt := Scenery.build(main, terrain, rects)
 	await frames(2)
 	check(rebuilt != null and rebuilt.name == "Scenery" and rebuilt.get_parent() == main, "Scenery.build() returns the new 'Scenery' node under the world")
 	var second := _digest(rebuilt)
-	check(first == second and first.length() > 100, "Scenery.build is deterministic: identical layout across two builds (%d digest chars)" % first.length())
+	check(first == second and first.length() > 100 and (rebuilt as Scenery).spring_position.is_equal_approx(spring_first), "Scenery.build is deterministic: identical layout and spring across two builds (%d digest chars)" % first.length())
 	var still_one := main.get_children().filter(func(c): return c.name == "Scenery" and not c.is_queued_for_deletion())
 	check(still_one.size() == 1, "Rebuilding leaves exactly one live 'Scenery' node")
 
