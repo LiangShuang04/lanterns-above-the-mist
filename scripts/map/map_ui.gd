@@ -20,4 +20,7 @@ static func install(world: Node3D) -> Dictionary:
 	var beacon := WaypointBeacon.new()
 	world.add_child(beacon)
 	beacon.setup(data, player, terrain)
-	return {"data": data, "minimap": mini, "map": full, "beacon": beacon}
+	var sense := SpiritSense.new()
+	world.add_child(sense)
+	sense.setup(world, player, data, mini)
+	return {"data": data, "minimap": mini, "map": full, "beacon": beacon, "sense": sense}

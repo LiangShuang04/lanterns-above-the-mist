@@ -1494,6 +1494,10 @@ class WorldMapInk extends Control:
 		var d := map.data
 		var at := map.world_to_sheet(w)
 		var col := MapArt.color_of(d, type)
+		if type == "sense":
+			# a soft brushed jade stain under the temporary sense mark
+			draw_circle(at, r + 2.0, Color(0.27, 0.62, 0.52, 0.15))
+			draw_arc(at, r + 2.6, 0.0, TAU, 20, Color(0.20, 0.52, 0.44, 0.5), 1.0, true)
 		if type == "quest":
 			var p := fmod(_t * 0.8, 1.0)
 			draw_arc(at, r + 3.0 + p * 10.0, 0.0, TAU, 28, Color(col.darkened(0.3), 0.7 * (1.0 - p)), 2.0, true)

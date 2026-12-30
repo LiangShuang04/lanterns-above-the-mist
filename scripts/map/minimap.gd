@@ -27,6 +27,7 @@ var marks: MinimapMarks
 var bezel: MinimapBezel
 var north: Label
 var area: Label
+var sense_dial: SenseDial
 var heading := 0.0       # camera heading, clockwise from north (-Z)
 var player_xz := Vector2.ZERO
 var fog_img: Image
@@ -106,6 +107,12 @@ func setup(d: MapData, terrain_tex: Texture2D) -> void:
 	area.size = Vector2(SIZE + 80, 18)
 	area.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.85))
 	area.add_theme_constant_override("shadow_outline_size", 4)
+	sense_dial = SenseDial.new()
+	sense_dial.name = "SenseDial"
+	sense_dial.position = Vector2(2, SIZE + 2)
+	sense_dial.size = Vector2(18, 18)
+	sense_dial.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.add_child(sense_dial)
 	data.revealed.connect(func(): _fog_dirty = true)
 	_follow()
 	redraw_marks()
@@ -223,10 +230,49 @@ func _update_area() -> void:
 		area.text = text
 
 
+## The Spirit Sense cooldown dial: arc fills as the sense recovers, full jade when ready.
+func set_sense_cooldown(remaining: float, total: float) -> void:
+	if sense_dial == null:
+		return
+	var ready := remaining <= 0.0
+	var ratio := 1.0 if ready else clampf(1.0 - remaining / maxf(total, 0.001), 0.0, 1.0)
+	sense_dial.set_state(ratio, ready)
+
 ## The circle that clips the ground and the markers.
 class MinimapMask extends Control:
 	func _draw() -> void:
 		draw_circle(size * 0.5, size.x * 0.5, Color.WHITE, true, -1.0, true)
+
+
+## The small round cooldown dial tucked under the minimap (left of the area label).
+class SenseDial extends Control:
+	var ratio := 1.0
+	var full := true
+	var _q := -1
+
+	func set_state(r: float, is_ready: bool) -> void:
+		var q := int(round(clampf(r, 0.0, 1.0) * 72.0))
+		if q == _q and is_ready == full:
+			return
+		_q = q
+		ratio = clampf(r, 0.0, 1.0)
+		full = is_ready
+		queue_redraw()
+
+	func _draw() -> void:
+		var c := size * 0.5
+		var rad := size.x * 0.5 - 1.0
+		var jade := Color(0.42, 0.93, 0.78)
+		draw_circle(c, rad + 0.5, Color(0.06, 0.05, 0.04, 0.84))
+		draw_circle(c, rad + 0.5, Color(0.82, 0.68, 0.45, 0.5), false, 1.0, true)
+		if full:
+			draw_circle(c, rad - 1.5, Color(jade, 0.2))
+			draw_arc(c, rad - 1.5, 0.0, TAU, 20, Color(jade, 0.95), 1.8, true)
+		else:
+			draw_arc(c, rad - 1.5, 0.0, TAU, 20, Color(jade, 0.24), 1.0, true)
+			if ratio > 0.0:
+				draw_arc(c, rad - 1.5, -PI * 0.5, -PI * 0.5 + TAU * ratio, 20, jade, 1.8, true)
+		MapArt.draw_glyph(self, "drop", c, 4.2, Color(jade, 0.95 if full else 0.55), MapArt.OUTLINE, 1.0)
 
 
 ## The markers, drawn at REDRAW_HZ (no allocations: glyphs are prebuilt polygons).
