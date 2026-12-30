@@ -1,0 +1,524 @@
+[
+  {
+    "id": "r_sharpen_glass_spear",
+    "output": "glass_shard_spear",
+    "output_count": 1,
+    "inputs": [
+      {
+        "id": "broken_bottle_glass",
+        "count": 2
+      },
+      {
+        "id": "rubber_tire_strip",
+        "count": 1
+      },
+      {
+        "id": "scavenger_cloth_bundle",
+        "count": 2
+      }
+    ],
+    "time": 2,
+    "station": "workbench",
+    "unlock": "found_note"
+  },
+  {
+    "id": "r_forge_radiator_axe",
+    "output": "radiator_axe",
+    "output_count": 1,
+    "inputs": [
+      {
+        "id": "twisted_scrap_metal",
+        "count": 5
+      },
+      {
+        "id": "box_of_screws",
+        "count": 2
+      },
+      {
+        "id": "rubber_tire_strip",
+        "count": 1
+      }
+    ],
+    "time": 4,
+    "station": "workbench",
+    "unlock": "quest"
+  },
+  {
+    "id": "r_hone_scavenger_tomahawk",
+    "output": "scavenger_tomahawk",
+    "output_count": 1,
+    "inputs": [
+      {
+        "id": "twisted_scrap_metal",
+        "count": 3
+      },
+      {
+        "id": "copper_wire_spool",
+        "count": 1
+      },
+      {
+        "id": "box_of_screws",
+        "count": 1
+      }
+    ],
+    "time": 3,
+    "station": "workbench",
+    "unlock": "found_note"
+  },
+  {
+    "id": "r_stitch_kevlar_rag_coat",
+    "output": "kevlar_rag_coat",
+    "output_count": 1,
+    "inputs": [
+      {
+        "id": "scavenger_cloth_bundle",
+        "count": 5
+      },
+      {
+        "id": "duct_tape_roll",
+        "count": 1
+      },
+      {
+        "id": "box_of_screws",
+        "count": 1
+      }
+    ],
+    "time": 3,
+    "station": "workbench",
+    "unlock": "quest"
+  },
+  {
+    "id": "r_rivet_scrap_chestplate",
+    "output": "scrap_chestplate",
+    "output_count": 1,
+    "inputs": [
+      {
+        "id": "twisted_scrap_metal",
+        "count": 4
+      },
+      {
+        "id": "box_of_screws",
+        "count": 2
+      },
+      {
+        "id": "duct_tape_roll",
+        "count": 2
+      }
+    ],
+    "time": 4,
+    "station": "workbench",
+    "unlock": "found_note"
+  },
+  {
+    "id": "r_mix_expired_iodine_tablets",
+    "output": "expired_iodine_tablets",
+    "output_count": 3,
+    "inputs": [
+      {
+        "id": "copper_wire_spool",
+        "count": 1
+      },
+      {
+        "id": "box_of_screws",
+        "count": 1
+      },
+      {
+        "id": "duct_tape_roll",
+        "count": 1
+      }
+    ],
+    "time": 1,
+    "station": "hands",
+    "unlock": "found_note"
+  },
+  {
+    "id": "r_press_chalky_antacid_tin",
+    "output": "chalky_antacid_tin",
+    "output_count": 1,
+    "inputs": [
+      {
+        "id": "scavenger_cloth_bundle",
+        "count": 2
+      },
+      {
+        "id": "copper_wire_spool",
+        "count": 1
+      }
+    ],
+    "time": 2,
+    "station": "campfire",
+    "unlock": "start"
+  },
+  {
+    "id": "r_brew_irradiated_mutagen",
+    "output": "irradiated_mutagen",
+    "output_count": 1,
+    "inputs": [
+      {
+        "id": "twisted_scrap_metal",
+        "count": 4
+      },
+      {
+        "id": "copper_wire_spool",
+        "count": 2
+      },
+      {
+        "id": "box_of_screws",
+        "count": 1
+      }
+    ],
+    "time": 6,
+    "station": "campfire",
+    "unlock": "quest"
+  },
+  {
+    "id": "r_file_bone_lockpick",
+    "output": "bone_lockpick",
+    "output_count": 1,
+    "inputs": [
+      {
+        "id": "copper_wire_spool",
+        "count": 2
+      },
+      {
+        "id": "box_of_screws",
+        "count": 1
+      }
+    ],
+    "time": 2,
+    "station": "workbench",
+    "unlock": "start"
+  },
+  {
+    "id": "r_hodge_signal_jammer",
+    "output": "signal_jammer",
+    "output_count": 1,
+    "inputs": [
+      {
+        "id": "copper_wire_spool",
+        "count": 2
+      },
+      {
+        "id": "box_of_screws",
+        "count": 2
+      },
+      {
+        "id": "cracked_geiger_counter",
+        "count": 1
+      }
+    ],
+    "time": 5,
+    "station": "workbench",
+    "unlock": "quest"
+  },
+  {
+    "id": "r_scavenge_scrap_saw",
+    "output": "scrap_saw",
+    "output_count": 1,
+    "inputs": [
+      {
+        "id": "twisted_scrap_metal",
+        "count": 2
+      },
+      {
+        "id": "box_of_screws",
+        "count": 1
+      },
+      {
+        "id": "duct_tape_roll",
+        "count": 1
+      }
+    ],
+    "time": 3,
+    "station": "workbench",
+    "unlock": "found_note"
+  },
+  {
+    "id": "r_rebar_cudgel",
+    "output": "rebar_cudgel",
+    "output_count": 1,
+    "inputs": [
+      {
+        "id": "twisted_scrap_metal",
+        "count": 1
+      },
+      {
+        "id": "scavenger_cloth_bundle",
+        "count": 1
+      }
+    ],
+    "time": 2,
+    "station": "workbench",
+    "unlock": "start"
+  },
+  {
+    "id": "r_rusty_machete",
+    "output": "rusty_machete",
+    "output_count": 1,
+    "inputs": [
+      {
+        "id": "twisted_scrap_metal",
+        "count": 2
+      },
+      {
+        "id": "duct_tape_roll",
+        "count": 1
+      }
+    ],
+    "time": 3,
+    "station": "workbench",
+    "unlock": "start"
+  },
+  {
+    "id": "r_cauterizing_torch_lance",
+    "output": "cauterizing_torch_lance",
+    "output_count": 1,
+    "inputs": [
+      {
+        "id": "twisted_scrap_metal",
+        "count": 2
+      },
+      {
+        "id": "copper_wire_spool",
+        "count": 2
+      },
+      {
+        "id": "duct_tape_roll",
+        "count": 2
+      },
+      {
+        "id": "box_of_screws",
+        "count": 2
+      }
+    ],
+    "time": 6,
+    "station": "workbench",
+    "unlock": "found_note"
+  },
+  {
+    "id": "r_rail_spike_maul",
+    "output": "rail_spike_maul",
+    "output_count": 1,
+    "inputs": [
+      {
+        "id": "twisted_scrap_metal",
+        "count": 5
+      },
+      {
+        "id": "copper_wire_spool",
+        "count": 3
+      },
+      {
+        "id": "duct_tape_roll",
+        "count": 3
+      },
+      {
+        "id": "box_of_screws",
+        "count": 3
+      }
+    ],
+    "time": 8,
+    "station": "workbench",
+    "unlock": "quest"
+  },
+  {
+    "id": "r_rebar_trident",
+    "output": "rebar_trident",
+    "output_count": 1,
+    "inputs": [
+      {
+        "id": "twisted_scrap_metal",
+        "count": 4
+      },
+      {
+        "id": "copper_wire_spool",
+        "count": 2
+      },
+      {
+        "id": "duct_tape_roll",
+        "count": 2
+      }
+    ],
+    "time": 5,
+    "station": "workbench",
+    "unlock": "found_note"
+  },
+  {
+    "id": "r_scrap_knife",
+    "output": "scrap_knife",
+    "output_count": 1,
+    "inputs": [
+      {
+        "id": "twisted_scrap_metal",
+        "count": 2
+      },
+      {
+        "id": "scavenger_cloth_bundle",
+        "count": 1
+      }
+    ],
+    "time": 2,
+    "station": "workbench",
+    "unlock": "start"
+  },
+  {
+    "id": "r_scrap_helmet",
+    "output": "scrap_helmet",
+    "output_count": 1,
+    "inputs": [
+      {
+        "id": "twisted_scrap_metal",
+        "count": 2
+      },
+      {
+        "id": "scavenger_cloth_bundle",
+        "count": 1
+      }
+    ],
+    "time": 2,
+    "station": "workbench",
+    "unlock": "start"
+  },
+  {
+    "id": "r_tire_tread_vest",
+    "output": "tire_tread_vest",
+    "output_count": 1,
+    "inputs": [
+      {
+        "id": "rubber_tire_strip",
+        "count": 2
+      },
+      {
+        "id": "scavenger_cloth_bundle",
+        "count": 1
+      }
+    ],
+    "time": 3,
+    "station": "workbench",
+    "unlock": "start"
+  },
+  {
+    "id": "r_road_sign_pauldrons",
+    "output": "road_sign_pauldrons",
+    "output_count": 1,
+    "inputs": [
+      {
+        "id": "twisted_scrap_metal",
+        "count": 3
+      },
+      {
+        "id": "duct_tape_roll",
+        "count": 1
+      }
+    ],
+    "time": 4,
+    "station": "workbench",
+    "unlock": "found_note"
+  },
+  {
+    "id": "r_pre_war_trauma_kit",
+    "output": "pre_war_trauma_kit",
+    "output_count": 1,
+    "inputs": [
+      {
+        "id": "scavenger_cloth_bundle",
+        "count": 5
+      },
+      {
+        "id": "duct_tape_roll",
+        "count": 5
+      },
+      {
+        "id": "copper_wire_spool",
+        "count": 3
+      },
+      {
+        "id": "box_of_screws",
+        "count": 4
+      }
+    ],
+    "time": 7,
+    "station": "hands",
+    "unlock": "quest"
+  },
+  {
+    "id": "r_synth_stim_injector",
+    "output": "synth_stim_injector",
+    "output_count": 1,
+    "inputs": [
+      {
+        "id": "copper_wire_spool",
+        "count": 3
+      },
+      {
+        "id": "duct_tape_roll",
+        "count": 2
+      },
+      {
+        "id": "broken_bottle_glass",
+        "count": 3
+      }
+    ],
+    "time": 6,
+    "station": "workbench",
+    "unlock": "found_note"
+  },
+  {
+    "id": "r_salvaged_saline_pouch",
+    "output": "salvaged_saline_pouch",
+    "output_count": 1,
+    "inputs": [
+      {
+        "id": "scavenger_cloth_bundle",
+        "count": 2
+      },
+      {
+        "id": "duct_tape_roll",
+        "count": 1
+      },
+      {
+        "id": "broken_bottle_glass",
+        "count": 1
+      }
+    ],
+    "time": 3,
+    "station": "hands",
+    "unlock": "found_note"
+  },
+  {
+    "id": "r_murky_tincture",
+    "output": "murky_tincture",
+    "output_count": 1,
+    "inputs": [
+      {
+        "id": "blighted_mushroom_cap",
+        "count": 4
+      },
+      {
+        "id": "stagnant_water_jug",
+        "count": 1
+      }
+    ],
+    "time": 3,
+    "station": "campfire",
+    "unlock": "start"
+  },
+  {
+    "id": "r_cave_scum_brew",
+    "output": "cave_scum_brew",
+    "output_count": 1,
+    "inputs": [
+      {
+        "id": "blighted_mushroom_cap",
+        "count": 1
+      },
+      {
+        "id": "stagnant_water_jug",
+        "count": 1
+      }
+    ],
+    "time": 2,
+    "station": "campfire",
+    "unlock": "start"
+  }
+]

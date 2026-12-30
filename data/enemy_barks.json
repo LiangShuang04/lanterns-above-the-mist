@@ -1,0 +1,375 @@
+{
+  "rust_hound": {
+    "alert": [
+      "Back off, scrap-eater.",
+      "You want my scrap? Come and take it.",
+      "Not today, wastelander.",
+      "Pack moves out. Stay down.",
+      "Your scent is mine.",
+      "Run along now."
+    ],
+    "attack": [
+      "Snap! Got you.",
+      "Bite down!",
+      "Pack hunger awakens.",
+      "One less for the pile.",
+      "Taste iron.",
+      "Pack runs with you."
+    ],
+    "hurt": [
+      "Yelp! Sharp.",
+      "Pain in leg.",
+      "Leg broken.",
+      "Stumble. Pack backs off.",
+      "Whine of hurt."
+    ],
+    "death": [
+      "Fall... alone.",
+      "Dust settles.",
+      "Pack leaves you.",
+      "Scavengers take all.",
+      "One down."
+    ],
+    "idle": [
+      "Panting. Scrap rustles.",
+      "Ears twitch. Wind shifts.",
+      "Wait here. Pack watches.",
+      "Scrap crunches nearby.",
+      "Wind on fur.",
+      "Quiet now."
+    ],
+    "player_low_health": [
+      "You look weak. Easier pack.",
+      "Your blood smells thin.",
+      "Go easy now."
+    ],
+    "flee": [
+      "Yip-yip! Retreat!"
+    ]
+  },
+  "sump_crawler": {
+    "alert": [
+      "Chitter. Something moves.",
+      "Underground rumble approaches.",
+      "Chitin clicks closer.",
+      "Something in the muck.",
+      "Eyes glow from dark.",
+      "Ambush sets."
+    ],
+    "attack": [
+      "Chitter-stab!",
+      "Mandibles snap.",
+      "Underground strike!",
+      "Chitin pierces flesh.",
+      "Sting injected.",
+      "Legs scramble over you."
+    ],
+    "hurt": [
+      "Chitter of pain.",
+      "Mandible broken.",
+      "Leg damaged. Crawls slower.",
+      "Acid burns.",
+      "Fluid leaks.",
+      "Weakened."
+    ],
+    "death": [
+      "Chitin falls silent.",
+      "Muck settles on it.",
+      "Underground quietens.",
+      "One less crawler.",
+      "Shell cracks."
+    ],
+    "idle": [
+      "Drip. Drip. Mud falls.",
+      "Chitin scrapes stone.",
+      "Muck shifts. Slow.",
+      "Underground water drips.",
+      "Mud shifts. Waiting.",
+      "Chitin taps rhythm."
+    ],
+    "player_low_health": [
+      "Thin blood attracts. Hunger grows.",
+      "Your vitals... tasty."
+    ],
+    "flee": [
+      "Scuttle back!"
+    ]
+  },
+  "dust_reaver": {
+    "alert": [
+      "Evening, wastelander.",
+      "Nice rags you're wearing.",
+      "You look like easy meat.",
+      "Move along. Nothing to see.",
+      "Scav's got eyes on you.",
+      "First come, first served."
+    ],
+    "attack": [
+      "Hatchet swing!",
+      "Steel meets flesh!",
+      "Your blood's mine!",
+      "Die, wastelander!",
+      "Hatchet buried!",
+      "Feel the bite!"
+    ],
+    "hurt": [
+      "Ouch! That stung.",
+      "Cut deep. Bleeding.",
+      "Arm hurts. Can't parry.",
+      "Steel in my guts.",
+      "Pain sharp.",
+      "Need medical fast."
+    ],
+    "death": [
+      "Fall hard.",
+      "Dust covers body.",
+      "Another raider down.",
+      "Looter's share gone.",
+      "Rest in rust."
+    ],
+    "idle": [
+      "Whistling tunelessly.",
+      "Checking weapons.",
+      "Dust blows past.",
+      "Wind in the wasteland.",
+      "Scanning for targets.",
+      "Mercenary thoughts."
+    ],
+    "player_low_health": [
+      "You're slowing. Finish it.",
+      "Bleeding out. End it."
+    ],
+    "flee": [
+      "Not worth it!"
+    ]
+  },
+  "scrap_slinger": {
+    "alert": [
+      "Nice loot you have.",
+      "Stand still. This won't hurt.",
+      "You're coming with us.",
+      "Throwing now. Don't move.",
+      "Your salvage is ours.",
+      "Aim true, wastelander."
+    ],
+    "attack": [
+      "Flying scrap! Duck!",
+      "Scrap flies true!",
+      "Embedding metal!",
+      "Shrapnel storm!",
+      "Scrap catches you!",
+      "Metal bites!"
+    ],
+    "hurt": [
+      "Scrap in skin!",
+      "Metal shard stings.",
+      "Fragment lodged.",
+      "Bleeding from throw.",
+      "Fragment removal hurts.",
+      "Ouch, sharp metal!"
+    ],
+    "death": [
+      "Scrap falls silent.",
+      "Loot scattered.",
+      "Another thrower down.",
+      "Metal clatters loose.",
+      "Scrap Slinger dead."
+    ],
+    "idle": [
+      "Tinkering with scrap.",
+      "Scavenging noises.",
+      "Clanking tools nearby.",
+      "Inventory check.",
+      "Shards sort themselves.",
+      "Preparing next volley."
+    ],
+    "player_low_health": [
+      "You're vulnerable. Hit harder."
+    ],
+    "flee": [
+      "Covering fire!"
+    ]
+  },
+  "cinder_ghoul": {
+    "alert": [
+      "[rasping] Fresh meat...",
+      "Hiss... warm blood...",
+      "Another soft one...",
+      "Rot... comes for you.",
+      "Ghoul awakens. Hunger.",
+      "Another soft thing..."
+    ],
+    "attack": [
+      "[guttural growl] Bite!",
+      "[rasping] Eat this!",
+      "[hissing] Tear apart!",
+      "[guttural] Fresh meat!",
+      "[guttural growl] Die!",
+      "[rasping hiss] Rot!"
+    ],
+    "hurt": [
+      "[pained hiss] hurts...",
+      "[guttural] Pain...",
+      "[rasping] Burn...",
+      "[hissing] Something wrong.",
+      "[guttural] Weakening..."
+    ],
+    "death": [
+      "[guttural] One less...",
+      "[hiss] Fade away.",
+      "[guttural] Another rotten one dead.",
+      "[rasping] Gone soft...",
+      "[hiss] Into darkness."
+    ],
+    "idle": [
+      "[rasping breath] In... out.",
+      "[hissing] Heat radiating.",
+      "[guttural] Hunger gnaws.",
+      "[rasping] Warmth fades.",
+      "[hissing] In the dark.",
+      "[guttural] Waiting."
+    ],
+    "player_low_health": [
+      "[rasping] Your blood... thin.",
+      "[hissing] You'll rot soon."
+    ],
+    "flee": [
+      "[hissing] Retreat... "
+    ]
+  },
+  "bloated_penitent": {
+    "alert": [
+      "[rasping] Another sinner...",
+      "[guttural] Flesh to purge.",
+      "[hissing] Impurity approaches.",
+      "[rasping] Another soul to save.",
+      "[guttural] Repent, wastelander.",
+      "[hissing] Another corrupted one."
+    ],
+    "attack": [
+      "[guttural crash] Smash!",
+      "[rasping] Purge!",
+      "[hitting] Rot off!",
+      "[guttural] Die, sinner!",
+      "[rasping] Filth dies!",
+      "[hitting] No mercy!"
+    ],
+    "hurt": [
+      "[pained gurgle] hurts...",
+      "[guttural] Internal pain.",
+      "[rasping] Something ruptures.",
+      "[hissing] Pressure builds.",
+      "[guttural] Weakening..."
+    ],
+    "death": [
+      "[guttural] Last repent...",
+      "[hissing] Fades away.",
+      "[guttural] Another sinner dead.",
+      "[rasping] Silence falls.",
+      "[hitting] Burden lifted."
+    ],
+    "idle": [
+      "[guttural] Hunger...",
+      "[hissing] Rot progresses.",
+      "[rasping] Waiting for sinner.",
+      "[guttural] Muffled sounds.",
+      "[hissing] In the dark.",
+      "[rasping] Thirst for redemption."
+    ],
+    "player_low_health": [
+      "[rasping] You're... weakened.",
+      "[guttural] Sinner falls."
+    ],
+    "flee": [
+      "[guttural] Retreat... sinner."
+    ]
+  },
+  "scrap_sentinel": {
+    "alert": [
+      "Unit status: hostiles detected.",
+      "Scanning... target acquired.",
+      "Hostile in sector. Engage.",
+      "System check: weapons online.",
+      "Alert: intruder alert.",
+      "Target locked. Prepare fire."
+    ],
+    "attack": [
+      "Firing! Projectiles away.",
+      "Ballistics deployed.",
+      "Target hit. Impact confirmed.",
+      "Shooting now.",
+      "Fire at will.",
+      "Engaging targets."
+    ],
+    "hurt": [
+      "System damage. Recalculating.",
+      "Module impaired. Still functional.",
+      "Impact sustained. Armor cracked.",
+      "Power loss. Reduced output.",
+      "Circuit overload. Sparking.",
+      "Internal damage reported."
+    ],
+    "death": [
+      "System offline. Falling.",
+      "Power core depleted. Dead.",
+      "All functions ceased. Collapsed.",
+      "Unit destroyed. Scrap.",
+      "Primary processor destroyed."
+    ],
+    "idle": [
+      "System standby. Waiting.",
+      "Fans hum. Cooling cycle.",
+      "Scanning environment. Clear.",
+      "Motion sensors idle.",
+      "System check. All green.",
+      "Standby mode active."
+    ],
+    "player_low_health": [
+      "Warning: target vitals critical. Execute?"
+    ]
+  },
+  "rail_scarecrow": {
+    "alert": [
+      "[mechanical whir] Intruder detected.",
+      "Target locked. Prepare.",
+      "Scarecrow activates. Stay still.",
+      "Rail engagement. You're marked.",
+      "System online. Tracking initiated.",
+      "Hostile approach. Warning issued."
+    ],
+    "attack": [
+      "Railgun fire! Projectile launched.",
+      "Firing rail. Impact imminent.",
+      "Shooting now. Target marked.",
+      "Railgun charging. Fire in 3...",
+      "Projectile released. Flying fast.",
+      "Rail shot fired. Evade!"
+    ],
+    "hurt": [
+      "[mechanical] Impact sustained.",
+      "Armor breached. Damage reported.",
+      "Circuit overload. Sparking.",
+      "Power fluctuation. Systems hiccup.",
+      "Internal damage. Repairs needed.",
+      "Hydraulic leak. Fluid dripping."
+    ],
+    "death": [
+      "[mechanical thrum] wind-down.",
+      "Power core offline. Dead.",
+      "System shutdown. Falling.",
+      "Railgun disabled. Dead unit.",
+      "Finality: unit destroyed."
+    ],
+    "idle": [
+      "[mechanical whir] Systems checking.",
+      "Fans idle. Cooling.",
+      "Rail charged to max.",
+      "Systems standby. Online.",
+      "Motion sensors scanning.",
+      "Idle cycle active."
+    ],
+    "player_low_health": [
+      "Warning: target vitals critical. Execute?"
+    ]
+  }
+}

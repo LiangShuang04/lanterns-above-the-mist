@@ -7,21 +7,29 @@ config/features=PackedStringArray("4.8", "Forward Plus")
 
 [autoload]
 ItemDB="*res://scripts/item_db.gd"
+Inventory="*res://scripts/inventory.gd"
+Vitals="*res://scripts/vitals.gd"
+Sfx="*res://scripts/audio/sfx.gd"
+GameState="*res://scripts/backend/game_state.gd"
 
 [display]
 window/size/viewport_width=1280
 window/size/viewport_height=720
 
 [physics]
+common/physics_interpolation=true
 3d/physics_engine="Jolt Physics"
 
 [rendering]
+
+occlusion_culling/use_occlusion_culling=true
 renderer/rendering_method="forward_plus"
 
 [editor_plugins]
 enabled=PackedStringArray("res://addons/terrain_3d/plugin.cfg", "res://addons/effekseer/plugin.cfg")
 
 [input]
+
 move_forward={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,"physical_keycode":4194320), Object(InputEventKey,"physical_keycode":87)]
@@ -37,4 +45,52 @@ move_left={
 move_right={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,"physical_keycode":4194321), Object(InputEventKey,"physical_keycode":68)]
+}
+interact={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":69)]
+}
+attack={
+"deadzone": 0.2,
+"events": [Object(InputEventMouseButton,"button_index":1,"pressed":true), Object(InputEventKey,"physical_keycode":70)]
+}
+inventory={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":4194306), Object(InputEventKey,"physical_keycode":73)]
+}
+sprint={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":4194325)]
+}
+jump={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":32)]
+}
+ragdoll={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":82)]
+}
+dodge={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":67), Object(InputEventKey,"physical_keycode":4194328,"location":1)]
+}
+quicksave={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":4194336)]
+}
+quickload={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":4194340)]
+}
+pause={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":80)]
+}
+journal={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":74)]
+}
+map={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":77)]
 }

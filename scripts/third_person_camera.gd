@@ -7,15 +7,14 @@ var pitch := deg_to_rad(20.0)
 @onready var arm: SpringArm3D = $SpringArm3D
 @onready var hint_label: Label = $HUD/Hint
 @onready var camera: Camera3D = $SpringArm3D/Camera3D
-var shake := FastNoiseLite.new()
-var t := 0.0
 
 func _ready() -> void:
 	top_level = true
+	# moved in _process, so the engine must not interpolate it a second time
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	global_position = player.global_position + Vector3.UP * 1.5
 	arm.add_excluded_object(player.get_rid())
 	_update_rotation()
-	shake.frequency = 1.6
 	_style_hint()
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -28,13 +27,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		pitch = clampf(pitch + event.relative.y * SENSITIVITY, deg_to_rad(-10.0), deg_to_rad(60.0))
 		_update_rotation()
 
-func _physics_process(delta: float) -> void:
-	global_position = global_position.lerp(player.global_position + Vector3.UP * 1.5, 1.0 - exp(-12.0 * delta))
+## Every rendered frame, following the player's interpolated position: physics runs at 60 Hz,
+## the screen faster, and following the raw physics position made the view judder.
+## No camera shake.
+func _process(delta: float) -> void:
+	var target := player.get_global_transform_interpolated().origin + Vector3.UP * 1.5
+	global_position = global_position.lerp(target, 1.0 - exp(-12.0 * delta))
 	_update_rotation()
-	# held by someone: a tiny drift, never still (85)
-	t += delta
-	var amount := deg_to_rad(0.12) * (1.0 + player.velocity.length() * 0.08)
-	camera.rotation = Vector3(shake.get_noise_2d(t * 60.0, 0.0), shake.get_noise_2d(0.0, t * 60.0), shake.get_noise_2d(t * 60.0, 50.0) * 0.5) * amount
 	hint_label.visible = Input.mouse_mode != Input.MOUSE_MODE_CAPTURED
 
 func _update_rotation() -> void:

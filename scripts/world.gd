@@ -12,6 +12,7 @@ var ruin_rects: Array[Rect2] = []
 
 func _ready() -> void:
 	Dressing.rubble.clear()
+	Dressing.spots = {"car": [], "barrels": []}
 	var env: Environment = $WorldEnvironment.environment
 	SkyLight.grade(env)
 	SkyLight.setup(env, $Sun, SUN_YAW)
@@ -46,9 +47,24 @@ func _ready() -> void:
 		_box($Boundaries, Vector3(x, 4, 0), Vector3(1, 16, 122))
 	for z in [-60.5, 60.5]:
 		_box($Boundaries, Vector3(0, 4, z), Vector3(122, 16, 1))
-	Dressing.scatter(self, terrain, ruin_rects)
+	var blockers := Dressing.scatter(self, terrain, ruin_rects)
+	Dressing.bake_contact_shade(terrain, ruin_rects, blockers)
+	terrain.data.update_maps(Terrain3DRegion.TYPE_COLOR)
 	Dressing.far_ridges(self)
 	Dressing.dust(player)
+	# things to scavenge, the hand that takes them, and the pack they go in
+	Loot.spawn(self, terrain, ruin_rects)
+	Spawner.spawn(self, terrain, ruin_rects)
+	MapUI.install(self)  # minimap and the full map (M)
+	if Game.state() and Game.state().has_method("attach_world"):
+		Game.state().attach_world(self)  # saves, survival, respawn
+	var hands := Interactor.new()
+	hands.name = "Interactor"
+	player.add_child(hands)
+	var pack := InventoryUI.new()
+	pack.interactor = hands
+	add_child(pack)
+	GameUI.install(self)
 	add_child(Ambience.new())
 	add_child(preload("res://scripts/quality.gd").new())
 

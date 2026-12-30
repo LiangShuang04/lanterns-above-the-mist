@@ -37,7 +37,9 @@ func _init() -> void:
 		rig.pitch = deg_to_rad(v[2])
 		if v[3] != "":
 			Input.action_press(v[3])
-			await _frames(v[4])
+			# physics ticks, not rendered frames: the walk is the same length at any fps
+			for i in v[4]:
+				await physics_frame
 			Input.action_release(v[3])
 		await _frames(30)
 		var img := root.get_viewport().get_texture().get_image()

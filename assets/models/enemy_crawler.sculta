@@ -1,0 +1,25 @@
+# Segmented wasteland anatomy, metres, Z-up, facing +Y. Explicit joint pivots.
+smooth(65)
+def _ring(rx,ry,cx,cy,z) = [(cx+(rx+0.004*sin(i*2*pi/16*5+z*19))*cos(i*2*pi/16),cy+(ry+0.003*sin(i*2*pi/16*7+z*11))*sin(i*2*pi/16)) for i in range(16)]
+def _limb(rows) = loft([(z,_ring(rx,ry,cx,cy,z)) for (z,rx,ry,cx,cy) in rows])
+torso = ellipsoid(0.24,0.62,0.19,at=(0,0,0.3)) | decimate(ratio=0.23) | deform("noise",amount=0.012,scale=0.09,seed=9) | mat("hide",color=(0.43,0.40,0.34),roughness=0.97) | pivot((0, 0, 0.3))
+head = union([ellipsoid(0.15,0.20,0.15,at=(0,0.5146,0.36)) | decimate(ratio=0.18), loft([(zz,_ring(rx,ry,0,cy,zz)) for (zz,rx,ry,cy) in [(0.21999999999999997,.10,.16,0.72),(0.31,.12,.22,0.74),(0.4,.10,.16,0.72)]])]) | mat("hide",color=(0.43,0.40,0.34),roughness=0.97) | pivot((0, 0.434, 0.3))
+_eyes = union([icosphere(0.022,subdiv=1,at=(sx*0.125,0.6799999999999999,0.42)) for sx in (-1,1)]) | mat("accent_eyes",color=(0.7,0.47,0.12),roughness=0.3)
+head = head | add(_eyes)
+_frill = union([cone(0.075,0.006,0.15,segs=6,at=(0,-.4+i*.16,.47)) for i in range(5)]) | mat("accent",color=(0.40,0.27,0.16),metallic=0.3,roughness=0.92)
+torso = torso | add(_frill)
+thigh_l = _limb([(0.17, 0.06, 0.07, -0.32, -0.4), (0.27, 0.09, 0.09, -0.28800000000000003, -0.32), (0.38, 0.075, 0.08, -0.256, -0.32)]) | mat("hide",color=(0.43,0.40,0.34),roughness=0.97) | pivot((-0.256, -0.32, 0.3))
+shin_l = union([_limb([(0.06, 0.038, 0.05, -0.4, -0.25), (0.10200000000000001, 0.045, 0.05, -0.368, -0.32), (0.2, 0.06, 0.06, -0.32, -0.4)]), ellipsoid(.065,.115,.045,at=(-0.4,-0.21000000000000002,.045)) | decimate(ratio=0.10)]) | mat("accent",color=(0.40,0.27,0.16),metallic=0.3,roughness=0.92) | pivot((-0.32, -0.4, 0.17))
+arm_l = _limb([(0.17, 0.06, 0.07, -0.32, 0.26), (0.27, 0.09, 0.09, -0.28800000000000003, 0.34), (0.38, 0.075, 0.08, -0.256, 0.34)]) | mat("hide",color=(0.43,0.40,0.34),roughness=0.97) | pivot((-0.256, 0.34, 0.3))
+fore_l = union([_limb([(0.06, 0.038, 0.05, -0.4, 0.41000000000000003), (0.10200000000000001, 0.045, 0.05, -0.368, 0.34), (0.2, 0.06, 0.06, -0.32, 0.26)]), ellipsoid(.065,.115,.045,at=(-0.4,0.45,.045)) | decimate(ratio=0.10)]) | mat("accent",color=(0.40,0.27,0.16),metallic=0.3,roughness=0.92) | pivot((-0.32, 0.26, 0.17))
+thigh_r = _limb([(0.17, 0.06, 0.07, 0.32, -0.4), (0.27, 0.09, 0.09, 0.28800000000000003, -0.32), (0.38, 0.075, 0.08, 0.256, -0.32)]) | mat("hide",color=(0.43,0.40,0.34),roughness=0.97) | pivot((0.256, -0.32, 0.3))
+shin_r = union([_limb([(0.06, 0.038, 0.05, 0.4, -0.25), (0.10200000000000001, 0.045, 0.05, 0.368, -0.32), (0.2, 0.06, 0.06, 0.32, -0.4)]), ellipsoid(.065,.115,.045,at=(0.4,-0.21000000000000002,.045)) | decimate(ratio=0.10)]) | mat("accent",color=(0.40,0.27,0.16),metallic=0.3,roughness=0.92) | pivot((0.32, -0.4, 0.17))
+arm_r = _limb([(0.17, 0.06, 0.07, 0.32, 0.26), (0.27, 0.09, 0.09, 0.28800000000000003, 0.34), (0.38, 0.075, 0.08, 0.256, 0.34)]) | mat("hide",color=(0.43,0.40,0.34),roughness=0.97) | pivot((0.256, 0.34, 0.3))
+fore_r = union([_limb([(0.06, 0.038, 0.05, 0.4, 0.41000000000000003), (0.10200000000000001, 0.045, 0.05, 0.368, 0.34), (0.2, 0.06, 0.06, 0.32, 0.26)]), ellipsoid(.065,.115,.045,at=(0.4,0.45,.045)) | decimate(ratio=0.10)]) | mat("accent",color=(0.40,0.27,0.16),metallic=0.3,roughness=0.92) | pivot((0.32, 0.26, 0.17))
+tail = tube([(0,-.40,0.3),(0.03,-.65,0.27999999999999997),(0.07,-.82,0.15),(0.12,-.92,0.09999999999999998)],r=0.035) | decimate(ratio=0.3) | mat("accent",color=(0.40,0.27,0.16),metallic=0.3,roughness=0.92) | pivot((0, -0.4, 0.3))
+
+# Exposed rib ridges, a scarred snout, pale teeth and an uneven dorsal silhouette.
+_ribs = union([tube([(sx*.18,-.24+i*.12,0.4),(sx*.235,-.24+i*.12,0.3),(sx*.19,-.24+i*.12,0.19999999999999998)],r=.012) for sx in (-1,1) for i in range(5)]) | mat("accent_ribs",color=(.35,.27,.19),roughness=.97)
+torso = torso | add(_ribs)
+_teeth = union([cone(.016,.002,.055,segs=6,at=(sx*.085,.54+i*.04,0.235)) for sx in (-1,1) for i in range(3)]) | mat("teeth",color=(.61,.54,.39),roughness=.86)
+head = head | add(_teeth)
