@@ -1,10 +1,11 @@
 # Browser RPG — Working Rules
 
 ## Roles
-- **Astra (Codex), the command hub:** the user commands the project through it. It plans, writes task specs, dispatches workers, and makes every merge decision. Its persistent memory is `~/dev/rpg-hub` (AGENTS.md + memory/). It does not write game code; Codex tokens are scarce, so new coding goes to Claude workers.
-- **Claude workers:** build features, each in its own worktree and cmux pane. The **integrator** (the former lead session) reads the full diff, runs every check and the game in a window before any merge, does the merges, and runs and validates all SoCLaaS jobs. Workers take orders from the hub through `cmux agent message`.
-- **Codex builders (Astra #1-#3):** finish their current tasks; no new tasks unless the user asks.
-- **opencode / SoCLaaS (content models):** used as much as possible: game content (items, enemies, dialogue, quests, names, flavor text, data tables, design specs) and code drafts as text, which a Claude worker reviews, tests and applies. It never edits files itself.
+- **Command hub:** the Claude session in cmux surface:1000020000. It plans, starts teams, reviews READY work (full diff, every check, a windowed run) and merges it into `main`. Its persistent memory is `~/dev/rpg-hub` (AGENTS.md + memory/; the team format is memory/briefs/MANAGER_FORMAT.md).
+- **Teams:** one **Claude manager** per team, managing **SoCLaaS coding agents** (opencode, free) who write ALL the code and content. Managers write no code: they spec, search for existing solutions, review, send amendments until the work is production quality, then report READY to the hub. Managers may spawn SoCLaaS agents (`~/dev/rpg-hub/bin/soclaas_spawn.sh`); the hub may start more managers.
+- **Every agent** gets its own git worktree (with `graphify update .` run in it) and its own cmux pane, which is closed when it is done.
+- **Codex (Astra and others):** only sparingly, when the user's Codex limit allows; token-heavy work stays on SoCLaaS.
+- **Before anything is built:** search online for an existing library, addon or Godot built-in; before any content or design, search for existing ideas so ours is original.
 
 ## Generating game content with opencode
 Run from the repo with:
@@ -33,7 +34,8 @@ Every delegated task must state:
 - Commit and merge only after the user has seen the result when they have asked to.
 
 ## Game design
-- **Theme:** post-apocalyptic (ruins, wasteland, scavenging, mutants). All generated content must fit this tone.
+- **Theme:** post-apocalyptic + sci-fi (ruins, wasteland, scavenging, mutants, salvaged and failing high tech). All generated content must fit this tone.
+- **Originality:** everything is original: no names, characters, factions, designs, lore, music or layouts from existing games, films or books. Web-check existing ideas first and make ours clearly different.
 - **Combat:** real-time action in the world (hit and dodge, no separate battle screen). Free movement, not grid-stepped.
 - **View:** 3D, third-person camera following behind the player.
 
