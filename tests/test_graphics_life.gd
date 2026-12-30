@@ -32,7 +32,7 @@ func _digest(ambient: Node) -> String:
 			continue
 		if n is GPUParticles3D:
 			var p := n as GPUParticles3D
-			parts.append("GPU %s %d %.2f" % [p.name, p.amount, p.lifetime])
+			parts.append("GPU %s %.2f %.2f" % [p.name, p.lifetime, p.preprocess])
 		elif n is MultiMeshInstance3D:
 			var mmi := n as MultiMeshInstance3D
 			var mm := mmi.multimesh
@@ -195,22 +195,32 @@ func _run() -> void:
 	else:
 		check(false, "DayNight node with light_level() present")
 
-	# ---- low cloud sea ring
+	# ---- soft mist bank around the far peak bases
 	var sea := ambient.get_node_or_null("CloudSea") as MeshInstance3D
 	var sea_ok := sea != null and sea.mesh != null and sea.material_override is ShaderMaterial
 	var sea_info := ""
 	if sea_ok:
 		var smat := sea.material_override as ShaderMaterial
 		var code := smat.shader.code if smat.shader != null else ""
-		sea_info = "inner %.0f m, outer %.0f m, y %.1f m" % [float(smat.get_shader_parameter("inner_radius")), float(smat.get_shader_parameter("outer_radius")), sea.position.y]
+		sea_info = "inner %.0f m, outer %.0f m, bank %.1f m tall" % [float(smat.get_shader_parameter("inner_radius")), float(smat.get_shader_parameter("outer_radius")), sea.mesh.get_aabb().size.y]
 		var aabb := sea.mesh.get_aabb()
 		sea_ok = smat.shader != null and smat.shader.resource_path.ends_with("shaders/cloud_sea.gdshader")
 		sea_ok = sea_ok and code.find("smoothstep") >= 0 and code.find("TIME") >= 0 and code.find("fbm") >= 0
 		sea_ok = sea_ok and code.find("depth_draw_never") >= 0 and code.find("blend_mix") >= 0
+		# a thick bank with several shell heights and vertical fades, not a flat edge-on line
+		sea_ok = sea_ok and code.find("UV.y") >= 0 and code.find("top_fade") >= 0 and code.find("bottom_fade") >= 0
 		sea_ok = sea_ok and float(smat.get_shader_parameter("inner_radius")) > 100.0 and float(smat.get_shader_parameter("outer_radius")) > 500.0
-		sea_ok = sea_ok and aabb.size.x > 1000.0 and sea.position.y < 15.0
+		sea_ok = sea_ok and aabb.size.x > 1000.0 and aabb.size.y > 8.0 and sea.position.y < 15.0
 		sea_ok = sea_ok and smat.get_shader_parameter("night") != null
-	check(sea_ok, "Low cloud sea ring around the far peak bases (%s), soft noise shader with radial edge fades" % sea_info)
+		# the mesh has vertical shells of varying heights (top vertices at several heights)
+		var top_ys := {}
+		for s in sea.mesh.get_surface_count():
+			var verts: PackedVector3Array = sea.mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX]
+			for v in verts:
+				if v.y > 4.0:
+					top_ys[snappedf(v.y, 0.5)] = true
+		sea_ok = sea_ok and top_ys.size() >= 5
+	check(sea_ok, "Soft thick mist bank around the far peak bases (%s), noise-broken top edge, vertical fades, several heights, dimmed at night" % sea_info)
 
 	# ---- particle budget
 	var total_particles := 0

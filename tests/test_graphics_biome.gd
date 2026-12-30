@@ -53,7 +53,13 @@ func _digest(scenery: Node) -> String:
 			if mm:
 				for i in mm.instance_count:
 					var xf := mm.get_instance_transform(i)
-					parts.append("%.3f,%.3f,%.3f|%.3f,%.3f,%.3f|%.3f,%.3f,%.3f" % [xf.origin.x, xf.origin.y, xf.origin.z, xf.basis.x.x, xf.basis.y.y, xf.basis.z.z, mm.get_instance_color(i).r, mm.get_instance_custom_data(i).a, 0.0])
+					var cr := 0.0
+					var ca := 0.0
+					if mm.use_colors:
+						cr = mm.get_instance_color(i).r
+					if mm.use_custom_data:
+						ca = mm.get_instance_custom_data(i).a
+					parts.append("%.3f,%.3f,%.3f|%.3f,%.3f,%.3f|%.3f,%.3f,0.0" % [xf.origin.x, xf.origin.y, xf.origin.z, xf.basis.x.x, xf.basis.y.y, xf.basis.z.z, cr, ca])
 		elif n is MeshInstance3D:
 			var mi := n as MeshInstance3D
 			var verts := 0
@@ -63,12 +69,22 @@ func _digest(scenery: Node) -> String:
 			var meta_pos: Variant = mi.get_meta("base_position", mi.position)
 			parts.append("MI %s %d %s %s" % [mi.name, verts, str(meta_pos), str(mi.global_transform.basis)])
 		elif n is GPUParticles3D:
-			parts.append("GPU %s %d" % [n.name, (n as GPUParticles3D).amount])
+			var gp := n as GPUParticles3D
+			parts.append("GPU %s %.2f %.2f" % [gp.name, gp.lifetime, gp.preprocess])
 		elif n is StaticBody3D:
 			var sb := n as StaticBody3D
 			parts.append("SB %s %.3f,%.3f,%.3f" % [sb.name, sb.position.x, sb.position.y, sb.position.z])
 	parts.sort()
 	return "\n".join(parts)
+
+func _lin_luma(v: Variant) -> float:
+	var c := Vector3.ZERO
+	if v is Color:
+		c = Vector3((v as Color).r, (v as Color).g, (v as Color).b)
+	elif v is Vector3:
+		c = v
+	var lin := Color(c.x, c.y, c.z).srgb_to_linear()
+	return 0.2126 * lin.r + 0.7152 * lin.g + 0.0722 * lin.b
 
 func _in_any_rect(p: Vector2, rects: Array[Rect2], margin := 0.0) -> bool:
 	for r in rects:
@@ -149,10 +165,13 @@ func _run() -> void:
 						break
 	check(peak_ok and peak_tris >= 3000, "Karst peaks: %d ring meshes, %d triangles, triplanar stone+moss shader, all outside the walls" % [peak_meshes.size(), peak_tris])
 
-	# ---- peak look: capped vegetation, aerial perspective per ring, varied silhouettes, pines
+	# ---- peak look: dark grey rock with buff strata, gentle blue-grey haze, capped vegetation
+	# on ledges/crowns, varied silhouettes, pine clumps, night dimming
 	var haze_by_name := {}
 	var veg_cap_ok := true
 	var haze_color_ok := true
+	var rock_look_ok := true
+	var night_ok := true
 	var all_kinds := {}
 	var peak_code := ""
 	var peak_vert_alpha_max := 0.0
@@ -162,15 +181,25 @@ func _run() -> void:
 		if mat == null or mat.shader == null:
 			veg_cap_ok = false
 			haze_color_ok = false
+			rock_look_ok = false
 			continue
 		peak_code = mat.shader.code
 		haze_by_name[String(mi.name)] = float(mat.get_shader_parameter("haze"))
 		var hc = mat.get_shader_parameter("haze_color")
-		if not (hc is Vector3) or (hc as Vector3).z <= (hc as Vector3).x:
+		if not (hc is Vector3) or (hc as Vector3).z <= (hc as Vector3).x or _lin_luma(hc) > 0.38:
 			haze_color_ok = false
 		var vc := float(mat.get_shader_parameter("veg_coverage"))
-		if vc <= 0.0 or vc > 0.4:
+		if vc < 0.30 or vc > 0.4:
 			veg_cap_ok = false
+		# mid-dark grey stone with warm buff strata (linear albedo luminance 0.18-0.32), dark
+		# cracks/streaks, no emission, night uniform present for dimming instead of glowing
+		var stone_l := _lin_luma(mat.get_shader_parameter("stone_tint"))
+		var grey_l := _lin_luma(mat.get_shader_parameter("grey_tint"))
+		var dark_l := _lin_luma(mat.get_shader_parameter("dark_tint"))
+		if stone_l < 0.18 or stone_l > 0.32 or grey_l < 0.18 or grey_l > 0.32 or dark_l >= 0.12:
+			rock_look_ok = false
+		if mat.get_shader_parameter("night") == null or peak_code.find("EMISSION") >= 0:
+			night_ok = false
 		for k in mi.get_meta("peak_kinds", []):
 			all_kinds[int(k)] = true
 		if mi.mesh:
@@ -184,10 +213,12 @@ func _run() -> void:
 	var haze_mid := float(haze_by_name.get("KarstMid", -1.0))
 	var haze_far := float(haze_by_name.get("KarstFar", -1.0))
 	var haze_hor := float(haze_by_name.get("KarstHorizon", -1.0))
-	var haze_ok := haze_near >= 0.0 and haze_near < haze_mid and haze_mid < haze_far and haze_far < haze_hor and haze_hor >= 0.5
-	check(haze_ok and haze_color_ok, "Aerial perspective in the shader: ring haze %.2f < %.2f < %.2f < %.2f with pale blue haze_color" % [haze_near, haze_mid, haze_far, haze_hor])
-	var veg_code_ok := peak_code.find("veg_coverage") >= 0 and peak_code.find("n.y") >= 0 and peak_code.find("smoothstep(0.42, 0.80") >= 0
-	check(veg_cap_ok and veg_code_ok and peak_vert_alpha_max <= 0.9, "Vegetation only in patches on ledges/crowns via world normal + noise, capped at <= 40%% (max blend %.2f)" % 0.4)
+	var haze_ok := haze_near >= 0.0 and haze_near < 0.10 and haze_near < haze_mid and haze_mid < haze_far and haze_far < haze_hor and haze_hor <= 0.5
+	check(haze_ok and haze_color_ok, "Gentle aerial perspective in the shader: ring haze %.2f (near) < %.2f < %.2f < %.2f with dim blue-grey haze_color (luma %.2f)" % [haze_near, haze_mid, haze_far, haze_hor, _lin_luma(peak_meshes[0].material_override.get_shader_parameter("haze_color")) if peak_meshes.size() > 0 else 0.0])
+	check(rock_look_ok, "Rock albedo is mid-dark grey + warm buff strata (stone luma %.2f, grey %.2f, dark %.2f), triplanar texture with streaks/cracks %s, no emission" % [_lin_luma(peak_meshes[0].material_override.get_shader_parameter("stone_tint")) if peak_meshes.size() > 0 else 0.0, _lin_luma(peak_meshes[0].material_override.get_shader_parameter("grey_tint")) if peak_meshes.size() > 0 else 0.0, _lin_luma(peak_meshes[0].material_override.get_shader_parameter("dark_tint")) if peak_meshes.size() > 0 else 0.0, "yes" if peak_code.find("triplanar") >= 0 and peak_code.find("streak") >= 0 and peak_code.find("cracks") >= 0 else "no"])
+	check(night_ok, "Peak shader has a night uniform (dimmed haze/albedo) and no EMISSION")
+	var veg_code_ok := peak_code.find("veg_coverage") >= 0 and peak_code.find("n.y") >= 0 and peak_code.find("smoothstep(0.20, 0.70") >= 0
+	check(veg_cap_ok and veg_code_ok and peak_vert_alpha_max <= 0.9, "Dark-green vegetation only in patches on ledges/crowns via world normal + hint + noise, coverage capped at <= 40%% (max hint %.2f)" % peak_vert_alpha_max)
 	check(all_kinds.size() >= 5, "Strongly irregular peak silhouettes: %d tower kinds used (flat, broken, shoulder, overhang, spire, twin)" % all_kinds.size())
 	var pines_mmi: MultiMeshInstance3D = null
 	for c in peaks.get_children():
