@@ -3,11 +3,12 @@ extends Node3D
 ## "Spirit Sense": press the spirit_sense action (V) and a jade ripple of light spreads
 ## over the ground from the cultivator's feet. As the ring passes, pickups (group
 ## "pickup"), living enemies (group "enemy") and unattuned spirit arrays within RANGE get a
-## soft see-through jade light pillar in the world for GLOW_TIME and a temporary ink drop
-## on the minimap and the scroll for MARK_TIME. COOLDOWN seconds between casts, shown on a
-## small dial under the minimap. If the game exposes a duck-typed qi API (a node with a
-## numeric qi property and spend_qi/spend_spirit/spend_energy/spend), the cast costs
-## QI_COST; otherwise it is free. Created by MapUI.install.
+## soft see-through jade light pillar in the world for GLOW_TIME and a temporary jade ink
+## mark on the minimap and the scroll for MARK_TIME, each kind keeping its own glyph (herb,
+## beast, demon, spirit array). COOLDOWN seconds between casts, shown on a small dial under
+## the minimap. If the game exposes a duck-typed qi API (a node with a numeric qi property
+## and spend_qi/spend_spirit/spend_energy/spend: vitals, backend state, player, the Spells
+## system), the cast costs QI_COST; otherwise it is free. Created by MapUI.install.
 
 signal sensed(count: int)
 
@@ -237,10 +238,18 @@ static func spend_qi_from(node: Object, cost: float) -> int:
 		return 1 if result else 0
 	return 1
 
-## The cast costs qi only when the vitals, backend state or player exposes a qi API.
+## The cast costs qi only when the vitals, backend state, player or the spells system
+## exposes a qi API.
 func _spend_qi() -> bool:
-	var checks: Array = [Game.vitals(), Game.state(), player]
+	var checks: Array = [Game.vitals(), Game.state(), player, get_tree().root.get_node_or_null("Spells")]
+	var g: Script = load("res://scripts/game.gd")
+	if g.has_method("spells"):
+		var sp = g.call("spells")
+		if sp is Node and not checks.has(sp):
+			checks.append(sp)
 	for node in checks:
+		if not (node is Object):
+			continue
 		var r := spend_qi_from(node, QI_COST)
 		if r == 0:
 			return false
@@ -359,6 +368,11 @@ func _begin_ripple() -> void:
 # ---------------------------------------------------------------- per-frame
 
 func _process(delta: float) -> void:
+	step(delta)
+
+## Advances the cooldown, ripple, glow pillars and ink marks by `delta` seconds. Tests call
+## this directly (with _process turned off) so timing checks are deterministic.
+func step(delta: float) -> void:
 	if cooldown > 0.0:
 		cooldown = maxf(0.0, cooldown - delta)
 	_update_dial()
@@ -408,12 +422,13 @@ func _hit_target(i: int) -> void:
 	if kind == 1 and node != null and is_instance_valid(node) and _enemy_dead(node):
 		return
 	var pos := _t_pos[i]
-	_add_mark(_t_keys[i], node, pos, kind, _t_ids[i])
+	var mark_type := MapData.sense_type_for(kind, kind == 1 and node != null and MapData.is_elite(node))
+	_add_mark(_t_keys[i], node, pos, kind, _t_ids[i], mark_type)
 	_start_glow(node, pos, kind)
 	_cast_sensed += 1
 	sensed_total += 1
 
-func _add_mark(key: int, node: Node3D, pos: Vector2, kind: int, arr_id: String) -> void:
+func _add_mark(key: int, node: Node3D, pos: Vector2, kind: int, arr_id: String, mark_type: String) -> void:
 	if data == null:
 		return
 	var i := 0
@@ -424,7 +439,7 @@ func _add_mark(key: int, node: Node3D, pos: Vector2, kind: int, arr_id: String) 
 				_mark_nodes[i] = node
 			return
 		i += 1
-	var m := data.add_marker("sense", Vector3(pos.x, 0.0, pos.y), "", "sense:%d" % key)
+	var m := data.add_marker(mark_type, Vector3(pos.x, 0.0, pos.y), "", "sense:%d" % key)
 	m.node = node
 	_mark_objs.append(m)
 	_mark_left.append(MARK_TIME)
