@@ -1,43 +1,43 @@
 {
-  "_about": "Map layout: region names placed over the map (x, z in metres), brushed notes tied to an anchor (a RuinNN, carN / barrelsN from Dressing.spots, 'track' or 'edge'). Names and notes from an original cultivation world; matching by deepseek, validated.",
+  "_about": "Map layout: region names placed over the map (x, z in metres), brushed notes tied to an anchor (a RuinNN, carN / barrelsN from Dressing.spots, 'track' or 'edge'). Region names and notes follow the places of data/lore.json (Lanterns Above the Mist); site and ruin names go through data/name_map.json 'sites' in map_data.gd.",
   "regions": [
     {
-      "name": "Cloudrift Terrace",
+      "name": "The Mistsea",
       "at": [
         -38,
         -40
       ]
     },
     {
-      "name": "Bamboo Hush Hollow",
+      "name": "Mistgrange",
       "at": [
         32,
         -44
       ]
     },
     {
-      "name": "Pine-Lantern Ridge",
+      "name": "The Tide Lanterns",
       "at": [
         -40,
         18
       ]
     },
     {
-      "name": "Bellwater Plateau",
+      "name": "Lantern Hall",
       "at": [
         36,
         -16
       ]
     },
     {
-      "name": "Cranesleep Basin",
+      "name": "The Ninth Lantern",
       "at": [
         -30,
         48
       ]
     },
     {
-      "name": "Frostreed Marsh",
+      "name": "The Lantern Stair",
       "at": [
         30,
         44
@@ -46,11 +46,11 @@
   ],
   "notes": [
     {
-      "text": "Pilgrims still leave spirit-stones along the old stone road.",
+      "text": "Pilgrims still leave spirit shards along the old stone road.",
       "anchor": "track"
     },
     {
-      "text": "A sealed scripture vault sleeps beneath this shrine.",
+      "text": "A sealed lamp-ledger sleeps beneath this shrine.",
       "anchor": "Ruin01"
     },
     {
@@ -74,7 +74,7 @@
       "anchor": "Ruin16"
     },
     {
-      "text": "Turn back, wanderer. The mist thickens beyond.",
+      "text": "Turn back, wanderer. The mist of the Mistsea thickens beyond.",
       "anchor": "edge"
     }
   ]
