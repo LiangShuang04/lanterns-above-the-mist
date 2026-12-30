@@ -100,6 +100,18 @@ func _run() -> void:
 	check(not title.continue_button.visible, "Continue hidden without a save")
 	check(title.settings_button.visible == ResourceLoader.exists(TitleScreen.SETTINGS_PANEL), "Settings button follows scripts/settings/settings_panel.gd presence (%s)" % str(title.settings_button.visible))
 
+	# settings panel opens/closes from the title with focus and gamepad/keyboard navigation
+	var sp = title.settings_panel
+	check(sp != null and not sp.visible and sp.tabs.size() == 4, "Title has the settings panel (hidden, %s tabs)" % (str(sp.tabs.keys()) if sp else "none"))
+	if sp != null:
+		title.buttons["settings"].pressed.emit()
+		await frames(3)
+		var focus_in := root.get_viewport().gui_get_focus_owner()
+		check(sp.visible and focus_in != null and (focus_in == sp or sp.is_ancestor_of(focus_in)) and title.buttons["new"].disabled, "Title Settings opens the panel, takes focus and locks the menu")
+		await _action("ui_cancel")
+		await frames(2)
+		check(not sp.visible and not title.buttons["new"].disabled and root.get_viewport().gui_get_focus_owner() == title.buttons["new"], "Esc closes the title Settings panel and returns focus to the menu")
+
 	# keyboard focus navigation
 	await process_frame
 	var focus0 := root.get_viewport().gui_get_focus_owner()
