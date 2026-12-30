@@ -116,7 +116,9 @@ func _run() -> void:
 	var smoke := FileAccess.get_file_as_string(SMOKE)
 	check(FileAccess.file_exists(SMOKE) and smoke != "", "tools/export_smoke.sh exists")
 	check("--headless" in smoke and "--quit-after" in smoke and "SCRIPT ERROR" in smoke, "export_smoke.sh runs headless and windowed with --quit-after and fails on SCRIPT ERROR")
-	check("res://scenes/main.tscn" in smoke and "title" in smoke.to_lower(), "export_smoke.sh covers title and main world")
+	check("res://scenes/main.tscn" not in smoke and "--smoke-world" in smoke and "SMOKE_WORLD_READY" in smoke and "Aborting" in smoke and "title" in smoke.to_lower(), "export_smoke.sh covers title and main world via --smoke-world + marker, rejects path overrides/Aborting")
+	var title_src := FileAccess.get_file_as_string("res://scripts/ui/menus/title_screen.gd")
+	check("--smoke-world" in title_src and "SMOKE_WORLD_READY" in title_src and "func _smoke_world" in title_src and "autosave_enabled" in title_src and "start_new_game" in title_src, "title screen has the --smoke-world path: loading screen, world marker, autosave off (no save reset/write)")
 
 	print("Result: %d failure(s)" % failures)
 	quit(0 if failures == 0 else 1)
