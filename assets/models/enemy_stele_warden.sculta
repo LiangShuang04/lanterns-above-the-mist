@@ -1,0 +1,175 @@
+# Stele Warden ("stele_warden") — guardian construct of the lost stone-lantern sect.
+# A walking memorial: a tall carved stele slab as its torso, capped by a glazed temple
+# roof with upturned eaves and tile ribs; stacked-stone arms hang from its shoulders and
+# end in huge round stone seal drums; short heavy stone legs with slab feet. Moss grows
+# on the shoulders, base and feet, and jade light runs through the carved inscriptions.
+# The jade seal on its BACK (in a bronze-ringed niche) is the weak point.
+# Z-up, metres, +Y forward. ~2.62 m tall, ~2.42 m wide across the seals.
+# Articulated parts with explicit pivots: torso, head, arm_l, arm_r, thigh_l, thigh_r,
+# shin_l, shin_r, weak_point.
+smooth(30)
+
+# ---- helpers ----
+# Rounded-rectangle loft ring (superellipse) for the temple roof.
+def _rring(hx, hy, p=0.62, n=16) = [((hx if cos(i*2*pi/n) >= 0 else -hx) * abs(cos(i*2*pi/n))**p, (hy if sin(i*2*pi/n) >= 0 else -hy) * abs(sin(i*2*pi/n))**p) for i in range(n)]
+# Organic weathered stacking stone: faceted low-poly boulder.
+def _stone(rx, ry, rz, x, y, z, seed) = icosphere(0.1, subdiv=1) | scale(rx*10, ry*10, rz*10) | deform("noise", amount=0.012, scale=0.09, seed=seed) | move(x, y, z)
+def _moss(rx, ry, rz, x, y, z, seed) = icosphere(0.1, subdiv=1) | scale(rx*10, ry*10, rz*10) | deform("noise", amount=0.006, scale=0.05, seed=seed) | move(x, y, z)
+# Abstract carved inscription strokes (never crosses): slanted bars, dots and broken rings.
+def _stroke(x, z, w, h, ang, y=0.250) = box(w, 0.025, h) | rot(0, ang, 0) | move(x, y, z)
+def _stud(x, z, r=0.019, y=0.252) = cyl(r, 0.028, segs=8) | rot(90, 0, 0) | move(x, y, z)
+def _c_ring(x, z, y=0.250, r=0.055) = union([
+    box(r*1.3, 0.025, 0.026) | move(x, y, z + r),
+    box(0.026, 0.025, r*1.1) | move(x - r*0.75, y, z + r*0.35),
+    box(r*1.3, 0.025, 0.026) | rot(0, 28, 0) | move(x - r*0.35, y, z - r*0.78)
+  ])
+def _stone_mat(m) = m | mat("stone", color=(0.40, 0.42, 0.37), roughness=0.94)
+def _dark_mat(m) = m | mat("stone_dark", color=(0.28, 0.30, 0.27), roughness=0.92)
+def _moss_mat(m) = m | mat("moss", color=(0.27, 0.36, 0.21), roughness=1.0)
+def _jade_mat(m) = m | mat("emit_jade", color=(0.20, 0.95, 0.55), emissive=(0.18, 0.90, 0.50), roughness=0.35)
+def _bronze_mat(m) = m | mat("bronze", color=(0.62, 0.50, 0.28), metallic=0.75, roughness=0.42)
+
+# =====================================================================
+# torso: the carved stele slab, plinth, bronze bands, jade inscriptions,
+# moss, and the bronze niche ring on the back around the weak point.
+# =====================================================================
+_plinth = box(1.08, 0.56, 0.18, at=(0, 0, 0.98)) | bevel(all, 0.03) | _dark_mat()
+_slab = box(0.94, 0.42, 1.30, at=(0, 0, 1.56)) | bevel(all, 0.04) | _stone_mat()
+_neck_cap = box(1.00, 0.48, 0.08, at=(0, 0, 2.19)) | bevel(all, 0.02) | _dark_mat()
+_band_lo = box(0.97, 0.45, 0.07, at=(0, 0, 1.15)) | bevel(all, 0.02) | _bronze_mat()
+_band_hi = box(0.97, 0.45, 0.07, at=(0, 0, 2.02)) | bevel(all, 0.02) | _bronze_mat()
+# Raised front inscription panel.
+_panel = box(0.68, 0.06, 0.80, at=(0, 0.215, 1.60)) | bevel(all, 0.015) | mat("stone", color=(0.47, 0.49, 0.43), roughness=0.9)
+# Jade inscription glyphs: six distinct abstract carved marks in three columns and two
+# rows — a hook with a dot, falling dots with a slash, a broken ring with a tick, a
+# zigzag with a dot, twin slashes with a dot, and a broken ring with a tail.
+_g0 = union([_stroke(-0.225, 1.875, 0.036, 0.13, 14), _stroke(-0.265, 1.775, 0.085, 0.030, -38), _stud(-0.165, 1.935)])
+_g1 = union([_stud(-0.045, 1.945), _stud(0.0, 1.905), _stud(0.045, 1.865), _stroke(-0.01, 1.77, 0.034, 0.11, 35)])
+_g2 = union([_c_ring(0.195, 1.88), _stroke(0.265, 1.77, 0.05, 0.028, 55)])
+_g3 = union([_stroke(-0.245, 1.50, 0.032, 0.085, 30), _stroke(-0.205, 1.44, 0.032, 0.08, -40), _stroke(-0.165, 1.385, 0.032, 0.08, 30), _stud(-0.12, 1.33)])
+_g4 = union([_stroke(-0.035, 1.47, 0.030, 0.14, 25), _stroke(0.025, 1.46, 0.030, 0.14, 25), _stud(-0.06, 1.36)])
+_g5 = union([_c_ring(0.195, 1.47, 0.250, 0.048), _stroke(0.225, 1.37, 0.032, 0.09, -20), _stud(0.285, 1.51)])
+_glyph_cols = union([_g0, _g1, _g2, _g3, _g4, _g5]) | _jade_mat()
+# Small jade mark at the slab sides near the top: a slanted stroke and a dot.
+_glyph_sides = union([
+    union([
+      box(0.03, 0.13, 0.03) | rot(22, 0, 0) | move(sx*0.472, 0.0, 1.90),
+      cyl(0.018, 0.03, segs=8) | rot(0, 90, 0) | move(sx*0.475, 0.05, 1.96)
+    ]) for sx in (-1, 1)
+  ]) | _jade_mat()
+# Bronze niche ring on the back around the jade seal.
+_niche_ring = torus(0.235, 0.04, segs=12, rings=4) | rot(90, 0, 0) | move(0, -0.225, 1.60) | _bronze_mat()
+_niche_lip = torus(0.19, 0.025, segs=12, rings=3) | rot(90, 0, 0) | move(0, -0.235, 1.60) | _dark_mat()
+# Moss on the slab shoulders, plinth and back edge.
+_moss_torso = union([
+    _moss(0.15, 0.08, 0.11, -0.34, 0.20, 2.12, 7) | _moss_mat(),
+    _moss(0.13, 0.06, 0.10, 0.36, -0.21, 1.44, 13) | _moss_mat(),
+    _moss(0.14, 0.10, 0.05, -0.38, -0.10, 1.00, 17) | _moss_mat()
+  ])
+torso = union([_plinth, _slab, _neck_cap, _band_lo, _band_hi, _panel, _glyph_cols, _glyph_sides, _niche_ring, _niche_lip, _moss_torso]) | decimate(ratio=0.73) | pivot((0, 0, 1.55))
+
+# =====================================================================
+# head: the glazed tiled temple-roof cap with upturned eave tips,
+# tile ribs, stone ridge and bronze ridge knobs, jade under-eave seams.
+# =====================================================================
+_roof = loft([
+    (2.175, _rring(0.78, 0.46)),
+    (2.20, _rring(0.83, 0.51)),
+    (2.24, _rring(0.79, 0.47)),
+    (2.29, _rring(0.68, 0.37)),
+    (2.35, _rring(0.52, 0.26)),
+    (2.42, _rring(0.34, 0.16)),
+    (2.48, _rring(0.16, 0.08)),
+    (2.52, _rring(0.05, 0.03))
+  ]) | mat("glaze", color=(0.24, 0.36, 0.34), roughness=0.55)
+# Four upturned eave tips sweeping out and up from the roof corners.
+_eave_tips = union([
+    sweep(circle2d(0.048, segs=5), bezier([(sx*0.60, sy*0.36, 2.22), (sx*0.82, sy*0.47, 2.23), (sx*0.95, sy*0.55, 2.31), (sx*1.0, sy*0.59, 2.44)], segs=5), scale_end=0.25)
+    for sx in (-1, 1) for sy in (-1, 1)
+  ]) | mat("glaze", color=(0.24, 0.36, 0.34), roughness=0.55)
+# Tile ribs down both roof slopes (front +Y, back -Y).
+_rib_front = union([
+    box(0.05, 0.46, 0.05) | rot(-33.3, 0, 0) | move(i*0.112, 0.275, 2.34) for i in range(-3, 4)
+])
+_rib_back = union([
+    box(0.05, 0.46, 0.05) | rot(33.3, 0, 0) | move(i*0.112, -0.275, 2.34) for i in range(-3, 4)
+])
+_tile_ribs = union([_rib_front, _rib_back]) | mat("glaze", color=(0.20, 0.31, 0.30), roughness=0.5)
+# Stone ridge beam and bronze knobs at its ends.
+_ridge = box(0.46, 0.12, 0.09, at=(0, 0, 2.545)) | bevel(all, 0.025) | _dark_mat()
+_ridge_knobs = union([
+    icosphere(0.055, subdiv=0, at=(sx*0.23, 0, 2.565)) | _bronze_mat() for sx in (-1, 1)
+])
+# Jade spirit-light seam under the front and back eaves.
+_eave_glow = union([
+    box(0.72, 0.045, 0.04, at=(0, 0.33, 2.175)) | _jade_mat(),
+    box(0.72, 0.045, 0.04, at=(0, -0.33, 2.175)) | _jade_mat()
+])
+_moss_roof = _moss(0.14, 0.10, 0.05, 0.44, 0.16, 2.40, 23) | _moss_mat()
+head = union([_roof, _eave_tips, _tile_ribs, _ridge, _ridge_knobs, _eave_glow, _moss_roof]) | decimate(ratio=0.75) | pivot((0, 0, 2.18))
+
+# =====================================================================
+# arms: stacked boulders from shoulder to bronze wrist band, ending in
+# huge stone seal drums with jade glyphs on their front and stamp faces.
+# =====================================================================
+def _arm(s) = union([
+    _stone(0.18, 0.19, 0.19, s*0.62, 0.00, 1.98, 31 + s) | _stone_mat(),
+    _stone(0.18, 0.19, 0.20, s*0.68, 0.01, 1.80, 37 + s) | _stone_mat(),
+    _stone(0.16, 0.18, 0.19, s*0.75, 0.02, 1.62, 41 + s) | _stone_mat(),
+    _stone(0.18, 0.19, 0.18, s*0.81, 0.03, 1.44, 43 + s) | _stone_mat(),
+    _stone(0.16, 0.18, 0.17, s*0.85, 0.06, 1.26, 47 + s) | _stone_mat(),
+    _stone(0.18, 0.19, 0.17, s*0.89, 0.10, 1.09, 53 + s) | _stone_mat(),
+    torus(0.17, 0.03, segs=10, rings=3) | move(s*0.90, 0.13, 0.96) | _bronze_mat(),
+    cyl(0.27, 0.42, segs=12, at=(s*0.90, 0.15, 0.68)) | _dark_mat(),
+    cyl(0.225, 0.06, segs=12, at=(s*0.90, 0.15, 0.45)) | _stone_mat(),
+    torus(0.275, 0.032, segs=12, rings=3) | move(s*0.90, 0.15, 0.855) | _bronze_mat(),
+    box(0.042, 0.03, 0.16) | rot(0, 22, 0) | move(s*0.90 - 0.025, 0.405, 0.69) | _jade_mat(),
+    box(0.042, 0.03, 0.10) | rot(0, -42, 0) | move(s*0.90 + 0.035, 0.405, 0.635) | _jade_mat(),
+    cyl(0.024, 0.03, segs=8) | rot(90, 0, 0) | move(s*0.90 - 0.055, 0.405, 0.755) | _jade_mat(),
+    box(0.16, 0.040, 0.02) | rot(0, 0, 28) | move(s*0.90 - 0.02, 0.14, 0.415) | _jade_mat(),
+    box(0.11, 0.040, 0.02) | rot(0, 0, -38) | move(s*0.90 + 0.03, 0.20, 0.415) | _jade_mat(),
+    cyl(0.026, 0.02, segs=8) | move(s*0.90 - 0.08, 0.22, 0.415) | _jade_mat(),
+    _moss(0.13, 0.15, 0.05, s*0.60, 0.0, 2.10, 59 + s) | _moss_mat()
+  ]) | decimate(ratio=0.63)
+arm_l = _arm(-1) | pivot((-0.56, 0.0, 2.04))
+arm_r = _arm(1) | pivot((0.56, 0.0, 2.04))
+
+# =====================================================================
+# weak_point: the jade seal in the bronze niche on the BACK (-Y).
+# =====================================================================
+_seal_disc = cyl(0.165, 0.09, segs=12) | rot(90, 0, 0) | move(0, -0.255, 1.60) | _jade_mat()
+_seal_rim = torus(0.198, 0.038, segs=12, rings=4) | rot(90, 0, 0) | move(0, -0.27, 1.60) | _bronze_mat()
+_seal_glyph = union([
+    box(0.085, 0.025, 0.026) | move(0.0, -0.302, 1.672),
+    box(0.075, 0.025, 0.026) | rot(0, -52, 0) | move(0.066, -0.302, 1.566),
+    box(0.070, 0.025, 0.026) | rot(0, 36, 0) | move(-0.040, -0.302, 1.556)
+  ]) | _bronze_mat()
+_seal_boss = icosphere(0.032, subdiv=0, at=(0.0, -0.308, 1.615)) | _bronze_mat()
+weak_point = union([_seal_disc, _seal_rim, _seal_glyph, _seal_boss]) | pivot((0, -0.27, 1.60))
+
+# =====================================================================
+# legs: short heavy stone thigh and shin blocks with slab feet, bronze
+# rivet, moss and jade marks.
+# =====================================================================
+def _thigh(s) = union([
+    _stone(0.20, 0.21, 0.22, s*0.31, 0.0, 0.90, 61 + s) | _stone_mat(),
+    box(0.32, 0.34, 0.36, at=(s*0.32, 0.01, 0.74)) | bevel(all, 0.05) | _stone_mat(),
+    _stone(0.17, 0.18, 0.15, s*0.32, 0.03, 0.56, 67 + s) | _dark_mat(),
+    cyl(0.055, 0.03, segs=8) | rot(90, 0, 0) | move(s*0.32, 0.19, 0.78) | _bronze_mat()
+  ]) | decimate(ratio=0.85)
+def _shin(s) = union([
+    box(0.30, 0.32, 0.34, at=(s*0.32, 0.02, 0.36)) | bevel(all, 0.05) | _stone_mat(),
+    _stone(0.16, 0.17, 0.12, s*0.32, 0.03, 0.18, 71 + s) | _dark_mat(),
+    box(0.40, 0.58, 0.16, at=(s*0.32, 0.10, 0.08)) | bevel(all, 0.035) | _dark_mat(),
+    box(0.034, 0.025, 0.14) | rot(0, 20, 0) | move(s*0.32 - 0.015, 0.185, 0.37) | _jade_mat(),
+    box(0.075, 0.025, 0.030) | rot(0, -36, 0) | move(s*0.32 + 0.025, 0.185, 0.305) | _jade_mat(),
+    cyl(0.018, 0.028, segs=8) | rot(90, 0, 0) | move(s*0.32 - 0.055, 0.185, 0.425) | _jade_mat(),
+    box(0.032, 0.025, 0.085) | rot(0, 28, 0) | move(s*0.32 - 0.015, 0.395, 0.085) | _jade_mat(),
+    box(0.060, 0.025, 0.028) | rot(0, -32, 0) | move(s*0.32 + 0.03, 0.395, 0.055) | _jade_mat(),
+    icosphere(0.018, subdiv=0, at=(s*0.32 + 0.055, 0.398, 0.12)) | _jade_mat(),
+    _moss(0.12, 0.14, 0.035, s*0.36, 0.02, 0.165, 73 + s) | _moss_mat()
+  ]) | decimate(ratio=0.76)
+thigh_l = _thigh(-1) | pivot((-0.30, 0.0, 0.99))
+thigh_r = _thigh(1) | pivot((0.30, 0.0, 0.99))
+shin_l = _shin(-1) | pivot((-0.30, 0.02, 0.54))
+shin_r = _shin(1) | pivot((0.30, 0.02, 0.54))
