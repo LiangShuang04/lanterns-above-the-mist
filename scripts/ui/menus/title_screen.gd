@@ -7,6 +7,8 @@ extends Node3D
 
 const WORLD_SCENE := "res://scenes/main.tscn"
 const SETTINGS_PANEL := "res://scripts/settings/settings_panel.gd"
+const SMOKE_WORLD_ARG := "--smoke-world"
+const SMOKE_WORLD_MARKER := "SMOKE_WORLD_READY"
 const CREDITS := [
 	["Godot Engine 4.8", "MIT License", "engine, Control focus, threaded loading"],
 	["Terrain3D", "MIT License", "terrain system addon"],
@@ -51,7 +53,37 @@ func _ready() -> void:
 	_build_credits()
 	_ensure_settings()
 	_refresh()
+	if OS.get_cmdline_user_args().has(SMOKE_WORLD_ARG):
+		_smoke_world.call_deferred()
+		return
 	_focus_default.call_deferred()
+
+## Export smoke mode (<app> ... -- --smoke-world): go straight to the loading screen and the
+## main world without touching any save, then print SMOKE_WORLD_READY once the world is up.
+func _smoke_world() -> void:
+	var st := Game.state()
+	if st:
+		st.set("continue_on_start", false)
+		st.set("autosave_enabled", false)
+	var tree := get_tree()
+	tree.current_scene = null  # keep this node alive to watch the load (change_scene frees the old scene)
+	_start_loading()
+	var world: Node = await _wait_for_world()
+	if world == null:
+		return
+	for i in 5:
+		await tree.process_frame
+	print(SMOKE_WORLD_MARKER)
+	queue_free()
+
+func _wait_for_world() -> Node:
+	var tree := get_tree()
+	while is_inside_tree():
+		await tree.process_frame
+		var current := tree.current_scene
+		if current != null and current != self and current.has_node("Player") and current.has_node("HUD"):
+			return current
+	return null
 
 func _atmosphere() -> void:
 	var env: Environment = get_node("WorldEnvironment").environment
