@@ -629,15 +629,26 @@ func _save_env() -> void:
 	_env_ambient_energy = _env.ambient_light_energy
 	_env_saved = true
 
+func _day_night() -> Node:
+	if world == null or not is_instance_valid(world):
+		return null
+	return world.get_node_or_null("DayNight")
+
 func _apply_env_warm(w: float) -> void:
-	if _env == null:
-		return
 	var e: Dictionary = _data.get("ending", {}) if _data.get("ending") is Dictionary else {}
 	var warm_col := _color(e.get("mist_warm_color", [1.0, 0.76, 0.50]))
 	var warm_energy := float(e.get("mist_warm_energy", 1.5))
 	var amb_col := _color(e.get("ambient_warm_color", [0.85, 0.74, 0.58]))
 	var amb_energy := float(e.get("ambient_warm_energy", 0.72))
 	var k := clampf(w, 0.0, 1.0)
+	# DayNight owns the Environment every refresh; use its hook so the warm ending mist
+	# persists after the ending instead of being overwritten on the next sky refresh.
+	var dn := _day_night()
+	if dn != null and dn.has_method("set_mist_warmth"):
+		dn.call("set_mist_warmth", k, warm_col, warm_energy, amb_col, amb_energy)
+		return
+	if _env == null:
+		return
 	_env.fog_light_color = _env_fog_color.lerp(warm_col, k)
 	_env.fog_light_energy = lerpf(_env_fog_energy, warm_energy, k)
 	_env.ambient_light_color = _env_ambient_color.lerp(amb_col, k)
