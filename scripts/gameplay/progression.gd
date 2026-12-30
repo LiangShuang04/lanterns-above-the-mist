@@ -543,9 +543,9 @@ func _load_sidecar(path: String) -> bool:
 func attach_world(world: Node3D) -> void:
 	if world == null or not is_instance_valid(world):
 		return
-	if _world == world:
+	if is_instance_valid(_world) and _world == world:
 		return
-	if _world != null:
+	if is_instance_valid(_world):
 		_detach_world()
 	_world = world
 	_counted_ids.clear()
@@ -602,7 +602,7 @@ func _detach_world() -> void:
 	_ring_frame = -1
 
 func _on_world_exiting(world: Node3D) -> void:
-	if _world == world:
+	if is_instance_valid(_world) and _world == world:
 		_detach_world()
 
 func _on_node_added(node: Node) -> void:
@@ -659,7 +659,7 @@ func _on_quest_done(_id: String) -> void:
 # --- kills and triggers -------------------------------------------------------------
 
 func _on_enemy_died(enemy: Variant) -> void:
-	if not enemy is Node or not is_instance_valid(enemy):
+	if not is_instance_valid(enemy) or not enemy is Node:
 		return
 	var node := enemy as Node
 	var id := node.get_instance_id()
