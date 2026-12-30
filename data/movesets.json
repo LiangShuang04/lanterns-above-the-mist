@@ -1,0 +1,402 @@
+{
+  "rebar_cudgel": {
+    "archetype": "blunt",
+    "reach": 1.2,
+    "arc": 130,
+    "light": {
+      "windup": 0.35,
+      "active": 0.1,
+      "recover": 0.8,
+      "stamina": 6,
+      "knockback": 1.92,
+      "hitstop": 0.05
+    },
+    "heavy": {
+      "windup": 0.45,
+      "active": 0.1,
+      "recover": 0.8,
+      "stamina": 6,
+      "knockback": 1.92,
+      "hitstop": 0.08
+    },
+    "combo": 1,
+    "hit_sound": "hit_metal",
+    "swing": "swing_light",
+    "special": "none"
+  },
+  "rusty_machete": {
+    "archetype": "blade",
+    "reach": 1.1,
+    "arc": 110,
+    "light": {
+      "windup": 0.15,
+      "active": 0.08,
+      "recover": 0.54,
+      "stamina": 10,
+      "knockback": 0.88,
+      "hitstop": 0.05
+    },
+    "heavy": {
+      "windup": 0.3,
+      "active": 0.08,
+      "recover": 0.54,
+      "stamina": 10,
+      "knockback": 0.88,
+      "hitstop": 0.08
+    },
+    "combo": 3,
+    "hit_sound": "hit_flesh",
+    "swing": "swing_light",
+    "special": "bleed"
+  },
+  "cauterizing_torch_lance": {
+    "archetype": "torch",
+    "reach": 1.8,
+    "arc": 120,
+    "light": {
+      "windup": 0.25,
+      "active": 0.1,
+      "recover": 0.48,
+      "stamina": 21,
+      "knockback": 2.88,
+      "hitstop": 0.05
+    },
+    "heavy": {
+      "windup": 0.38,
+      "active": 0.1,
+      "recover": 0.48,
+      "stamina": 21,
+      "knockback": 2.88,
+      "hitstop": 0.08
+    },
+    "combo": 3,
+    "hit_sound": "hit_flesh",
+    "swing": "swing_light",
+    "special": "burn"
+  },
+  "pipe_wrench_club": {
+    "archetype": "blunt",
+    "reach": 1.3,
+    "arc": 130,
+    "light": {
+      "windup": 0.35,
+      "active": 0.1,
+      "recover": 0.66,
+      "stamina": 7,
+      "knockback": 2.56,
+      "hitstop": 0.05
+    },
+    "heavy": {
+      "windup": 0.53,
+      "active": 0.1,
+      "recover": 0.66,
+      "stamina": 7,
+      "knockback": 2.56,
+      "hitstop": 0.08
+    },
+    "combo": 2,
+    "hit_sound": "hit_metal",
+    "swing": "swing_light",
+    "special": "stagger"
+  },
+  "glass_shard_spear": {
+    "archetype": "spear",
+    "reach": 2.0,
+    "arc": 40,
+    "light": {
+      "windup": 0.12,
+      "active": 0.08,
+      "recover": 0.57,
+      "stamina": 10,
+      "knockback": 1.44,
+      "hitstop": 0.05
+    },
+    "heavy": {
+      "windup": 0.3,
+      "active": 0.08,
+      "recover": 0.57,
+      "stamina": 10,
+      "knockback": 1.44,
+      "hitstop": 0.08
+    },
+    "combo": 3,
+    "hit_sound": "hit_flesh",
+    "swing": "swing_light",
+    "special": "pierce"
+  },
+  "radiator_axe": {
+    "archetype": "heavy",
+    "reach": 1.4,
+    "arc": 150,
+    "light": {
+      "windup": 0.4,
+      "active": 0.1,
+      "recover": 0.75,
+      "stamina": 19,
+      "knockback": 3.6,
+      "hitstop": 0.05
+    },
+    "heavy": {
+      "windup": 0.6,
+      "active": 0.1,
+      "recover": 0.75,
+      "stamina": 19,
+      "knockback": 3.6,
+      "hitstop": 0.08
+    },
+    "combo": 1,
+    "hit_sound": "hit_metal",
+    "swing": "swing_light",
+    "special": "stagger"
+  },
+  "rail_spike_maul": {
+    "archetype": "heavy",
+    "reach": 1.5,
+    "arc": 150,
+    "light": {
+      "windup": 0.6,
+      "active": 0.25,
+      "recover": 0.8,
+      "stamina": 27,
+      "knockback": 6.8,
+      "hitstop": 0.05
+    },
+    "heavy": {
+      "windup": 0.9,
+      "active": 0.25,
+      "recover": 0.8,
+      "stamina": 27,
+      "knockback": 6.8,
+      "hitstop": 0.08
+    },
+    "combo": 1,
+    "hit_sound": "hit_metal",
+    "swing": "swing_light",
+    "special": "pierce"
+  },
+  "pipe_cleaver": {
+    "archetype": "blade",
+    "reach": 1.2,
+    "arc": 110,
+    "light": {
+      "windup": 0.2,
+      "active": 0.09,
+      "recover": 0.62,
+      "stamina": 13,
+      "knockback": 1.68,
+      "hitstop": 0.05
+    },
+    "heavy": {
+      "windup": 0.3,
+      "active": 0.09,
+      "recover": 0.62,
+      "stamina": 13,
+      "knockback": 1.68,
+      "hitstop": 0.08
+    },
+    "combo": 2,
+    "hit_sound": "hit_metal",
+    "swing": "swing_light",
+    "special": "bleed"
+  },
+  "scavenger_tomahawk": {
+    "archetype": "blade",
+    "reach": 1.3,
+    "arc": 100,
+    "light": {
+      "windup": 0.3,
+      "active": 0.1,
+      "recover": 0.71,
+      "stamina": 19,
+      "knockback": 1.28,
+      "hitstop": 0.05
+    },
+    "heavy": {
+      "windup": 0.45,
+      "active": 0.1,
+      "recover": 0.71,
+      "stamina": 19,
+      "knockback": 1.28,
+      "hitstop": 0.08
+    },
+    "combo": 2,
+    "hit_sound": "hit_flesh",
+    "swing": "swing_light",
+    "special": "stagger"
+  },
+  "rebar_trident": {
+    "archetype": "spear",
+    "reach": 2.1,
+    "arc": 50,
+    "light": {
+      "windup": 0.35,
+      "active": 0.1,
+      "recover": 0.73,
+      "stamina": 18,
+      "knockback": 2.24,
+      "hitstop": 0.05
+    },
+    "heavy": {
+      "windup": 0.53,
+      "active": 0.1,
+      "recover": 0.73,
+      "stamina": 18,
+      "knockback": 2.24,
+      "hitstop": 0.08
+    },
+    "combo": 1,
+    "hit_sound": "hit_metal",
+    "swing": "swing_light",
+    "special": "pierce"
+  },
+  "junk_sledgehammer": {
+    "archetype": "heavy",
+    "reach": 1.5,
+    "arc": 160,
+    "light": {
+      "windup": 0.6,
+      "active": 0.25,
+      "recover": 0.8,
+      "stamina": 30,
+      "knockback": 5.04,
+      "hitstop": 0.05
+    },
+    "heavy": {
+      "windup": 0.9,
+      "active": 0.25,
+      "recover": 0.8,
+      "stamina": 30,
+      "knockback": 5.04,
+      "hitstop": 0.08
+    },
+    "combo": 1,
+    "hit_sound": "hit_metal",
+    "swing": "swing_light",
+    "special": "stagger"
+  },
+  "scrap_knife": {
+    "archetype": "knife",
+    "reach": 0.8,
+    "arc": 70,
+    "light": {
+      "windup": 0.08,
+      "active": 0.07,
+      "recover": 0.48,
+      "stamina": 10,
+      "knockback": 0.5,
+      "hitstop": 0.05
+    },
+    "heavy": {
+      "windup": 0.3,
+      "active": 0.07,
+      "recover": 0.48,
+      "stamina": 10,
+      "knockback": 0.5,
+      "hitstop": 0.08
+    },
+    "combo": 4,
+    "hit_sound": "hit_flesh",
+    "swing": "swing_light",
+    "special": "bleed"
+  },
+  "rusty_rapier": {
+    "archetype": "blade",
+    "reach": 1.2,
+    "arc": 90,
+    "light": {
+      "windup": 0.08,
+      "active": 0.07,
+      "recover": 0.44,
+      "stamina": 11,
+      "knockback": 0.72,
+      "hitstop": 0.05
+    },
+    "heavy": {
+      "windup": 0.3,
+      "active": 0.07,
+      "recover": 0.44,
+      "stamina": 11,
+      "knockback": 0.72,
+      "hitstop": 0.08
+    },
+    "combo": 4,
+    "hit_sound": "hit_flesh",
+    "swing": "swing_light",
+    "special": "bleed"
+  },
+  "salvaged_spear": {
+    "archetype": "spear",
+    "reach": 2.0,
+    "arc": 45,
+    "light": {
+      "windup": 0.25,
+      "active": 0.1,
+      "recover": 0.7,
+      "stamina": 22,
+      "knockback": 2.72,
+      "hitstop": 0.05
+    },
+    "heavy": {
+      "windup": 0.38,
+      "active": 0.1,
+      "recover": 0.7,
+      "stamina": 22,
+      "knockback": 2.72,
+      "hitstop": 0.08
+    },
+    "combo": 2,
+    "hit_sound": "hit_flesh",
+    "swing": "swing_light",
+    "special": "pierce"
+  },
+  "improvised_hammer": {
+    "archetype": "blunt",
+    "reach": 1.2,
+    "arc": 130,
+    "light": {
+      "windup": 0.55,
+      "active": 0.1,
+      "recover": 0.78,
+      "stamina": 16,
+      "knockback": 1.12,
+      "hitstop": 0.05
+    },
+    "heavy": {
+      "windup": 0.6,
+      "active": 0.1,
+      "recover": 0.78,
+      "stamina": 16,
+      "knockback": 1.12,
+      "hitstop": 0.08
+    },
+    "combo": 1,
+    "hit_sound": "hit_metal",
+    "swing": "swing_light",
+    "special": "stagger"
+  },
+  "fists": {
+    "archetype": "fists",
+    "reach": 0.9,
+    "arc": 70,
+    "light": {
+      "windup": 0.12,
+      "active": 0.08,
+      "recover": 0.8,
+      "stamina": 5,
+      "knockback": 0.6,
+      "hitstop": 0.05
+    },
+    "heavy": {
+      "windup": 0.3,
+      "active": 0.08,
+      "recover": 0.8,
+      "stamina": 5,
+      "knockback": 0.6,
+      "hitstop": 0.08
+    },
+    "combo": 2,
+    "hit_sound": "hit_flesh",
+    "swing": "swing_light",
+    "special": "none"
+  }
+}

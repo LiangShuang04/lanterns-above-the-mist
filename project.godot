@@ -10,6 +10,7 @@ ItemDB="*res://scripts/item_db.gd"
 Inventory="*res://scripts/inventory.gd"
 Vitals="*res://scripts/vitals.gd"
 Sfx="*res://scripts/audio/sfx.gd"
+GameState="*res://scripts/backend/game_state.gd"
 
 [display]
 window/size/viewport_width=1280
@@ -28,6 +29,7 @@ renderer/rendering_method="forward_plus"
 enabled=PackedStringArray("res://addons/terrain_3d/plugin.cfg", "res://addons/effekseer/plugin.cfg")
 
 [input]
+}
 move_forward={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,"physical_keycode":4194320), Object(InputEventKey,"physical_keycode":87)]
@@ -72,4 +74,12 @@ ragdoll={
 dodge={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,"physical_keycode":67), Object(InputEventKey,"physical_keycode":4194328,"location":1)]
+}
+quicksave={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":4194336)]
+}
+quickload={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":4194340)]
 }
