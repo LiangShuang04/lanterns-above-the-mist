@@ -93,7 +93,7 @@ func _ready() -> void:
 	track_button.focus_mode = Control.FOCUS_ALL
 	track_button.size_flags_horizontal = Control.SIZE_SHRINK_END
 	empty = _wrap(detail, 14, UiTheme.DIM)
-	empty.text = "No jobs yet. Notes, the radio and the people out here hand them out."
+	empty.text = "No jobs yet. Notes, the resonance bowl and the people out here hand them out."
 	visible = false
 	QuestLog.listen(self, _on_quest)
 
