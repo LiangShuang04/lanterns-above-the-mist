@@ -1,0 +1,88 @@
+# Rime-belly Toad ("rimebelly_toad") — an original cultivation-world spirit beast.
+# A plump squat toad of the muddy spirit-spring banks. ONE plump body with the broad
+# flat head merged into it (no neck gap, the skull sinks deep into the shoulders), a
+# wide dark mouth line across the whole snout-jaw seam, gold eyes seated in raised
+# bulges on the skull top, and a big rounded translucent crystal-blue belly that
+# swells forward under the chin, with the glowing rime sac hanging below it. Skin is
+# mid-tone frosty blue-green-grey with icy rime patches on the flanks and nape.
+# Thick folded hind legs (femur out-and-back buried in the flank, tibia folded
+# forward, long webbed foot flat on the ground) and stout front struts that emerge
+# from under the belly. Z-up, metres, +Y forward. ~0.75 m tall at the crest, ~1.7 m
+# nose to rump, ~1.3 m across the knees. Articulated parts carry an explicit pivot()
+# at their joint: torso, head, weak_point, thigh_l/r (hind legs), arm_l/r (forelegs).
+smooth(45)
+
+# ---- plump body, rear swell, big crystal-blue belly and rime patches (part torso) ----
+_body = ellipsoid(0.48, 0.55, 0.30, at=(0, 0.02, 0.40)) | decimate(ratio=0.4) | deform("noise", amount=0.010, scale=0.12, seed=3) | mat("skin", color=(0.42, 0.52, 0.50), roughness=0.95)
+_rump = ellipsoid(0.42, 0.30, 0.24, at=(0, -0.30, 0.34)) | decimate(ratio=0.4) | deform("noise", amount=0.008, scale=0.10, seed=5) | mat("skin", color=(0.42, 0.52, 0.50), roughness=0.95)
+_belly = ellipsoid(0.44, 0.48, 0.24, at=(0, 0.12, 0.26)) | decimate(ratio=0.4) | mat("glaze", color=(0.55, 0.80, 0.94), roughness=0.22, alpha=0.6)
+
+# ---- warty back: pale stony glands sunk into the hide ----
+_warts = union([
+    icosphere(0.046, subdiv=0, at=(-0.16, 0.18, 0.655)),
+    icosphere(0.038, subdiv=0, at=(0.14, 0.05, 0.673)),
+    icosphere(0.036, subdiv=0, at=(0.24, -0.12, 0.640)),
+    icosphere(0.044, subdiv=0, at=(-0.28, -0.05, 0.631)),
+    icosphere(0.034, subdiv=0, at=(0.05, 0.30, 0.640)),
+    icosphere(0.040, subdiv=0, at=(-0.20, -0.35, 0.577))
+  ]) | mat("stone", color=(0.44, 0.47, 0.40), roughness=0.9)
+
+# ---- rime patches: shallow icy glaze sheets on the flanks, nape and rump ----
+_patches = union([
+    ellipsoid(0.10, 0.12, 0.035) | rot(0, 24, 0) | move(0.27, -0.15, 0.62),
+    ellipsoid(0.10, 0.12, 0.035) | rot(0, -24, 0) | move(-0.27, -0.15, 0.62),
+    ellipsoid(0.11, 0.13, 0.03) | rot(-16, 0, 0) | move(0.10, 0.32, 0.645),
+    ellipsoid(0.09, 0.11, 0.03) | rot(-20, 0, 0) | move(-0.12, -0.42, 0.56)
+  ]) | decimate(ratio=0.4) | mat("glaze", color=(0.55, 0.80, 0.94), roughness=0.22, alpha=0.7)
+
+# ---- rime crests: icy crystals along the spine and on the shoulders ----
+_crests = union([
+    cone(0.042, 0.004, 0.13, segs=4) | rot(-14, 0, 0) | move(0, 0.20, 0.70),
+    cone(0.048, 0.004, 0.15, segs=4) | rot(-10, 0, 0) | move(0, 0.00, 0.72),
+    cone(0.040, 0.004, 0.12, segs=4) | rot(-12, 0, 0) | move(0, -0.20, 0.70),
+    cone(0.036, 0.004, 0.10, segs=4) | rot(-16, 0, 0) | move(0, -0.40, 0.62),
+    cone(0.034, 0.004, 0.09, segs=4) | rot(0, 0, 18) | move(0.30, 0.25, 0.625),
+    cone(0.034, 0.004, 0.09, segs=4) | rot(0, 0, -18) | move(-0.30, 0.25, 0.625)
+  ]) | mat("glaze", color=(0.55, 0.80, 0.94), roughness=0.22)
+
+torso = union([_body, _rump, _belly, _warts, _patches, _crests]) | decimate(ratio=0.7) | pivot((0, 0, 0.40))
+
+# ---- broad flat head merged deep into the shoulders (part head, no neck gap) ----
+_skull = ellipsoid(0.33, 0.27, 0.17, at=(0, 0.72, 0.50)) | decimate(ratio=0.4) | mat("skin", color=(0.45, 0.55, 0.52), roughness=0.95)
+_snout = ellipsoid(0.27, 0.20, 0.10, at=(0, 0.94, 0.42)) | decimate(ratio=0.4) | mat("skin", color=(0.45, 0.55, 0.52), roughness=0.95)
+_jaw = ellipsoid(0.21, 0.17, 0.06, at=(0, 0.84, 0.33)) | decimate(ratio=0.4) | mat("skin", color=(0.40, 0.50, 0.48), roughness=0.95)
+_mouth = box(0.44, 0.34, 0.03, at=(0, 0.88, 0.335)) | bevel(all, 0.01) | mat("maw", color=(0.07, 0.09, 0.08), roughness=0.9)
+_bulges = union([ellipsoid(0.09, 0.10, 0.06) | move(sx*0.185, 0.82, 0.64) for sx in (-1, 1)]) | decimate(ratio=0.4) | mat("skin", color=(0.45, 0.55, 0.52), roughness=0.95)
+_eyes = union([icosphere(0.042, subdiv=0, at=(sx*0.185, 0.84, 0.665)) for sx in (-1, 1)]) | mat("emit_amber", color=(0.98, 0.72, 0.25), emissive=(0.95, 0.62, 0.16), roughness=0.3)
+_brows = union([ellipsoid(0.10, 0.11, 0.055) | rot(0, 0, sx*12) | move(sx*0.22, 0.66, 0.60) for sx in (-1, 1)]) | decimate(ratio=0.4) | mat("stone", color=(0.44, 0.47, 0.40), roughness=0.9)
+_nostrils = union([icosphere(0.017, subdiv=0, at=(sx*0.07, 1.10, 0.475)) for sx in (-1, 1)]) | mat("maw", color=(0.07, 0.09, 0.08), roughness=0.9)
+_crown = cone(0.028, 0.003, 0.08, segs=4) | rot(-12, 0, 0) | move(0, 0.78, 0.666) | mat("glaze", color=(0.55, 0.80, 0.94), roughness=0.22)
+head = union([_skull, _snout, _jaw, _mouth, _bulges, _eyes, _brows, _nostrils, _crown]) | decimate(ratio=0.55) | pivot((0, 0.58, 0.46))
+
+# ---- big rime sac: the glowing throat crystal under the chin (part weak_point) ----
+_sac = ellipsoid(0.11, 0.13, 0.10, at=(0, 0.62, 0.27)) | decimate(ratio=0.4) | mat("emit_cyan", color=(0.45, 0.88, 1.0), emissive=(0.40, 0.80, 0.95), roughness=0.3, alpha=0.65)
+_beads = union([icosphere(0.030, subdiv=0, at=(sx*0.095, 0.62, 0.27 + zz)) for sx in (-1, 1) for zz in (0.055, -0.055)]) | mat("stone", color=(0.44, 0.47, 0.40), roughness=0.9)
+_spurs = union([cone(0.020, 0.002, 0.10, segs=4) | rot(sx*24, 0, sx*-16) | move(sx*0.07, 0.635, 0.345) for sx in (-1, 1)]) | mat("glaze", color=(0.55, 0.80, 0.94), roughness=0.22)
+weak_point = union([_sac, _beads, _spurs]) | decimate(ratio=0.6) | pivot((0, 0.62, 0.27))
+
+# ---- thick folded hind legs, femur buried in the flank, webbed foot flat ----
+def _hind(sx) = union([
+    tube([(sx*0.36, -0.10, 0.36), (sx*0.50, -0.30, 0.42), (sx*0.58, -0.40, 0.41)], r=0.10),
+    ellipsoid(0.16, 0.23, 0.18) | rot(0, 0, sx*-149) | move(sx*0.49, -0.27, 0.405) | decimate(ratio=0.4),
+    icosphere(0.09, subdiv=0, at=(sx*0.58, -0.40, 0.41)),
+    tube([(sx*0.58, -0.40, 0.41), (sx*0.55, -0.02, 0.23), (sx*0.50, 0.16, 0.105)], r=0.068),
+    ellipsoid(0.11, 0.16, 0.035, at=(sx*0.50, 0.26, 0.050)) | decimate(ratio=0.4)
+  ]) | mat("skin", color=(0.40, 0.50, 0.48), roughness=0.95)
+def _claws(sx) = union([cone(0.026, 0.004, 0.11, segs=4) | rot(-88, 0, 0) | move(sx*0.50 + dx, 0.36, 0.050) for dx in (-0.05, 0.0, 0.05)]) | mat("claw", color=(0.14, 0.13, 0.10), roughness=0.6)
+thigh_l = union([_hind(-1), _claws(-1)]) | decimate(ratio=0.7) | pivot((-0.40, -0.12, 0.38))
+thigh_r = union([_hind(1), _claws(1)]) | decimate(ratio=0.7) | pivot((0.40, -0.12, 0.38))
+
+# ---- stout front struts emerging from under the belly, splayed fingers ----
+def _fore(sx) = union([
+    tube([(sx*0.24, 0.40, 0.36), (sx*0.29, 0.52, 0.16)], r=0.065),
+    tube([(sx*0.29, 0.52, 0.16), (sx*0.28, 0.54, 0.07)], r=0.055),
+    ellipsoid(0.07, 0.10, 0.032, at=(sx*0.28, 0.55, 0.05)) | decimate(ratio=0.4)
+  ]) | mat("skin", color=(0.40, 0.50, 0.48), roughness=0.95)
+def _fingers(sx) = union([cone(0.017, 0.003, 0.075, segs=4) | rot(-88, 0, 0) | move(sx*0.28 + dx, 0.63, 0.05) for dx in (-0.034, 0.0, 0.034)]) | mat("claw", color=(0.14, 0.13, 0.10), roughness=0.6)
+arm_l = union([_fore(-1), _fingers(-1)]) | pivot((-0.25, 0.41, 0.35))
+arm_r = union([_fore(1), _fingers(1)]) | pivot((0.25, 0.41, 0.35))

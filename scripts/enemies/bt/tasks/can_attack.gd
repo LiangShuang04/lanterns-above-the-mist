@@ -7,6 +7,6 @@ func _tick(_delta: float) -> int:
 		return BT.FAILURE
 	if Game.vitals().dead:
 		return BT.FAILURE
-	if enemy.cooldown <= 0 and enemy.can_see_player and enemy.distance_to_player() <= float(enemy.data.attack_range):
+	if enemy.can_attack_now():
 		return BT.SUCCESS
 	return BT.FAILURE

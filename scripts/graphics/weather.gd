@@ -1,0 +1,305 @@
+class_name Weather
+extends Node
+## Mountain weather on a seeded schedule: calm 6-9 min, a mist surge ramps up over 40 s,
+## holds 60-90 s, clears over 40 s, and the first surge never before 8 real minutes so the
+## opening stays clear. A surge thickens the volumetric mist (DayNight), brings rain,
+## quickens the spirit motes under the player and drifts three FogVolume mist banks
+## across the map on the wind.
+
+signal storm_changed(amount: float)       # emitted when amount changes by > 0.05
+
+var storm := 0.0                          # current 0..1
+
+const RAMP_SEC := 40.0
+const CLEAR_SEC := 40.0
+const FIRST_STORM_SEC := 480.0            # the opening is clear for at least 8 minutes
+const STORM_PEAK := 1.0
+const WIND := Vector3(0.9439, 0.0, 0.3303)            # pre-normalised drift direction
+const BANK_SPEED := 0.7                   # m/s, slow drift
+const BANK_SIZE := Vector3(30.0, 6.0, 30.0)
+const BANK_DENSITY := 0.35
+const BANK_WRAP := 75.0
+const SHAPE_BOX := 3  # FogVolume's shape enum has no named constants: 0 Ellipsoid, 1 Cone, 2 Cylinder, 3 Box, 4 World
+const DUST_CALM_RATIO := 0.6
+const DUST_STORM_SPEED := 2.5
+const MOTE_COL := Color(0.80, 0.94, 0.70, 0.55)       # faint jade-gold spirit light
+const MOTE_EMISSION := Color(0.55, 0.95, 0.65)
+const VEIL_COL := Color(0.78, 0.84, 0.90, 0.10)       # low veils, now drifting mist
+const RAIN_COL := Color(0.72, 0.80, 0.88, 0.22)
+
+var _rng := RandomNumberGenerator.new()
+var _t := 0.0
+var _phase := "calm"
+var _phase_t := 0.0
+var _phase_dur := FIRST_STORM_SEC
+var _from := 0.0
+var _to := 0.0
+var _ramping := false
+var _ramp_from := 0.0
+var _ramp_to := 0.0
+var _ramp_t := 0.0
+var _ramp_dur := 1.0
+var _last_emitted := 0.0
+var _applied_storm := 0.0
+var _gusts := 0
+var _gust_t := 0.0
+
+var _env: Environment
+var _day_night: DayNight
+var _world: Node3D
+var _player: Node3D
+var _motes: Array[GPUParticles3D] = []
+var _air_retry := 0.0
+var _air_tries := 0
+var _motes_ratio := -1.0
+var _banks: Array[FogVolume] = []
+var _bank_mats: Array[FogMaterial] = []
+var _rain: GPUParticles3D
+
+func _ready() -> void:
+	_rng.seed = 20261231
+	_phase = "calm"
+	_phase_dur = FIRST_STORM_SEC + _rng.randf_range(0.0, 120.0)
+	_from = 0.0
+	_to = 0.0
+	_make_banks()
+	_make_rain()
+
+func _process(delta: float) -> void:
+	_t += delta
+	_advance_schedule(delta)
+	_advance_ramp(delta)
+	_drift_banks(delta)
+	_gust_tick(delta)
+	if _player != null and not is_instance_valid(_player):
+		_player = null
+		_motes.clear()
+		_air_tries = 0
+	if _player == null:
+		_air_retry -= delta
+		if _air_retry <= 0.0 and _air_tries < 60:
+			_air_retry = 0.5
+			_air_tries += 1
+			_find_air()
+	if _player == null or not is_instance_valid(_player):
+		return
+	_apply_motes()
+	if _rain != null:
+		_rain.global_position = _player.global_position + Vector3(0, 9, 0)
+		_apply_rain()
+
+func force(target: float, seconds := 0.0) -> void:
+	## Ramp to target over seconds (0 = instantly); tests and shots use it. A forced
+	## storm holds until another force, a ramped one hands back to the schedule after.
+	_phase = "manual"
+	_ramp_from = storm
+	_ramp_to = clampf(target, 0.0, 1.0)
+	_ramp_t = 0.0
+	if seconds <= 0.0:
+		_ramping = false
+		_set_storm(_ramp_to)
+	else:
+		_ramp_dur = seconds
+		_ramping = true
+
+func is_storm() -> bool:
+	return storm > 0.5
+
+func _bind(env: Environment, day_night: DayNight, world: Node3D) -> void:
+	_env = env
+	_day_night = day_night
+	_world = world
+
+func _advance_schedule(delta: float) -> void:
+	if _phase == "manual":
+		return
+	_phase_t += delta
+	match _phase:
+		"calm":
+			if _phase_t >= _phase_dur:
+				_start("ramp", RAMP_SEC, storm, STORM_PEAK)
+		"ramp":
+			if _phase_t >= _phase_dur:
+				_start("hold", _rng.randf_range(60.0, 90.0), STORM_PEAK, STORM_PEAK)
+		"hold":
+			if _phase_t >= _phase_dur:
+				_start("clear", CLEAR_SEC, storm, 0.0)
+		"clear":
+			if _phase_t >= _phase_dur:
+				_start("calm", _rng.randf_range(360.0, 540.0), storm, 0.0)
+	var k := 1.0
+	match _phase:
+		"calm":
+			k = 0.0
+		"hold":
+			k = 1.0
+		_:
+			k = clampf(_phase_t / maxf(0.001, _phase_dur), 0.0, 1.0)
+	_set_storm(lerpf(_from, _to, k))
+
+func _advance_ramp(delta: float) -> void:
+	if not _ramping:
+		return
+	_ramp_t += delta
+	var k := clampf(_ramp_t / _ramp_dur, 0.0, 1.0)
+	_set_storm(lerpf(_ramp_from, _ramp_to, k))
+	if k >= 1.0:
+		_ramping = false
+		_start("calm", _rng.randf_range(360.0, 540.0), 0.0, 0.0)
+
+func _start(phase: String, dur: float, from: float, to: float) -> void:
+	_phase = phase
+	_phase_t = 0.0
+	_phase_dur = dur
+	_from = from
+	_to = to
+	if phase == "ramp":
+		_gusts = 3
+		_gust_t = 0.5
+
+func _set_storm(amount: float) -> void:
+	storm = clampf(amount, 0.0, 1.0)
+	if absf(storm - _last_emitted) > 0.05:
+		_last_emitted = storm
+		storm_changed.emit(storm)
+	if absf(storm - _applied_storm) >= 0.02 or storm == 0.0 or storm == 1.0:
+		_applied_storm = storm
+		if _day_night != null:
+			_day_night._on_storm(storm)
+		for m in _bank_mats:
+			m.density = BANK_DENSITY * storm
+		for b in _banks:
+			b.visible = storm > 0.02
+
+func _find_air() -> void:
+	if _world == null:
+		return
+	var player := _world.get_node_or_null("Player")
+	if player == null:
+		return
+	_player = player
+	var holder := player.get_node_or_null("Dust")
+	if holder == null:
+		return
+	for c in holder.get_children():
+		if c is GPUParticles3D and not _motes.has(c):
+			_motes.append(c)
+			_retheme(c)
+
+## The air particles were dressed as dust; the theme is spirit light and mountain mist.
+func _retheme(p: GPUParticles3D) -> void:
+	if p.draw_pass_1 == null:
+		return
+	var mat: Material = p.draw_pass_1.material
+	if mat is not StandardMaterial3D:
+		return
+	if mat.vertex_color_use_as_albedo:
+		mat.vertex_color_use_as_albedo = false
+		mat.albedo_color = VEIL_COL
+	else:
+		mat.albedo_color = MOTE_COL
+		mat.emission_enabled = true
+		mat.emission = MOTE_EMISSION
+		mat.emission_energy_multiplier = 0.35
+
+func _apply_motes() -> void:
+	if _motes.is_empty():
+		return
+	var ratio := lerpf(DUST_CALM_RATIO, 1.0, storm)
+	if absf(ratio - _motes_ratio) < 0.01:
+		return
+	_motes_ratio = ratio
+	var speed := lerpf(1.0, DUST_STORM_SPEED, storm)
+	for p in _motes:
+		p.amount_ratio = ratio
+		p.speed_scale = speed
+
+func _apply_rain() -> void:
+	if _rain == null:
+		return
+	var active := storm > 0.25
+	if _rain.emitting != active:
+		_rain.emitting = active
+	if active:
+		_rain.amount_ratio = clampf((storm - 0.25) / 0.75, 0.0, 1.0)
+
+func _make_banks() -> void:
+	var noise := NoiseTexture3D.new()
+	noise.width = 24
+	noise.height = 12
+	noise.depth = 24
+	var fn := FastNoiseLite.new()
+	fn.seed = 11
+	fn.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	fn.frequency = 0.2
+	fn.fractal_octaves = 3
+	noise.noise = fn
+	noise.normalize = true
+	var starts := [Vector3(-35.0, 3.5, -25.0), Vector3(30.0, 3.5, 20.0), Vector3(-5.0, 3.5, 45.0)]
+	for i in starts.size():
+		var bank := FogVolume.new()
+		bank.name = "MistBank%d" % i
+		bank.shape = SHAPE_BOX
+		bank.size = BANK_SIZE
+		var mat := FogMaterial.new()
+		mat.albedo = Color(0.56, 0.64, 0.74)
+		mat.density = 0.0
+		mat.density_texture = noise
+		bank.material = mat
+		bank.position = starts[i]
+		bank.visible = false
+		add_child(bank)
+		_banks.append(bank)
+		_bank_mats.append(mat)
+
+func _make_rain() -> void:
+	_rain = GPUParticles3D.new()
+	_rain.name = "Rain"
+	_rain.amount = 350
+	_rain.lifetime = 1.1
+	_rain.emitting = false
+	_rain.visibility_aabb = AABB(Vector3(-13, -12, -13), Vector3(26, 22, 26))
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(11, 0.5, 11)
+	pm.direction = Vector3(0, -1, 0)
+	pm.spread = 4.0
+	pm.initial_velocity_min = 10.0
+	pm.initial_velocity_max = 14.0
+	pm.gravity = Vector3(0, -4.0, 0)
+	pm.scale_min = 0.8
+	pm.scale_max = 1.3
+	_rain.process_material = pm
+	var q := QuadMesh.new()
+	q.size = Vector2(0.02, 0.4)
+	var mm := StandardMaterial3D.new()
+	mm.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
+	mm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mm.albedo_color = RAIN_COL
+	mm.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+	mm.distance_fade_min_distance = 2.0
+	mm.distance_fade_max_distance = 18.0
+	q.material = mm
+	_rain.draw_pass_1 = q
+	add_child(_rain)
+
+func _drift_banks(delta: float) -> void:
+	if _banks.is_empty():
+		return
+	for b in _banks:
+		b.global_position += WIND * BANK_SPEED * delta
+		b.rotation.y += delta * 0.02
+		if absf(b.global_position.x) > BANK_WRAP:
+			b.global_position.x = fposmod(b.global_position.x + BANK_WRAP, 2.0 * BANK_WRAP) - BANK_WRAP
+		if absf(b.global_position.z) > BANK_WRAP:
+			b.global_position.z = fposmod(b.global_position.z + BANK_WRAP, 2.0 * BANK_WRAP) - BANK_WRAP
+
+func _gust_tick(delta: float) -> void:
+	if _gusts <= 0:
+		return
+	_gust_t -= delta
+	if _gust_t <= 0.0:
+		_gusts -= 1
+		_gust_t = 1.2
+		Game.sfx("gust")
