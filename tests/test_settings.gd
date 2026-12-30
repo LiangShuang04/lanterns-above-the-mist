@@ -87,6 +87,61 @@ func _pad_button(action: String) -> int:
 func _pad_ready(action: String) -> bool:
 	return not opts.events_for(action, "pad").is_empty()
 
+func _free_key(preferred: Array = []) -> Key:
+	var used := {}
+	for a in InputMap.get_actions():
+		for e in InputMap.action_get_events(a):
+			if e is InputEventKey:
+				var k := e as InputEventKey
+				if k.keycode != 0:
+					used[int(k.keycode)] = true
+				if k.physical_keycode != 0:
+					used[int(k.physical_keycode)] = true
+	var candidates: Array = preferred.duplicate()
+	for code in range(int(KEY_A), int(KEY_Z) + 1):
+		if not candidates.has(code):
+			candidates.append(code)
+	for c in candidates:
+		if not used.has(int(c)):
+			return int(c) as Key
+	return KEY_NONE
+
+func _free_pad_button(preferred: Array = []) -> JoyButton:
+	var used := {}
+	for a in InputMap.get_actions():
+		for e in InputMap.action_get_events(a):
+			if e is InputEventJoypadButton:
+				used[int((e as InputEventJoypadButton).button_index)] = true
+	var candidates: Array = preferred.duplicate()
+	for c in [JOY_BUTTON_PADDLE2, JOY_BUTTON_PADDLE3, JOY_BUTTON_PADDLE4, JOY_BUTTON_MISC4, JOY_BUTTON_MISC5, JOY_BUTTON_MISC6, JOY_BUTTON_TOUCHPAD, JOY_BUTTON_GUIDE, JOY_BUTTON_PADDLE1, JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_LEFT_STICK, JOY_BUTTON_RIGHT_STICK, JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER, JOY_BUTTON_A, JOY_BUTTON_B, JOY_BUTTON_X, JOY_BUTTON_Y, JOY_BUTTON_BACK, JOY_BUTTON_START, JOY_BUTTON_MISC1, JOY_BUTTON_MISC2, JOY_BUTTON_MISC3]:
+		if not candidates.has(c):
+			candidates.append(c)
+	for c in candidates:
+		if not used.has(int(c)):
+			return int(c) as JoyButton
+	return JOY_BUTTON_INVALID
+
+func _free_mouse_button(preferred: Array = []) -> MouseButton:
+	var used := {}
+	for a in InputMap.get_actions():
+		for e in InputMap.action_get_events(a):
+			if e is InputEventMouseButton:
+				used[int((e as InputEventMouseButton).button_index)] = true
+	var candidates: Array = preferred.duplicate()
+	for c in [MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE, MOUSE_BUTTON_XBUTTON1, MOUSE_BUTTON_XBUTTON2]:
+		if not candidates.has(c):
+			candidates.append(c)
+	for c in candidates:
+		if not used.has(int(c)):
+			return int(c) as MouseButton
+	return MOUSE_BUTTON_RIGHT
+
+func _mouse_ev(button: MouseButton, pressed := true) -> InputEventMouseButton:
+	var e := InputEventMouseButton.new()
+	e.button_index = button
+	e.pressed = pressed
+	return e
+
 func _joy_button_ev(button: JoyButton, pressed: bool) -> InputEventJoypadButton:
 	var e := InputEventJoypadButton.new()
 	e.button_index = button
@@ -257,39 +312,55 @@ func _run() -> void:
 			bad_labels += 1
 	check(bad_labels == 0, "No raw 'Pad Button N' labels in the controls tab")
 
+	# Another team binds G (fly): add an action that takes G first, then pick a key, pad
+	# button and mouse button that are unbound in the live InputMap for the rebind tests.
+	var added_fly := not InputMap.has_action("fly")
+	if added_fly:
+		InputMap.add_action("fly")
+	var fly_g := InputEventKey.new()
+	fly_g.keycode = KEY_G
+	fly_g.physical_keycode = KEY_G
+	fly_g.pressed = true
+	if _first_key("fly") != KEY_G:
+		InputMap.action_add_event("fly", fly_g)
+	check(_first_key("fly") == KEY_G, "A test action (fly) takes G first, like another team's action")
+	var free_key := _free_key()
+	var free_key_name := OS.get_keycode_string(int(free_key))
+	var free_pad := _free_pad_button()
+	var free_pad_name := opts.event_text(_joy_button_ev(free_pad, true))
+	var free_mouse := _free_mouse_button()
+	var free_mouse_name := opts.event_text(_mouse_ev(free_mouse))
+	check(free_key != KEY_NONE and free_key != KEY_G and free_pad != JOY_BUTTON_INVALID, "Free bindings chosen at runtime: key '%s', pad '%s', mouse '%s'" % [free_key_name, free_pad_name, free_mouse_name])
+
 	var g := InputEventKey.new()
-	g.keycode = KEY_G
-	g.physical_keycode = KEY_G
+	g.keycode = free_key
+	g.physical_keycode = free_key
 	g.pressed = true
 	var conflicts := opts.rebind("interact", g, true)
-	check(conflicts.is_empty() and _first_key("interact") == KEY_G and _pad_button("interact") == JOY_BUTTON_X, "KB rebind interact to G keeps the pad column X (conflicts %s)" % str(conflicts))
+	check(conflicts.is_empty() and _first_key("interact") == free_key and _pad_button("interact") == JOY_BUTTON_X, "KB rebind interact to %s keeps the pad column X (conflicts %s)" % [free_key_name, str(conflicts)])
 	var fresh2 := load("res://scripts/settings/options.gd").new() as GameOptions
 	fresh2.cfg_path = TEST_OPTIONS
 	fresh2.load_options(false)
-	check(_first_key("interact") == KEY_G and _pad_button("interact") == JOY_BUTTON_X and opts.binding_text_for("move_back", "pad") == "L-Stick Down", "Both columns persist to options.cfg and re-apply on load")
+	check(_first_key("interact") == free_key and _pad_button("interact") == JOY_BUTTON_X and opts.binding_text_for("move_back", "pad") == "L-Stick Down", "Both columns persist to options.cfg and re-apply on load")
 	fresh2.free()
 
 	# mouse replaces only the keyboard/mouse column
-	var mb := InputEventMouseButton.new()
-	mb.button_index = MOUSE_BUTTON_RIGHT
-	mb.pressed = true
+	var mb := _mouse_ev(free_mouse)
 	conflicts = opts.rebind("interact", mb, true)
-	check(conflicts.is_empty() and _kb_mouse("interact") == MOUSE_BUTTON_RIGHT and _first_key("interact") == -1 and _pad_button("interact") == JOY_BUTTON_X, "Mouse button binding replaces the KB column and keeps pad X")
-	# pad button replaces only the pad column (D-pad Up is free)
-	var jb := InputEventJoypadButton.new()
-	jb.button_index = JOY_BUTTON_DPAD_UP
-	jb.pressed = true
+	check(conflicts.is_empty() and _kb_mouse("interact") == free_mouse and _first_key("interact") == -1 and _pad_button("interact") == JOY_BUTTON_X, "Mouse button %s binding replaces the KB column and keeps pad X" % free_mouse_name)
+	# pad button replaces only the pad column (chosen unbound at runtime)
+	var jb := _joy_button_ev(free_pad, true)
 	conflicts = opts.rebind("interact", jb, true)
-	check(conflicts.is_empty() and _pad_button("interact") == JOY_BUTTON_DPAD_UP and _kb_mouse("interact") == MOUSE_BUTTON_RIGHT, "Gamepad button binding replaces the pad column and keeps Mouse Right")
+	check(conflicts.is_empty() and _pad_button("interact") == free_pad and _kb_mouse("interact") == free_mouse, "Gamepad button %s binding replaces the pad column and keeps %s" % [free_pad_name, free_mouse_name])
 
-	# conflict: binding G to jump steals it from interact's KB column, keeps interact's pad
+	# conflict: binding the free key to jump steals it from interact's KB column, keeps interact's pad
 	conflicts = opts.rebind("interact", g, true)
 	conflicts = opts.rebind("jump", g, true)
-	check(conflicts.has("interact") and _first_key("jump") == KEY_G and _first_key("interact") == -1 and _pad_button("interact") == JOY_BUTTON_DPAD_UP, "Conflict warning: jump steals G from interact (%s), pad column kept" % str(conflicts))
-	# conflict on pad: binding D-pad Up to jump steals it from interact's pad column, keeps KB
+	check(conflicts.has("interact") and _first_key("jump") == free_key and _first_key("interact") == -1 and _pad_button("interact") == free_pad, "Conflict warning: jump steals %s from interact (%s), pad column kept" % [free_key_name, str(conflicts)])
+	# conflict on pad: binding the free pad button to jump steals it from interact's pad column, keeps KB
 	conflicts = opts.rebind("interact", g, true)
 	conflicts = opts.rebind("jump", jb, true)
-	check(conflicts.has("interact") and _pad_button("jump") == JOY_BUTTON_DPAD_UP and _pad_button("interact") == -1 and _first_key("interact") == KEY_G, "Pad conflict: jump steals D-pad Up from interact (%s), KB column kept" % str(conflicts))
+	check(conflicts.has("interact") and _pad_button("jump") == free_pad and _pad_button("interact") == -1 and _first_key("interact") == free_key, "Pad conflict: jump steals %s from interact (%s), KB column kept" % [free_pad_name, str(conflicts)])
 
 	opts.reset_bindings(true)
 	check(_first_key("interact") == KEY_E and _pad_button("interact") == JOY_BUTTON_X and _first_key("jump") == KEY_SPACE and _pad_button("jump") == JOY_BUTTON_A, "Reset to defaults restores keyboard and pad columns (interact E/X, jump Space/A)")
@@ -356,13 +427,13 @@ func _run() -> void:
 	panel.begin_rebind("interact", "kb")
 	await frames(1)
 	check(panel.is_capturing() and panel.capture_category == "kb", "begin_rebind enters capture mode for the KB column")
-	_key(KEY_G)
+	_key(free_key)
 	await frames(1)
-	check(not panel.is_capturing() and _first_key("interact") == KEY_G and _pad_button("interact") == JOY_BUTTON_X and panel.warning_label.text.contains("Interact") and panel.warning_label.text.contains("G"), "Captured key G binds interact KB and reports it: '%s'" % panel.warning_label.text)
+	check(not panel.is_capturing() and _first_key("interact") == free_key and _pad_button("interact") == JOY_BUTTON_X and panel.warning_label.text.contains("Interact") and panel.warning_label.text.contains(free_key_name), "Captured key %s binds interact KB and reports it: '%s'" % [free_key_name, panel.warning_label.text])
 	panel.begin_rebind("jump", "kb")
-	_key(KEY_G)
+	_key(free_key)
 	await frames(1)
-	check(_first_key("jump") == KEY_G and _first_key("interact") == -1 and _pad_button("interact") == JOY_BUTTON_X and panel.warning_label.text.contains("Conflict") and panel.warning_label.text.contains("Interact"), "Conflict warning shown in the panel: '%s'" % panel.warning_label.text)
+	check(_first_key("jump") == free_key and _first_key("interact") == -1 and _pad_button("interact") == JOY_BUTTON_X and panel.warning_label.text.contains("Conflict") and panel.warning_label.text.contains("Interact"), "Conflict warning shown in the panel: '%s'" % panel.warning_label.text)
 	panel.begin_rebind("interact", "kb")
 	_key(KEY_ESCAPE)
 	await frames(1)
@@ -373,13 +444,13 @@ func _run() -> void:
 	panel.begin_rebind("interact", "pad")
 	await frames(1)
 	check(panel.is_capturing() and panel.capture_category == "pad" and panel.action_pad_buttons["interact"].text.contains("pad"), "Pad column capture asks for a gamepad button")
-	await _joy_button(JOY_BUTTON_DPAD_LEFT)
+	await _joy_button(free_pad)
 	await frames(1)
-	check(not panel.is_capturing() and _pad_button("interact") == JOY_BUTTON_DPAD_LEFT and _first_key("interact") == KEY_E and panel.warning_label.text.contains("Interact") and panel.warning_label.text.contains("D-Pad Left"), "Captured pad button D-pad Left binds interact pad column (KB kept): '%s'" % panel.warning_label.text)
+	check(not panel.is_capturing() and _pad_button("interact") == free_pad and _first_key("interact") == KEY_E and panel.warning_label.text.contains("Interact") and panel.warning_label.text.contains(free_pad_name), "Captured pad button %s binds interact pad column (KB kept): '%s'" % [free_pad_name, panel.warning_label.text])
 	panel.begin_rebind("jump", "pad")
-	await _joy_button(JOY_BUTTON_DPAD_LEFT)
+	await _joy_button(free_pad)
 	await frames(1)
-	check(_pad_button("jump") == JOY_BUTTON_DPAD_LEFT and _pad_button("interact") == -1 and _first_key("interact") == KEY_E and panel.warning_label.text.contains("Conflict") and panel.warning_label.text.contains("Interact"), "Pad conflict warning shown in the panel: '%s'" % panel.warning_label.text)
+	check(_pad_button("jump") == free_pad and _pad_button("interact") == -1 and _first_key("interact") == KEY_E and panel.warning_label.text.contains("Conflict") and panel.warning_label.text.contains("Interact"), "Pad conflict warning shown in the panel: '%s'" % panel.warning_label.text)
 	panel.reset_controls()
 	await frames(1)
 	check(_first_key("interact") == KEY_E and _pad_button("interact") == JOY_BUTTON_X and _first_key("jump") == KEY_SPACE and _pad_button("jump") == JOY_BUTTON_A and panel.warning_label.text.contains("reset"), "Reset controls button restores keyboard and pad defaults: '%s'" % panel.warning_label.text)
@@ -639,6 +710,8 @@ func _run() -> void:
 	opts.options = real_options
 	opts.apply_graphics()
 	opts.reset_bindings(false)
+	if added_fly:
+		InputMap.erase_action("fly")
 	_remove(TEST_OPTIONS)
 	print("Result: %d failure(s)" % failures)
 	quit(0 if failures == 0 else 1)
