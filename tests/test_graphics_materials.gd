@@ -169,14 +169,26 @@ func _run() -> void:
 			print("  invalid kind %s for %s" % [k, n])
 	check(names.size() > 30 and valid, "kind_for() on all %d model material names returns a valid kind" % names.size())
 
+	# No shipped model surface may fall through to the default kind, unless the name is
+	# listed in intentional_default.
+	var intentional_default := []
+	var unmatched := []
+	for n in names:
+		if Materials.is_unmatched(n) and not (n in intentional_default):
+			unmatched.append(n)
+	check(unmatched.is_empty(), "no .glb material name falls through to the default kind (unmatched: %s, intentional defaults: %s)" % [unmatched, intentional_default])
+
 	var expected := {
-		"accent_lens": "glass", "lens": "glass", "goggle_frame": "glass",
-		"hide": "hide", "skin": "hide", "teeth": "bone",
-		"accent_cloth": "cloth", "coat": "cloth", "strap": "leather", "boot": "leather",
+		"accent_lens": "glass", "lens": "glass", "visor": "glass",
+		"accent_eyes": "spirit_glow", "spirit_glow": "spirit_glow", "accent_sign": "spirit_glow",
+		"hide": "hide", "skin": "hide", "hair": "hide", "sinew": "hide", "accent": "hide",
+		"teeth": "bone", "accent_ribs": "bone",
+		"accent_cloth": "cloth", "coat": "cloth", "lace": "cloth",
+		"strap": "leather", "boot": "leather", "leather": "leather", "sole": "leather", "welt": "leather", "respirator": "leather",
 		"accent_plate": "iron", "accent_knee": "iron",
 		"silk_robe": "silk", "bamboo_pole": "bamboo", "roof_tile": "roof_tile",
-		"jade_pendant": "jade", "bronze_bell": "bronze", "spirit_glow": "spirit_glow",
-		"plank_beam": "wood", "marble_wall": "stone", "stone_pillar": "stone", "accent_sign": "spirit_glow",
+		"jade_pendant": "jade", "bronze_bell": "bronze", "canteen": "bronze",
+		"plank_beam": "wood", "marble_wall": "stone", "stone_pillar": "stone",
 	}
 	var expected_ok := true
 	for n in expected:
@@ -185,6 +197,15 @@ func _run() -> void:
 			expected_ok = false
 			print("  kind_for(%s) = %s, expected %s" % [n, got, expected[n]])
 	check(expected_ok, "kind_for() matches the documented rule for %d chosen names" % expected.size())
+
+	# Hash-alternated metal names land deterministically on iron or bronze.
+	var metal_ok := true
+	for n in ["accent_metal", "filter_grille", "goggle_frame", "metal"]:
+		var k := Materials.kind_for(n)
+		if k != "iron" and k != "bronze":
+			metal_ok = false
+			print("  kind_for(%s) = %s, expected iron or bronze" % [n, k])
+	check(metal_ok, "metal names (accent_metal, filter_grille, goggle_frame, metal) route to iron or bronze by hash")
 
 	# dress() on the two character models, plus brightness and fallback checks.
 	for path in ["res://assets/models/enemy_humanoid.glb", "res://assets/models/scavenger.glb"]:
@@ -239,24 +260,40 @@ func _run() -> void:
 		cam.queue_free()
 		light.queue_free()
 
-	# Overrides route a surface to a chosen kind.
-	var ov_res := _dress_model("res://assets/models/enemy_humanoid.glb", {"plate": "bronze"})
-	var ov_root: Node3D = ov_res["root"]
-	var overridden := false
-	var plate_seen := false
-	for mi in ov_root.find_children("*", "MeshInstance3D", true, false):
-		for i in range((mi as MeshInstance3D).mesh.get_surface_count()):
-			var m = (mi as MeshInstance3D).get_surface_override_material(i)
-			if m != null and String(m.resource_name).begins_with("bronze_"):
-				overridden = true
-	for entry in ov_res["before"]:
-		if String(entry["name"]).to_lower().find("plate") >= 0:
-			plate_seen = true
-			var m2 = (entry["mi"] as MeshInstance3D).get_surface_override_material(entry["i"])
-			if m2 == null or not String(m2.resource_name).begins_with("bronze_"):
-				overridden = false
-	ov_root.free()
-	check(plate_seen and overridden, "dress() overrides {substring: kind} route plate surfaces to bronze")
+	# Overrides route a surface to a chosen kind. Built on an own mesh (SurfaceTool quad
+	# with a material named "own_plate") so the check does not depend on any shipped
+	# model's surface names.
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for v in [Vector3(-0.5, -0.5, 0), Vector3(0.5, -0.5, 0), Vector3(0.5, 0.5, 0),
+			Vector3(-0.5, -0.5, 0), Vector3(0.5, 0.5, 0), Vector3(-0.5, 0.5, 0)]:
+		st.add_vertex(v)
+	var own_mesh := st.commit()
+	var src_mat := StandardMaterial3D.new()
+	src_mat.resource_name = "own_plate"
+	src_mat.albedo_color = Color(0.5, 0.4, 0.3)
+	own_mesh.surface_set_material(0, src_mat)
+	var ov_mi := MeshInstance3D.new()
+	ov_mi.mesh = own_mesh
+	var ov_changed: int = Materials.dress(ov_mi, {"plate": "bronze"})
+	var ov_m: Material = ov_mi.get_surface_override_material(0)
+	check(ov_changed == 1 and ov_m != null and String(ov_m.resource_name).begins_with("bronze_"),
+			"dress() overrides {substring: kind} route an 'own_plate' surface to bronze")
+	var plain_mi := MeshInstance3D.new()
+	plain_mi.mesh = own_mesh
+	Materials.dress(plain_mi)
+	var plain_m: Material = plain_mi.get_surface_override_material(0)
+	check(plain_m != null and String(plain_m.resource_name).begins_with("iron_"),
+			"the same surface without overrides follows kind_for() ('plate' -> iron)")
+	var nohit_mi := MeshInstance3D.new()
+	nohit_mi.mesh = own_mesh
+	Materials.dress(nohit_mi, {"jade": "silk"})
+	var nohit_m: Material = nohit_mi.get_surface_override_material(0)
+	check(nohit_m != null and String(nohit_m.resource_name).begins_with("iron_"),
+			"an override substring that does not match leaves kind_for()'s choice")
+	ov_mi.free()
+	plain_mi.free()
+	nohit_mi.free()
 	check(Materials.apply != null, "apply() alias exists for dress()")
 
 	# Apply alias behaves like dress().
