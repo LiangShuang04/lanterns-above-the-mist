@@ -26,7 +26,7 @@ func lum(c: Color) -> float:
 func _run() -> void:
 	# create(): shader material with the right shader and every uniform
 	var mat := SkyDome.create()
-	check(mat != null and mat.shader != null and mat.shader.resource_path.ends_with("shaders/sky_wasteland.gdshader"), "create(): ShaderMaterial uses sky_wasteland.gdshader")
+	check(mat != null and mat.shader != null and mat.shader.resource_path.ends_with("shaders/sky_cultivation.gdshader"), "create(): ShaderMaterial uses sky_cultivation.gdshader")
 	var names: Array[String] = []
 	for u in mat.shader.get_shader_uniform_list():
 		names.append(String(u.name))
@@ -41,13 +41,13 @@ func _run() -> void:
 	check(installed != null and env.sky != null and env.sky.sky_material == installed and env.background_mode == Environment.BG_SKY, "install(): env.sky carries the new material, BG_SKY")
 	check(env.sky.process_mode == Sky.PROCESS_MODE_INCREMENTAL and env.sky.radiance_size == Sky.RADIANCE_SIZE_256, "install(): incremental process, radiance 256")
 
-	# horizon_color(): warm by day, dark-blue by night, browner by storm
+	# horizon_color(): warm pale gold by day, dark jade-blue by night, violet-black by storm
 	var day := SkyDome.horizon_color(Vector3(0.0, 0.7, -0.7), 0.0)
 	var night := SkyDome.horizon_color(Vector3(0.0, -0.5, -0.86), 0.0)
 	var storm := SkyDome.horizon_color(Vector3(0.0, 0.7, -0.7), 1.0)
-	check(day.r > day.b and lum(day) > 0.4 and lum(day) < 1.4, "horizon_color day: warm (r %.2f > b %.2f), luminance %.2f" % [day.r, day.b, lum(day)])
+	check(day.r > day.g and day.g > day.b and lum(day) > 0.4 and lum(day) < 1.4, "horizon_color day: warm gold (r %.2f > g %.2f > b %.2f), luminance %.2f" % [day.r, day.g, day.b, lum(day)])
 	check(night.b > night.r and lum(night) < lum(day) and lum(night) < 0.2, "horizon_color night: dark-blue (b %.2f > r %.2f), luminance %.2f < day %.2f" % [night.b, night.r, lum(night), lum(day)])
-	check(storm.r > storm.g and storm.g > storm.b and lum(storm) < lum(day) and storm.b / storm.r < day.b / day.r, "horizon_color storm: ochre-brown, luminance %.2f < day %.2f, b/r %.2f < %.2f" % [lum(storm), lum(day), storm.b / storm.r, day.b / day.r])
+	check(storm.b > storm.r and storm.r > storm.g and lum(storm) < lum(day) and lum(storm) < 0.2 and storm.b / storm.r > day.b / day.r, "horizon_color storm: violet-black, luminance %.2f < day %.2f, b/r %.2f > %.2f" % [lum(storm), lum(day), storm.b / storm.r, day.b / day.r])
 
 	# 1-frame render with the material: a shader compile error prints SHADER ERROR to the log
 	var vp := SubViewport.new()
