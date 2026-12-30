@@ -15,15 +15,22 @@ TEXTURES = {  # slug: real width in metres of one tile
     "coast_sand_01": 3, "rocky_terrain_02": 4, "dry_ground_rocks": 3,
     "concrete_wall_008": 2.7, "rusty_metal_02": 1, "corrugated_iron": 1.1,
     "denim_fabric": 0.3, "cotton_jersey": 0.3,
+    "forrest_ground_01": 4, "rock_face_03": 4, "leafy_grass": 3,
+    "brown_mud_leaves_01": 3, "monastery_stone_floor": 3,
+    "mossy_rock": 1.5, "weathered_brown_planks": 1, "pine_bark": 1,
+    "marble_01": 1.5, "rough_linen": 0.5, "metal_plate": 1,
+    "brown_leather": 0.5, "fabric_leather_02": 0.5,
 }
-TERRAIN = ["coast_sand_01", "dry_ground_rocks"]
+TERRAIN = ["coast_sand_01", "dry_ground_rocks", "forrest_ground_01", "rock_face_03", "leafy_grass",
+           "brown_mud_leaves_01", "monastery_stone_floor"]
 SKIES = ["wasteland_clouds_puresky"]
 # Scans are far denser than a game needs (a 30 cm stone has 15k triangles): gltfpack
 # (meshoptimizer) writes a lighter <slug>_lite.gltf next to each, keeping the original textures.
 LITE = {"rock_07": 0.06, "namaqualand_boulder_02": 0.05, "dead_tree_trunk": 0.04, "dry_branches_medium_01": 0.3,
         "concrete_road_barrier": 0.05, "metal_jerrycan": 0.12}
 MODELS = ["rock_07", "namaqualand_boulder_02", "dead_tree_trunk", "dry_branches_medium_01", "old_tyre",
-          "Barrel_01", "metal_jerrycan", "concrete_road_barrier", "covered_car", "weed_plant_02", "shrub_04", "shrub_02"]
+          "Barrel_01", "metal_jerrycan", "concrete_road_barrier", "covered_car", "weed_plant_02", "shrub_04", "shrub_02",
+          "fern_02", "rock_moss_set_01", "namaqualand_cliff_01", "grass_medium_01"]
 
 
 def get(url):
