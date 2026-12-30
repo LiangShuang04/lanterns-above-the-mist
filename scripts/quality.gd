@@ -27,6 +27,8 @@ func _process(delta: float) -> void:
 	if env:
 		env.environment.ssil_enabled = false
 		env.environment.ssao_detail = 0.0
+		env.environment.volumetric_fog_length = 32.0
+		env.environment.sdfgi_enabled = false
 	RenderingServer.directional_shadow_atlas_set_size(2048, true)
 	for p in get_tree().current_scene.find_children("*", "GPUParticles3D", true, false):
 		p.amount_ratio = 0.5
