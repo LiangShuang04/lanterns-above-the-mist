@@ -61,6 +61,10 @@ func _ready() -> void:
 	message.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	col.add_child(_rule())
 	respawn_button = UiTheme.button(col, "Rise Again", respawn, Vector2(188, 40))
+	respawn_button.focus_mode = Control.FOCUS_ALL
+	var focus := UiTheme.box(Color(0, 0, 0, 0), UiTheme.WARM, 2, 6.0)
+	focus.draw_center = false
+	respawn_button.add_theme_stylebox_override("focus", focus)
 	respawn_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	var tail := UiTheme.label(col, 12, UiTheme.DIM)
 	tail.text = "The mist will take you back."
@@ -115,6 +119,8 @@ func show_screen() -> void:
 	root.modulate.a = 0.0
 	visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if respawn_button != null and is_instance_valid(respawn_button):
+		respawn_button.grab_focus.call_deferred()
 	create_tween().tween_property(root, "modulate:a", 1.0, 0.6)
 
 func respawn() -> void:
