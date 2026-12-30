@@ -1,0 +1,77 @@
+{
+  "id": "pangolin",
+  "name": "Glazeback Pangolin",
+  "faction": "beast",
+  "tier": 2,
+  "behaviour": "brute",
+  "description": "A pony-sized spirit beast whose back is armor of glazed celadon ceramic, shattered in some old sect war and mended with seams of gold. Jade light breathes from the hairline cracks it could not close, and it fights like a landslide with a grudge.",
+  "health": 150,
+  "damage": 18,
+  "move_speed": 4.2,
+  "sight_range": 16,
+  "attack_range": 2.8,
+  "attack_cooldown": 1.9,
+  "windup": 0.9,
+  "pack_size": [1, 2],
+  "spawn": {
+    "groups": 2,
+    "where": ["ruin", "open"]
+  },
+  "body": {
+    "build": "pangolin",
+    "height": 1.1,
+    "color": "#9cbdab",
+    "accent": "#d9a83f",
+    "features": [
+      "back arched into a glazed hump over the hips",
+      "celadon shingle scales mended with gold seams",
+      "jade spirit light leaking from hairline cracks",
+      "small pointed head carried low, snout to the stone",
+      "huge scaled tail dragging to the ground behind it",
+      "short bowed legs with very large digging claws"
+    ]
+  },
+  "loot": [
+    {"id": "twisted_scrap_metal", "chance": 0.45, "count": [1, 2]},
+    {"id": "preserved_rat_meat", "chance": 0.35, "count": [1, 2]},
+    {"id": "cracked_snow_globe", "chance": 0.2, "count": [1, 1]}
+  ],
+  "weak_point": {
+    "part": "weak_point",
+    "multiplier": 2.5,
+    "exposed": "after:roll"
+  },
+  "attacks": [
+    {
+      "name": "roll",
+      "windup": 0.9,
+      "active": 0.6,
+      "recover": 0.8,
+      "damage": 22,
+      "range": 5.0,
+      "telegraph": "It tucks its snout under its chest, the gold seams flare along its back and the jade light under its belly gutters bright; then it spins up onto its brow and rolls at you like a glazed boulder, scales ringing.",
+      "counter": "The roll only tracks in a straight line: sidestep as it spins up and it caroms past. While it uncurls afterwards the soft belly is bared - the glowing pad takes heavy damage for a breath."
+    },
+    {
+      "name": "sweep",
+      "windup": 0.7,
+      "active": 0.25,
+      "recover": 0.6,
+      "damage": 14,
+      "range": 2.8,
+      "telegraph": "The glaze bands down its tail scrape together as it cocks the tail hard to one side, jade crack-light running the length of it, then it whips the whole tail around at shin height.",
+      "counter": "The arc is low and behind it: jump the sweep or step inside its reach, then strike the hind legs while the tail drags back around."
+    },
+    {
+      "name": "slam",
+      "windup": 1.1,
+      "active": 0.2,
+      "recover": 0.9,
+      "damage": 26,
+      "range": 2.2,
+      "telegraph": "It rears onto its haunches with both foreclaws rising, dust sifting from the glaze as the gold seams catch the light, hangs for a breath, and brings both claws down together.",
+      "counter": "The slam only shatters a small circle right in front of it: back off one step as it rears, let the claws bite stone, and punish the long recovery on its hind legs."
+    }
+  ],
+  "death_fx": "pangolin"
+}

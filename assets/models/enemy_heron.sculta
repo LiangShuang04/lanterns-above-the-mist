@@ -1,0 +1,89 @@
+# Lantern-craw Heron ("heron") — an original cultivation-realm spirit beast: a tall long-legged
+# heron whose translucent crimson throat sac swells like a paper lantern, glowing gold from
+# within before it spits spirit fire. Ragged ink-black plume, bronze beak, slate legs.
+# Z-up, metres, +Y forward (the front ends up on -Z in Godot). ~2.4 m tall.
+# Articulated parts carry an explicit pivot() at their joint: torso, neck, head, thigh_l/r,
+# shin_l/r, arm_l/r (folded wings), weak_point (the lantern sac, hanging from the throat).
+smooth(50)
+
+def _ring(rx, ry, cx, cy, z, n=16) = [(cx + rx * cos(2 * pi * i / n), cy + ry * sin(2 * pi * i / n)) for i in range(n)]
+
+# ---- torso: horizontal lofted body (rings spun along y), breast, tail fan, shoulder coverts ----
+_body = loft([(z, _ring(rx, ry, 0, cy, z)) for (z, rx, ry, cy) in [
+    (-0.44, 0.045, 0.050, -0.04),
+    (-0.32, 0.100, 0.105, -0.03),
+    (-0.14, 0.150, 0.160, -0.01),
+    (0.04, 0.165, 0.175, 0.00),
+    (0.20, 0.150, 0.170, 0.02),
+    (0.34, 0.110, 0.130, 0.03),
+    (0.44, 0.060, 0.075, 0.04)]]) | rot(-90, 0, 0) | move(0, -0.02, 1.30) | deform("noise", amount=0.008, scale=0.12, seed=5) | mat("plume", color=(0.055, 0.055, 0.075), roughness=0.95)
+_breast = icosphere(1.0, subdiv=1) | scale(0.115, 0.135, 0.145) | move(0, 0.28, 1.32) | mat("plume", color=(0.055, 0.055, 0.075), roughness=0.95)
+def _tail_feather(s) = sheet([
+    [(s * 0.016 - 0.014, -0.40 - 0.005 * abs(s), 1.31 - 0.006 * abs(s)), (s * 0.016 + 0.014, -0.40 - 0.005 * abs(s), 1.31 - 0.006 * abs(s))],
+    [(s * 0.052 - 0.020, -0.56 - 0.010 * abs(s), 1.25 - 0.008 * abs(s)), (s * 0.052 + 0.020, -0.56 - 0.010 * abs(s), 1.25 - 0.008 * abs(s))],
+    [(s * 0.082 - 0.006, -0.70 - 0.030 * abs(s), 1.16 - 0.020 * abs(s)), (s * 0.082 + 0.006, -0.70 - 0.030 * abs(s), 1.16 - 0.020 * abs(s))]], t=0.008)
+_tail = union([_tail_feather(s) for s in (-2, -1, 0, 1, 2)]) | mat("plume", color=(0.055, 0.055, 0.075), roughness=0.95)
+_coverts = union([icosphere(1.0, subdiv=1) | scale(0.065, 0.130, 0.080) | move(sx * 0.150, 0.05, 1.41) for sx in (-1, 1)]) | mat("plume", color=(0.055, 0.055, 0.075), roughness=0.95)
+torso = union([_body, _breast, _tail, _coverts]) | pivot((0, -0.02, 1.30))
+
+# ---- neck: S-curved tube pair, base thick to top thin, plus a shaggy throat ruff ----
+_neck_low = tube([(0, 0.24, 1.36), (0, 0.38, 1.56), (0, 0.44, 1.74)], r=0.068) | mat("plume", color=(0.055, 0.055, 0.075), roughness=0.95)
+_neck_high = tube([(0, 0.44, 1.70), (0, 0.38, 1.88), (0, 0.30, 2.04)], r=0.050) | mat("plume", color=(0.055, 0.055, 0.075), roughness=0.95)
+def _ruff(s) = sheet([
+    [(s * 0.024 - 0.018, 0.30 - 0.004 * abs(s), 1.42 - 0.005 * abs(s)), (s * 0.024 + 0.018, 0.30 - 0.004 * abs(s), 1.42 - 0.005 * abs(s))],
+    [(s * 0.032 - 0.022, 0.36 - 0.006 * abs(s), 1.28 - 0.006 * abs(s)), (s * 0.032 + 0.022, 0.36 - 0.006 * abs(s), 1.28 - 0.006 * abs(s))],
+    [(s * 0.040 - 0.007, 0.40 - 0.008 * abs(s), 1.16 + 0.02 * abs(s)), (s * 0.040 + 0.007, 0.40 - 0.008 * abs(s), 1.16 + 0.02 * abs(s))]], t=0.007)
+_ruff_all = union([_ruff(s) for s in (-2, -1, 0, 1, 2)]) | mat("plume", color=(0.050, 0.050, 0.070), roughness=0.95)
+neck = union([_neck_low, _neck_high, _ruff_all]) | pivot((0, 0.24, 1.36))
+
+# ---- head: small skull, long bronze beak, amber eyes, three ink plumes swept back ----
+_skull = icosphere(1.0, subdiv=2) | scale(0.058, 0.105, 0.068) | move(0, 0.31, 2.09) | mat("plume", color=(0.055, 0.055, 0.075), roughness=0.95)
+_beak = cone(0.030, 0.005, 0.36, segs=10, z0=0) | rot(-102, 0, 0) | move(0, 0.36, 2.08) | mat("bronze", color=(0.55, 0.38, 0.16), metallic=0.85, roughness=0.40)
+_lower_beak = icosphere(1.0, subdiv=1) | scale(0.020, 0.130, 0.011) | move(0, 0.44, 2.045) | mat("bronze", color=(0.50, 0.34, 0.14), metallic=0.85, roughness=0.45)
+_cere = icosphere(1.0, subdiv=1) | scale(0.034, 0.045, 0.030) | move(0, 0.37, 2.085) | mat("bronze", color=(0.55, 0.38, 0.16), metallic=0.85, roughness=0.40)
+_eyes = union([icosphere(0.015, subdiv=1, at=(sx * 0.043, 0.368, 2.115)) for sx in (-1, 1)]) | mat("lens", color=(0.95, 0.68, 0.18), emissive=(0.90, 0.55, 0.10), roughness=0.30)
+def _crest(s) = sheet([
+    [(s * 0.006 - 0.006, 0.27 - 0.004 * abs(s), 2.15 - 0.004 * abs(s)), (s * 0.006 + 0.006, 0.27 - 0.004 * abs(s), 2.15 - 0.004 * abs(s))],
+    [(s * 0.014 - 0.009, 0.18 - 0.006 * abs(s), 2.12 - 0.005 * abs(s)), (s * 0.014 + 0.009, 0.18 - 0.006 * abs(s), 2.12 - 0.005 * abs(s))],
+    [(s * 0.022 - 0.005, 0.09 - 0.008 * abs(s), 2.05 - 0.006 * abs(s)), (s * 0.022 + 0.005, 0.09 - 0.008 * abs(s), 2.05 - 0.006 * abs(s))]], t=0.006)
+_crests = union([_crest(s) for s in (-1, 0, 1)]) | mat("plume", color=(0.050, 0.050, 0.070), roughness=0.95)
+head = union([_skull, _beak, _lower_beak, _cere, _eyes, _crests]) | pivot((0, 0.30, 2.02))
+
+# ---- weak point: the lantern throat sac, revolved paper-lantern profile, ribbed, gold core ----
+_sac = revolve([(0.0, -0.27), (0.095, -0.245), (0.150, -0.185), (0.185, -0.09), (0.198, 0.02), (0.180, 0.12), (0.130, 0.20), (0.060, 0.25), (0.0, 0.27)], segs=20) | move(0, 0.48, 1.58) | mat("sac", color=(0.78, 0.12, 0.14), alpha=0.55, roughness=0.40, emissive=(0.30, 0.14, 0.04))
+_ribs = union([torus(R, 0.009, segs=16, rings=6, at=(0, 0, z)) for (R, z) in [(0.168, -0.14), (0.198, 0.02), (0.167, 0.14)]]) | move(0, 0.48, 1.58) | mat("sac_rib", color=(0.42, 0.05, 0.07), roughness=0.60)
+_stem = tube([(0, 0.42, 1.86), (0, 0.48, 1.83)], r=0.018) | mat("sac_rib", color=(0.42, 0.05, 0.07), roughness=0.60)
+_ember = icosphere(0.035, subdiv=1, at=(0, 0.48, 1.335)) | mat("emit_gold", color=(1.0, 0.72, 0.22), emissive=(1.0, 0.66, 0.16), roughness=0.35)
+weak_point = union([_sac, _ribs, _stem, _ember]) | pivot((0, 0.43, 1.86))
+
+# ---- legs: feathered thighs, bare slate shins with splayed toes ----
+def _thigh(sx) = union([
+    tube([(sx * 0.10, 0.02, 1.24), (sx * 0.115, 0.09, 0.72)], r=0.052),
+    icosphere(0.060, subdiv=1, at=(sx * 0.10, 0.02, 1.24))]) | mat("plume", color=(0.055, 0.055, 0.075), roughness=0.95)
+thigh_l = _thigh(-1) | pivot((-0.10, 0.02, 1.22))
+thigh_r = _thigh(1) | pivot((0.10, 0.02, 1.22))
+
+def _shin(sx) = union([
+    tube([(sx * 0.115, 0.09, 0.72), (sx * 0.115, -0.03, 0.17)], r=0.020),
+    icosphere(0.028, subdiv=1, at=(sx * 0.115, 0.09, 0.72)),
+    tube([(sx * 0.115, -0.03, 0.17), (sx * 0.115 - 0.06, 0.15, 0.02)], r=0.012),
+    tube([(sx * 0.115, -0.03, 0.17), (sx * 0.115, 0.17, 0.02)], r=0.012),
+    tube([(sx * 0.115, -0.03, 0.17), (sx * 0.115 + 0.06, 0.15, 0.02)], r=0.012),
+    tube([(sx * 0.115, -0.03, 0.17), (sx * 0.115, -0.17, 0.02)], r=0.012)]) | mat("leg", color=(0.30, 0.28, 0.26), roughness=0.85)
+shin_l = _shin(-1) | pivot((-0.115, 0.09, 0.72))
+shin_r = _shin(1) | pivot((0.115, 0.09, 0.72))
+
+# ---- wings (arms): folded to the flanks, seven long primaries over four short coverts ----
+def _wing(sx) = union([
+    icosphere(1.0, subdiv=1) | scale(0.050, 0.150, 0.080) | move(sx * 0.170, 0.03, 1.40),
+    icosphere(1.0, subdiv=1) | scale(0.042, 0.110, 0.060) | move(sx * 0.180, -0.14, 1.36)]
+    + [sheet([
+        [(sx * (0.166 + 0.006 * k) - 0.026, 0.10 - 0.018 * k, 1.44 - 0.012 * k), (sx * (0.166 + 0.006 * k) + 0.026, 0.10 - 0.018 * k, 1.44 - 0.012 * k)],
+        [(sx * (0.178 + 0.007 * k) - 0.022, -0.14 - 0.030 * k, 1.33 - 0.012 * k), (sx * (0.178 + 0.007 * k) + 0.022, -0.14 - 0.030 * k, 1.33 - 0.012 * k)],
+        [(sx * (0.180 + 0.005 * k) - 0.005, -0.38 - 0.048 * k, 1.21 - 0.020 * k + 0.008 * sin(k * 7)), (sx * (0.180 + 0.005 * k) + 0.005, -0.38 - 0.048 * k, 1.21 - 0.020 * k + 0.008 * sin(k * 7))]], t=0.006) for k in range(7)]
+    + [sheet([
+        [(sx * (0.170 + 0.012 * k) - 0.030, 0.14 - 0.020 * k, 1.44 - 0.010 * k), (sx * (0.170 + 0.012 * k) + 0.030, 0.14 - 0.020 * k, 1.44 - 0.010 * k)],
+        [(sx * (0.176 + 0.011 * k) - 0.024, 0.02 - 0.020 * k, 1.40 - 0.010 * k), (sx * (0.176 + 0.011 * k) + 0.024, 0.02 - 0.020 * k, 1.40 - 0.010 * k)],
+        [(sx * (0.182 + 0.010 * k) - 0.008, -0.06 - 0.020 * k, 1.34 - 0.012 * k), (sx * (0.182 + 0.010 * k) + 0.008, -0.06 - 0.020 * k, 1.34 - 0.012 * k)]], t=0.007) for k in range(4)]) | mat("plume", color=(0.055, 0.055, 0.075), roughness=0.95)
+arm_l = _wing(-1) | pivot((-0.16, 0.04, 1.42))
+arm_r = _wing(1) | pivot((0.16, 0.04, 1.42))

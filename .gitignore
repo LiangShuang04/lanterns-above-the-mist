@@ -5,6 +5,7 @@ build/
 /addons/terrain_3d/
 /addons/zylann.voxel/
 /addons/effekseer/
+/addons/limboai/bin/
 # graphify output (local; rebuild with /graphify . --update)
 graphify-out/
 .worktrees/

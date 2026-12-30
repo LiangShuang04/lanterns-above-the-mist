@@ -1,0 +1,71 @@
+# Cairnback Mimic ("cairnback_mimic") — a spirit beast of the stone-lantern sect's
+# cliffside paths: a pilgrim's trail cairn of irregular rounded boulders that stands on
+# clumps of rubble and quietly rearranges its facets to mirror the cliffs around it.
+# Jade spirit-light shows only as thin uneven cracks between boulders and two small
+# uneven eyes under the cap boulder; a broken stone-lantern fragment lies embedded on
+# top. From the front it passes for a cairn; the gold heart-stone in the front step
+# betrays it (weak point). Z-up, metres, +Y forward. ~1.6 m tall with the lantern,
+# ~1.3 m long, ~1.3 m wide. Articulated parts carry an explicit pivot() at their joint:
+# torso, head, thigh_l/r, shin_l/r, weak_point.
+smooth(25)
+
+# ---- helpers ----
+# Irregular faceted boulder: squashed ellipsoid, decimated, noise-jittered, tilted.
+def _boulder(rx, ry, rz, x, y, z, rxr, ryr, ryr2, seed, ratio) = ellipsoid(rx, ry, rz) | decimate(ratio=ratio) | deform("noise", amount=0.016, scale=0.09, seed=seed) | rot(rxr, ryr, ryr2) | move(x, y, z)
+# Rubble chip for leg clumps and pebbles.
+def _chip(r, x, y, z, seed) = ellipsoid(r*1.15, r, r*0.85) | decimate(ratio=0.16) | deform("noise", amount=0.012, scale=0.07, seed=seed) | move(x, y, z)
+# Flat moss patch hugging a boulder surface.
+def _moss(rx, ry, rz, x, y, z, seed) = ellipsoid(rx, ry, rz) | decimate(ratio=0.2) | deform("noise", amount=0.008, scale=0.05, seed=seed) | move(x, y, z)
+
+# ---- torso: the cairn stack itself (pivots at its middle stone) ----
+# Four irregular boulders, each its own size and tilt, overlapping like a stacked cairn.
+_b0 = _boulder(0.60, 0.64, 0.24, 0.0, 0.02, 0.32, 3, 0, -7, 11, 0.18) | mat("stone", color=(0.42, 0.44, 0.38), roughness=0.95)
+_b1 = _boulder(0.46, 0.50, 0.20, 0.03, 0.02, 0.60, -5, 0, 8, 23, 0.18) | mat("stone", color=(0.40, 0.42, 0.36), roughness=0.95)
+_b2 = _boulder(0.38, 0.42, 0.18, -0.04, -0.03, 0.84, 4, 0, -9, 37, 0.18) | mat("stone", color=(0.38, 0.40, 0.35), roughness=0.95)
+_b3 = _boulder(0.30, 0.32, 0.15, 0.03, 0.04, 1.04, -3, 0, 5, 41, 0.18) | mat("stone", color=(0.36, 0.38, 0.34), roughness=0.95)
+# Jade spirit-light only as thin uneven cracks: curved veins that follow the crevices.
+_vein_a = tube([(-0.30, 0.34, 0.56), (-0.14, 0.40, 0.52), (0.04, 0.36, 0.58)], r=0.014) | deform("noise", amount=0.004, scale=0.03, seed=43) | mat("emit_jade", color=(0.20, 0.95, 0.55), emissive=(0.20, 0.95, 0.55), roughness=0.35)
+_vein_b = tube([(0.32, 0.12, 0.74), (0.36, -0.04, 0.70), (0.28, -0.18, 0.68)], r=0.011) | deform("noise", amount=0.004, scale=0.03, seed=47) | mat("emit_jade", color=(0.20, 0.95, 0.55), emissive=(0.20, 0.95, 0.55), roughness=0.35)
+_vein_c = tube([(-0.06, 0.46, 0.30), (0.02, 0.48, 0.20)], r=0.010) | deform("noise", amount=0.003, scale=0.03, seed=53) | mat("emit_jade", color=(0.18, 0.85, 0.50), emissive=(0.18, 0.85, 0.50), roughness=0.35)
+_glint = _moss(0.055, 0.03, 0.02, 0.14, 0.50, 0.70, 59) | mat("emit_jade", color=(0.20, 0.95, 0.55), emissive=(0.22, 1.0, 0.60), roughness=0.3)
+# Moss wherever the crevices hold damp: three uneven patches on open stone.
+_moss_a = _moss(0.14, 0.11, 0.035, -0.50, 0.40, 0.58, 61) | mat("moss", color=(0.30, 0.42, 0.26), roughness=1.0)
+_moss_b = _moss(0.11, 0.09, 0.030, 0.36, 0.34, 0.82, 67) | mat("moss", color=(0.28, 0.40, 0.25), roughness=1.0)
+_moss_c = _moss(0.10, 0.03, 0.05, -0.20, 0.38, 0.74, 71) | mat("moss", color=(0.31, 0.43, 0.27), roughness=1.0)
+# Gap pebbles wedged in the open on boulder tops.
+_pebbles = union([_chip(0.055, -0.42, -0.44, 0.58, 73), _chip(0.045, 0.34, -0.34, 0.82, 79), _chip(0.04, -0.16, -0.34, 1.04, 83)]) | mat("stone_dark", color=(0.26, 0.26, 0.24), roughness=0.95)
+# Loose facets that hover a hair off the back face: it is always about to rearrange.
+_floaters = union([_chip(0.055, -0.30, -0.52, 0.88, 89), _chip(0.045, 0.26, -0.56, 0.76, 97)]) | mat("stone", color=(0.40, 0.42, 0.37), roughness=0.95)
+torso = union([_b0, _b1, _b2, _b3, _vein_a, _vein_b, _vein_c, _glint, _moss_a, _moss_b, _moss_c, _pebbles, _floaters]) | pivot((0, 0, 0.62))
+
+# ---- head: the cap boulder with two uneven eyes and a fallen stone-lantern fragment ----
+_hb = _boulder(0.24, 0.26, 0.13, 0.0, 0.05, 1.24, 2, 0, -4, 101, 0.2) | mat("stone", color=(0.44, 0.46, 0.40), roughness=0.95)
+_eye_l = icosphere(0.030, subdiv=1, at=(-0.085, 0.265, 1.26)) | mat("emit_jade", color=(0.20, 0.95, 0.55), emissive=(0.25, 1.0, 0.60), roughness=0.3)
+_eye_r = icosphere(0.042, subdiv=1, at=(0.095, 0.27, 1.225)) | mat("emit_jade", color=(0.20, 0.95, 0.55), emissive=(0.25, 1.0, 0.60), roughness=0.3)
+_brow_l = _chip(0.045, -0.09, 0.27, 1.30, 103) | mat("stone_dark", color=(0.24, 0.24, 0.22), roughness=0.9)
+_brow_r = _chip(0.055, 0.10, 0.275, 1.28, 107) | mat("stone_dark", color=(0.24, 0.24, 0.22), roughness=0.9)
+# A broken stone-lantern fragment, half sunk into the cap boulder and tipped over:
+# column stub, cracked light-box, a shard of its cap, one faint ember window.
+_lant_post = cyl(0.045, 0.15, segs=8) | rot(24, 0, 12) | move(0.05, -0.03, 1.36) | mat("stone_dark", color=(0.27, 0.27, 0.25), roughness=0.92)
+_lant_box = cyl(0.072, 0.09, segs=8) | rot(26, 0, 14) | move(0.085, -0.05, 1.46) | mat("stone_dark", color=(0.27, 0.27, 0.25), roughness=0.92)
+_lant_cap = cone(0.062, 0.008, 0.07, segs=6) | rot(30, 0, 18) | move(0.115, -0.06, 1.53) | mat("stone", color=(0.36, 0.38, 0.34), roughness=0.95)
+_lant_ember = _moss(0.022, 0.018, 0.012, 0.115, 0.0, 1.455, 109) | mat("emit_jade", color=(0.20, 0.95, 0.55), emissive=(0.20, 0.90, 0.52), roughness=0.35)
+head = union([_hb, _eye_l, _eye_r, _brow_l, _brow_r, _lant_post, _lant_box, _lant_cap, _lant_ember]) | pivot((0, 0.05, 1.11))
+
+# ---- weak_point: the gold heart-stone in a niche on the front step between boulders ----
+_shelf = _chip(0.09, 0.04, 0.42, 0.80, 113) | mat("stone", color=(0.40, 0.42, 0.37), roughness=0.95)
+_heart = icosphere(0.080, subdiv=0, at=(0.04, 0.44, 0.86)) | scale(1.0, 0.75, 1.15) | mat("emit_gold", color=(1.0, 0.78, 0.25), emissive=(1.0, 0.72, 0.20), roughness=0.3)
+_hood = _chip(0.10, 0.04, 0.42, 0.94, 127) | mat("stone_dark", color=(0.24, 0.24, 0.22), roughness=0.9)
+weak_point = union([_shelf, _heart, _hood]) | pivot((0.04, 0.44, 0.86))
+
+# ---- legs: clumps of rubble that tuck away under the base boulder ----
+def _leg(sx, sy, seed) = union([
+    _chip(0.13, sx*0.50, sy, 0.40, seed),
+    _chip(0.09, sx*0.56, sy + 0.02, 0.28, seed + 2),
+    _chip(0.10, sx*0.56, sy + 0.02, 0.13, seed + 6),
+    _chip(0.095, sx*0.57, sy + 0.03, 0.045, seed + 8)
+  ]) | mat("stone", color=(0.38, 0.40, 0.35), roughness=0.97)
+thigh_l = _leg(-1, 0.40, 201) | pivot((-0.52, 0.40, 0.48))
+thigh_r = _leg(1, 0.40, 211) | pivot((0.52, 0.40, 0.48))
+shin_l = _leg(-1, -0.36, 221) | pivot((-0.52, -0.36, 0.48))
+shin_r = _leg(1, -0.36, 231) | pivot((0.52, -0.36, 0.48))
