@@ -10,15 +10,17 @@ extends Node3D
 ## Frozen-team interface: static build(world, terrain, rects) -> Node3D (child "SectTemple").
 
 const SEED := 9100
-const STONE_TINT := Color(0.66, 0.64, 0.58)
-const WOOD_TINT := Color(0.45, 0.24, 0.16)
-const ROOF_TINT := Color(0.20, 0.34, 0.36)
-const BRONZE_TINT := Color(0.86, 0.66, 0.32)
-const GLOW_TINT := Color(1.0, 0.72, 0.36)
+const STONE_TINT := Color(0.30, 0.35, 0.31)
+const STONE_DARK_TINT := Color(0.21, 0.24, 0.22)
+const MOSS_TINT := Color(0.16, 0.26, 0.13)
+const WOOD_TINT := Color(0.38, 0.21, 0.14)
+const ROOF_TINT := Color(0.20, 0.32, 0.34)
+const BRONZE_TINT := Color(0.44, 0.33, 0.17)
+const GLOW_TINT := Color(1.0, 0.64, 0.30)
 
-const DAY_HALO := 0.14
-const NIGHT_HALO := 0.9
-const HALO_COLOR := Color(1.0, 0.62, 0.30)
+const DAY_HALO := 0.06
+const NIGHT_HALO := 0.48
+const HALO_COLOR := Color(1.0, 0.50, 0.17)
 
 static var _halo_tex: ImageTexture
 
@@ -186,9 +188,12 @@ func _build_pagoda() -> void:
 	holder.set_meta("tiers", PAGODA_TIERS)
 	add_child(holder)
 
-	# two-step stone terrace (sunk into the dune)
-	_box("stone", Vector3(p.x, gy + 0.10, p.z), Vector3(10.0, 1.6, 10.0))
+	# two-step stone terrace (sunk into the dune); darker base, moss along the foot
+	_box("stone_dark", Vector3(p.x, gy + 0.10, p.z), Vector3(10.0, 1.6, 10.0))
 	_box("stone", Vector3(p.x, gy + 0.9 + 0.225, p.z), Vector3(8.4, 0.45, 8.4))
+	_moss_clumps(p.x, p.z, gy, 5.08, 22, 0.28)
+	_moss_clumps(p.x, p.z, gy, 4.42, 14, 0.2, 0.45)
+	_moss_clumps(p.x, p.z + 5.55, gy, 1.9, 6, 0.18)
 	# rim blocks around the lower terrace edge
 	for s in 4:
 		var a := float(s) * PI * 0.5
@@ -199,7 +204,7 @@ func _build_pagoda() -> void:
 			var pos := Vector3(p.x, gy + 0.78, p.z) + off * 4.45 + tangent * (kk * 3.2)
 			var sz := Vector3(1.9, 0.26, 0.55) if absf(kk) > 0.5 else Vector3(1.6, 0.26, 0.55)
 			var yaw := atan2(off.x, off.z)
-			_box("stone", pos, sz, yaw)
+			_box("stone_dark", pos, sz, yaw)
 	# front steps facing the start (+Z)
 	for i in 3:
 		var step_w := 4.2 + i * 0.5
@@ -285,7 +290,7 @@ func _draw_tier(cx: float, y: float, cz: float, half: float, body: float, rb: fl
 			_box("wood", bp + off * 0.14 + Vector3(0, 0.18, 0), Vector3(0.52, 0.16, 0.36), yaw)
 	# roof
 	var xf := Transform3D(Basis.IDENTITY, Vector3(cx, y + body, cz))
-	_roof("roof_tile", xf, rb, rb, rt, rt, rh, up, 8, 5, "bronze")
+	_roof("roof_tile", xf, rb, rb, rt, rt, rh, up, 8, 5, "roof_tile", "roof_tile")
 
 func _draw_panel(center: Vector3, tangent: Vector3, off: Vector3, w: float, h: float) -> void:
 	var yaw := atan2(off.x, off.z)
@@ -323,8 +328,10 @@ func _build_gate() -> void:
 	for sx in [-1.0, 1.0]:
 		var lx: float = sx * GATE_HALF
 		var foot := xf * Transform3D(Basis.IDENTITY, Vector3(lx, 0.12, 0))
-		_box_xf("stone", foot, Vector3(1.25, 0.8, 1.25))
+		_box_xf("stone_dark", foot, Vector3(1.25, 0.8, 1.25))
 		_box_xf("stone", foot * Transform3D(Basis.IDENTITY, Vector3(0, 0.42, 0)), Vector3(1.0, 0.18, 1.0))
+		var fw := xf * Vector3(lx, 0.0, 0.0)
+		_moss_clumps(fw.x, fw.z, _ground(fw.x, fw.z), 0.8, 9, 0.18)
 		var p0 := xf * Vector3(lx, 0.45, 0)
 		var p1 := xf * Vector3(lx, 5.55, 0)
 		_cyl("wood", p0, p1, 0.36, 0.29, 12, true)
@@ -333,7 +340,9 @@ func _build_gate() -> void:
 		# small side stone lions/posts flanking each pillar
 		var side := xf * Transform3D(Basis.IDENTITY, Vector3(lx + sx * 0.85, 0.3, 0))
 		_box_xf("stone", side, Vector3(0.42, 1.0, 0.42))
-		_box_xf("stone", side * Transform3D(Basis.IDENTITY, Vector3(0, 0.62, 0)), Vector3(0.5, 0.14, 0.5))
+		_box_xf("stone_dark", side * Transform3D(Basis.IDENTITY, Vector3(0, 0.62, 0)), Vector3(0.5, 0.14, 0.5))
+		var sw := xf * Vector3(lx + sx * 0.85, 0.0, 0.0)
+		_moss_clumps(sw.x, sw.z, _ground(sw.x, sw.z), 0.32, 4, 0.12)
 	# collision: two pillars (with their footings)
 	for i in 2:
 		var lx: float = (-1.0 if i == 0 else 1.0) * GATE_HALF
@@ -376,7 +385,7 @@ func _build_gate() -> void:
 
 	# tiled roof with 4 upturned corners
 	var roof_xf := xf * Transform3D(Basis.IDENTITY, Vector3(0, 5.78, 0))
-	_roof("roof_tile", roof_xf, 5.2, 1.95, 2.55, 0.16, 1.15, 0.55, 8, 4, "bronze")
+	_roof("roof_tile", roof_xf, 5.2, 1.95, 2.55, 0.16, 1.15, 0.55, 8, 4, "roof_tile", "roof_tile")
 	# roof ridge beam + end ornaments
 	_box_xf("bronze", roof_xf * Transform3D(Basis.IDENTITY, Vector3(0, 1.19, 0)), Vector3(5.35, 0.2, 0.22))
 	for sx in [-1.0, 1.0]:
@@ -431,13 +440,18 @@ func _place_lantern(holder: Node3D, index: int, spot: Vector2) -> void:
 	var gy := _ground(spot.x, spot.y)
 	var bx := spot.x
 	var bz := spot.y
-	# stone base and subtly tapered post
-	_cyl("stone", Vector3(bx, gy - 0.12, bz), Vector3(bx, gy + 0.16, bz), 0.4, 0.34, 10, true)
+	# weathered stone base, mossy foot and subtly tapered post
+	_cyl("stone_dark", Vector3(bx, gy - 0.12, bz), Vector3(bx, gy + 0.16, bz), 0.4, 0.34, 10, true)
 	_box("stone", Vector3(bx, gy + 0.16, bz), Vector3(0.62, 0.14, 0.62))
+	_moss_clumps(bx, bz, gy, 0.42, 7, 0.13)
 	_cyl("stone", Vector3(bx, gy + 0.22, bz), Vector3(bx, gy + 1.08, bz), 0.15, 0.115, 10, true)
+	for m in 2:
+		var ma := 0.8 + float(index) * 1.7 + float(m) * 2.6
+		var my := gy + 0.4 + float(m) * 0.26
+		_box("stone_moss", Vector3(bx + cos(ma) * 0.125, my, bz + sin(ma) * 0.125), Vector3(0.06, 0.28, 0.11), ma)
 	# shelf
-	_cyl("stone", Vector3(bx, gy + 1.06, bz), Vector3(bx, gy + 1.16, bz), 0.34, 0.3, 10, true)
-	_box("stone", Vector3(bx, gy + 1.16, bz), Vector3(0.66, 0.1, 0.66))
+	_cyl("stone_dark", Vector3(bx, gy + 1.06, bz), Vector3(bx, gy + 1.16, bz), 0.34, 0.3, 10, true)
+	_box("stone_dark", Vector3(bx, gy + 1.16, bz), Vector3(0.66, 0.1, 0.66))
 	# glowing chamber with wooden corner posts
 	var cy := gy + 1.42
 	_box("spirit_glow", Vector3(bx, cy, bz), Vector3(0.34, 0.38, 0.34))
@@ -448,8 +462,8 @@ func _place_lantern(holder: Node3D, index: int, spot: Vector2) -> void:
 	_box("wood", Vector3(bx, cy - 0.24, bz), Vector3(0.5, 0.08, 0.5))
 	# little tiled cap and stone finial
 	var xf := Transform3D(Basis.IDENTITY, Vector3(bx, gy + 1.56, bz))
-	_roof("roof_tile", xf, 0.5, 0.5, 0.06, 0.06, 0.36, 0.12, 4, 2, "stone")
-	_cyl("stone", Vector3(bx, gy + 1.92, bz), Vector3(bx, gy + 2.08, bz), 0.08, 0.02, 8, true)
+	_roof("roof_tile", xf, 0.5, 0.5, 0.06, 0.06, 0.36, 0.12, 4, 2, "roof_tile", "roof_tile")
+	_cyl("stone_dark", Vector3(bx, gy + 1.92, bz), Vector3(bx, gy + 2.08, bz), 0.08, 0.02, 8, true)
 
 	# collision: thin cylinder around the post
 	var cs := CollisionShape3D.new()
@@ -502,12 +516,14 @@ func _build_dais_and_columns() -> void:
 	dais.position = dais_position
 	add_child(dais)
 
-	# three shallow stone steps, bronze studs and a central censer
+	# three shallow stone steps, mossy rim, bronze studs and a central censer
 	var radii := [3.0, 2.4, 1.8]
+	var layers := ["stone_dark", "stone", "stone"]
 	for i in radii.size():
 		var r: float = radii[i]
 		var y0 := gy - 0.12 + float(i) * 0.16
-		_cyl("stone", Vector3(spot.x, y0, spot.y), Vector3(spot.x, y0 + 0.16, spot.y), r, r * 0.99, 28, true)
+		_cyl(String(layers[i]), Vector3(spot.x, y0, spot.y), Vector3(spot.x, y0 + 0.16, spot.y), r, r * 0.99, 28, true)
+	_moss_clumps(spot.x, spot.y, gy, 3.04, 24, 0.22)
 	for k in 12:
 		var a := TAU * float(k) / 12.0
 		var rp := Vector3(spot.x + cos(a) * 1.32, gy + 0.355, spot.y + sin(a) * 1.32)
@@ -515,7 +531,7 @@ func _build_dais_and_columns() -> void:
 	# ceneter inlay ring + censer
 	_cyl("bronze", Vector3(spot.x, gy + 0.345, spot.y), Vector3(spot.x, gy + 0.375, spot.y), 0.95, 0.95, 24, true)
 	var cbase := gy + 0.36
-	_cyl("stone", Vector3(spot.x, cbase, spot.y), Vector3(spot.x, cbase + 0.1, spot.y), 0.5, 0.44, 12, true)
+	_cyl("stone_dark", Vector3(spot.x, cbase, spot.y), Vector3(spot.x, cbase + 0.1, spot.y), 0.5, 0.44, 12, true)
 	_cyl("bronze", Vector3(spot.x, cbase + 0.1, spot.y), Vector3(spot.x, cbase + 0.46, spot.y), 0.3, 0.38, 14, true)
 	for k in 3:
 		var a := TAU * float(k) / 3.0
@@ -576,8 +592,9 @@ func _place_column(cols: Node3D, index: int, p: Vector2, h: float) -> void:
 	marker.position = Vector3(p.x, gy, p.y)
 	marker.set_meta("height", h)
 	cols.add_child(marker)
-	# square plinth
-	_box("stone", Vector3(p.x, gy + 0.04, p.y), Vector3(0.95, 0.3, 0.95), _rng.randf_range(-0.12, 0.12))
+	# square plinth with a mossy foot
+	_box("stone_dark", Vector3(p.x, gy + 0.04, p.y), Vector3(0.95, 0.3, 0.95), _rng.randf_range(-0.12, 0.12))
+	_moss_clumps(p.x, p.y, gy, 0.58, 6, 0.15)
 	# shaft, leaning a little
 	var lean_a := _rng.randf() * TAU
 	var lean := _rng.randf_range(0.0, 0.08)
@@ -589,7 +606,7 @@ func _place_column(cols: Node3D, index: int, p: Vector2, h: float) -> void:
 	for frac in [0.22, 0.78]:
 		var c: Vector3 = base.lerp(top, float(frac))
 		var axis := (top - base).normalized()
-		_cyl("stone", c, c + axis * 0.12, 0.37, 0.35, 14, true)
+		_cyl("stone_dark", c, c + axis * 0.12, 0.37, 0.35, 14, true)
 	# jagged broken top: an offset shard
 	var shard_dir := Vector3(cos(lean_a + 1.9), 0.0, sin(lean_a + 1.9))
 	var shard_top := top + shard_dir * 0.22 + Vector3.UP * 0.18
@@ -602,6 +619,7 @@ func _place_column(cols: Node3D, index: int, p: Vector2, h: float) -> void:
 		var ax := Vector3(cos(da + 1.4), _rng.randf_range(-0.1, 0.1), sin(da + 1.4)).normalized()
 		var mid := Vector3(dp.x, dg + 0.28, dp.y)
 		_cyl("stone", mid - ax * 0.34, mid + ax * 0.34, 0.32, 0.31, 12, true)
+		_moss_clumps(dp.x, dp.y, dg, 0.4, 3, 0.11)
 	# simple collision: upright cylinder for the standing shaft
 	var cs := CollisionShape3D.new()
 	cs.name = "Column%d" % index
@@ -612,6 +630,16 @@ func _place_column(cols: Node3D, index: int, p: Vector2, h: float) -> void:
 	cs.position = Vector3(p.x, gy + 0.2 + h * 0.5, p.y)
 	_collider_body.add_child(cs)
 
+## Deterministic low clumps of mossy stone around a foot or rim (visual only).
+func _moss_clumps(cx: float, cz: float, gy: float, radius: float, count: int, size := 0.16, base_y := 0.0) -> void:
+	for i in count:
+		var a := TAU * float(i) / float(count) + 0.37
+		var r := radius * (0.92 + 0.14 * absf(sin(a * 2.3 + cx * 0.7 + cz * 0.3)))
+		var h := size * (0.7 + 0.8 * absf(sin(a * 3.1 + cz * 0.5 + cx * 0.2)))
+		var px := cx + cos(a) * r
+		var pz := cz + sin(a) * r
+		_box("stone_moss", Vector3(px, gy + base_y + h * 0.5 - 0.02, pz), Vector3(size * 1.5, h, size), a + 0.4)
+
 func _make_halo_material() -> StandardMaterial3D:
 	if _halo_tex == null:
 		var size := 64
@@ -620,8 +648,8 @@ func _make_halo_material() -> StandardMaterial3D:
 			for x in size:
 				var d := Vector2(float(x) - (size - 1) * 0.5, float(y) - (size - 1) * 0.5).length() / (size * 0.5)
 				var core := clampf(1.0 - d, 0.0, 1.0)
-				var a := pow(core, 2.2)
-				img.set_pixel(x, y, Color(1.0, 0.86, 0.64, a))
+				var a := pow(core, 2.6)
+				img.set_pixel(x, y, Color(1.0, 0.72, 0.42, a))
 		_halo_tex = ImageTexture.create_from_image(img)
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -770,7 +798,7 @@ func _cyl(kind: String, p0: Vector3, p1: Vector3, r0: float, r1: float, sides :=
 				_tri_n(kind, p1, ring1[i], ring1[j], d)
 
 ## Curved East Asian hip roof with upturned corners, eave fascia, soffit and hip ridges.
-func _roof(kind: String, xf: Transform3D, bx: float, bz: float, tx: float, tz: float, h: float, upturn: float, su := 8, sv := 5, hip_kind := "bronze") -> void:
+func _roof(kind: String, xf: Transform3D, bx: float, bz: float, tx: float, tz: float, h: float, upturn: float, su := 8, sv := 5, hip_kind := "roof_tile", horn_kind := "roof_tile") -> void:
 	var basis := xf.basis
 	var tangent_axes := [Vector3(1, 0, 0), Vector3(0, 0, -1), Vector3(-1, 0, 0), Vector3(0, 0, 1)]
 	var outward_axes := [Vector3(0, 0, 1), Vector3(1, 0, 0), Vector3(0, 0, -1), Vector3(-1, 0, 0)]
@@ -862,7 +890,7 @@ func _roof(kind: String, xf: Transform3D, bx: float, bz: float, tx: float, tz: f
 			var corner: Vector3 = ridge[0]
 			var horn_len := (0.35 + 0.25 * upturn) * clampf(minf(bx, bz) / 2.0, 0.35, 1.0)
 			var horn := Vector3(sx * 0.55, 0.75, sz * 0.55) * horn_len
-			_cyl("bronze", corner, corner + basis * horn, 0.11 * clampf(minf(bx, bz) / 2.0, 0.4, 1.0), 0.02, 6, false)
+			_cyl(horn_kind, corner, corner + basis * horn, 0.11 * clampf(minf(bx, bz) / 2.0, 0.4, 1.0), 0.02, 6, false)
 
 # ---------------------------------------------------------------- collision helpers
 
@@ -878,34 +906,29 @@ func _add_box_collider(name_: String, center: Vector3, size: Vector3, basis := B
 # ---------------------------------------------------------------- commit
 
 func _commit_meshes() -> void:
-	var tints := {
-		"stone": STONE_TINT,
-		"wood": WOOD_TINT,
-		"roof_tile": ROOF_TINT,
-		"bronze": BRONZE_TINT,
-		"spirit_glow": GLOW_TINT,
-	}
-	var names := {
-		"stone": "StoneMesh",
-		"wood": "WoodMesh",
-		"roof_tile": "RoofMesh",
-		"bronze": "BronzeMesh",
-		"spirit_glow": "GlowMesh",
+	var defs := {
+		"stone": ["stone", STONE_TINT, "StoneMesh", 1.9],
+		"stone_dark": ["stone", STONE_DARK_TINT, "StoneDarkMesh", 1.7],
+		"stone_moss": ["stone", MOSS_TINT, "StoneMossMesh", 2.3],
+		"wood": ["wood", WOOD_TINT, "WoodMesh", 1.0],
+		"roof_tile": ["roof_tile", ROOF_TINT, "RoofMesh", 1.0],
+		"bronze": ["bronze", BRONZE_TINT, "BronzeMesh", 1.0],
+		"spirit_glow": ["spirit_glow", GLOW_TINT, "GlowMesh", 1.0],
 	}
 	var holder := Node3D.new()
 	holder.name = "Meshes"
 	add_child(holder)
-	for kind in tints.keys():
-		if not _tools.has(kind):
+	for key in defs.keys():
+		if not _tools.has(key):
 			continue
-		var st: SurfaceTool = _tools[kind]
+		var st: SurfaceTool = _tools[key]
 		var mesh := st.commit() as ArrayMesh
 		if mesh == null:
 			continue
+		var d: Array = defs[key]
 		var mi := MeshInstance3D.new()
-		mi.name = names[kind]
+		mi.name = String(d[2])
 		mi.mesh = mesh
-		var tint: Color = tints[kind]
-		mi.material_override = Materials.get_material(kind, tint, true, 1.0)
+		mi.material_override = Materials.get_material(String(d[0]), d[1] as Color, true, float(d[3]))
 		holder.add_child(mi)
 	_tools.clear()

@@ -98,15 +98,20 @@ func _run() -> void:
 			if tris <= 0:
 				all_ok = false
 			total_tris += tris
-	check(mesh_count == 5 and all_ok, "%d merged material meshes with materials (5 expected)" % mesh_count)
+	check(mesh_count == 7 and all_ok, "%d merged material meshes with materials (7 expected)" % mesh_count)
+	var mesh_names: Array[String] = []
+	if meshes:
+		for c in meshes.get_children():
+			mesh_names.append(String(c.name))
+	check("StoneMossMesh" in mesh_names and "StoneDarkMesh" in mesh_names, "stone, dark stone and mossy stone meshes exist")
 	for kind in ["stone", "wood", "roof_tile", "bronze", "spirit_glow"]:
 		var found := false
 		for n in names_used:
 			if n.begins_with(kind + "_"):
 				found = true
 		check(found, "uses Materials kind '%s'" % kind)
-	check(total_tris > 500 and total_tris < 30000, "reasonable triangle count (%d tris)" % total_tris)
-	check(mesh_count <= 5, "at most 5 draw calls for the whole compound")
+	check(total_tris > 500 and total_tris < 40000, "reasonable triangle count (%d tris)" % total_tris)
+	check(mesh_count <= 7, "at most 7 draw calls for the whole compound")
 
 	# ---- paifang gate over the old stone path
 	var gate := temple.get_node_or_null("Gate") as Node3D
@@ -176,7 +181,7 @@ func _run() -> void:
 		await _frames(6)
 		var night_alpha := temple.halo_material.albedo_color.a
 		var night_shown := halos.size() > 0 and halos[0].visible
-		check(night_alpha > 0.6 and day_alpha < 0.3, "lanterns glow warmly at night (day alpha %.2f, night alpha %.2f)" % [day_alpha, night_alpha])
+		check(night_alpha > 0.35 and day_alpha < 0.2, "lanterns glow softly at night (day alpha %.2f, night alpha %.2f)" % [day_alpha, night_alpha])
 		check(day_hidden and night_shown, "halos are hidden by day and shown at night (no day overdraw)")
 		dn.set_hour(16.5)
 		await _frames(2)
