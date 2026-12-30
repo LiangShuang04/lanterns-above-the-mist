@@ -3,22 +3,30 @@ extends Node3D
 @onready var terrain: Terrain3D = $Terrain
 @onready var player: CharacterBody3D = $Player
 
+const TEX := "res://assets/polyhaven/textures/%s/%s"
+const SUN_YAW := deg_to_rad(55.0)  # the low sun stands 55 degrees left of the opening view
+
+var height_noise := FastNoiseLite.new()
+var detail_noise := FastNoiseLite.new()
+var ruin_rects: Array[Rect2] = []
+
 func _ready() -> void:
+	Dressing.rubble.clear()
+	var env: Environment = $WorldEnvironment.environment
+	SkyLight.grade(env)
+	SkyLight.setup(env, $Sun, SUN_YAW)
 	terrain.collision_mode = Terrain3DCollision.DISABLED
 	terrain.clipmap_target = player
 	terrain.collision_target = player
-	var sand := Terrain3DTextureAsset.new()
-	sand.name = "Dusty sand"
-	sand.albedo_color = Color(0.61, 0.50, 0.35)
-	sand.albedo_texture = _sand_texture()
-	sand.uv_scale = 0.1
-	sand.roughness = 1.0
-	terrain.assets.set_texture_asset(0, sand)
-	var noise := FastNoiseLite.new()
-	noise.seed = 1337
-	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	noise.frequency = 0.025
-	noise.fractal_octaves = 3
+	_terrain_textures()
+	height_noise.seed = 1337
+	height_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	height_noise.frequency = 0.025
+	height_noise.fractal_octaves = 3
+	detail_noise.seed = 99
+	detail_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	detail_noise.frequency = 0.18
+	detail_noise.fractal_octaves = 2
 	# Four 64 m regions cover [-64, 64) in both axes.
 	for x in range(-1, 1):
 		for z in range(-1, 1):
@@ -26,27 +34,73 @@ func _ready() -> void:
 	terrain.data.update_maps()
 	for x in range(-64, 64):
 		for z in range(-64, 64):
-			var fade := smoothstep(6.0, 14.0, Vector2(x, z).length())
-			terrain.data.set_height(Vector3(x, 0, z), noise.get_noise_2d(x, z) * 1.5 * fade)
+			terrain.data.set_height(Vector3(x, 0, z), _ground_height(x, z))
+	var layout := _layout_ruins()
+	Dressing.sand_drifts(terrain, ruin_rects)
+	Dressing.paint_ground(terrain, ruin_rects)
 	terrain.data.update_maps()
 	# ClassDB: FULL_GAME=3, full collision in-game (not the editor-only mode).
 	terrain.collision_mode = Terrain3DCollision.FULL_GAME
-	_build_ruins()
+	_build_ruins(layout)
 	for x in [-60.5, 60.5]:
 		_box($Boundaries, Vector3(x, 4, 0), Vector3(1, 16, 122))
 	for z in [-60.5, 60.5]:
 		_box($Boundaries, Vector3(0, 4, z), Vector3(122, 16, 1))
+	Dressing.scatter(self, terrain, ruin_rects)
+	Dressing.far_ridges(self)
+	Dressing.dust(player)
+	add_child(Ambience.new())
+	add_child(preload("res://scripts/quality.gd").new())
 
-func _build_ruins() -> void:
+## Dunes, flat near the start, with fine wind ripples, and back to 0 at the edge so the
+## flat world background joins without a step.
+func _ground_height(x: float, z: float) -> float:
+	var r := Vector2(x, z).length()
+	var edge := 1.0 - smoothstep(50.0, 63.0, maxf(absf(x), absf(z)))
+	var dunes := height_noise.get_noise_2d(x, z) * 1.5 * smoothstep(6.0, 14.0, r)
+	var ripples := detail_noise.get_noise_2d(x, z) * 0.12
+	return (dunes + ripples) * edge
+
+func _terrain_textures() -> void:
+	var layers := [["coast_sand_01", 3.0, Color(0.93, 0.86, 0.76)], ["dry_ground_rocks", 3.0, Color(0.95, 0.88, 0.80)]]
+	if not ResourceLoader.exists(TEX % [layers[0][0], layers[0][0] + "_alb_h.png"]):
+		push_warning("Ground scans missing, run tools/fetch_assets.py; using plain sand")
+		var sand := Terrain3DTextureAsset.new()
+		sand.name = "Dusty sand"
+		sand.albedo_color = Color(0.61, 0.50, 0.35)
+		sand.albedo_texture = _plain_texture()
+		terrain.assets.set_texture_asset(0, sand)
+		return
+	for i in layers.size():
+		var slug: String = layers[i][0]
+		var t := Terrain3DTextureAsset.new()
+		t.name = slug
+		t.albedo_texture = _runtime_texture(TEX % [slug, slug + "_alb_h.png"])
+		t.normal_texture = _runtime_texture(TEX % [slug, slug + "_nrm_r.png"])
+		t.albedo_color = layers[i][2]
+		t.uv_scale = 1.0 / layers[i][1]
+		t.roughness = 0.0
+		t.detiling_rotation = 0.3
+		t.detiling_shift = 0.3
+		terrain.assets.set_texture_asset(i, t)
+	terrain.material.macro_variation_enabled = true
+	terrain.material.world_background = Terrain3DMaterial.FLAT
+
+# Terrain3D wants every layer in one format with mipmaps; imported PNGs may differ, so rebuild.
+func _runtime_texture(path: String) -> ImageTexture:
+	var img: Image = load(path).get_image()
+	if img.is_compressed():
+		img.decompress()
+	img.convert(Image.FORMAT_RGBA8)
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+## Same seed and the same order of random draws as before: ruin sizes and places are part
+## of the game and must not move.
+func _layout_ruins() -> Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1337
-	var occupied: Array[Rect2] = []
-	var materials: Array[StandardMaterial3D] = []
-	for color in [Color(0.46, 0.45, 0.42), Color(0.38, 0.38, 0.36), Color(0.59, 0.34, 0.20)]:
-		var material := StandardMaterial3D.new()
-		material.albedo_color = color
-		material.roughness = 0.95
-		materials.append(material)
+	var layout := []
 	for i in range(20):
 		var pillar := i % 3 == 0
 		var size := Vector3(rng.randf_range(0.8, 1.8) if pillar else rng.randf_range(2, 6), rng.randf_range(1, 5), rng.randf_range(0.8, 1.8) if pillar else rng.randf_range(0.6, 2.1))
@@ -61,34 +115,34 @@ func _build_ruins() -> void:
 			if closest.length() < 6.0:
 				continue
 			var overlap := false
-			for other in occupied:
+			for other in ruin_rects:
 				if bounds.grow(0.5).intersects(other):
 					overlap = true
 					break
 			if not overlap:
 				break
-		occupied.append(bounds)
+		ruin_rects.append(bounds)
 		var position_on_ground := Vector3(center.x, 0, center.y)
 		# Sink 0.3 m so edges on sloped dunes don't hover.
 		position_on_ground.y = terrain.data.get_height(position_on_ground) - 0.3 + size.y * 0.5
-		var body := _box($Ruins, position_on_ground, size, materials[i % materials.size()])
-		body.name = "Ruin%02d" % i
-		body.rotation.y = PI * 0.5 if turn else 0.0
+		layout.append([position_on_ground, size, turn, pillar])
+	return layout
 
-# Terrain3D shows its checker placeholder unless a texture asset has an albedo texture.
-func _sand_texture() -> ImageTexture:
+func _build_ruins(layout: Array) -> void:
+	var concrete := Dressing.ruin_material()
+	for i in layout.size():
+		var l: Array = layout[i]
+		var body := _box($Ruins, l[0], l[1])
+		body.name = "Ruin%02d" % i
+		body.rotation.y = PI * 0.5 if l[2] else 0.0
+		Dressing.dress_ruin(body, l[1], l[3], concrete, i, terrain)
+
+func _plain_texture() -> ImageTexture:
 	var noise := FastNoiseLite.new()
 	noise.seed = 7
-	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	noise.frequency = 0.02
-	noise.fractal_octaves = 4
 	var img := noise.get_seamless_image(512, 512)
 	img.convert(Image.FORMAT_RGBA8)
-	var dark := Color(0.80, 0.78, 0.74)
-	var light := Color(1.0, 1.0, 1.0)
-	for y in img.get_height():
-		for x in img.get_width():
-			img.set_pixel(x, y, dark.lerp(light, img.get_pixel(x, y).r))
 	img.generate_mipmaps()
 	return ImageTexture.create_from_image(img)
 

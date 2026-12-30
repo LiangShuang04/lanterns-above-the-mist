@@ -7,3 +7,5 @@ build/
 /addons/effekseer/
 # graphify output (local; rebuild with /graphify . --update)
 graphify-out/
+.worktrees/
+/assets/polyhaven/

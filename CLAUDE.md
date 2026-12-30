@@ -38,13 +38,13 @@ Every delegated task must state:
 
 ## Stack
 - Godot 4.8 + GDScript, Jolt physics. Addons: Terrain3D, Voxel Tools (godot_voxel), Effekseer. Built in: navigation (Recast), FastNoiseLite, meshoptimizer LODs.
-- After cloning: `tools/install_addons.sh` (addon binaries are not committed). APIs, CLI and gotchas: the `godot-game-stack` skill.
+- After cloning: `tools/install_addons.sh` (addon binaries are not committed), then `python3 tools/fetch_assets.py` (the CC0 Poly Haven scans in `assets/polyhaven/`, ~95 MB, not committed; needs Pillow and gltfpack). Without them the game falls back to plain materials. APIs, CLI and gotchas: the `godot-game-stack` skill.
 - Layout: `scenes/`, `scripts/`, `assets/models/`, `data/` (game content JSON), `tests/`.
 - **Check before merging** (the "run the game" rule):
   1. `godot --headless --path . --import` twice (the first run on a fresh checkout may crash on exit; known Godot 4.8 bug).
   2. `godot --headless --path . --check-only --script res://scripts/<file>.gd` for each changed script.
   3. `godot --headless --path . --script res://tests/run_tests.gd`: all PASS, exit 0.
-  4. Run the game in a window (`godot --path .`) and look at it. Screenshot it for the user when they need to see it.
+  4. Run the game in a window (`godot --path .`) and look at it. `godot --path . --script res://tools/shots.gd -- <dir> <label>` takes five fixed views and prints brightness numbers and fps. Screenshot it for the user when they need to see it.
 - Known harmless log noise: an Effekseer `frame_pre_draw` disconnect error on `--check-only`, and "RID allocations ... leaked at exit" on shutdown.
 
 ## 3D models (Sculta)
