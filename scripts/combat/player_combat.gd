@@ -3,6 +3,7 @@ extends Node
 
 signal combat_intensity(value: float)
 signal attack_hit(kind: String, count: int)
+signal hit_landed(target: Node3D, point: Vector3, kind: String)
 
 static var movesets: Dictionary = {}
 
@@ -142,6 +143,7 @@ func land_attack(kind: String) -> void:
 		enemy.take_hit(amount, player.global_position, offset.normalized() * float(attack_move.knockback))
 		enemy.hit_pause = stop
 		Game.sfx(str(moveset.hit_sound), enemy.global_position)
+		hit_landed.emit(enemy, enemy.global_position + Vector3.UP * 0.55, kind)
 		hits += 1
 	if hits > 0 and stop > 0:
 		# Authored local freeze; UI/camera/audio keep running.
@@ -161,6 +163,9 @@ func _release_hitstop() -> void:
 
 func _exit_tree() -> void:
 	_release_hitstop()
+
+func is_attack_active() -> bool:
+	return not active_kind.is_empty()
 
 func mouse_captured() -> bool:
 	return Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
