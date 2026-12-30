@@ -4,7 +4,7 @@
   "title": "Last Lamp-keeper of the Lantern Hall",
   "site": "Shardgate Market",
   "offset": [-5.0, 4.0],
-  "look": {"tint": [0.72, 0.64, 0.52], "hat": "hood", "prop": "lantern"},
+  "look": {"tint": [0.72, 0.64, 0.52], "robe": [0.46, 0.30, 0.16], "accent": [0.62, 0.16, 0.10], "hat": "hood", "hat_color": [0.31, 0.22, 0.15], "hair": "none", "hair_color": [0.78, 0.76, 0.72], "beard": [0.80, 0.78, 0.74], "prop": "lantern"},
   "start": [
     {"if": {"quest_done": "q_main_unstruck_bell"}, "node": "ending"},
     {"if": {"quest_active": "q_main_unstruck_bell", "not_flag": "talk_elder_mu_warden_oath"}, "node": "warden_oath"},

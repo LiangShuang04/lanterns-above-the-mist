@@ -520,5 +520,63 @@
     "time": 2,
     "station": "campfire",
     "unlock": "start"
+  },
+  {
+    "id": "r_refine_ninefold_dew",
+    "output": "ninefold_dew_pill_crude",
+    "output_count": 1,
+    "inputs": [
+      {
+        "id": "mistvein_grass",
+        "count": 3
+      },
+      {
+        "id": "dewspring_root",
+        "count": 1
+      }
+    ],
+    "time": 6,
+    "station": "campfire",
+    "unlock": "start"
+  },
+  {
+    "id": "r_refine_marrowspring",
+    "output": "marrowspring_pill_crude",
+    "output_count": 1,
+    "inputs": [
+      {
+        "id": "dewspring_root",
+        "count": 2
+      },
+      {
+        "id": "cloudgauge_fern",
+        "count": 2
+      }
+    ],
+    "time": 6,
+    "station": "campfire",
+    "unlock": "start"
+  },
+  {
+    "id": "r_refine_emberheart",
+    "output": "emberheart_pill_crude",
+    "output_count": 1,
+    "inputs": [
+      {
+        "id": "palefire_bloom",
+        "count": 2
+      },
+      {
+        "id": "mistvein_grass",
+        "count": 2
+      },
+      {
+        "id": "dewspring_root",
+        "count": 1
+      }
+    ],
+    "time": 6,
+    "station": "campfire",
+    "unlock": "start"
   }
 ]

@@ -207,6 +207,194 @@ func _restore_real_state() -> void:
 		gs.name = "GameState"
 		root.add_child(gs)
 
+func _npc_tests(main: Node3D, fixture_npc: Npc) -> void:
+	check(Npc.MODEL == "res://assets/models/cultivator.glb", "Npc uses res://assets/models/cultivator.glb (got %s)" % Npc.MODEL)
+	var arm_l := fixture_npc.find_child("arm_l", true, false) as Node3D
+	var fore_l := fixture_npc.find_child("fore_l", true, false) as Node3D
+	var head := fixture_npc.find_child("head", true, false) as Node3D
+	check(arm_l != null and fore_l != null and head != null, "NPC visual is the cultivator model (arm/forearm/head parts present)")
+	check(arm_l != null and arm_l.rotation.length() > 0.02, "NPC idle pose: upper arm is posed, not the straight rest pose (%s)" % (str(arm_l.rotation) if arm_l != null else "missing"))
+	check(fore_l != null and fore_l.rotation.x > 0.2, "NPC idle pose: elbow is bent forward (%s)" % (str(fore_l.rotation) if fore_l != null else "missing"))
+	var head_yaw := head.rotation.y if head != null else 0.0
+	await frames(15)
+	check(head != null and absf(head.rotation.y - head_yaw) > 0.0005, "NPC idle pose animates (head drifts %.4f rad over 15 frames)" % (absf(head.rotation.y - head_yaw) if head != null else 0.0))
+
+	var ids := ["elder_mu", "herbalist_lin", "rival_shu", "trader_an"]
+	var npcs := {}
+	for n in get_nodes_in_group("npc"):
+		if str(n.get("npc_id")) in ids:
+			npcs[str(n.get("npc_id"))] = n
+	check(npcs.size() == 4, "4 story dialogue NPCs are in the world (%d)" % npcs.size())
+	var robes := {}
+	var signatures := {}
+	for id in ids:
+		var n := npcs.get(id) as Npc
+		if n == null:
+			continue
+		var look: Dictionary = n.data.get("look", {})
+		var robe_ok: bool = look.get("robe") is Array and (look.robe as Array).size() >= 3
+		check(robe_ok, "%s: look carries a robe colour" % id)
+		var rc: Color = n.robe_color
+		var coat_ok := false
+		var torso := n.find_child("torso", true, false) as MeshInstance3D
+		if torso != null and torso.mesh != null:
+			for si in torso.mesh.get_surface_count():
+				var src := torso.mesh.surface_get_material(si)
+				if src is BaseMaterial3D and (src as BaseMaterial3D).resource_name == "coat":
+					var ov := torso.get_surface_override_material(si) as BaseMaterial3D
+					if ov != null and ov.albedo_color.is_equal_approx(Color(rc.r, rc.g, rc.b, ov.albedo_color.a)):
+						coat_ok = true
+		check(coat_ok, "%s: robe colour is applied to the cultivator's coat material" % id)
+		var hat_kind := str(look.get("hat", "none"))
+		var hair_kind := str(look.get("hair", "none"))
+		var prop_kind := str(look.get("prop", "none"))
+		var acc_ok: bool = (hat_kind == "none" or n.find_child("Hat", true, false) != null) and (hair_kind == "none" or n.find_child("HairAccessory", true, false) != null) and (prop_kind == "none" or n.find_child("Prop", true, false) != null)
+		check(acc_ok, "%s: look accessories exist (hat=%s hair=%s prop=%s)" % [id, hat_kind, hair_kind, prop_kind])
+		robes[id] = rc
+		signatures[id] = "%s|%s|%s" % [hat_kind, hair_kind, prop_kind]
+	var robe_list: Array = robes.values()
+	var distinct_robes := true
+	for i in robe_list.size():
+		for j in range(i + 1, robe_list.size()):
+			if (robe_list[i] as Color).is_equal_approx(robe_list[j] as Color):
+				distinct_robes = false
+	check(robe_list.size() == 4 and distinct_robes, "all 4 NPC robes have distinct colours")
+	var sig_list: Array = signatures.values()
+	check(sig_list.size() == 4 and sig_list.size() == _unique_count(sig_list), "all 4 NPCs have distinct hat/hair/prop combinations (%s)" % str(sig_list))
+
+	# elder_mu's hood must leave the face visible (no hat mesh in front of the face plane)
+	var mu_npc := npcs.get("elder_mu") as Npc
+	var face_covered := false
+	if mu_npc != null:
+		var face_pt := mu_npc.global_transform * Vector3(0, 1.64, -0.09)
+		for mi in mu_npc.find_children("*", "MeshInstance3D", true, false):
+			var mesh_i := mi as MeshInstance3D
+			if mesh_i == null or mesh_i.mesh == null:
+				continue
+			var anc := mesh_i.get_parent()
+			var in_hat := false
+			while anc != null and anc != mu_npc:
+				if str(anc.name) == "Hat":
+					in_hat = true
+					break
+				anc = anc.get_parent()
+			if not in_hat:
+				continue
+			var box: AABB = mesh_i.global_transform * mesh_i.get_aabb()
+			if box.has_point(face_pt):
+				face_covered = true
+	check(not face_covered, "elder_mu: hood is open, no hat mesh covers the face")
+
+	# every NPC stands on clear ground: nothing within 1 m and a clear line 3 m in front
+	await frames(2)
+	for id in ids:
+		var n := npcs.get(id) as Npc
+		if n == null:
+			continue
+		var clr := _physics_clear(main, n)
+		check(bool(clr.get("ok", false)), "%s: clear ground, nothing within 1 m and a clear line 3 m in front (%s)" % [id, str(clr.get("why", "clear"))])
+
+	var st := Game.state()
+	if st == null or not st.has_method("reset_progress") or not ("quests" in st):
+		check(false, "backend GameState with quests is present for the NPC marker tests")
+		return
+	st.call("reset_progress")
+	await frames(2)
+	for id in ids:
+		var n := npcs.get(id) as Npc
+		if n == null:
+			continue
+		check(n.marker != null and n.marker.visible and n.marker.text == "!", "%s: shows the '!' quest marker while it has a quest to offer (got '%s')" % [id, n.marker_text()])
+	var mu := npcs.get("elder_mu") as Npc
+	var lin := npcs.get("herbalist_lin") as Npc
+	var qs: Variant = st.get("quests")
+	qs.start("q_main_cold_wick")
+	await frames(2)
+	check(mu != null and mu.marker.visible and mu.marker.text == "?", "elder_mu: '?' while q_main_cold_wick's talk step waits (got '%s')" % (mu.marker_text() if mu != null else "no npc"))
+	check(lin != null and lin.marker.visible and lin.marker.text == "!", "herbalist_lin: keeps '!' while it still has another quest to offer (got '%s')" % (lin.marker_text() if lin != null else "no npc"))
+	st.call("read_note", "talk_elder_mu_cold_wick")
+	await frames(2)
+	check(mu != null and mu.marker_text() == "", "elder_mu: marker clears when the talk step is flagged (got '%s')" % (mu.marker_text() if mu != null else "no npc"))
+	qs.start("q_main_oil_round")
+	await frames(2)
+	check(lin != null and lin.marker.visible and lin.marker.text == "?", "herbalist_lin: '?' on q_main_oil_round's talk step (got '%s')" % (lin.marker_text() if lin != null else "no npc"))
+	st.call("read_note", "talk_herbalist_lin_oil_round")
+	await frames(2)
+	check(lin != null and lin.marker.visible and lin.marker.text == "!", "herbalist_lin: '!' again once the talk step is done and the Gloomcap offer remains (got '%s')" % (lin.marker_text() if lin != null else "no npc"))
+	qs.start("q_side_lin_gloomcaps")
+	await frames(2)
+	check(lin != null and lin.marker.visible and lin.marker.text == "?", "herbalist_lin: '?' on the side quest's talk step (got '%s')" % (lin.marker_text() if lin != null else "no npc"))
+	st.call("read_note", "talk_herbalist_lin_gloomcaps")
+	await frames(2)
+	check(lin != null and lin.marker_text() != "?", "herbalist_lin: '?' clears once the side talk step is flagged (got '%s')" % (lin.marker_text() if lin != null else "no npc"))
+
+	var md := main.get_node_or_null("MapData")
+	check(md != null, "MapData is in the world for the NPC map markers")
+	if md != null:
+		await create_timer(0.35).timeout
+		var types: Dictionary = md.get("types") if md.get("types") is Dictionary else {}
+		var extra: Array = md.get("extra") if md.get("extra") is Array else []
+		var found := 0
+		for id in ids:
+			var n := npcs.get(id) as Npc
+			if n == null:
+				continue
+			var marks: Array = extra.filter(func(m): return str(m.id) == "npc:" + id)
+			var near: bool = marks.size() == 1 and marks[0].pos.distance_to(Vector2(n.global_position.x, n.global_position.z)) < 0.5
+			var ok: bool = near and types.has(str(marks[0].type)) and str(marks[0].label).begins_with(n.display_name)
+			if ok:
+				found += 1
+		check(found == 4, "all 4 NPCs are on the minimap/full map through MapData.add_marker (%d/4)" % found)
+
+	st.call("reset_progress")
+	await create_timer(0.3).timeout
+	check(mu != null and mu.marker.visible and mu.marker.text == "!", "elder_mu: '!' returns after reset_progress (poll update, got '%s')" % (mu.marker_text() if mu != null else "no npc"))
+
+## Independent real-physics check of an NPC's spot: sphere of radius 1 m around the body
+## (own collider excluded, terrain ignored as ground) and three rays 3 m ahead (-Z facing).
+func _physics_clear(main: Node3D, npc: Npc) -> Dictionary:
+	var space := main.get_world_3d().direct_space_state
+	if space == null:
+		return {"ok": false, "why": "no physics space"}
+	var sphere := SphereShape3D.new()
+	sphere.radius = 1.0
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = sphere
+	q.transform = Transform3D(Basis.IDENTITY, npc.global_position + Vector3.UP * 1.0)
+	q.collision_mask = 0xFFFFFFFF
+	q.collide_with_bodies = true
+	q.collide_with_areas = false
+	var body := npc.get_node_or_null("Body") as CollisionObject3D
+	if body != null:
+		q.exclude = [body.get_rid()]
+	for hit in space.intersect_shape(q, 64):
+		var col: Variant = hit.get("collider")
+		if col is Terrain3D:
+			continue
+		return {"ok": false, "why": "collider %s within 1 m" % str(col)}
+	var front := -npc.global_transform.basis.z
+	front.y = 0.0
+	if front.length() < 0.01:
+		front = Vector3(0, 0, -1)
+	front = front.normalized()
+	for h in [0.9, 1.3, 1.7]:
+		var from: Vector3 = npc.global_position + Vector3.UP * float(h)
+		var to: Vector3 = from + front * 3.0
+		var rq := PhysicsRayQueryParameters3D.create(from, to)
+		rq.collision_mask = 0xFFFFFFFF
+		rq.collide_with_bodies = true
+		rq.collide_with_areas = false
+		var ray := space.intersect_ray(rq)
+		if not ray.is_empty():
+			return {"ok": false, "why": "line 3 m in front blocked by %s at %.2f m" % [str(ray.get("collider")), from.distance_to(ray.get("position"))]}
+	return {"ok": true, "why": "clear"}
+
+func _unique_count(arr: Array) -> int:
+	var seen := {}
+	for v in arr:
+		seen[v] = true
+	return seen.size()
+
 func _world_tests() -> void:
 	var main := load("res://scenes/main.tscn").instantiate() as Node3D
 	root.add_child(main)
@@ -228,6 +416,7 @@ func _world_tests() -> void:
 	var ground := terrain.data.get_height(npc.global_position)
 	check(absf(npc.global_position.y - ground) < 0.5, "NPC y is within 0.5 m of terrain height (y=%.3f ground=%.3f)" % [npc.global_position.y, ground])
 	check(npc.get_node_or_null("Body") != null, "NPC capsule body exists")
+	await _npc_tests(main, npc)
 
 	var ui := get_first_node_in_group("dialogue_ui") as DialogueUI
 	check(ui != null, "DialogueUI exists in group dialogue_ui")

@@ -16,13 +16,18 @@ static func mult(stat: String) -> float:
 	return float(p.call("mult", stat))
 
 ## World hook (called from world.gd right after the Spawner): hands the world to
-## Progression and adds the HUD / trace screen scripts when they exist.
+## Progression and adds the HUD / insights screen scripts when they exist.
 static func install(world: Node3D) -> void:
 	var p := progression()
 	if p and world:
 		p.call("attach_world", world)
 	if world == null:
 		return
+	var herbs_path := "res://scripts/gameplay/herbs.gd"
+	if ResourceLoader.exists(herbs_path):
+		var herbs: Script = load(herbs_path)
+		if herbs:
+			herbs.call("install", world)  # spirit herbs and the pill kiln (gp-alchemy)
 	var encounters_path := "res://scripts/gameplay/encounters.gd"
 	if ResourceLoader.exists(encounters_path):
 		var encounters: Script = load(encounters_path)
