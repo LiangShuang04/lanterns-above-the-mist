@@ -72,9 +72,11 @@ func _ready() -> void:
 	empty = _wrap(detail, 14, UiTheme.DIM)
 	empty.text = "No jobs yet. Notes, the radio and the people out here hand them out."
 	visible = false
-	QuestLog.listen(self, func(_kind, _id):
-		if visible:
-			refresh())
+	QuestLog.listen(self, _on_quest)
+
+func _on_quest(_kind: String, _id: String) -> void:
+	if visible:
+		refresh()
 
 func _wrap(parent: Node, size: int, color := UiTheme.TEXT) -> Label:
 	var l := UiTheme.label(parent, size, color)
@@ -149,7 +151,7 @@ func show_quest(id: String) -> void:
 		return
 	var s := QuestLog.status(id)
 	title.text = str(q.get("title", id))
-	giver.text = {"radio": "OVER THE RADIO", "note": "FROM A NOTE"}.get(q.get("giver", ""), str(q.get("giver", "")).to_upper())
+	giver.text = QuestLog.giver_line(id)
 	summary.text = str(q.get("summary", ""))
 	var list_steps: Array = q.get("steps", [])
 	for i in list_steps.size():

@@ -1,0 +1,322 @@
+[
+  {
+    "id": "u_barbed_wire_binding",
+    "name": "Barbed Wire Binding",
+    "description": "Twisted wire wrapped around the weapon tears flesh on every swing.",
+    "applies_to": "any",
+    "cost": [
+      {
+        "id": "twisted_scrap_metal",
+        "count": 2
+      },
+      {
+        "id": "copper_wire_spool",
+        "count": 1
+      }
+    ],
+    "stats": {
+      "damage": 2,
+      "attackSpeed": 0,
+      "reach": 0.05,
+      "knockback": 0.5
+    },
+    "special": "bleed",
+    "visual": "barbed wire coiled around grip and head",
+    "max_per_weapon": 1
+  },
+  {
+    "id": "u_serrated_saw_edge",
+    "name": "Serrated Saw Edge",
+    "description": "Scrap saw teeth welded to the blade leave ragged, bleeding wounds.",
+    "applies_to": "blade",
+    "cost": [
+      {
+        "id": "scrap_saw",
+        "count": 1
+      },
+      {
+        "id": "broken_bottle_glass",
+        "count": 2
+      }
+    ],
+    "stats": {
+      "damage": 3,
+      "attackSpeed": -0.05,
+      "reach": 0,
+      "knockback": 0.5
+    },
+    "special": "bleed",
+    "visual": "saw teeth welded along the cutting edge",
+    "max_per_weapon": 1
+  },
+  {
+    "id": "u_riveted_scrap_plating",
+    "name": "Riveted Scrap Plating",
+    "description": "Bolt-on scrap plates add heft and make every hit stagger.",
+    "applies_to": "any",
+    "cost": [
+      {
+        "id": "twisted_scrap_metal",
+        "count": 2
+      },
+      {
+        "id": "box_of_screws",
+        "count": 2
+      }
+    ],
+    "stats": {
+      "damage": 2,
+      "attackSpeed": -0.1,
+      "reach": 0,
+      "knockback": 1.5
+    },
+    "special": "stagger",
+    "visual": "riveted plates bolted over the head",
+    "max_per_weapon": 1
+  },
+  {
+    "id": "u_torch_fuel_reservoir",
+    "name": "Torch Fuel Reservoir",
+    "description": "A taped coffee tin feeds the flame, setting enemies alight on hit.",
+    "applies_to": "torch",
+    "cost": [
+      {
+        "id": "pre_war_coffee_tin",
+        "count": 1
+      },
+      {
+        "id": "duct_tape_roll",
+        "count": 1
+      },
+      {
+        "id": "scavenger_cloth_bundle",
+        "count": 1
+      }
+    ],
+    "stats": {
+      "damage": 2,
+      "attackSpeed": 0,
+      "reach": 0.1,
+      "knockback": 0.5
+    },
+    "special": "burn",
+    "visual": "coffee tin fuel tank strapped to the shaft",
+    "max_per_weapon": 1
+  },
+  {
+    "id": "u_hooked_pry_bar",
+    "name": "Hooked Pry Bar",
+    "description": "A bent crowbar lashed across the head catches and flips targets.",
+    "applies_to": "heavy",
+    "cost": [
+      {
+        "id": "prying_crowbar",
+        "count": 1
+      },
+      {
+        "id": "twisted_scrap_metal",
+        "count": 2
+      }
+    ],
+    "stats": {
+      "damage": 3,
+      "attackSpeed": -0.1,
+      "reach": 0.1,
+      "knockback": 2
+    },
+    "special": "stagger",
+    "visual": "crowbar hooked across the striking head",
+    "max_per_weapon": 1
+  },
+  {
+    "id": "u_radio_shock_core",
+    "name": "Radio Shock Core",
+    "description": "An exposed radio coil discharges a jolt through the weapon on impact.",
+    "applies_to": "blunt",
+    "cost": [
+      {
+        "id": "salvaged_radio",
+        "count": 1
+      },
+      {
+        "id": "copper_wire_spool",
+        "count": 2
+      },
+      {
+        "id": "cracked_geiger_counter",
+        "count": 1
+      }
+    ],
+    "stats": {
+      "damage": 2,
+      "attackSpeed": 0,
+      "reach": 0,
+      "knockback": 1
+    },
+    "special": "shock",
+    "visual": "exposed radio coil wired to the head",
+    "max_per_weapon": 1
+  },
+  {
+    "id": "u_glass_shard_point",
+    "name": "Glass Shard Point",
+    "description": "Taped bottle glass forms a wicked point that punches through armor.",
+    "applies_to": "spear",
+    "cost": [
+      {
+        "id": "broken_bottle_glass",
+        "count": 3
+      },
+      {
+        "id": "duct_tape_roll",
+        "count": 1
+      }
+    ],
+    "stats": {
+      "damage": 2,
+      "attackSpeed": 0,
+      "reach": 0.15,
+      "knockback": 0.5
+    },
+    "special": "pierce",
+    "visual": "glass shards taped into a sharp point",
+    "max_per_weapon": 1
+  },
+  {
+    "id": "u_counterweight_caps",
+    "name": "Counterweight Caps",
+    "description": "Candlestick weights and bottle caps balance the swing for crushing blows.",
+    "applies_to": "heavy",
+    "cost": [
+      {
+        "id": "tarnished_brass_candlestick",
+        "count": 1
+      },
+      {
+        "id": "bottle_cap_collection",
+        "count": 3
+      }
+    ],
+    "stats": {
+      "damage": 2,
+      "attackSpeed": 0.1,
+      "reach": 0,
+      "knockback": 2.5
+    },
+    "special": "stagger",
+    "visual": "candlestick weights and bottle caps on the pommel",
+    "max_per_weapon": 1
+  },
+  {
+    "id": "u_quick_taped_grip",
+    "name": "Quick Taped Grip",
+    "description": "Cloth wrap and duct tape speed up recovery between swings.",
+    "applies_to": "any",
+    "cost": [
+      {
+        "id": "duct_tape_roll",
+        "count": 2
+      },
+      {
+        "id": "scavenger_cloth_bundle",
+        "count": 1
+      }
+    ],
+    "stats": {
+      "damage": 0,
+      "attackSpeed": 0.2,
+      "reach": 0,
+      "knockback": 0
+    },
+    "special": "none",
+    "visual": "cloth grip wrapped in crisscrossed duct tape",
+    "max_per_weapon": 1
+  },
+  {
+    "id": "u_glass_sliver_edge",
+    "name": "Glass Sliver Edge",
+    "description": "Glass slivers lashed to the blade make quick cuts that bleed.",
+    "applies_to": "knife",
+    "cost": [
+      {
+        "id": "broken_bottle_glass",
+        "count": 2
+      },
+      {
+        "id": "scavenger_cloth_bundle",
+        "count": 1
+      },
+      {
+        "id": "twisted_scrap_metal",
+        "count": 1
+      }
+    ],
+    "stats": {
+      "damage": 2,
+      "attackSpeed": 0.1,
+      "reach": 0,
+      "knockback": 0.5
+    },
+    "special": "bleed",
+    "visual": "glass slivers lashed along the blade",
+    "max_per_weapon": 1
+  },
+  {
+    "id": "u_pipe_reach_extension",
+    "name": "Pipe Reach Extension",
+    "description": "A scavenged pipe extension lengthens the shaft for safer thrusts.",
+    "applies_to": "spear",
+    "cost": [
+      {
+        "id": "twisted_scrap_metal",
+        "count": 2
+      },
+      {
+        "id": "prying_crowbar",
+        "count": 1
+      },
+      {
+        "id": "duct_tape_roll",
+        "count": 1
+      }
+    ],
+    "stats": {
+      "damage": 1,
+      "attackSpeed": -0.05,
+      "reach": 0.3,
+      "knockback": 0.5
+    },
+    "special": "pierce",
+    "visual": "pipe extension lashed to the shaft",
+    "max_per_weapon": 1
+  },
+  {
+    "id": "u_sweeping_crowbar_guard",
+    "name": "Sweeping Crowbar Guard",
+    "description": "A tire-strip and crowbar guard widens each swing into a sweeping arc.",
+    "applies_to": "blade",
+    "cost": [
+      {
+        "id": "prying_crowbar",
+        "count": 1
+      },
+      {
+        "id": "rubber_tire_strip",
+        "count": 1
+      },
+      {
+        "id": "box_of_screws",
+        "count": 1
+      }
+    ],
+    "stats": {
+      "damage": 1,
+      "attackSpeed": -0.1,
+      "reach": 0.15,
+      "knockback": 2
+    },
+    "special": "sweep",
+    "visual": "crooked crowbar guard bolted across the hilt",
+    "max_per_weapon": 1
+  }
+]
