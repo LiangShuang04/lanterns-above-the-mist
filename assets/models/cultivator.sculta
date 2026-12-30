@@ -1,0 +1,150 @@
+# Young cultivator (mountain herb-gatherer): indigo crossover robe, vermilion sash, bamboo mantle and gathering frame.
+# Separate parts with joint pivots, Z-up, metres, faces +y, ~1.78 m. Right side = +x.
+# Rig pivots copied from scavenger.sculta: hip (+-0.10,0,0.93) knee (+-0.105,0.01,0.50)
+# ankle (+-0.11,-0.01,0.235) waist (0,0,1.00) neck (0,-0.01,1.50)
+# shoulder (+-0.19,-0.01,1.44) elbow (+-0.25,-0.02,1.16)
+smooth(65)
+
+def _cloth(rx, ry, cx, cy, z, phase=0, amp=0.004, n=24) = [(cx + (rx + amp * sin(i * 2 * pi / n * 5 + z * 20 + phase) + amp * 0.25 * sin(i * 2 * pi / n * 9 - z * 18)) * cos(i * 2 * pi / n), cy + (ry + amp * sin(i * 2 * pi / n * 5 + z * 20 + phase)) * sin(i * 2 * pi / n)) for i in range(n)]
+
+# ---- materials helpers
+def _bronze(mesh) = mesh | mat("bronze", color=(0.50, 0.32, 0.14), metallic=0.85, roughness=0.42)
+def _wood(mesh) = mesh | mat("wood", color=(0.40, 0.26, 0.14), roughness=0.70)
+def _bamboo(mesh) = mesh | mat("bamboo", color=(0.58, 0.50, 0.28), roughness=0.65)
+def _leather(mesh) = mesh | mat("leather", color=(0.24, 0.16, 0.10), roughness=0.72)
+def _cord(mesh) = mesh | mat("cord", color=(0.18, 0.12, 0.07), roughness=0.90)
+def _jade(mesh) = mesh | mat("jade_glow", color=(0.25, 0.95, 0.55), emissive=(0.25, 0.95, 0.55), emissive_strength=3.0, roughness=0.25)
+def _pin_glow(mesh) = mesh | mat("pin_glow", color=(0.35, 0.95, 0.65), emissive=(0.35, 0.95, 0.65), emissive_strength=1.5, roughness=0.30)
+def _hair(mesh) = mesh | mat("hair", color=(0.045, 0.038, 0.035), roughness=0.72)
+def _skin(mesh) = mesh | mat("skin", color=(0.64, 0.48, 0.37), roughness=0.55)
+def _indigo(mesh, zlo=0.62, zhi=1.50) = mesh | mat("coat", color=(0.085, 0.115, 0.22), roughness=0.93) | vcolor(ramp=[(zlo, (0.72, 0.72, 0.70)), ((zlo+zhi)/2, (0.95, 0.95, 0.97)), (zhi, (1.0, 0.99, 0.97))], axis=z)
+# Slightly raised cloth wrap band that spirals around and hugs the leg/arm surface.
+def _wrap_band(s, z0, h, turns, cx, cy, rx, ry, r=0.0042, n=36, phase=0) = tube([(s*cx + (rx+0.0032)*cos(phase + 2*pi*turns*i/n), cy + (ry+0.0032)*sin(phase + 2*pi*turns*i/n), z0 - h/2 + h*i/n) for i in range(n+1)], r=r)
+def _wrap_line(z0, h, cx, cy, rx, ry, r=0.0035, n=24, a0=0.62, a1=1.38) = tube([(cx + (rx+0.004)*cos(pi*(a0 + (a1-a0)*i/n)), cy + (ry+0.004)*sin(pi*(a0 + (a1-a0)*i/n)), z0 + h*(i/n - 0.5)*sin(pi*(a0 + (a1-a0)*i/n))) for i in range(n+1)], r=r)
+
+# ---- legs: wrapped trousers + cloth-and-leather boots
+def _thigh(s=1) = union([union([loft([(z, _cloth(rx, ry, s * cx, cy, z, s, a)) for (z,rx,ry,cx,cy,a) in [(0.48,0.057,0.060,0.105,0.01,0.002),(0.53,0.062,0.064,0.105,0.014,0.006),(0.57,0.067,0.068,0.104,0.01,0.004),(0.61,0.069,0.070,0.102,0.006,0.007),(0.68,0.077,0.081,0.10,0,0.003),(0.78,0.082,0.088,0.10,-0.005,0.004),(0.88,0.083,0.086,0.10,0,0.003),(0.97,0.075,0.077,0.10,0,0.002)]]) | subsurf(levels=1,crease=true), ellipsoid(0.070,0.074,0.07,at=(s*0.10,0,0.93))]) | mat("trousers", color=(0.26, 0.24, 0.20), roughness=0.95) | vcolor(ramp=[(0.48,(0.65,0.62,0.55)),(0.67,(0.9,0.87,0.78)),(0.9,(0.74,0.72,0.65))],axis=z), union([_wrap_band(s, 0.605, 0.070, 1.5, 0.1025, 0.0065, 0.0685, 0.0695, 0.0042, 28, s*0.4), _wrap_band(s, 0.720, 0.075, 1.5, 0.100, -0.003, 0.0795, 0.0855, 0.0042, 30, s*1.6)]) | mat("wrap", color=(0.36, 0.32, 0.26), roughness=0.95)])
+def _shin(s=1) = union([union([union([loft([(z, _cloth(rx,ry,s*cx,cy,z,s,0.0035)) for (z,rx,ry,cx,cy) in [(0.18,0.047,0.052,0.11,-0.005),(0.23,0.057,0.058,0.11,-0.006),(0.27,0.052,0.057,0.11,-0.008),(0.30,0.061,0.064,0.108,-0.012),(0.36,0.063,0.072,0.106,-0.018),(0.43,0.058,0.065,0.105,-0.005),(0.50,0.056,0.060,0.105,0.01)]]) | subsurf(levels=1,crease=true), ellipsoid(0.058,0.062,0.062,at=(s*0.105,0.01,0.50))]) | mat("trousers",color=(0.26, 0.24, 0.20),roughness=0.95) | vcolor(ramp=[(0.18,(0.58,0.55,0.48)),(0.30,(0.82,0.79,0.70)),(0.52,(0.90,0.87,0.78))],axis=z), union([loft([(z, _cloth(rx,ry,s*0.11,cy,z,0,0.0015)) for (z,rx,ry,cy) in [(0.027,0.058,0.135,0.047),(0.045,0.061,0.136,0.05),(0.078,0.058,0.128,0.047),(0.10,0.053,0.105,0.03),(0.13,0.048,0.076,0.005),(0.18,0.050,0.057,-0.01),(0.235,0.054,0.057,-0.01)]]), torus(0.049,0.007,at=(s*0.11,-0.01,0.229),segs=24,rings=6)]) | mat("canvas",color=(0.33, 0.29, 0.23),roughness=0.90), loft([(0,_cloth(0.062,0.14,s*0.11,0.05,0,0,0.001)),(0.024,_cloth(0.064,0.142,s*0.11,0.05,0,0,0.001)),(0.032,_cloth(0.06,0.138,s*0.11,0.05,0,0,0.001))]) | mat("sole",color=(0.045,0.038,0.032),roughness=0.94)]), union([_wrap_band(s, 0.355, 0.065, 1.5, 0.106, -0.017, 0.063, 0.071, 0.0040, 28, s*0.5), _wrap_band(s, 0.428, 0.060, 1.5, 0.105, -0.008, 0.059, 0.066, 0.0040, 28, s*1.7), _leather(torus(0.052, 0.006, segs=24, rings=6) | scale(1, 1.05, 1.6) | move(s*0.110, -0.009, 0.215))]) | mat("wrap", color=(0.36, 0.32, 0.26), roughness=0.95)])
+# Dark leather tongue, crossed dusty laces, inset welt, worn tread cuts and leather toe cap.
+def _boot_detail(s=1) = union([union([_leather(sheet([[(s*0.11-0.020,0.052,0.224),(s*0.11+0.020,0.052,0.224)],[(s*0.11-0.024,0.060,0.16),(s*0.11+0.024,0.060,0.16)],[(s*0.11-0.026,0.104,0.114),(s*0.11+0.026,0.104,0.114)]],t=0.007)), union([tube([(s*0.11-0.022,0.057+0.008*i,0.21-0.018*i),(s*0.11+0.021,0.061+0.008*i,0.199-0.018*i)],r=0.0026) for i in range(5)] + [tube([(s*0.11+0.022,0.057+0.008*i,0.21-0.018*i),(s*0.11-0.021,0.061+0.008*i,0.199-0.018*i)],r=0.0026) for i in range(5)]) | mat("lace",color=(0.32, 0.26, 0.18),roughness=1), tube([(s*0.11+0.061*cos(i*2*pi/32),0.05+0.139*sin(i*2*pi/32),0.032) for i in range(33)],r=0.0023) | mat("welt",color=(0.22, 0.16, 0.10),roughness=0.9)]), _leather(ellipsoid(0.050, 0.058, 0.040, at=(s*0.11, 0.130, 0.050)) | cut(box(2, 2, 2, at=(s*0.11, 0.130, -0.96))) | decimate(ratio=0.6))])
+def _tread(s=1) = union([box(0.16,0.009,0.012,at=(s*0.11,y,0.003)) for y in (-0.055,-0.025,0.075,0.105,0.14,0.17)])
+thigh_r = _thigh(1) | pivot((0.10, 0, 0.93)) | intent("seated")
+thigh_l = _thigh(-1) | pivot((-0.10, 0, 0.93)) | intent("seated")
+shin_r = _shin(1) | cut(box(2,2,1,at=(0,0,-0.270))) | pivot((0.105,0.01,0.50)) | intent("seated")
+shin_l = _shin(-1) | cut(box(2,2,1,at=(0,0,-0.270))) | pivot((-0.105,0.01,0.50)) | intent("seated")
+foot_r = union([_shin(1) | cut(box(2,2,2,at=(0,0,1.250))) | cut(_tread(1)), _boot_detail(1)]) | pivot((0.11,-0.01,0.235)) | intent("seated")
+foot_l = union([_shin(-1) | cut(box(2,2,2,at=(0,0,1.250))) | cut(_tread(-1)), _boot_detail(-1)]) | pivot((-0.11,-0.01,0.235)) | intent("seated")
+
+# ---- torso: short layered deep-indigo crossover robe, split back skirt panels, vermilion sash with right-hip tail, bronze/jade chest disc
+_robe_body = loft([(z,_cloth(rx,ry,0.006*(1.5-z),cy,z,0,amp)) for (z,rx,ry,cy,amp) in [(0.70,0.228,0.176,-0.006,0.008),(0.76,0.220,0.170,-0.006,0.008),(0.86,0.200,0.152,-0.006,0.006),(0.96,0.184,0.136,-0.006,0.005),(1.02,0.170,0.126,-0.006,0.005),(1.08,0.174,0.128,-0.006,0.009),(1.18,0.18,0.13,-0.006,0.005),(1.30,0.19,0.135,-0.006,0.004),(1.39,0.18,0.126,-0.006,0.003),(1.44,0.17,0.12,-0.006,0.002),(1.50,0.075,0.07,-0.006,0.002)]]) | subsurf(levels=1,crease=true) | cut(box(0.026,0.14,0.11,at=(0.006,0.195,0.715)))
+_shoulders = union([ellipsoid(0.098, 0.080, 0.048, at=(0.135, -0.010, 1.438)), ellipsoid(0.098, 0.080, 0.048, at=(-0.135, -0.010, 1.438))])
+_collar = torus(0.078, 0.016, at=(0, -0.012, 1.49))
+_robe = _indigo(union([_robe_body, _shoulders, _collar]), 0.70, 1.55)
+# Continuous layered crossover lapel from the left shoulder/neck down to the right hip, meeting the sash.
+_crossover = sheet([[(-0.070,0.042,1.492),(-0.038,0.066,1.492),(-0.005,0.074,1.490)],[(-0.050,0.090,1.455),(0.000,0.098,1.452),(0.050,0.090,1.450)],[(0.000,0.128,1.380),(0.045,0.124,1.378),(0.090,0.110,1.376)],[(0.055,0.125,1.240),(0.100,0.110,1.238),(0.145,0.082,1.234)],[(0.090,0.109,1.095),(0.130,0.085,1.092),(0.170,0.028,1.088)]], t=0.012) | mat("coat_lapel", color=(0.10, 0.135, 0.255), roughness=0.93)
+_crossover_trim = tube([(-0.005,0.078,1.490),(0.050,0.095,1.450),(0.090,0.115,1.376),(0.145,0.087,1.234),(0.172,0.033,1.088)], r=0.0035) | mat("coat_trim", color=(0.20, 0.23, 0.36), roughness=0.85)
+_under_lapel = sheet([[(0.072,0.040,1.490),(0.050,0.064,1.488)],[(0.085,0.108,1.410),(0.055,0.124,1.408)],[(0.052,0.130,1.330),(0.030,0.134,1.330)]], t=0.008) | mat("coat", color=(0.075, 0.10, 0.20), roughness=0.93)
+# Split back skirt panels (two separate flaps with a center vent), reaching lower than the front hem.
+_back_panels = _indigo(union([sheet([[(sx*0.018,-0.130,0.985),(sx*0.090,-0.115,0.985),(sx*0.165,-0.075,0.975)],[(sx*0.026,-0.205,0.80),(sx*0.108,-0.185,0.80),(sx*0.200,-0.115,0.80)],[(sx*0.038,-0.252,0.63+sx*0.010),(sx*0.120,-0.225,0.64+sx*0.008),(sx*0.215,-0.145,0.66+sx*0.008)]], t=0.012) for sx in (-1,1)]), 0.62, 0.99)
+# Wide vermilion sash with fold shading, a knot and the long tail on the right hip.
+_sash = union([loft([(z,_cloth(rx,ry,0.004,cy,z,0,0.004)) for (z,rx,ry,cy) in [(0.970,0.174,0.130,-0.006),(0.985,0.192,0.146,-0.006),(1.020,0.194,0.148,-0.006),(1.055,0.186,0.140,-0.006),(1.070,0.172,0.128,-0.006)]]) | subsurf(levels=1,crease=true)]) | mat("scarf", color=(0.60, 0.13, 0.09), roughness=0.90) | vcolor(ramp=[(0.96, (0.78, 0.78, 0.78)), (1.02, (1.0, 1.0, 1.0)), (1.08, (0.86, 0.86, 0.86))], axis=z)
+_sash_knot = union([ellipsoid(0.040, 0.030, 0.046, at=(0.176, 0.062, 1.018)), tube([(0.174, 0.070, 1.045), (0.190, 0.082, 1.02), (0.180, 0.086, 0.985)], r=0.010)]) | mat("scarf", color=(0.55, 0.12, 0.085), roughness=0.90)
+# Two overlapping soft sash folds hanging from the knot on the right hip.
+_sash_tail = union([
+  sheet([[(0.165,0.088,1.005),(0.205,0.100,1.003),(0.246,0.110,1.000)],[(0.170,0.102,0.90),(0.212,0.114,0.895),(0.253,0.122,0.89)],[(0.182,0.104,0.80),(0.222,0.114,0.79),(0.260,0.114,0.78)],[(0.190,0.092,0.70),(0.226,0.100,0.695),(0.256,0.098,0.69)],[(0.198,0.078,0.66),(0.222,0.084,0.64),(0.246,0.084,0.67)]], t=0.008),
+  sheet([[(0.160,0.090,1.002),(0.192,0.098,1.000),(0.226,0.104,0.998)],[(0.168,0.108,0.91),(0.204,0.120,0.905),(0.236,0.124,0.90)],[(0.178,0.114,0.82),(0.210,0.122,0.81),(0.238,0.120,0.80)],[(0.186,0.102,0.76),(0.212,0.108,0.75),(0.234,0.104,0.745)]], t=0.007)
+]) | mat("scarf", color=(0.58, 0.125, 0.088), roughness=0.90) | vcolor(ramp=[(0.62, (0.72, 0.70, 0.70)), (0.80, (0.92, 0.92, 0.92)), (1.00, (1.0, 1.0, 1.0))], axis=z)
+# Small bronze disc at the chest with a jade-green spirit glow (~5 cm) on a cord.
+_chest_disc = union([
+  _bronze(cyl(0.027, 0.010, axis=y, at=(0, 0.148, 1.335), segs=32)),
+  _bronze(torus(0.024, 0.0035, segs=32, rings=8) | rot(90, 0, 0) | move(0, 0.154, 1.335)),
+  _jade(cyl(0.0155, 0.006, axis=y, at=(0, 0.155, 1.335), segs=28)),
+  _cord(tube([(0.0, 0.142, 1.360), (-0.030, 0.120, 1.420), (-0.055, 0.085, 1.475)], r=0.0035)),
+  _cord(tube([(0.0, 0.142, 1.360), (0.030, 0.120, 1.420), (0.055, 0.085, 1.475)], r=0.0035))
+])
+_pack_straps = _leather(union([tube([(sx*0.100, 0.108, 1.425), (sx*0.118, -0.015, 1.478), (sx*0.112, -0.158, 1.405)], r=0.0085) for sx in (-1, 1)]))
+_torso_cloth = union([_robe, _under_lapel, _crossover, _crossover_trim, _back_panels, _pack_straps]) | decimate(ratio=0.46)
+torso = union([_torso_cloth, _sash, _sash_knot, _sash_tail, _chest_disc]) | pivot((0, 0, 1.00)) | intent("seated")
+
+# ---- scarf part (collider/rig "scarf"): muted rust inner collar band and V drape around the neck
+_collar_band = loft([(z,_cloth(rx,ry,0.002,cy,z,1,0.002)) for (z,rx,ry,cy) in [(1.455,0.066,0.060,-0.004),(1.485,0.074,0.064,-0.008),(1.515,0.068,0.060,-0.010),(1.535,0.052,0.048,-0.010)]]) | subsurf(levels=1,crease=true) | mat("collar_rust", color=(0.42, 0.22, 0.14), roughness=0.92)
+_collar_v = sheet([[(-0.050,0.072,1.500),(0.000,0.080,1.495),(0.050,0.072,1.500)],[(-0.040,0.115,1.425),(0.000,0.132,1.415),(0.040,0.115,1.425)],[(-0.010,0.144,1.362),(0.000,0.152,1.355),(0.010,0.144,1.362)]], t=0.008) | mat("collar_rust", color=(0.40, 0.21, 0.135), roughness=0.92)
+scarf = union([_collar_band, _collar_v]) | decimate(ratio=0.7) | pivot((-0.07, -0.05, 1.52)) | intent("seated")
+
+# ---- head: smooth blended face (jaw, chin, integrated nose, inset features), dark hair with one rounded topknot, pin and cord
+_face_core = ellipsoid(0.077, 0.091, 0.102, at=(0, 0.004, 1.643)) | smooth_add(ellipsoid(0.066, 0.070, 0.036, at=(0, 0.010, 1.582)), 0.016) | smooth_add(ellipsoid(0.026, 0.028, 0.024, at=(0, 0.060, 1.562)), 0.014) | smooth_add(ellipsoid(0.014, 0.018, 0.024, at=(0, 0.089, 1.632)), 0.012) | smooth_add(ellipsoid(0.009, 0.012, 0.022, at=(0, 0.085, 1.655)), 0.010) | smooth_add(ellipsoid(0.012, 0.020, 0.026, at=(0.078, -0.004, 1.638)), 0.007) | smooth_add(ellipsoid(0.012, 0.020, 0.026, at=(-0.078, -0.004, 1.638)), 0.007) | smooth_add(cyl(0.050, 0.12, at=(0, -0.01, 1.52)), 0.010)
+_face = _skin(_face_core | decimate(ratio=0.48))
+_brows = _hair(union([box(0.026, 0.0045, 0.0045) | rot(0, 0, -8) | move(0.030, 0.0825, 1.679), box(0.026, 0.0045, 0.0045) | rot(0, 0, 8) | move(-0.030, 0.0825, 1.679)]))
+_eyes = union([ellipsoid(0.013, 0.005, 0.0055, at=(0.030, 0.083, 1.665)), ellipsoid(0.013, 0.005, 0.0055, at=(-0.030, 0.083, 1.665))]) | mat("eye_white", color=(0.72, 0.68, 0.60), roughness=0.4)
+_pupils = union([ellipsoid(0.0055, 0.0035, 0.0055, at=(0.030, 0.0865, 1.665)), ellipsoid(0.0055, 0.0035, 0.0055, at=(-0.030, 0.0865, 1.665))]) | mat("lens", color=(0.06, 0.045, 0.035), roughness=0.35)
+_mouth = tube([(-0.021, 0.072, 1.579), (0.0, 0.083, 1.576), (0.021, 0.072, 1.579)], r=0.0025) | mat("lip", color=(0.40, 0.24, 0.19), roughness=0.6)
+# Smooth hair mass framing the face, one rounded topknot, tapered strands to the shoulders.
+_hair_cap = ellipsoid(0.086, 0.101, 0.104, at=(0, -0.006, 1.656)) | cut(box(0.130, 0.116, 0.160, at=(0, 0.100, 1.605))) | cut(box(0.20, 0.20, 0.20, at=(0, 0, 1.54))) | decimate(ratio=0.5)
+_hair_knot = ellipsoid(0.036, 0.036, 0.034, at=(0, -0.026, 1.750)) | decimate(ratio=0.55)
+_hair_back = loft([(z, _cloth(rx, ry, 0, -0.052, z, 3, 0.003, 18)) for (z, rx, ry) in [(1.50, 0.038, 0.020), (1.55, 0.058, 0.030), (1.62, 0.072, 0.040), (1.70, 0.078, 0.045), (1.75, 0.060, 0.036)]]) | decimate(ratio=0.5)
+_strands = union([
+  sweep(circle2d(0.0095, segs=10), bezier([(sx*0.070, 0.030, 1.675), (sx*0.086, 0.048, 1.61), (sx*0.082, 0.062, 1.545), (sx*0.070, 0.074, 1.495)], segs=16), scale_end=0.22) for sx in (-1, 1)
+] + [
+  sweep(circle2d(0.0075, segs=10), bezier([(sx*0.078, -0.010, 1.66), (sx*0.088, -0.005, 1.58), (sx*0.082, 0.010, 1.505)], segs=14), scale_end=0.2) for sx in (-1, 1)
+] + [
+  sweep(circle2d(0.0085, segs=10), bezier([(sx*0.055, -0.060, 1.62), (sx*0.075, -0.045, 1.55), (sx*0.078, -0.020, 1.50)], segs=14), scale_end=0.22) for sx in (-1, 1)
+]) | decimate(ratio=0.55)
+# Wooden pin through the knot with a faint jade glow ring near its end, and a cord wrap.
+_pin = union([
+  _wood(cyl(0.0055, 0.150, axis=x, at=(0.010, -0.028, 1.750), segs=16)),
+  _wood(ellipsoid(0.010, 0.009, 0.009, at=(-0.063, -0.036, 1.754))),
+  _pin_glow(torus(0.0085, 0.0025, segs=20, rings=6) | rot(0, 90, 0) | move(0.050, -0.022, 1.748)),
+  _cord(torus(0.033, 0.005, segs=24, rings=6) | scale(1, 1, 1.5) | move(0, -0.028, 1.724)),
+  _cord(tube([(0.024, -0.050, 1.722), (0.038, -0.070, 1.67), (0.032, -0.080, 1.63)], r=0.0035)),
+  _cord(tube([(-0.020, -0.050, 1.722), (-0.034, -0.070, 1.67), (-0.030, -0.082, 1.625)], r=0.0035))
+])
+_head_feats = union([_face, _brows, _eyes, _pupils, _mouth]) | decimate(ratio=0.55)
+_head_hair = _hair(union([_hair_cap, _hair_knot, _hair_back, _strands]) | decimate(ratio=0.50))
+head = union([_head_feats, _head_hair, _pin]) | pivot((0, -0.01, 1.50)) | intent("seated")
+
+# ---- arms: indigo sleeves, LEFT bamboo-and-leather shoulder mantle, open forearm wraps with leather bracers, bare hands
+def _upper(s=1) = loft([(z,_cloth(rx,ry,s*cx,-0.015,z,s,amp)) for (z,rx,ry,cx,amp) in [(1.14,0.048,0.052,0.25,0.003),(1.19,0.052,0.054,0.244,0.007),(1.23,0.056,0.059,0.237,0.004),(1.29,0.062,0.064,0.225,0.004),(1.36,0.064,0.067,0.21,0.003),(1.42,0.058,0.062,0.195,0.002),(1.455,0.048,0.052,0.190,0.002),(1.472,0.034,0.038,0.186,0.001)]]) | subsurf(levels=1,crease=true) | mat("coat",color=(0.085, 0.115, 0.22),roughness=0.93) | vcolor(ramp=[(1.14,(0.80,0.80,0.80)),(1.27,(0.95,0.95,0.97)),(1.50,(1.0,0.98,0.95))],axis=z)
+# LEFT-only mantle: leather base draped around the shoulder and upper arm, 3 overlapping rows of woven bamboo slats, cord binding.
+_mantle_base = loft([(z, _cloth(rx, ry, cx, cy, z, 0, 0.003, 24)) for (z,rx,ry,cx,cy) in [(1.484,0.044,0.044,-0.190,-0.009),(1.465,0.056,0.055,-0.193,-0.009),(1.435,0.064,0.064,-0.197,-0.010),(1.390,0.067,0.066,-0.206,-0.011),(1.330,0.067,0.066,-0.217,-0.012),(1.280,0.064,0.063,-0.230,-0.013),(1.245,0.058,0.058,-0.238,-0.013)]]) | subsurf(levels=1,crease=true) | cut(box(0.14, 0.6, 0.6, at=(-0.078, -0.010, 1.36)))
+def _mantle_slat_row(z, cx, cy, rx, ry, n=6, a0=0.62, a1=1.38) = [box(0.011, 0.034, 0.088) | bevel(all, 0.003) | rot(0, 0, deg(atan2(sin(pi*(a0 + (a1-a0)*k/(n-1)))/ry, cos(pi*(a0 + (a1-a0)*k/(n-1)))/rx))) | move(cx + rx*cos(pi*(a0 + (a1-a0)*k/(n-1))), cy + ry*sin(pi*(a0 + (a1-a0)*k/(n-1))), z) for k in range(n)]
+def _mantle() = union([
+  _leather(_mantle_base),
+  _bamboo(union(_mantle_slat_row(1.420, -0.201, -0.010, 0.0735, 0.0725) + _mantle_slat_row(1.355, -0.213, -0.0115, 0.073, 0.0715) + _mantle_slat_row(1.290, -0.230, -0.013, 0.071, 0.070) + [box(0.100, 0.016, 0.010) | bevel(all, 0.003) | rot(0, -18, 0) | move(-0.212, y, 1.486) for y in (-0.045, -0.005, 0.035)]) | decimate(ratio=0.6)),
+  _cord(union([
+    _wrap_line(1.392, 0.0, -0.207, -0.011, 0.073, 0.072, 0.0035, 20, 0.62, 1.38),
+    _wrap_line(1.327, 0.0, -0.220, -0.012, 0.072, 0.071, 0.0035, 20, 0.62, 1.38),
+    _wrap_line(1.262, 0.0, -0.236, -0.013, 0.068, 0.067, 0.0035, 20, 0.62, 1.38)
+  ]))
+])
+def _bracer(s=1) = union([
+  _leather(union([box(0.016, 0.062, 0.080, at=(s*0.322, 0.002, 1.035)) | bevel(all, 0.006), box(0.050, 0.012, 0.080, at=(s*0.292, 0.048, 1.035)) | bevel(all, 0.005)]) | decimate(ratio=0.6)),
+  _cord(torus(0.052, 0.005, segs=24, rings=6) | scale(1, 1.12, 1.4) | move(s*0.278, 0.003, 1.000)),
+  _cord(torus(0.050, 0.005, segs=24, rings=6) | scale(1, 1.12, 1.4) | move(s*0.267, -0.008, 1.072)),
+  _bronze(icosphere(0.008, subdiv=1, at=(s*0.331, 0.002, 1.035)))
+])
+def _fore(s=1) = union([union([loft([(z,_cloth(rx,ry,s*cx,cy,z,s,amp)) for (z,rx,ry,cx,cy,amp) in [(0.935,0.039,0.043,0.286,0.008,0.002),(0.96,0.044,0.046,0.283,0.006,0.005),(0.99,0.040,0.044,0.28,0.003,0.003),(1.04,0.049,0.052,0.272,0,0.004),(1.10,0.048,0.052,0.26,-0.012,0.005),(1.16,0.047,0.050,0.25,-0.02,0.002)]]) | subsurf(levels=1,crease=true), ellipsoid(0.047,0.052,0.050,at=(s*0.25,-0.02,1.16))]) | mat("wrap", color=(0.48, 0.44, 0.36), roughness=0.95) | vcolor(ramp=[(0.935,(0.80,0.80,0.80)),(1.03,(0.98,0.98,0.98)),(1.16,(0.90,0.90,0.90))],axis=z), union([tube([(s*(0.281 - 0.016*i/32) + (0.044 + 0.007*i/32)*cos(6*pi*i/32), (0.006 - 0.016*i/32) + (0.047 + 0.008*i/32)*sin(6*pi*i/32), 0.970 + 0.130*i/32) for i in range(33)], r=0.0032)]) | mat("wrap_edge", color=(0.40, 0.36, 0.29), roughness=0.95), _skin(cyl(0.036, 0.050, at=(s*0.288, 0.009, 0.930), segs=20)), _bracer(s)])
+def _elbow_cuts(s=1) = union([tube([(s*0.224,0.029,1.172+i*0.023),(s*0.248,0.033,1.164+i*0.023),(s*0.273,0.025,1.17+i*0.023)],r=0.003) for i in range(2)])
+arm_r = _upper(1) | cut(_elbow_cuts(1)) | pivot((0.19, -0.01, 1.44)) | intent("seated")
+arm_l = union([_upper(-1) | cut(_elbow_cuts(-1)), _mantle()]) | pivot((-0.19, -0.01, 1.44)) | intent("seated")
+fore_r = _fore(1) | cut(box(2,2,2,at=(0,0,-0.080))) | pivot((0.25,-0.02,1.16)) | intent("seated")
+fore_l = _fore(-1) | cut(box(2,2,2,at=(0,0,-0.080))) | pivot((-0.25,-0.02,1.16)) | intent("seated")
+# Bare hands with four individually blocked fingers and opposed thumbs.
+def _hand(s=1) = _skin(union([box(0.047,0.063,0.059,at=(s*0.29,0.01,0.906)) | bevel(all,0.012), union([capsule(0.009,0.050,at=(s*(0.275+0.010*i),0.012+i*0.006,0.856+0.004*abs(i-1))) for i in range(4)]), tube([(s*0.27,0.035,0.915),(s*0.254,0.052,0.887),(s*0.265,0.060,0.875)],r=0.011)]))
+hand_r = _hand(1) | decimate(ratio=0.8) | pivot((0.286,0.008,0.935)) | intent("seated")
+hand_l = _hand(-1) | decimate(ratio=0.8) | pivot((-0.286,0.008,0.935)) | intent("seated")
+
+# ---- backpack: light bamboo gathering frame with two sealed scroll tubes and a hanging herb bundle
+_frame = union([
+  _bamboo(union([tube([(sx*0.108, -0.172, 1.075), (sx*0.118, -0.182, 1.25), (sx*0.100, -0.170, 1.425)], r=0.011) for sx in (-1, 1)] + [tube([(-0.128, -0.176, z), (0.0, -0.190, z+0.006), (0.128, -0.176, z)], r=0.009) for z in (1.10, 1.245, 1.385)]) | decimate(ratio=0.55)),
+  _cord(union([torus(0.014, 0.004, segs=16, rings=6) | rot(0, 90, 0) | move(sx*0.112, -0.178, 1.10) for sx in (-1, 1)] + [torus(0.014, 0.004, segs=16, rings=6) | rot(0, 90, 0) | move(sx*0.112, -0.178, 1.245) for sx in (-1, 1)] + [torus(0.014, 0.004, segs=16, rings=6) | rot(0, 90, 0) | move(sx*0.112, -0.178, 1.385) for sx in (-1, 1)]))
+])
+_scrolls = union([
+  union([_bamboo(cyl(0.026, 0.330, segs=20) | rot(0, 14, 0) | move(-0.048, -0.214, 1.255)), _wood(union([cyl(0.028, 0.020, segs=20) | rot(0, 14, 0) | move(-0.088, -0.214, 1.095), cyl(0.028, 0.020, segs=20) | rot(0, 14, 0) | move(-0.008, -0.214, 1.412)])), _cord(torus(0.028, 0.004, segs=20, rings=6) | rot(0, 14, 0) | move(-0.081, -0.214, 1.125)), _cord(torus(0.028, 0.004, segs=20, rings=6) | rot(0, 14, 0) | move(-0.012, -0.214, 1.395))]),
+  union([_bamboo(cyl(0.024, 0.320, segs=20) | rot(0, -12, 0) | move(0.062, -0.232, 1.260)), _wood(union([cyl(0.026, 0.020, segs=20) | rot(0, -12, 0) | move(0.096, -0.232, 1.102), cyl(0.026, 0.020, segs=20) | rot(0, -12, 0) | move(0.028, -0.232, 1.418)])), _cord(torus(0.026, 0.004, segs=20, rings=6) | rot(0, -12, 0) | move(0.090, -0.232, 1.130)), _cord(torus(0.026, 0.004, segs=20, rings=6) | rot(0, -12, 0) | move(0.032, -0.232, 1.390))])
+])
+_herb_stems = union([tube([(0.130 + 0.012*i, -0.205 - 0.004*i, 1.245), (0.150 + 0.016*i, -0.220 - 0.006*i, 1.12 - 0.012*i)], r=0.0035) for i in range(4)])
+_herb_leaves = union([ellipsoid(0.016, 0.009, 0.040) | rot(12*i, 18*i, 24 - 12*i) | move(0.140 + 0.014*i, -0.214 - 0.005*i, 1.17 - 0.028*i) for i in range(6)] + [ellipsoid(0.014, 0.008, 0.034) | rot(-10*i, -15*i, -20 + 10*i) | move(0.132 - 0.010*i, -0.210 - 0.004*i, 1.19 - 0.025*i) for i in range(4)])
+_herb = union([_herb_stems | mat("herb_stem", color=(0.34, 0.30, 0.18), roughness=0.9), _herb_leaves | mat("herb", color=(0.30, 0.38, 0.20), roughness=0.88), _cord(torus(0.016, 0.004, segs=20, rings=6) | move(0.140, -0.210, 1.225))])
+backpack = union([_frame, _scrolls, _herb]) | decimate(ratio=0.45) | pivot((0, -0.115, 1.40)) | intent("seated")
+
+pelvis = ellipsoid(0.14,0.09,0.09,at=(0,0,0.94)) | mat("trousers",color=(0.24, 0.22, 0.18),roughness=0.95) | pivot((0,0,0.93)) | intent("seated")
