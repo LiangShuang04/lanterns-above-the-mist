@@ -1,20 +1,23 @@
 class_name Encounters
 extends Node3D
-## Authored encounters from data/encounters.json: scrap camps with locked salvage caches,
-## sand-trap ambushes, rail patrols, a dread site and respawn relay masts. Spawned by
-## Encounters.spawn(world) as World/Encounters; all timers tick from one 5 Hz loop here.
+## Authored encounters from data/encounters.json: guardian waystations with sealed spirit
+## chests, earth-trap ambushes, mountain patrols, a cursed shrine and respawn spirit
+## beacons. Spawned by Encounters.spawn(world) as World/Encounters; all timers tick from
+## one 5 Hz loop here. Every encounter member, waypoint and cache stays at least
+## SAFE_START_RADIUS from the start point and nothing here engages before the player moves.
 
 const DATA_PATH := "res://data/encounters.json"
 const TICK := 0.2
 const PATROL_STEP := 4.0
 const RISE_TIME := 0.4
 const RELAY_REACH := 2.4
+const SAFE_START_RADIUS := 40.0
 const FIGHTING := ["alert", "chase", "attack", "windup", "recover", "flee"]
-const TOAST_CACHE_OPENED := "Salvage cache opened"
-const TOAST_RELAY_REWIRED := "Relay rewired — you'll wake here"
-const BANNER_CAMP_CLEARED := "CAMP CLEARED"
-const BANNER_DREAD_SITE := "DREAD SITE"
-const BANNER_DREAD_CLEARED := "DREAD CLEARED"
+const TOAST_CACHE_OPENED := "Sealed chest opened"
+const TOAST_BEACON_LIT := "Spirit beacon lit — you'll return here"
+const BANNER_CAMP_CLEARED := "GUARDIANS DEFEATED"
+const BANNER_DREAD_SITE := "CURSED SITE"
+const BANNER_DREAD_CLEARED := "SITE PURIFIED"
 
 static var _has_make_enemy_cache := -1
 
@@ -46,6 +49,8 @@ var _rng := RandomNumberGenerator.new()
 var _prompt: Label
 var _pending_sidecar: Dictionary = {}
 var _has_pending_sidecar := false
+var _start_point := Vector2.ZERO
+var _player_moved := false
 
 static func spawn(target_world: Node3D) -> Node3D:
 	if target_world == null:
@@ -107,6 +112,8 @@ func _build(target_world: Node3D) -> void:
 	var start := Vector2.ZERO
 	if player and is_instance_valid(player):
 		start = Vector2(player.global_position.x, player.global_position.z)
+	_start_point = start
+	_player_moved = false
 	for enc in data.get("encounters", []):
 		if not enc is Dictionary:
 			continue
@@ -159,17 +166,26 @@ func _resolve_point(enc: Dictionary, start: Vector2) -> Vector2:
 func _free_spot(base: Vector2, start: Vector2, min_danger: int) -> Vector2:
 	if _spot_ok(base, start, min_danger):
 		return base
-	for step in range(1, 17):
-		var radius := step * 0.5
-		var phase := step * 0.7
+	var center := base
+	if base.distance_to(start) < SAFE_START_RADIUS + 0.5:
+		var dir := base - start
+		dir = dir.normalized() if dir.length() > 0.05 else Vector2.RIGHT
+		center = start + dir * (SAFE_START_RADIUS + 0.5)
+		if _spot_ok(center, start, min_danger):
+			return center
+	for step in range(1, 41):
+		var radius := float(step) * 0.5
+		var phase := float(step) * 0.7
 		for k in 8:
 			var angle := phase + TAU * float(k) / 8.0
-			var c := base + Vector2(cos(angle), sin(angle)) * radius
+			var c := center + Vector2(cos(angle), sin(angle)) * radius
 			if _spot_ok(c, start, min_danger):
 				return c
-	return base
+	return center
 
 func _spot_ok(p: Vector2, start: Vector2, min_danger: int) -> bool:
+	if p.distance_to(start) < SAFE_START_RADIUS:
+		return false
 	if not Spawner.valid_location(p, rects, start):
 		return false
 	if min_danger > 0 and _ring_danger(p) < min_danger:
@@ -332,7 +348,8 @@ func _spawn_camp(enc: Dictionary, start: Vector2, kind: String) -> void:
 	}
 	records[id] = rec
 	for e in enemies:
-		(e as Node).connect("died", _on_member_died.bind(id))
+		if is_instance_valid(e) and e is Node:
+			(e as Node).connect("died", _on_member_died.bind(id))
 	if enemies.is_empty():
 		rec.cleared = true
 		cache.unlock(false)
@@ -345,7 +362,11 @@ func _spawn_ambush(enc: Dictionary, start: Vector2) -> void:
 	var from_ys: Array = []
 	var to_ys: Array = []
 	for e in enemies:
+		if not is_instance_valid(e):
+			continue
 		var enemy := e as Node3D
+		if enemy == null:
+			continue
 		var ground := _ground(Vector2(enemy.global_position.x, enemy.global_position.z))
 		from_ys.append(ground.y - 1.5)
 		to_ys.append(ground.y)
@@ -382,7 +403,10 @@ func _spawn_patrol(enc: Dictionary, start: Vector2) -> void:
 	var first: Vector3 = route[0]
 	var enemies := _spawn_members(enc, first, start)
 	for e in enemies:
-		(e as Node3D).set("home", first)
+		if is_instance_valid(e):
+			var en := e as Node3D
+			if en:
+				en.set("home", first)
 	var rec := {
 		"id": id,
 		"kind": "patrol",
@@ -456,8 +480,11 @@ func _physics_process(delta: float) -> void:
 			var from_ys: Array = rec.from_ys
 			var to_ys: Array = rec.to_ys
 			for i in enemies.size():
-				var e := enemies[i] as Node3D
-				if is_instance_valid(e):
+				var raw: Variant = enemies[i]
+				if not is_instance_valid(raw):
+					continue
+				var e := raw as Node3D
+				if e != null:
 					var gp := e.global_position
 					gp.y = lerpf(float(from_ys[i]), float(to_ys[i]), t)
 					e.global_position = gp
@@ -475,6 +502,12 @@ func _tick() -> void:
 	if player == null or not is_instance_valid(player):
 		return
 	var ppos := player.global_position
+	if not _player_moved:
+		if Vector2(ppos.x - _start_point.x, ppos.z - _start_point.y).length() > 1.0:
+			_player_moved = true
+		else:
+			_update_prompt()
+			return
 	for rec in ambushes:
 		if bool(rec.triggered):
 			continue
@@ -486,9 +519,11 @@ func _tick() -> void:
 			rec.tell_t = float(rec.tell_t) - TICK
 			if float(rec.tell_t) <= 0.0:
 				rec.tell_t = _rng.randf_range(2.0, 3.0)
-				var particles := rec.particles as GPUParticles3D
-				if particles:
-					particles.restart()
+				var pv: Variant = rec.particles
+				if is_instance_valid(pv):
+					var particles := pv as GPUParticles3D
+					if particles:
+						particles.restart()
 	_patrol_clock += TICK
 	if _patrol_clock >= PATROL_STEP:
 		_patrol_clock -= PATROL_STEP
@@ -508,21 +543,28 @@ func _trigger_ambush(rec: Dictionary) -> void:
 	rec.rising = true
 	rec.rise_t = 0.0
 	_has_rising = true
-	var particles := rec.particles as GPUParticles3D
-	if particles:
-		particles.amount = 28
-		particles.restart()
+	var pv: Variant = rec.particles
+	if is_instance_valid(pv):
+		var particles := pv as GPUParticles3D
+		if particles:
+			particles.amount = 28
+			particles.restart()
 	for e in rec.enemies:
 		if is_instance_valid(e):
-			(e as Node3D).visible = true
+			var en := e as Node3D
+			if en:
+				en.visible = true
 
 func _finish_rise(rec: Dictionary) -> void:
 	rec.rising = false
 	var enemies: Array = rec.enemies
 	var to_ys: Array = rec.to_ys
 	for i in enemies.size():
-		var e := enemies[i] as WastelandEnemy
-		if not is_instance_valid(e):
+		var raw: Variant = enemies[i]
+		if not is_instance_valid(raw):
+			continue
+		var e := raw as WastelandEnemy
+		if e == null:
 			continue
 		var gp := e.global_position
 		gp.y = float(to_ys[i])
@@ -565,8 +607,9 @@ func _on_member_died(_enemy: Node, rec_id: String) -> void:
 	if int(rec.alive) > 0 or bool(rec.cleared):
 		return
 	rec.cleared = true
-	var cache := rec.get("cache") as SalvageCache
-	if cache and is_instance_valid(cache) and not cache.is_open:
+	var cache_v: Variant = rec.get("cache")
+	var cache: SalvageCache = cache_v as SalvageCache if is_instance_valid(cache_v) else null
+	if cache and not cache.is_open:
 		cache.unlock(true)
 	var kind := str(rec.kind)
 	_banner(BANNER_DREAD_CLEARED if kind == "dread" else BANNER_CAMP_CLEARED, str(rec.name))
@@ -607,19 +650,25 @@ func _nearest_interactable() -> Node3D:
 	for cache in caches.values():
 		if not is_instance_valid(cache):
 			continue
-		var cp: Vector3 = (cache as Node3D).global_position
+		var cache_node := cache as Node3D
+		if cache_node == null:
+			continue
+		var cp: Vector3 = cache_node.global_position
 		var d := Vector2(cp.x - ppos.x, cp.z - ppos.z).length()
 		if d < best_d:
 			best_d = d
-			best = cache
+			best = cache_node
 	for relay in relays.values():
 		if not is_instance_valid(relay) or bool(relay.get("current")):
 			continue
-		var rp: Vector3 = (relay as Node3D).global_position
+		var relay_node := relay as Node3D
+		if relay_node == null:
+			continue
+		var rp: Vector3 = relay_node.global_position
 		var d := Vector2(rp.x - ppos.x, rp.z - ppos.z).length()
 		if d < best_d:
 			best_d = d
-			best = relay
+			best = relay_node
 	return best
 
 func _update_prompt() -> void:
@@ -670,13 +719,15 @@ func _rewire_relay(relay: RelayMast) -> void:
 		v.changed.emit()
 		_add_xp(relay.xp_bonus, "relay", relay.global_position)
 	if current_relay_id != "" and current_relay_id != relay.relay_id and relays.has(current_relay_id):
-		var prev := relays[current_relay_id] as RelayMast
-		if is_instance_valid(prev):
-			prev.set_lit(true, false)
+		var prev_v: Variant = relays[current_relay_id]
+		if is_instance_valid(prev_v):
+			var prev := prev_v as RelayMast
+			if prev:
+				prev.set_lit(true, false)
 	current_relay_id = relay.relay_id
 	relay.set_lit(true, true)
 	_set_respawn(relay, NAN)
-	_toast(TOAST_RELAY_REWIRED)
+	_toast(TOAST_BEACON_LIT)
 	_reach(relay.global_position + Vector3.UP * 1.5)
 	Game.sfx("ui_click")
 
@@ -771,9 +822,11 @@ func _restore(saved: Dictionary) -> void:
 			if not sid in opened_caches:
 				opened_caches.append(sid)
 			if caches.has(sid):
-				var cache := caches[sid] as SalvageCache
-				if is_instance_valid(cache):
-					cache.mark_open_empty()
+				var cache_v: Variant = caches[sid]
+				if is_instance_valid(cache_v):
+					var cache := cache_v as SalvageCache
+					if cache:
+						cache.mark_open_empty()
 	current_relay_id = str(saved.get("current_relay", ""))
 	var lit: Variant = saved.get("relays", [])
 	if lit is Array:
@@ -782,16 +835,20 @@ func _restore(saved: Dictionary) -> void:
 			if not rid in rewired_relays:
 				rewired_relays.append(rid)
 			if relays.has(rid):
-				var relay := relays[rid] as RelayMast
-				if is_instance_valid(relay):
-					relay.set_lit(true, rid == current_relay_id)
+				var relay_v: Variant = relays[rid]
+				if is_instance_valid(relay_v):
+					var relay := relay_v as RelayMast
+					if relay:
+						relay.set_lit(true, rid == current_relay_id)
 	if current_relay_id != "" and relays.has(current_relay_id):
-		var cur := relays[current_relay_id] as RelayMast
-		if is_instance_valid(cur):
-			if not cur.relay_id in rewired_relays:
-				rewired_relays.append(cur.relay_id)
-			cur.set_lit(true, true)
-			_set_respawn(cur, cur.rotation.y + PI)
+		var cur_v: Variant = relays[current_relay_id]
+		if is_instance_valid(cur_v):
+			var cur := cur_v as RelayMast
+			if cur:
+				if not cur.relay_id in rewired_relays:
+					rewired_relays.append(cur.relay_id)
+				cur.set_lit(true, true)
+				_set_respawn(cur, cur.rotation.y + PI)
 
 func _read_json(path: String) -> Dictionary:
 	if not FileAccess.file_exists(path):

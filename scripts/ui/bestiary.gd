@@ -178,7 +178,9 @@ static func reset_run() -> void:
 	met.clear()
 	_last_time = 0.0
 
-## Remembers enemies that came near the player (skipped while the state has a seen list).
+## Remembers enemies that came near the player: into the state's seen list through
+## GameState.mark_seen when it has one (so it works while the journal is closed and is
+## saved), else into this run's `met`.
 static func track(node: Node) -> void:
 	var st := Game.state()
 	if st != null and "game_time" in st:
@@ -186,7 +188,9 @@ static func track(node: Node) -> void:
 		if now + 0.5 < _last_time:
 			met.clear()
 		_last_time = now
-	if state_seen() != null:
+	var seen_state := state_seen() != null
+	var can_mark: bool = seen_state and st != null and st.has_method("mark_seen")
+	if seen_state and not can_mark:
 		return
 	var world: Node = node.get_parent()
 	while world != null and world.get_node_or_null("Player") == null:
@@ -210,7 +214,10 @@ static func track(node: Node) -> void:
 		if "health" in e and float(e.get("health")) <= 0.0:
 			continue
 		if at.distance_to(n.global_position) <= MET_RANGE:
-			met[str(eid)] = true
+			if can_mark:
+				st.call("mark_seen", str(eid))
+			else:
+				met[str(eid)] = true
 
 func _process(delta: float) -> void:
 	_scan_t -= delta

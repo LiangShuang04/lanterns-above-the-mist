@@ -35,6 +35,16 @@ const TABLE := {
 		"silk_drop": {"shape": "leap", "radius": 2.2, "moving": true},
 		"fang_lash": {"shape": "arc", "arc": 90.0},
 	},
+	"cinderbill": {
+		"dive": {"shape": "line", "width": 1.8, "moving": true},
+		"rake": {"shape": "arc", "arc": 80.0},
+		"gust": {"shape": "arc", "arc": 110.0, "strength": 5.0},
+	},
+	"rimebelly_toad": {
+		"icy_tongue": {"shape": "line", "width": 0.9},
+		"frost_leap": {"shape": "leap", "radius": 2.0, "moving": true},
+		"rime_burst": {"shape": "ring", "start_radius": 0.4},
+	},
 }
 
 static func config(enemy_id: String, attack_name: String, attack_data: Dictionary = {}) -> Dictionary:

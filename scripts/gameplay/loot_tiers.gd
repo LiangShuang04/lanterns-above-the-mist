@@ -1,7 +1,7 @@
 class_name LootTiers
 extends RefCounted
-## Roll tables for salvage caches: pick items from the whole item table by rarity weights
-## for the cache tier, never junk, with at least one consumable in every roll.
+## Roll tables for sealed spirit chests: pick items from the whole item table by rarity
+## weights for the chest's tier, never junk, with at least one consumable in every roll.
 
 const RARITY_ORDER := ["common", "uncommon", "rare"]
 const WEIGHTS := {
