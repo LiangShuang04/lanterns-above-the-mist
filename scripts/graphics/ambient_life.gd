@@ -65,9 +65,13 @@ func _process(delta: float) -> void:
 			flock.rotation.y += float(f[1]) * delta
 			flock.position.y = float(f[2]) + sin(_clock * 0.17 + float(f[3])) * 2.2
 	for w in _waterfalls:
+		if not is_instance_valid(w[0]):
+			continue
 		var node: Node3D = w[0]
-		var peak: Node3D = w[1]
-		if is_instance_valid(node) and is_instance_valid(peak):
+		if not is_instance_valid(w[1]):
+			w[1] = _find_peak(int(w[2]))
+		if is_instance_valid(w[1]):
+			var peak: Node3D = w[1]
 			node.position.y = peak.position.y - 0.4
 	if _player != null and is_instance_valid(_player):
 		var p := _player.global_position
@@ -81,6 +85,19 @@ func _process(delta: float) -> void:
 	if _light_t >= NIGHT_REFRESH_SEC:
 		_light_t = 0.0
 		refresh()
+
+## Looks up the current floating peak at index idx (Scenery may have been rebuilt since build()).
+func _find_peak(idx: int) -> Node3D:
+	var parent := get_parent()
+	if parent == null:
+		return null
+	var floats := parent.get_node_or_null("Scenery/FloatingPeaks")
+	if floats == null or idx < 0 or idx >= floats.get_child_count():
+		return null
+	var peak := floats.get_child(idx) as Node3D
+	if peak == null or peak.is_queued_for_deletion():
+		return null
+	return peak
 
 func _find_day_night() -> Node:
 	var parent := get_parent()
@@ -187,7 +204,7 @@ func _build_waterfalls(world: Node3D) -> void:
 		spray.draw_pass_1 = spray_quad
 		spray.position = Vector3(0.0, -depth * 0.8, -0.25)
 		wf.add_child(spray)
-		_waterfalls.append([wf, peak])
+		_waterfalls.append([wf, peak, idx])
 		idx += 1
 
 static func _ribbon_mesh(width: float, length: float, segs: int) -> ArrayMesh:
