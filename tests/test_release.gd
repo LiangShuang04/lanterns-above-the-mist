@@ -69,6 +69,8 @@ func _run() -> void:
 	gs.reset_progress()
 
 	check(str(ProjectSettings.get_setting("application/run/main_scene")) == TITLE_SCENE, "project main_scene is the title screen")
+	check(str(ProjectSettings.get_setting("application/config/name")) == "Lanterns Above the Mist", "project name is 'Lanterns Above the Mist'")
+	_check_migration(gs)
 	check(gs.has_method("_starts_in_menu") and gs._starts_in_menu(), "GameState knows the game starts in the menu")
 	check(UiTheme.game_title() != "" and UiTheme.game_subtitle() != "" and "Rust Flats" not in UiTheme.game_title(), "game title '%s' / subtitle '%s'" % [UiTheme.game_title(), UiTheme.game_subtitle()])
 
@@ -92,6 +94,15 @@ func _run() -> void:
 	var peaks: Array = diorama.find_children("FloatingIsland*", "Node3D", true, false)
 	check(peaks.size() == 4 and falls.size() == 4 and falls.all(func(f): return (f as GPUParticles3D).amount > 0), "jagged floating islands with waterfalls (%d islands, %d waterfalls)" % [peaks.size(), falls.size()])
 	check(diorama.find_children("BambooCluster*", "Node3D", true, false).size() >= 6 and diorama.find_children("Leaves", "MultiMeshInstance3D", true, false).size() >= 6, "bamboo clumps with leaf sprays")
+	var leaf_count := 0
+	var slim_leaf := true
+	for mmi in diorama.find_children("Leaves", "MultiMeshInstance3D", true, false):
+		var mm: MultiMesh = (mmi as MultiMeshInstance3D).multimesh
+		leaf_count += mm.instance_count
+		var aabb := mm.mesh.get_aabb()
+		if mm.mesh is QuadMesh or mm.mesh.get_faces().size() <= 12 or aabb.size.x > 0.1 or aabb.size.y < aabb.size.x * 4.0 or aabb.size.z > 0.05:
+			slim_leaf = false
+	check(leaf_count >= 900 and slim_leaf, "bamboo leaves are slim pointed blades, smaller and more numerous (%d leaves)" % leaf_count)
 	var env: Environment = title.get_node("WorldEnvironment").environment
 	check(env.fog_enabled and env.fog_density > 0.005, "misty atmosphere: fog on (density %.3f)" % env.fog_density)
 	var names: Array = title.buttons.keys()
@@ -99,6 +110,19 @@ func _run() -> void:
 	check(title.logo.title == UiTheme.game_title() and title.logo.subtitle == UiTheme.game_subtitle(), "logo shows the game title and subtitle from data")
 	check(not title.continue_button.visible, "Continue hidden without a save")
 	check(title.settings_button.visible == ResourceLoader.exists(TitleScreen.SETTINGS_PANEL), "Settings button follows scripts/settings/settings_panel.gd presence (%s)" % str(title.settings_button.visible))
+	await _check_title_layout(title)
+
+	# settings panel opens/closes from the title with focus and gamepad/keyboard navigation
+	var sp = title.settings_panel
+	check(sp != null and not sp.visible and sp.tabs.size() == 4, "Title has the settings panel (hidden, %s tabs)" % (str(sp.tabs.keys()) if sp else "none"))
+	if sp != null:
+		title.buttons["settings"].pressed.emit()
+		await frames(3)
+		var focus_in := root.get_viewport().gui_get_focus_owner()
+		check(sp.visible and focus_in != null and (focus_in == sp or sp.is_ancestor_of(focus_in)) and title.buttons["new"].disabled, "Title Settings opens the panel, takes focus and locks the menu")
+		await _action("ui_cancel")
+		await frames(2)
+		check(not sp.visible and not title.buttons["new"].disabled and root.get_viewport().gui_get_focus_owner() == title.buttons["new"], "Esc closes the title Settings panel and returns focus to the menu")
 
 	# keyboard focus navigation
 	await process_frame
@@ -184,6 +208,81 @@ func _run() -> void:
 	gs.save_dir = real_dir
 	print("Result: %d failure(s)" % failures)
 	quit(0 if failures == 0 else 1)
+
+func _write_file(path: String, text: String) -> void:
+	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f:
+		f.store_string(text)
+		f.close()
+
+func _remove_tree(path: String) -> void:
+	if not DirAccess.dir_exists_absolute(path):
+		return
+	var d := DirAccess.open(path)
+	if d == null:
+		return
+	for sub in d.get_directories():
+		_remove_tree(path.path_join(sub))
+	for f in d.get_files():
+		d.remove(f)
+	DirAccess.remove_absolute(path)
+
+func _check_migration(gs: Node) -> void:
+	var base := OS.get_temp_dir().path_join("rel_polish_mig_%d" % OS.get_process_id())
+	_remove_tree(base)
+	var old_root := base.path_join("Wasteland")
+	var new_root := base.path_join("Lanterns Above the Mist")
+	_write_file(old_root.path_join("saves").path_join("auto.json"), "old-auto")
+	_write_file(old_root.path_join("saves").path_join("quick.json"), "old-quick")
+	_write_file(old_root.path_join("settings.cfg"), "old-settings")
+	OS.delay_msec(1100)
+	_write_file(new_root.path_join("settings.cfg"), "new-settings")
+	var copied: int = gs.migrate_legacy_data(old_root, new_root)
+	check(copied == 2 and FileAccess.get_file_as_string(new_root.path_join("saves").path_join("auto.json")) == "old-auto" and FileAccess.get_file_as_string(new_root.path_join("saves").path_join("quick.json")) == "old-quick", "old Wasteland saves are copied into the new folder (%d copied)" % copied)
+	check(FileAccess.get_file_as_string(new_root.path_join("settings.cfg")) == "new-settings", "migration never overwrites a newer settings file")
+	check(FileAccess.file_exists(old_root.path_join("saves").path_join("auto.json")) and FileAccess.file_exists(old_root.path_join("settings.cfg")), "migration copies and never deletes the old files")
+	DirAccess.remove_absolute(new_root.path_join("saves").path_join("auto.json"))
+	var again: int = gs.migrate_legacy_data(old_root, new_root)
+	check(again == 0 and not FileAccess.file_exists(new_root.path_join("saves").path_join("auto.json")), "migration runs only once (marker written, deleted copy is not resurrected)")
+	var old2 := base.path_join("old2")
+	var new2 := base.path_join("new2")
+	_write_file(new2.path_join("saves").path_join("auto.json"), "stale")
+	OS.delay_msec(1100)
+	_write_file(old2.path_join("saves").path_join("auto.json"), "fresh")
+	var copied2: int = gs.migrate_legacy_data(old2, new2)
+	check(copied2 == 1 and FileAccess.get_file_as_string(new2.path_join("saves").path_join("auto.json")) == "fresh", "migration copies over an older destination file")
+	check(gs.migrate_legacy_data(base.path_join("missing"), base.path_join("new3")) == 0, "migration no-op when there is no old folder")
+	_remove_tree(base)
+
+func _check_title_layout(title: TitleScreen) -> void:
+	var old_size := root.size
+	var diorama := title.get_node("Diorama")
+	var lanterns: Array = diorama.find_children("Lantern*", "Node3D", true, false)
+	for vp_size in [Vector2i(1280, 720), Vector2i(1920, 1080)]:
+		root.size = vp_size
+		await frames(3)
+		var ui := title.ui_layer.get_node_or_null("Root") as Control
+		if ui:
+			ui.fit()
+		var cam := root.get_viewport().get_camera_3d()
+		var logo_rect := title.logo.get_global_rect()
+		var menu_rect := title.menu.get_global_rect()
+		var hits := []
+		var calm := true
+		for phase in range(24):
+			diorama.set("_t", phase * 5.0)
+			await process_frame
+			for l in lanterns:
+				var at := cam.unproject_position((l as Node3D).global_position)
+				var inside_logo := logo_rect.grow(18.0).has_point(at)
+				var inside_menu := menu_rect.grow(12.0).has_point(at)
+				if inside_logo or inside_menu:
+					calm = false
+					hits.append("%s at (%.0f, %.0f)%s" % [l.name, at.x, at.y, " logo" if inside_logo else " menu"])
+		check(lanterns.size() == 9 and calm, "title %dx%d: all lanterns clear of the logo (%s) and menu over the camera drift; %s" % [vp_size.x, vp_size.y, str(logo_rect), ", ".join(hits) if hits else "none in the way"])
+	root.size = old_size
+	await frames(2)
 
 func _measure(img: Image, label: String) -> void:
 	var w := img.get_width()

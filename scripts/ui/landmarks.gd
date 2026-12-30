@@ -10,6 +10,7 @@ signal entered(site: String)
 signal left(site: String)
 
 const PATH := "res://data/landmarks.json"
+const NAME_MAP_PATH := "res://data/name_map.json"
 const ENTER := 10.0
 const LEAVE := 14.0
 const RUIN_RANGE := 28.0   # single named ruins show on the compass when this close
@@ -19,6 +20,7 @@ const TICK := 0.25
 ## A place on the compass: name, position (x, z), is_site.
 class Mark:
 	var name: String
+	var old_name := ""
 	var at: Vector2
 	var site: bool
 	var bearing := 0.0
@@ -30,12 +32,15 @@ var sites: Array[Mark] = []
 var ruins: Array[Mark] = []
 var shown: Array[Mark] = []     # what the compass draws now (sites + nearest ruins)
 var current := ""
+## Old site/landmark/ruin name -> display name (data/name_map.json "sites"), same lookup MapData uses.
+var site_names: Dictionary = {}
 var _t := 0.0
 
 ## Reads the data and finds the ruins under `world` (its "Ruins" node). Returns false when
-## there is nothing to place.
-func setup(world: Node, who: Node3D) -> bool:
+## there is nothing to place. Site and ruin names go through data/name_map.json "sites".
+func setup(world: Node, who: Node3D, name_map_path := NAME_MAP_PATH) -> bool:
 	player = who
+	_read_name_map(name_map_path)
 	var f := FileAccess.open(PATH, FileAccess.READ)
 	var data = JSON.parse_string(f.get_as_text()) if f else null
 	var holder := world.get_node_or_null("Ruins")
@@ -49,14 +54,16 @@ func setup(world: Node, who: Node3D) -> bool:
 	for id in named:
 		if where.has(id) and named[id] is Dictionary and str(named[id].get("name", "")) != "":
 			var m := Mark.new()
-			m.name = str(named[id].name)
+			m.old_name = str(named[id].name)
+			m.name = mapped_name(m.old_name)
 			m.at = where[id]
 			ruins.append(m)
 	for s in data.get("sites", []):
 		if not s is Dictionary or str(s.get("name", "")) == "":
 			continue
 		var m := Mark.new()
-		m.name = str(s.name)
+		m.old_name = str(s.name)
+		m.name = mapped_name(m.old_name)
 		m.site = true
 		for id in s.get("ruins", []):
 			if where.has(str(id)):
@@ -67,6 +74,45 @@ func setup(world: Node, who: Node3D) -> bool:
 		m.at /= m.ruins.size()
 		sites.append(m)
 	return not (sites.is_empty() and ruins.is_empty())
+
+## The display name for a site/landmark/ruin: data/name_map.json "sites", unknown unchanged.
+func mapped_name(old_name: String) -> String:
+	return str(site_names.get(old_name, old_name))
+
+func _read_name_map(path: String) -> void:
+	site_names.clear()
+	if path == "":
+		return
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return
+	var data = JSON.parse_string(f.get_as_text())
+	if data is Dictionary and data.get("sites") is Dictionary:
+		for k in data.sites:
+			site_names[str(k)] = str(data.sites[k])
+
+## Re-reads the name map and renames the marks (also used by tests with a temporary file).
+func reload_names(path := NAME_MAP_PATH) -> void:
+	_read_name_map(path)
+	_apply_names()
+
+## Replaces the map in memory (old -> display) and renames the marks.
+func set_name_map(map: Dictionary) -> void:
+	site_names.clear()
+	for k in map:
+		site_names[str(k)] = str(map[k])
+	_apply_names()
+
+func _apply_names() -> void:
+	for m in sites:
+		m.name = mapped_name(m.old_name)
+	for m in ruins:
+		m.name = mapped_name(m.old_name)
+	if current != "":
+		for m in sites:
+			if m.name == current or m.old_name == current:
+				current = m.name
+				break
 
 func _process(delta: float) -> void:
 	_t -= delta

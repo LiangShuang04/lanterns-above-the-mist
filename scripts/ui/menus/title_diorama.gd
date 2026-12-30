@@ -6,7 +6,7 @@ extends Node3D
 ## motes and drifting fog. A robed figure stands with their back to the camera below the gate.
 
 const CAM_BASE := Vector3(3.2, 2.35, 11.2)
-const CAM_LOOK := Vector3(-1.6, 4.4, -8.0)
+const CAM_LOOK := Vector3(-5.6, 4.4, -8.0)
 const DRIFT := 0.9
 const STEPS_COUNT := 11
 const RISE := 0.2
@@ -574,6 +574,37 @@ func _multimesh(parent: Node3D, mm_name: String, mesh: Mesh, mat: Material, xfs:
 	mmi.material_override = mat
 	parent.add_child(mmi)
 
+func _leaf_mesh() -> ArrayMesh:
+	var segs := 4
+	var length := 0.44
+	var max_half := 0.036
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var grid := []
+	for j in segs + 1:
+		var t := float(j) / segs
+		var w := 0.0 if j == segs else (0.004 if j == 0 else max_half * pow(sin(PI * t), 0.8))
+		var y := (t - 0.5) * length
+		var ridge := 0.022 * sin(PI * t)
+		var row := []
+		for k in 3:
+			var fx := -1.0 + k
+			var p := Vector3(fx * w, y, ridge if k == 1 else 0.0)
+			var n := Vector3(fx * 0.55, 0.12, 1.0 if k == 1 else 0.6).normalized()
+			row.append([p, n, Vector2(0.5 + fx * 0.5, t)])
+		grid.append(row)
+	for j in segs:
+		for k in 2:
+			var a: Array = grid[j][k]
+			var b: Array = grid[j + 1][k]
+			var c: Array = grid[j + 1][k + 1]
+			var d: Array = grid[j][k + 1]
+			for v in [a, b, c, a, c, d]:
+				st.set_normal(v[1])
+				st.set_uv(v[2])
+				st.add_vertex(v[0])
+	return st.commit()
+
 func _bamboo_cluster(parent: Node3D, count: int, rng: RandomNumberGenerator) -> void:
 	var seg_mesh := CylinderMesh.new()
 	seg_mesh.top_radius = 1.0
@@ -587,8 +618,7 @@ func _bamboo_cluster(parent: Node3D, count: int, rng: RandomNumberGenerator) -> 
 	ring_mesh.height = 1.0
 	ring_mesh.radial_segments = 7
 	ring_mesh.rings = 1
-	var leaf_mesh := QuadMesh.new()
-	leaf_mesh.size = Vector2(1, 1)
+	var leaf_mesh := _leaf_mesh()
 	var segs := []
 	var rings := []
 	var leaves := []
@@ -603,16 +633,16 @@ func _bamboo_cluster(parent: Node3D, count: int, rng: RandomNumberGenerator) -> 
 			var y := seg_h * (i + 0.5)
 			segs.append(Transform3D(lean * Basis().scaled(Vector3(r, seg_h, r)), base + lean * Vector3(0, y, 0)))
 			rings.append(Transform3D(lean * Basis().scaled(Vector3(r + 0.016, 0.05, r + 0.016)), base + lean * Vector3(0, seg_h * (i + 1), 0)))
-		for b in 3:
-			var by := h - 0.15 - b * rng.randf_range(0.28, 0.5)
+		for b in 4:
+			var by := h - 0.15 - b * rng.randf_range(0.24, 0.44)
 			var yaw := rng.randf() * TAU
-			var out := Vector3(cos(yaw), 0, sin(yaw)) * rng.randf_range(0.1, 0.34)
-			for l in 4:
-				var ly := yaw + (l - 1.5) * 0.55 + rng.randf_range(-0.2, 0.2)
-				var lsc := rng.randf_range(0.42, 0.72)
-				var lb := Basis.from_euler(Vector3(rng.randf_range(0.55, 1.15), ly, rng.randf_range(-0.35, 0.35)))
-				var lp := base + lean * (Vector3(0, by, 0) + out) + Vector3(cos(ly), 0.0, sin(ly)) * rng.randf_range(0.05, 0.32)
-				leaves.append(Transform3D(lean * lb.scaled(Vector3(0.13, lsc, 1.0)), lp))
+			var out := Vector3(cos(yaw), 0, sin(yaw)) * rng.randf_range(0.08, 0.3)
+			for l in 6:
+				var ly := yaw + (l - 2.5) * 0.46 + rng.randf_range(-0.18, 0.18)
+				var lsc := rng.randf_range(0.82, 1.24)
+				var lb := Basis.from_euler(Vector3(rng.randf_range(0.6, 1.25), ly, rng.randf_range(-0.4, 0.4)))
+				var lp := base + lean * (Vector3(0, by, 0) + out) + Vector3(cos(ly), 0.0, sin(ly)) * rng.randf_range(0.04, 0.28)
+				leaves.append(Transform3D(lean * lb.scaled(Vector3(lsc, lsc * rng.randf_range(0.88, 1.22), lsc)), lp))
 	_multimesh(parent, "Stalks", seg_mesh, _mats.bamboo, segs)
 	_multimesh(parent, "Nodes", ring_mesh, _mats.node, rings)
 	_multimesh(parent, "Leaves", leaf_mesh, _mats.leaf, leaves)
