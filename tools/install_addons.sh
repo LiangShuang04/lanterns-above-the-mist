@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Installs the pinned Godot addons into <project>/addons. Binaries are not committed (≈450 MB);
+# rerun this after cloning. Needs: gh (logged in, for the voxel CI artifact), unzip.
+set -euo pipefail
+PROJECT="${1:-$(cd "$(dirname "$0")/.." && pwd)}"
+TERRAIN3D_TAG="v1.1.0-stable"          # TokisanGames/Terrain3D, supports Godot 4.5-4.8
+EFFEKSEER_TAG="1.80.5.1"               # effekseer/EffekseerForGodot4
+VOXEL_RUN_ID="${VOXEL_RUN_ID:-52340802173}"  # Zylann/godot_voxel master CI run with the 'libvoxel' GDExtension artifact
+VOXEL_REF="master"                     # editor/ icons + .gdextension come from this ref
+
+tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+mkdir -p "$PROJECT/addons"
+
+echo "Terrain3D $TERRAIN3D_TAG"
+gh release download "$TERRAIN3D_TAG" -R TokisanGames/Terrain3D -p "Terrain3D_${TERRAIN3D_TAG}.zip" -D "$tmp/t3d"
+unzip -qo "$tmp/t3d/"*.zip -d "$tmp/t3d"
+rm -rf "$PROJECT/addons/terrain_3d"; cp -R "$tmp/t3d/addons/terrain_3d" "$PROJECT/addons/"
+
+echo "Effekseer $EFFEKSEER_TAG"
+gh release download "$EFFEKSEER_TAG" -R effekseer/EffekseerForGodot4 -D "$tmp/efk"
+unzip -qo "$tmp/efk/"*.zip -d "$tmp/efk"
+rm -rf "$PROJECT/addons/effekseer"; cp -R "$(find "$tmp/efk" -type d -path '*/addons/effekseer' | head -1)" "$PROJECT/addons/"
+
+echo "Voxel Tools (GDExtension, CI run $VOXEL_RUN_ID)"
+if ! gh run download "$VOXEL_RUN_ID" -R Zylann/godot_voxel -n libvoxel -D "$tmp/vox/bin" 2>/dev/null; then
+  echo "  pinned artifact expired; falling back to latest master build" >&2
+  VOXEL_RUN_ID="$(gh api 'repos/Zylann/godot_voxel/actions/artifacts?per_page=100' \
+    --jq '[.artifacts[] | select(.name=="libvoxel" and .expired==false and .workflow_run.head_branch=="master")][0].workflow_run.id')"
+  gh run download "$VOXEL_RUN_ID" -R Zylann/godot_voxel -n libvoxel -D "$tmp/vox/bin"
+  echo "  used run $VOXEL_RUN_ID — update VOXEL_RUN_ID in this script" >&2
+fi
+dest="$PROJECT/addons/zylann.voxel"; rm -rf "$dest"; mkdir -p "$dest"
+mv "$tmp/vox/bin" "$dest/bin"
+gh api "repos/Zylann/godot_voxel/contents/project/addons/zylann.voxel/voxel.gdextension-release?ref=$VOXEL_REF" --jq .content | base64 -d > "$dest/voxel.gdextension"
+git clone -q --depth 1 --branch "$VOXEL_REF" --filter=blob:none --sparse https://github.com/Zylann/godot_voxel.git "$tmp/vox/src"
+git -C "$tmp/vox/src" sparse-checkout set project/addons/zylann.voxel/editor
+cp -R "$tmp/vox/src/project/addons/zylann.voxel/editor" "$dest/editor"
+
+# Godot 4.8 crashes (SIGSEGV on exit) on the first headless import of a project that has new
+# GDExtensions; the second import succeeds. Import twice so the project is ready to open/run.
+if command -v godot >/dev/null && [ -f "$PROJECT/project.godot" ]; then
+  echo "Importing project (twice, see note above)"
+  (godot --headless --path "$PROJECT" --import) >/dev/null 2>&1 || true
+  godot --headless --path "$PROJECT" --import >/dev/null 2>&1
+fi
+
+echo "Done. Addons in $PROJECT/addons"
