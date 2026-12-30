@@ -4,7 +4,7 @@
   "title": "Herbalist of Mistgrange",
   "site": "Shardgate Market",
   "offset": [5.0, 4.0],
-  "look": {"tint": [0.60, 0.70, 0.52], "hat": "cap", "prop": "satchel"},
+  "look": {"tint": [0.60, 0.70, 0.52], "robe": [0.22, 0.42, 0.26], "accent": [0.86, 0.76, 0.38], "hat": "cap", "hat_color": [0.72, 0.62, 0.36], "hair": "bun", "prop": "satchel", "prop_color": [0.46, 0.32, 0.16]},
   "start": [
     {"if": {"quest_active": "q_main_oil_round"}, "node": "oil_watch"},
     {"if": {"quest_done": "q_main_oil_round", "quest_not_started": "q_main_quiet_tide"}, "node": "oil_done"},

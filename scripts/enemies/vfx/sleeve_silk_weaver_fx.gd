@@ -161,15 +161,13 @@ static func _pulse_light(root: Node3D, pos: Vector3, radius: float, tint: Color,
 # The Veil Snare: a wide translucent net of glowing silk spreads over the ground in front
 # of the weaver, growing over the windup; the rim and radial threads pulse jade.
 static func _snare_net(root: Node3D, radius: float, duration: float) -> void:
+	var TV := preload("res://scripts/enemies/vfx/telegraph_visual.gd")
 	var net := Node3D.new()
 	net.name = "SnareNet"
 	net.position = Vector3(0, 0.06, 0)
 	net.scale = Vector3(0.15, 1.0, 0.15)
 	root.add_child(net)
-	var rim_mat := StandardMaterial3D.new()
-	rim_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	rim_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	rim_mat.albedo_color = Color(JADE.r, JADE.g, JADE.b, 0.85)
+	var rim_mat := TV.ground_material(JADE, 0.95)
 	var rim := MeshInstance3D.new()
 	rim.name = "SnareRim"
 	var rim_mesh := TorusMesh.new()
@@ -181,10 +179,7 @@ static func _snare_net(root: Node3D, radius: float, duration: float) -> void:
 	rim.mesh = rim_mesh
 	rim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	net.add_child(rim)
-	var fill_mat := StandardMaterial3D.new()
-	fill_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	fill_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	fill_mat.albedo_color = Color(JADE.r, JADE.g, JADE.b, 0.16)
+	var fill_mat := TV.ground_material(JADE, 0.30, true)
 	var disc := MeshInstance3D.new()
 	disc.name = "SnareFill"
 	var disc_mesh := CylinderMesh.new()
@@ -197,10 +192,7 @@ static func _snare_net(root: Node3D, radius: float, duration: float) -> void:
 	disc.position = Vector3(0, -0.02, 0)
 	disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	net.add_child(disc)
-	var thread_mat := StandardMaterial3D.new()
-	thread_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	thread_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	thread_mat.albedo_color = Color(JADE.r, JADE.g, JADE.b, 0.5)
+	var thread_mat := TV.ground_material(JADE, 0.72)
 	for i in 6:
 		var thread := MeshInstance3D.new()
 		var thread_mesh := BoxMesh.new()
@@ -219,16 +211,14 @@ static func _snare_net(root: Node3D, radius: float, duration: float) -> void:
 	var cycles := maxi(int(duration / 0.4), 1)
 	var tw_rim := root.create_tween()
 	tw_rim.set_loops(cycles)
-	tw_rim.tween_property(rim_mat, "albedo_color:a", 0.45, 0.2).set_ease(Tween.EASE_IN)
-	tw_rim.tween_property(rim_mat, "albedo_color:a", 0.85, 0.2).set_ease(Tween.EASE_OUT)
+	tw_rim.tween_property(rim_mat, "albedo_color:a", 0.65, 0.2).set_ease(Tween.EASE_IN)
+	tw_rim.tween_property(rim_mat, "albedo_color:a", 0.95, 0.2).set_ease(Tween.EASE_OUT)
 
 # A bright rim ring + translucent fill that grows over the windup: reads as "impact here,
 # in this long". Unshaded, shadow-free and above the ground so it never depth-fights.
 static func _ground_mark(root: Node3D, radius: float, duration: float) -> void:
-	var rim_mat := StandardMaterial3D.new()
-	rim_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	rim_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	rim_mat.albedo_color = Color(JADE.r, JADE.g, JADE.b, 0.85)
+	var TV := preload("res://scripts/enemies/vfx/telegraph_visual.gd")
+	var rim_mat := TV.ground_material(JADE, 0.95)
 	var rim := MeshInstance3D.new()
 	rim.name = "GroundMarkRim"
 	var rim_mesh := TorusMesh.new()
@@ -241,10 +231,7 @@ static func _ground_mark(root: Node3D, radius: float, duration: float) -> void:
 	rim.position = Vector3(0, 0.12, 0)
 	rim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(rim)
-	var fill_mat := StandardMaterial3D.new()
-	fill_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	fill_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	fill_mat.albedo_color = Color(JADE.r, JADE.g, JADE.b, 0.22)
+	var fill_mat := TV.ground_material(JADE, 0.34, true)
 	var disc := MeshInstance3D.new()
 	disc.name = "GroundMarkFill"
 	var mesh := CylinderMesh.new()
@@ -266,8 +253,8 @@ static func _ground_mark(root: Node3D, radius: float, duration: float) -> void:
 	var cycles := maxi(int(duration / 0.4), 1)
 	var tw_rim := root.create_tween()
 	tw_rim.set_loops(cycles)
-	tw_rim.tween_property(rim_mat, "albedo_color:a", 0.45, 0.2).set_ease(Tween.EASE_IN)
-	tw_rim.tween_property(rim_mat, "albedo_color:a", 0.85, 0.2).set_ease(Tween.EASE_OUT)
+	tw_rim.tween_property(rim_mat, "albedo_color:a", 0.65, 0.2).set_ease(Tween.EASE_IN)
+	tw_rim.tween_property(rim_mat, "albedo_color:a", 0.95, 0.2).set_ease(Tween.EASE_OUT)
 
 # The anchor thread the weaver waits on before the silk drop: a pale strand hanging from
 # above the model, swaying gently, with the silk-core light rising along it.

@@ -1,16 +1,26 @@
 extends Node
-## Progression core (autoload "Progression"): Signal (XP), Lattice Tier (level) and Traces
-## (perks) in three Circuits (Arc, Scrounge, Marrow). Data lives in data/progression.json;
-## saved as a sidecar next to the backend's save file.
+## Cultivation progression (autoload "Progression"): cultivation base (xp), REALMS x STAGES
+## (`tier` is the linear stage index across the realms) and comprehended insights (formerly
+## perks, grouped in three schools). Data lives in data/progression.json; realm names are
+## overridden by data/realms.json when the story team ships it. Saved as a sidecar next to
+## the backend's save file.
 
 signal xp_gained(amount: int, source: String, at: Vector3)
 signal tier_up(tier: int, points: int)
 signal traces_changed
 signal trace_fired(id: String, at: Vector3)
+signal breakthrough_started
+signal breakthrough_ended(success: bool)
+signal realm_changed(info: Dictionary)
 
 const DATA_PATH := "res://data/progression.json"
 const SIDECAR_SUFFIX := ".progress.json"
 const DROP_CATEGORIES := ["material", "consumable", "junk", "weapon", "armor"]
+const DEFAULT_REALMS_PATH := "res://data/realms.json"
+
+var realms_path := DEFAULT_REALMS_PATH
+var realms: Array = []
+var breakthrough: Node = null
 
 var xp := 0
 var tier := 1
@@ -43,6 +53,7 @@ var _clot_per_sec := 2.0
 var _clot_cd_left := 0.0
 var _last_light_cd_left := 0.0
 var _vitals_handles_damage_taken := false
+var _hurt_clock := 999.0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_PAUSABLE
@@ -61,6 +72,8 @@ func _ready() -> void:
 			state.loaded.connect(_on_loaded)
 		if state.has_signal("quest_done") and not state.quest_done.is_connected(_on_quest_done):
 			state.quest_done.connect(_on_quest_done)
+		if state.has_signal("realm_changed") and not realm_changed.is_connected(_relay_realm_changed):
+			realm_changed.connect(_relay_realm_changed.bind(state))
 		var cont: Variant = state.get("continue_on_start")
 		if (cont == null or bool(cont)) and state.has_method("has_save") and state.has_method("save_path") and state.has_save("auto"):
 			var path := _sidecar_path(state, "auto")
@@ -73,25 +86,157 @@ func _ensure_data() -> void:
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(DATA_PATH))
 	if not parsed is Dictionary:
 		push_error("Progression: cannot read %s" % DATA_PATH)
-		data = {"version": 1, "max_tier": 15, "xp_curve": {"base": 100, "growth": 1.3}, "points_per_tier": 1, "tier_up_heal": 30, "xp": {"kill_tier": {"1": 20, "2": 45, "3": 110}, "elite_mult": 2.5, "discover_site": 40, "quest_done": 150, "rare_pickup": 15}, "circuits": []}
-		return
-	data = parsed
+		data = {"version": 2, "max_tier": 3, "xp_curve": {"base": 100, "growth": 1.3}, "points_per_tier": 1, "tier_up_heal": 30, "xp": {"kill_tier": {"1": 20, "2": 45, "3": 110}, "elite_mult": 2.5, "discover_site": 40, "quest_done": 150, "rare_pickup": 15}, "realms": [{"id": "realm_1", "name": "Realm 1", "stages": 3}], "circuits": []}
+	else:
+		data = parsed
 	_traces.clear()
 	_trace_order.clear()
 	for circuit in data.get("circuits", []):
 		var cid := str(circuit.get("id", ""))
-		for t in circuit.get("traces", []):
+		var entries: Array = circuit.get("traces", circuit.get("insights", []))
+		for t in entries:
 			var entry: Dictionary = (t as Dictionary).duplicate(true)
 			entry["circuit"] = cid
 			var id := str(entry.get("id", ""))
 			_traces[id] = entry
 			_trace_order.append(id)
+	_parse_realms()
 
-# --- tiers and Signal ---------------------------------------------------------------
+## Realms come from progression.json (structure, stages, placeholder names); when the story
+## team's data/realms.json exists its names, stage names (array or count), descriptions and
+## breakthrough texts override ours by index.
+func _parse_realms() -> void:
+	realms.clear()
+	for r in data.get("realms", []):
+		if r is Dictionary:
+			var e: Dictionary = (r as Dictionary).duplicate(true)
+			e["stages"] = maxi(1, int(e.get("stages", 3)))
+			realms.append(e)
+	if realms.is_empty():
+		var mt := maxi(1, int(data.get("max_tier", 3)))
+		realms.append({"id": "realm_1", "name": "Realm 1", "stages": mt})
+	_load_realms_override()
+	data["max_tier"] = max_tier()
+
+func _load_realms_override() -> void:
+	if realms_path == "" or not FileAccess.file_exists(realms_path):
+		return
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(realms_path))
+	var entries: Array = []
+	if parsed is Array:
+		entries = parsed
+	elif parsed is Dictionary and parsed.get("realms") is Array:
+		entries = parsed["realms"]
+	else:
+		return
+	for i in entries.size():
+		var e: Variant = entries[i]
+		var nm := ""
+		var rid := ""
+		var stages := 0
+		var stage_names: Array = []
+		var desc := ""
+		var breakthrough := ""
+		if e is String:
+			nm = e
+		elif e is Dictionary:
+			var ed: Dictionary = e
+			nm = str(ed.get("name", ed.get("title", "")))
+			rid = str(ed.get("id", ""))
+			var raw_stages: Variant = ed.get("stages", null)
+			if raw_stages is Array:
+				for s in raw_stages:
+					stage_names.append(str(s))
+				stages = maxi(1, stage_names.size())
+			elif raw_stages is int or raw_stages is float:
+				stages = maxi(0, int(raw_stages))
+			elif raw_stages is String and str(raw_stages).is_valid_int():
+				stages = maxi(0, int(str(raw_stages)))
+			desc = str(ed.get("description", ed.get("blurb", "")))
+			breakthrough = str(ed.get("breakthrough", ""))
+		if nm == "":
+			continue
+		var entry: Dictionary
+		if i < realms.size():
+			entry = realms[i]
+		else:
+			entry = {"id": rid if rid != "" else "realm_%d" % (i + 1), "name": nm, "stages": stages if stages > 0 else 3}
+			realms.append(entry)
+		entry["name"] = nm
+		if rid != "":
+			entry["id"] = rid
+		if stages > 0:
+			entry["stages"] = stages
+		if not stage_names.is_empty():
+			entry["stage_names"] = stage_names
+		if desc != "":
+			entry["blurb"] = desc
+			entry["description"] = desc
+		if breakthrough != "":
+			entry["breakthrough"] = breakthrough
+
+## Re-reads progression.json and realms.json (used after data changes and by tests).
+func reload_data() -> void:
+	data.clear()
+	_traces.clear()
+	_trace_order.clear()
+	realms.clear()
+	_ensure_data()
+
+func breakthrough_tuning() -> Dictionary:
+	_ensure_data()
+	var t: Variant = data.get("breakthrough", {})
+	return t if t is Dictionary else {}
+
+func max_tier() -> int:
+	_ensure_data()
+	var total := 0
+	for r in realms:
+		total += maxi(1, int((r as Dictionary).get("stages", 1)))
+	return maxi(1, total)
+
+func _realm_of_tier(t: int) -> int:
+	_ensure_data()
+	var acc := 0
+	for i in realms.size():
+		var s := maxi(1, int((realms[i] as Dictionary).get("stages", 1)))
+		if t <= acc + s:
+			return i
+		acc += s
+	return maxi(0, realms.size() - 1)
+
+func _realm_last_tier(i: int) -> int:
+	_ensure_data()
+	var acc := 0
+	for k in range(mini(i + 1, realms.size())):
+		acc += maxi(1, int((realms[k] as Dictionary).get("stages", 1)))
+	return acc
+
+func _realm_stage(t: int) -> int:
+	var i := _realm_of_tier(t)
+	var acc := 0
+	for k in range(i):
+		acc += maxi(1, int((realms[k] as Dictionary).get("stages", 1)))
+	return t - acc
+
+## 0-based realm index of a linear stage.
+func realm_index_for_tier(t: int) -> int:
+	return _realm_of_tier(t)
+
+## 1-based stage within the realm of a linear stage.
+func stage_in_realm(t: int) -> int:
+	return _realm_stage(t)
+
+## True when the stage is the last one of its realm and another realm follows.
+func _at_gate(t: int) -> bool:
+	var i := _realm_of_tier(t)
+	return t == _realm_last_tier(i) and i < realms.size() - 1
+
+# --- stages, realms and cultivation base --------------------------------------------
 
 func xp_for_tier(t: int) -> int:
 	_ensure_data()
-	var max_t := int(data.get("max_tier", 15))
+	var max_t := max_tier()
 	var top := clampi(t, 1, max_t)
 	var curve: Dictionary = data.get("xp_curve", {})
 	var base := float(curve.get("base", 100))
@@ -103,14 +248,70 @@ func xp_for_tier(t: int) -> int:
 
 func tier_progress() -> float:
 	_ensure_data()
-	var max_t := int(data.get("max_tier", 15))
-	if tier >= max_t:
+	if tier >= max_tier():
 		return 1.0
 	var lo := xp_for_tier(tier)
 	var hi := xp_for_tier(tier + 1)
 	if hi <= lo:
 		return 1.0
 	return clampf(float(xp - lo) / float(hi - lo), 0.0, 1.0)
+
+func ready_to_break() -> bool:
+	_ensure_data()
+	if tier >= max_tier():
+		return false
+	if not _at_gate(tier):
+		return false
+	return xp >= xp_for_tier(tier + 1)
+
+func _stage_name_at(r: Dictionary, stage: int) -> String:
+	var names_v: Variant = r.get("stage_names", [])
+	if names_v is Array and stage >= 1 and stage <= (names_v as Array).size():
+		return str((names_v as Array)[stage - 1])
+	return "Stage %d" % stage
+
+## "Dew Gathering · Middle" for any linear stage index (used for insight unlock labels).
+func stage_name(t: int) -> String:
+	_ensure_data()
+	var tt := clampi(t, 1, max_tier())
+	var i := _realm_of_tier(tt)
+	var r: Dictionary = realms[i] if i >= 0 and i < realms.size() else {}
+	return "%s · %s" % [str(r.get("name", "Realm %d" % (i + 1))), _stage_name_at(r, _realm_stage(tt))]
+
+## {realm (1-based), stage (1-based within the realm), stage_name, name, blurb,
+## description, breakthrough, progress, ready_to_break, ...}
+func realm_info() -> Dictionary:
+	_ensure_data()
+	var idx := _realm_of_tier(tier)
+	var r: Dictionary = realms[idx] if idx >= 0 and idx < realms.size() else {}
+	var stages := maxi(1, int(r.get("stages", 1)))
+	var stage := _realm_stage(tier)
+	var stage_nm := _stage_name_at(r, stage)
+	var ready := ready_to_break()
+	var prog := tier_progress()
+	if ready:
+		prog = 1.0
+	var names_v: Variant = r.get("stage_names", [])
+	var desc := str(r.get("description", r.get("blurb", "")))
+	var blurb := str(r.get("blurb", r.get("description", "")))
+	return {
+		"realm": idx + 1,
+		"realm_index": idx,
+		"realm_id": str(r.get("id", "")),
+		"stage": stage,
+		"stage_name": stage_nm,
+		"stage_names": (names_v as Array).duplicate() if names_v is Array else [],
+		"stages": stages,
+		"name": str(r.get("name", "Realm %d" % (idx + 1))),
+		"blurb": blurb,
+		"description": desc,
+		"breakthrough": str(r.get("breakthrough", "")),
+		"progress": clampf(prog, 0.0, 1.0),
+		"ready_to_break": ready,
+		"tier": tier,
+		"xp": xp,
+		"at_max": tier >= max_tier(),
+	}
 
 func add_xp(amount: int, source := "", at := Vector3.INF) -> int:
 	_ensure_data()
@@ -121,18 +322,56 @@ func add_xp(amount: int, source := "", at := Vector3.INF) -> int:
 		added = 0
 	xp += added
 	xp_gained.emit(added, source, at)
-	var max_t := int(data.get("max_tier", 15))
+	_level_up()
+	return added
+
+func _advance_once() -> void:
+	tier += 1
 	var ppt := int(data.get("points_per_tier", 1))
 	var heal := float(data.get("tier_up_heal", 0.0))
+	points += ppt
 	var v: Variant = Game.vitals()
-	while tier < max_t and xp >= xp_for_tier(tier + 1):
-		tier += 1
-		points += ppt
-		if heal > 0.0 and v:
-			v.health = clampf(float(v.health) + heal, 0.0, 100.0)
-			v.changed.emit()
-		tier_up.emit(tier, points)
-	return added
+	if heal > 0.0 and v:
+		v.health = clampf(float(v.health) + heal, 0.0, 100.0)
+		v.changed.emit()
+	tier_up.emit(tier, points)
+
+## Advances stages automatically, stopping at the last stage of a realm (where a
+## breakthrough is needed to enter the next realm).
+func _level_up() -> void:
+	_ensure_data()
+	var mt := max_tier()
+	while tier < mt and xp >= xp_for_tier(tier + 1) and not _at_gate(tier):
+		_advance_once()
+
+## Called by Breakthrough when the tribulation is survived: enter the next realm.
+func complete_breakthrough() -> bool:
+	_ensure_data()
+	if not ready_to_break():
+		return false
+	_advance_once()
+	_level_up()
+	realm_changed.emit(realm_info())
+	breakthrough_ended.emit(true)
+	return true
+
+## Called by Breakthrough on interruption: small loss of cultivation base, never below the
+## current stage's floor.
+func fail_breakthrough() -> void:
+	_ensure_data()
+	if tier < max_tier():
+		var lo := xp_for_tier(tier)
+		var hi := xp_for_tier(tier + 1)
+		var loss := maxi(1, roundi(float(breakthrough_tuning().get("fail_loss", 0.15)) * float(hi - lo)))
+		xp = maxi(lo, xp - loss)
+	breakthrough_ended.emit(false)
+
+func seconds_since_hurt() -> float:
+	return _hurt_clock
+
+func _relay_realm_changed(info: Dictionary, state: Node) -> void:
+	if is_instance_valid(state) and state.has_signal("realm_changed"):
+		state.realm_changed.emit(info)
 
 # --- traces -------------------------------------------------------------------------
 
@@ -204,11 +443,11 @@ func mult(stat: String) -> float:
 # --- save / load --------------------------------------------------------------------
 
 func to_save() -> Dictionary:
-	return {"version": 1, "xp": xp, "tier": tier, "points": points, "ranks": ranks.duplicate(), "found": found.duplicate()}
+	return {"version": 2, "xp": xp, "tier": tier, "points": points, "ranks": ranks.duplicate(), "found": found.duplicate()}
 
 func from_save(d: Dictionary) -> void:
 	_ensure_data()
-	var max_t := int(data.get("max_tier", 15))
+	var max_t := max_tier()
 	var ppt := int(data.get("points_per_tier", 1))
 	var raw_xp: Variant = d.get("xp", 0)
 	xp = maxi(0, int(raw_xp)) if (raw_xp is int or raw_xp is float) and is_finite(float(raw_xp)) else 0
@@ -257,8 +496,11 @@ func _reset_transient() -> void:
 	_clot_left = 0.0
 	_clot_cd_left = 0.0
 	_last_light_cd_left = 0.0
+	_hurt_clock = 999.0
 	_counted_ids.clear()
 	_counted_uids.clear()
+	if is_instance_valid(breakthrough) and breakthrough.has_method("cancel"):
+		breakthrough.call("cancel")
 
 func _sidecar_path(state: Node, slot: String) -> String:
 	return str(state.save_path(slot)).get_basename() + SIDECAR_SUFFIX
@@ -301,9 +543,9 @@ func _load_sidecar(path: String) -> bool:
 func attach_world(world: Node3D) -> void:
 	if world == null or not is_instance_valid(world):
 		return
-	if _world == world:
+	if is_instance_valid(_world) and _world == world:
 		return
-	if _world != null:
+	if is_instance_valid(_world):
 		_detach_world()
 	_world = world
 	_counted_ids.clear()
@@ -322,8 +564,30 @@ func attach_world(world: Node3D) -> void:
 	if _player:
 		for e in get_tree().get_nodes_in_group("enemy"):
 			_hook_enemy(e)
+	_make_breakthrough(world)
+	_hurt_clock = 999.0
+
+func _make_breakthrough(world: Node3D) -> void:
+	var existing := world.get_node_or_null("Breakthrough")
+	if existing and existing.has_method("setup"):
+		breakthrough = existing
+	else:
+		var script: Script = load("res://scripts/gameplay/breakthrough.gd")
+		if script == null:
+			return
+		var node: Node = script.new()
+		if node == null:
+			return
+		node.name = "Breakthrough"
+		world.add_child(node)
+		if node.has_method("setup"):
+			node.call("setup", self, world)
+		breakthrough = node
 
 func _detach_world() -> void:
+	if is_instance_valid(breakthrough) and breakthrough.has_method("cancel"):
+		breakthrough.call("cancel")
+	breakthrough = null
 	if is_instance_valid(_combat) and _combat.has_signal("attack_hit") and _combat.attack_hit.is_connected(_on_attack_hit):
 		_combat.attack_hit.disconnect(_on_attack_hit)
 	_world = null
@@ -338,7 +602,7 @@ func _detach_world() -> void:
 	_ring_frame = -1
 
 func _on_world_exiting(world: Node3D) -> void:
-	if _world == world:
+	if is_instance_valid(_world) and _world == world:
 		_detach_world()
 
 func _on_node_added(node: Node) -> void:
@@ -395,7 +659,7 @@ func _on_quest_done(_id: String) -> void:
 # --- kills and triggers -------------------------------------------------------------
 
 func _on_enemy_died(enemy: Variant) -> void:
-	if not enemy is Node or not is_instance_valid(enemy):
+	if not is_instance_valid(enemy) or not enemy is Node:
 		return
 	var node := enemy as Node
 	var id := node.get_instance_id()
@@ -557,6 +821,7 @@ func _on_attack_hit(_kind: String, count: int) -> void:
 # --- vitals hook: damage taken, Last Light, Clotting --------------------------------
 
 func _on_hurt(amount: float, from: Vector3) -> void:
+	_hurt_clock = 0.0
 	var v := Game.vitals()
 	if v == null:
 		return
@@ -585,6 +850,7 @@ func _on_hurt(amount: float, from: Vector3) -> void:
 # --- per-frame: discovery timer, clotting regen -------------------------------------
 
 func _physics_process(delta: float) -> void:
+	_hurt_clock = minf(_hurt_clock + delta, 999.0)
 	if _clot_cd_left > 0.0:
 		_clot_cd_left = maxf(0.0, _clot_cd_left - delta)
 	if _last_light_cd_left > 0.0:

@@ -4,7 +4,7 @@
   "title": "Disciple of Cranecliff Pavilion",
   "site": "Tidewatch Terrace",
   "offset": [4.0, 2.5],
-  "look": {"tint": [0.86, 0.88, 0.92], "hat": "none", "prop": "staff"},
+  "look": {"tint": [0.86, 0.88, 0.92], "robe": [0.80, 0.85, 0.92], "accent": [0.30, 0.58, 0.78], "hat": "none", "hair": "topknot_pin", "prop": "staff", "prop_color": [0.62, 0.68, 0.76]},
   "start": [
     {"if": {"quest_active": "q_main_crane_wager"}, "node": "wager_watch"},
     {"if": {"quest_done": "q_main_crane_wager", "quest_not_started": "q_main_weirs"}, "node": "wager_done"},

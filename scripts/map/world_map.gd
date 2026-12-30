@@ -850,6 +850,20 @@ func _refresh_fog() -> void:
 static func marker_type(d: MapData, m: MapData.Mark) -> String:
 	return "waypoint" if (m == d.waypoint or m.id == "waypoint") else m.type
 
+## Glyph size multiplier for markers in data.extra: sense herbs are small so beasts, demons
+## and arrays stand out; the waypoint pin keeps the full size.
+static func extra_scale(type: String) -> float:
+	match type:
+		"sense_herb":
+			return 0.58
+		"sense_beast":
+			return 1.02
+		"sense_demon":
+			return 1.18
+		"sense_array":
+			return 0.92
+	return 1.2
+
 
 ## Everything inked on the sheet (redrawn while the map is open; the game is paused then).
 class WorldMapInk extends Control:
@@ -1097,7 +1111,7 @@ class WorldMapInk extends Control:
 			var w := MinimapMarksLive.at(m)
 			var at := map.world_to_sheet(w)
 			var t := WorldMap.marker_type(d, m)
-			var r := glyph_r * 1.2
+			var r := glyph_r * WorldMap.extra_scale(t)
 			_add_icon(at, r)
 			var is_wp := t == "waypoint"
 			var tl := _type_label(d, t)
@@ -1122,7 +1136,7 @@ class WorldMapInk extends Control:
 				_place_mark_label(m.type, MinimapMarksLive.at(m), _glyph_r * (1.2 if m.type == "quest" else 0.9), m.label)
 		for m in d.extra:
 			if m.label != "":
-				_place_mark_label(m.type, MinimapMarksLive.at(m), _glyph_r * 1.2, m.label)
+				_place_mark_label(m.type, MinimapMarksLive.at(m), _glyph_r * WorldMap.extra_scale(WorldMap.marker_type(d, m)), m.label)
 		# 7) site names
 		for m in d.places:
 			if m.type != "site" or m.label == "" or not d.is_explored(Vector3(m.pos.x, 0, m.pos.y)):
@@ -1441,7 +1455,8 @@ class WorldMapInk extends Control:
 		for m in d.dynamic:
 			_mark_glyph(m.type, MinimapMarksLive.at(m), glyph_r * (1.2 if m.type == "quest" else 0.9))
 		for m in d.extra:
-			_mark_glyph(WorldMap.marker_type(d, m), MinimapMarksLive.at(m), glyph_r * 1.2)
+			var t := WorldMap.marker_type(d, m)
+			_mark_glyph(t, MinimapMarksLive.at(m), glyph_r * WorldMap.extra_scale(t))
 		for i in _l_text.size():
 			if _l_kind[i] == K_MARK:
 				draw_string_outline(serif, _l_at[i], _l_text[i], HORIZONTAL_ALIGNMENT_LEFT, -1, _l_size[i], 5, Color(0.95, 0.92, 0.84, 0.88))
@@ -1494,10 +1509,13 @@ class WorldMapInk extends Control:
 		var d := map.data
 		var at := map.world_to_sheet(w)
 		var col := MapArt.color_of(d, type)
-		if type == "sense":
-			# a soft brushed jade stain under the temporary sense mark
-			draw_circle(at, r + 2.0, Color(0.27, 0.62, 0.52, 0.15))
-			draw_arc(at, r + 2.6, 0.0, TAU, 20, Color(0.20, 0.52, 0.44, 0.5), 1.0, true)
+		if MapData.is_sense_type(type):
+			# a soft brushed jade stain under the temporary sense mark (small herbs stay quiet)
+			if type == "sense_herb":
+				draw_circle(at, r + 0.8, Color(0.27, 0.62, 0.52, 0.10))
+			else:
+				draw_circle(at, r + 2.0, Color(0.27, 0.62, 0.52, 0.16))
+				draw_arc(at, r + 2.6, 0.0, TAU, 20, Color(0.20, 0.52, 0.44, 0.52), 1.0, true)
 		if type == "quest":
 			var p := fmod(_t * 0.8, 1.0)
 			draw_arc(at, r + 3.0 + p * 10.0, 0.0, TAU, 28, Color(col.darkened(0.3), 0.7 * (1.0 - p)), 2.0, true)

@@ -107,28 +107,28 @@
     {
       "id": "relay_platform",
       "kind": "relay",
-      "name": "Terrace Relay",
+      "name": "Terrace Spirit Beacon",
       "at": [5, 7],
       "xp_bonus": 25
     },
     {
       "id": "relay_north",
       "kind": "relay",
-      "name": "Mistsea Flats Relay",
+      "name": "Mistsea Flats Spirit Beacon",
       "at": [-14, 22],
       "xp_bonus": 25
     },
     {
       "id": "relay_east",
       "kind": "relay",
-      "name": "Outer Path Relay",
+      "name": "Outer Path Spirit Beacon",
       "at": [30, -30],
       "xp_bonus": 25
     },
     {
       "id": "relay_dead_line",
       "kind": "relay",
-      "name": "Dead Path Relay",
+      "name": "Dead Path Spirit Beacon",
       "at": [-44, 30],
       "xp_bonus": 25
     }

@@ -15,6 +15,12 @@ signal revealed
 signal markers_changed
 
 const MARKERS_PATH := "res://data/map_markers.json"
+const SENSE_TYPES := {
+	"sense_herb": ["Spirit Sense", "herb"],
+	"sense_beast": ["Spirit Sense", "beast"],
+	"sense_demon": ["Spirit Sense", "demon"],
+	"sense_array": ["Spirit Sense", "diamond"],
+}
 const LAYOUT_PATH := "res://data/map_layout.json"
 const LANDMARKS_PATH := "res://data/landmarks.json"
 const NAME_MAP_PATH := "res://data/name_map.json"
@@ -126,9 +132,13 @@ func _load_types() -> void:
 	info["region_names"] = data.get("region_names", [])
 	if not types.has("travel"):
 		types["travel"] = {"label": "Spirit Array", "glyph": "diamond", "color": Color("#8fe6d0"), "priority": 4}
-	# Spirit Sense ink marks (temporary, not a legend row, so the legend stays unchanged).
-	if not types.has("sense"):
-		types["sense"] = {"label": "Spirit Sense", "glyph": "drop", "color": Color("#6fe6bf"), "priority": 4}
+	# Spirit Sense ink marks (temporary, not legend rows, so the legend stays unchanged).
+	# All jade, but each kind keeps its own glyph so herbs, beasts, cultivators and arrays
+	# read apart on both maps.
+	for kind in SENSE_TYPES:
+		if not types.has(kind):
+			var pair: Array = SENSE_TYPES[kind]
+			types[kind] = {"label": "Spirit Sense", "glyph": str(pair[1]), "color": Color("#6fe6bf"), "priority": 4}
 
 func _load_places() -> void:
 	var nm_data = _json(NAME_MAP_PATH)
@@ -344,6 +354,22 @@ func enemy_shown(e: Node3D, from: Vector2) -> bool:
 static func is_elite(e: Node) -> bool:
 	var el = e.get("elite")
 	return el is Dictionary and not el.is_empty()
+
+## A temporary Spirit Sense ink mark type (sense_herb / sense_beast / sense_demon / sense_array).
+static func is_sense_type(type: String) -> bool:
+	return type.begins_with("sense_")
+
+## The sense mark type for a sensed target: pickup = herb, enemy = beast or demon (elite),
+## unattuned spirit array = the array glyph (diamond).
+static func sense_type_for(kind: int, elite := false) -> String:
+	match kind:
+		0:
+			return "sense_herb"
+		1:
+			return "sense_demon" if elite else "sense_beast"
+		2:
+			return "sense_array"
+	return "sense_herb"
 
 static func _xz(p: Vector3) -> Vector2:
 	return Vector2(p.x, p.z)

@@ -15,13 +15,17 @@ signal settings_changed
 signal saved(slot: String)
 signal loaded(slot: String)
 signal load_failed(slot: String, reason: String)
+signal slot_deleted(slot: String)
 signal quest_started(id: String)
 signal quest_updated(id: String)
 signal quest_done(id: String)
 signal caps_changed(caps: int)
 
 const FORMAT := "wasteland-save"
-const SAVE_VERSION := 2  # 2: quests and caps
+const SAVE_VERSION := 3  # 3: seen beasts and save card info (realm, location)
+const ALL_SLOTS := ["auto", "slot1", "slot2", "slot3", "quick"]
+const MANUAL_SLOTS := ["slot1", "slot2", "slot3"]
+const PROGRESS_SUFFIX := ".progress.json"
 const AUTOSAVE_EVERY := 90.0
 const SETTINGS_DEFAULTS := {"master": 1.0, "sfx": 1.0, "music": 0.8, "ambience": 0.9, "ui": 1.0, "mouse_sensitivity": 1.0, "fov": 50.0}
 const SETTINGS_RANGES := {"master": [0.0, 1.0], "sfx": [0.0, 1.0], "music": [0.0, 1.0], "ambience": [0.0, 1.0], "ui": [0.0, 1.0], "mouse_sensitivity": [0.1, 5.0], "fov": [30.0, 110.0]}
@@ -39,6 +43,8 @@ var continue_on_start := true
 
 var killed: Array[String] = []
 var taken: Array[String] = []
+## enemy_id of every beast the player has met (filled by mark_seen; revealed in the Bestiary).
+var seen: Array[String] = []
 ## Loot stacks only partly taken: uid -> count left.
 var loot_counts: Dictionary = {}
 var settings: Dictionary = SETTINGS_DEFAULTS.duplicate()
@@ -61,6 +67,13 @@ var start_yaw := 0.0
 var _autosave_t := 0.0
 var _pending := {}  # what a load still has to put in the world: player, dropped, slot
 var _pending_note := ""
+
+static var _realms: Array = []
+static var _realms_loaded := false
+static var _ruin_names: Dictionary = {}
+static var _site_defs: Array = []
+static var _site_names: Dictionary = {}
+static var _places_loaded := false
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_PAUSABLE
@@ -249,12 +262,20 @@ func _on_enemy_died(enemy: Node) -> void:
 func read_note(note_id: String) -> void:
 	quests.read_note(note_id)
 
-## A new run: no quests, caps, taken loot or kills (the pack and vitals are the caller's).
+## Remembers a beast met in the wild. Called by Bestiary.track (also while the journal is
+## closed); the list is saved and read back with the run.
+func mark_seen(enemy_id: String) -> void:
+	var id := enemy_id.strip_edges()
+	if id != "" and not id in seen:
+		seen.append(id)
+
+## A new run: no quests, caps, taken loot, kills or seen beasts (the pack and vitals are the caller's).
 func reset_progress() -> void:
 	quests.reset()
 	caps = 0
 	taken.clear()
 	killed.clear()
+	seen.clear()
 	loot_counts = {}
 	game_time = 0.0
 
@@ -272,6 +293,169 @@ func save_path(slot: String) -> String:
 
 func has_save(slot: String) -> bool:
 	return FileAccess.file_exists(save_path(slot))
+
+## True when any of the save slots (auto, quick, slot1-3) has a file, damaged or not.
+func any_save() -> bool:
+	for slot in ALL_SLOTS:
+		if has_save(slot):
+			return true
+	return false
+
+## What a save card shows for `slot`: {slot, exists, status ("empty"|"ok"|"damaged"),
+## realm, location, play_time, saved_at, version}. A corrupt file is reported as damaged,
+## never moved and never an error.
+func slot_info(slot: String) -> Dictionary:
+	var info := {"slot": slot, "exists": false, "status": "empty", "realm": "", "location": "", "play_time": 0.0, "saved_at": "", "version": 0}
+	if not _slot_ok(slot):
+		return info
+	var path := save_path(slot)
+	if not FileAccess.file_exists(path):
+		return info
+	info.exists = true
+	info.status = "damaged"
+	var text := FileAccess.get_file_as_string(path)
+	if text == "":
+		return info
+	var json := JSON.new()
+	if json.parse(text) != OK:
+		return info
+	var data: Variant = json.data
+	if check_save(data) != "":
+		return info
+	var d: Dictionary = data
+	info.status = "ok"
+	info.version = int(d.get("version", 0))
+	for k in ["realm", "location", "saved_at"]:
+		var v: Variant = d.get(k, "")
+		info[k] = v if v is String else ""
+	if _num(d.get("game_time")):
+		info.play_time = float(d.game_time)
+	return info
+
+## Every slot in display order: autosave, the three manual slots, quicksave.
+func list_slots() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for slot in ALL_SLOTS:
+		out.append(slot_info(slot))
+	return out
+
+## The newest readable save (by saved_at, then file time), or "" when there is none.
+func newest_slot() -> String:
+	var best := ""
+	var best_at := ""
+	var best_mtime := -1
+	for slot in ALL_SLOTS:
+		var info := slot_info(slot)
+		if info.status != "ok":
+			continue
+		var at := str(info.saved_at)
+		var mtime := FileAccess.get_modified_time(save_path(slot))
+		if best == "" or at > best_at or (at == best_at and mtime > best_mtime):
+			best = slot
+			best_at = at
+			best_mtime = mtime
+	return best
+
+## Removes a slot's save (and its broken backup and progression sidecar). True if a file went.
+func delete_slot(slot: String) -> bool:
+	if not _slot_ok(slot):
+		return false
+	var path := save_path(slot)
+	var removed := false
+	for p in [path, path.get_basename() + ".broken.json", path.get_basename() + PROGRESS_SUFFIX]:
+		if FileAccess.file_exists(p) and DirAccess.remove_absolute(p) == OK:
+			removed = true
+	if removed:
+		slot_deleted.emit(slot)
+	return removed
+
+## The cultivator's realm from the progression tier and data/realms.json ("" when unknown).
+func realm_name() -> String:
+	if not _realms_loaded:
+		_realms_loaded = true
+		var f := FileAccess.open("res://data/realms.json", FileAccess.READ)
+		var parsed = JSON.parse_string(f.get_as_text()) if f else null
+		if parsed is Dictionary and parsed.get("realms") is Array:
+			_realms = parsed.realms
+	var prog := get_node_or_null("/root/Progression")
+	if prog == null or _realms.is_empty():
+		return ""
+	var tier := 1
+	var tv: Variant = prog.get("tier")
+	if _num(tv):
+		tier = maxi(1, int(tv))
+	var left := tier
+	for r in _realms:
+		if not r is Dictionary:
+			continue
+		var stages: Array = r.stages if r.get("stages") is Array else []
+		var n := maxi(1, stages.size())
+		if left <= n:
+			var nm := str(r.get("name", ""))
+			var stage: Variant = stages[left - 1] if left - 1 < stages.size() else null
+			return "%s · %s" % [nm, str(stage)] if stage is String and str(stage) != "" else nm
+		left -= n
+	var last: Variant = _realms.back()
+	return str(last.get("name", "")) if last is Dictionary else ""
+
+func _load_places() -> void:
+	if _places_loaded:
+		return
+	_places_loaded = true
+	var f := FileAccess.open("res://data/landmarks.json", FileAccess.READ)
+	var data = JSON.parse_string(f.get_as_text()) if f else null
+	if data is Dictionary:
+		if data.get("ruins") is Dictionary:
+			for id in data.ruins:
+				if data.ruins[id] is Dictionary:
+					_ruin_names[str(id)] = str(data.ruins[id].get("name", ""))
+		if data.get("sites") is Array:
+			for s in data.sites:
+				if s is Dictionary and str(s.get("name", "")) != "" and s.get("ruins") is Array:
+					_site_defs.append({"name": str(s.name), "ruins": s.ruins})
+	var nf := FileAccess.open("res://data/name_map.json", FileAccess.READ)
+	var nm = JSON.parse_string(nf.get_as_text()) if nf else null
+	if nm is Dictionary and nm.get("sites") is Dictionary:
+		for k in nm.sites:
+			_site_names[str(k)] = str(nm.sites[k])
+
+func _place_display(old_name: String) -> String:
+	return str(_site_names.get(old_name, old_name))
+
+## The nearest named site (within 20 m of its ruins) or ruin (within 32 m), "" otherwise.
+func location_name() -> String:
+	_load_places()
+	if world == null or player == null or not is_instance_valid(player):
+		return ""
+	var holder := world.get_node_or_null("Ruins")
+	if holder == null:
+		return ""
+	var where := {}
+	for body in holder.get_children():
+		if body is Node3D:
+			where[String(body.name)] = Vector2(body.global_position.x, body.global_position.z)
+	var p := Vector2(player.global_position.x, player.global_position.z)
+	var best_site := ""
+	var best_d := 20.0
+	for s in _site_defs:
+		var near := INF
+		for rid in s.ruins:
+			if where.has(str(rid)):
+				near = minf(near, p.distance_to(where[str(rid)]))
+		if near < best_d:
+			best_d = near
+			best_site = str(s.name)
+	if best_site != "":
+		return _place_display(best_site)
+	var best_ruin := ""
+	var best_rd := 32.0
+	for rid in _ruin_names:
+		if where.has(rid):
+			var d := p.distance_to(where[rid])
+			if d < best_rd:
+				best_rd = d
+				best_ruin = str(_ruin_names[rid])
+	return _place_display(best_ruin) if best_ruin != "" else ""
 
 ## Everything the run has changed, as plain JSON data.
 func snapshot() -> Dictionary:
@@ -307,6 +491,8 @@ func snapshot() -> Dictionary:
 		"version": SAVE_VERSION,
 		"saved_at": Time.get_datetime_string_from_system(true),
 		"game_time": game_time,
+		"realm": realm_name(),
+		"location": location_name(),
 		"player": where,
 		"vitals": {"health": v.health, "water": v.water, "food": v.food, "radiation": v.radiation},
 		"pack": pack,
@@ -315,6 +501,7 @@ func snapshot() -> Dictionary:
 		"loot_counts": counts,
 		"dropped": dropped,
 		"killed": killed.duplicate(),
+		"seen": seen.duplicate(),
 		"quests": quests.to_save(),
 		"caps": caps,
 	}
@@ -392,6 +579,7 @@ func _apply(d: Dictionary, slot: String) -> void:
 	v.changed.emit()
 	taken.assign(d.taken)
 	killed.assign(d.killed)
+	seen.assign(d.get("seen", []))
 	loot_counts = {}
 	for uid in d.loot_counts:
 		loot_counts[uid] = int(d.loot_counts[uid])
@@ -408,6 +596,11 @@ func _migrate(d: Dictionary) -> Dictionary:
 		d.quests = {"active": {}, "done": [], "read_notes": [], "radio_t": 0.0, "radio_started": 0}
 		d.caps = 0
 		d.version = 2
+	if int(d.version) < 3:  # 2 -> 3: seen beasts and the save card's realm/location
+		d.seen = []
+		d.realm = ""
+		d.location = ""
+		d.version = 3
 	return d
 
 ## "" when the data is a save this game can load, otherwise why not.
@@ -436,6 +629,15 @@ func check_save(d: Variant) -> String:
 			return q
 		if not _is_whole(d.get("caps")) or int(d.caps) < 0:
 			return "bad caps"
+	if int(d.version) >= 3:
+		if not d.get("seen") is Array:
+			return "'seen' must be an array"
+		for x in d.seen:
+			if not x is String or str(x) == "":
+				return "'seen' must hold enemy ids"
+		for k in ["realm", "location"]:
+			if d.has(k) and not d[k] is String:
+				return "'%s' must be a string" % k
 	if d.get("player") != null:
 		var p: Variant = d.player
 		if not p is Dictionary or not _vec3(p.get("position"), 500.0) or not _num(p.get("yaw")):
@@ -550,3 +752,13 @@ func _toast(text: String) -> void:
 	var hands := player.get_node_or_null("Interactor") if player else null
 	if hands and hands.has_method("show_toast"):
 		hands.call("show_toast", text)
+
+# --- cultivation realms forwarder (Progression) ---------------------------------------
+
+signal realm_changed(info: Dictionary)
+
+func realm_info() -> Dictionary:
+	var p := get_node_or_null("/root/Progression")
+	if p and p.has_method("realm_info"):
+		return p.call("realm_info")
+	return {}
