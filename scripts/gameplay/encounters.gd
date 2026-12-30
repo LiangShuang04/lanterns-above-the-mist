@@ -158,20 +158,25 @@ func _base_point(enc: Dictionary) -> Vector2:
 	var offset: Array = enc.get("offset", [0, 0])
 	return origin + Vector2(float(offset[0]), float(offset[1]))
 
+## A new-player encounter may ask for a nearer `safe_dist` (>= 0) so the first weak pack
+## stands just beyond the terrace; every other encounter keeps SAFE_START_RADIUS.
+func _safe_dist(enc: Dictionary) -> float:
+	return clampf(float(enc.get("safe_dist", SAFE_START_RADIUS)), 0.0, SAFE_START_RADIUS)
+
 func _resolve_point(enc: Dictionary, start: Vector2) -> Vector2:
 	var base := _base_point(enc)
 	var danger := int(enc.get("danger", 0))
-	return _free_spot(base, start, danger)
+	return _free_spot(base, start, danger, _safe_dist(enc))
 
-func _free_spot(base: Vector2, start: Vector2, min_danger: int) -> Vector2:
-	if _spot_ok(base, start, min_danger):
+func _free_spot(base: Vector2, start: Vector2, min_danger: int, safe_dist := SAFE_START_RADIUS) -> Vector2:
+	if _spot_ok(base, start, min_danger, safe_dist):
 		return base
 	var center := base
-	if base.distance_to(start) < SAFE_START_RADIUS + 0.5:
+	if base.distance_to(start) < safe_dist + 0.5:
 		var dir := base - start
 		dir = dir.normalized() if dir.length() > 0.05 else Vector2.RIGHT
-		center = start + dir * (SAFE_START_RADIUS + 0.5)
-		if _spot_ok(center, start, min_danger):
+		center = start + dir * (safe_dist + 0.5)
+		if _spot_ok(center, start, min_danger, safe_dist):
 			return center
 	for step in range(1, 41):
 		var radius := float(step) * 0.5
@@ -179,15 +184,26 @@ func _free_spot(base: Vector2, start: Vector2, min_danger: int) -> Vector2:
 		for k in 8:
 			var angle := phase + TAU * float(k) / 8.0
 			var c := center + Vector2(cos(angle), sin(angle)) * radius
-			if _spot_ok(c, start, min_danger):
+			if _spot_ok(c, start, min_danger, safe_dist):
 				return c
 	return center
 
-func _spot_ok(p: Vector2, start: Vector2, min_danger: int) -> bool:
-	if p.distance_to(start) < SAFE_START_RADIUS:
+func _spot_ok(p: Vector2, start: Vector2, min_danger: int, safe_dist := SAFE_START_RADIUS) -> bool:
+	if p.distance_to(start) < safe_dist:
 		return false
-	if not Spawner.valid_location(p, rects, start):
-		return false
+	if safe_dist >= SAFE_START_RADIUS:
+		if not Spawner.valid_location(p, rects, start):
+			return false
+	else:
+		if absf(p.x) > 57.5 or absf(p.y) > 57.5:
+			return false
+		for r in rects:
+			if r.grow(1.0).has_point(p):
+				return false
+		for kind in Dressing.spots:
+			for prop: Vector2 in Dressing.spots[kind]:
+				if p.distance_to(prop) < (3.4 if kind == "car" else 2.2):
+					return false
 	if min_danger > 0 and _ring_danger(p) < min_danger:
 		return false
 	return true
@@ -229,10 +245,10 @@ func _ground(p: Vector2) -> Vector3:
 		at.y = terrain.data.get_height(at) + 0.05
 	return at
 
-func _member_point(center: Vector2, index: int, start: Vector2, danger: int) -> Vector2:
+func _member_point(center: Vector2, index: int, start: Vector2, danger: int, safe_dist := SAFE_START_RADIUS) -> Vector2:
 	var angle := float(index) * 2.39996 + float(hash(str(center)) % 628) / 100.0
 	var radius := 1.8 + 0.5 * float(index % 2)
-	return _free_spot(center + Vector2(cos(angle), sin(angle)) * radius, start, danger)
+	return _free_spot(center + Vector2(cos(angle), sin(angle)) * radius, start, danger, safe_dist)
 
 # --- spawning --------------------------------------------------------------------
 
@@ -302,7 +318,7 @@ func _spawn_members(enc: Dictionary, center: Vector3, start: Vector2, hidden := 
 			index += 1
 			if def.is_empty() or _is_killed(uid):
 				continue
-			var p2 := _member_point(center2, index, start, danger)
+			var p2 := _member_point(center2, index, start, danger, _safe_dist(enc))
 			var at := _ground(p2)
 			if hidden:
 				at.y -= 1.5
@@ -322,7 +338,7 @@ func _spawn_camp(enc: Dictionary, start: Vector2, kind: String) -> void:
 	var center := _ground(center2)
 	var cache_def: Dictionary = enc.get("cache", {"tier": 1, "rolls": 3})
 	var cache_offset := Vector2(2.0, 1.2).rotated(float(hash(id) % 628) / 100.0)
-	var cache2 := _free_spot(center2 + cache_offset, start, danger)
+	var cache2 := _free_spot(center2 + cache_offset, start, danger, _safe_dist(enc))
 	var cache := SalvageCache.new()
 	cache.cache_id = id
 	cache.tier = int(cache_def.get("tier", 1))
@@ -397,7 +413,7 @@ func _spawn_patrol(enc: Dictionary, start: Vector2) -> void:
 	var route: Array = []
 	for wp in enc.get("route", []):
 		var base := Vector2(float(wp[0]), float(wp[1]))
-		route.append(_ground(_free_spot(base, start, danger)))
+		route.append(_ground(_free_spot(base, start, danger, _safe_dist(enc))))
 	if route.is_empty():
 		return
 	var first: Vector3 = route[0]
