@@ -149,7 +149,12 @@ func land_attack(kind: String) -> void:
 		if not CombatDamage.clear_line(player, enemy.global_position + Vector3.UP * 0.5, enemy):
 			continue
 		swing_hits[enemy.get_instance_id()] = true
-		enemy.take_hit(amount, player.global_position, offset.normalized() * float(attack_move.knockback) * force_mult)
+		var contact: Vector3 = enemy.global_position + Vector3.UP * 0.8 - offset.normalized() * 0.25
+		var impulse_force: Vector3 = offset.normalized() * float(attack_move.knockback) * force_mult
+		if takes_hit_point(enemy):
+			enemy.take_hit(amount, player.global_position, impulse_force, contact)
+		else:
+			enemy.take_hit(amount, player.global_position, impulse_force)
 		var hit_stop := stop
 		if kind == "heavy":
 			hit_stop = maxf(hit_stop, HITSTOP_HEAVY)
@@ -158,7 +163,6 @@ func land_attack(kind: String) -> void:
 		enemy.hit_pause = maxf(float(enemy.hit_pause), hit_stop)
 		swing_stop = maxf(swing_stop, hit_stop)
 		Game.sfx(str(moveset.hit_sound), enemy.global_position)
-		var contact: Vector3 = enemy.global_position + Vector3.UP * 0.8 - offset.normalized() * 0.25
 		hit_landed.emit(enemy, contact, str(moveset.hit_sound))
 		hits += 1
 	if hits > 0 and swing_stop > 0:
@@ -182,6 +186,12 @@ func _exit_tree() -> void:
 
 func is_attack_active() -> bool:
 	return not active_kind.is_empty()
+
+static func takes_hit_point(enemy: Node) -> bool:
+	for method in enemy.get_method_list():
+		if str(method.get("name", "")) == "take_hit":
+			return (method.get("args", []) as Array).size() >= 4
+	return false
 
 func mouse_captured() -> bool:
 	return Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
