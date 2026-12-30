@@ -73,6 +73,8 @@ func setup(d: MapData, terrain_tex: Texture2D) -> void:
 	ink.mouse_default_cursor_shape = Control.CURSOR_DRAG
 	ink.gui_input.connect(_on_gui_input)
 	sheet.add_child(ink)
+	data.markers_changed.connect(ink.invalidate_labels)
+	data.revealed.connect(ink.invalidate_labels)
 	_build_title()
 	_build_legend()
 	hint = Label.new()
@@ -242,6 +244,15 @@ func base_ppm() -> float:
 func ppm() -> float:
 	return base_ppm() * zoom
 
+## Screen rects of the labels drawn on the last redraw (skipped labels are excluded).
+func placed_label_rects() -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	if ink == null:
+		return out
+	ink._ensure_placement()
+	out.assign(ink._l_rect)
+	return out
+
 func world_to_sheet(w: Vector2) -> Vector2:
 	return sheet.size * 0.5 + (w - center) * ppm()
 
@@ -319,21 +330,170 @@ func _refresh_fog() -> void:
 
 ## Everything inked on the sheet (redrawn while the map is open; the game is paused then).
 class WorldMapInk extends Control:
+	const K_REGION := 0
+	const K_SITE := 1
+	const K_NOTE := 2
+	const K_RUIN := 3
+	const K_MARK := 4
+
 	var map: WorldMap
 	var _t := 0.0
+	# Cached label placement: rebuilt only when the view or the marker list changes.
+	var _place_valid := false
+	var _sig_zoom := -1.0
+	var _sig_center := Vector2.INF
+	var _sig_size := Vector2.ZERO
+	var _sig_grave := Vector2.INF
+	var _glyph_r := 6.0
+	var _rsize := 20
+	var labels_placed := 0
+	var labels_skipped := 0
+	var _l_text := PackedStringArray()
+	var _l_at := PackedVector2Array()
+	var _l_rect: Array[Rect2] = []
+	var _l_size := PackedInt32Array()
+	var _l_kind := PackedInt32Array()
+	var _l_tilt := PackedFloat32Array()
+	var _l_col: Array[Color] = []
+	var _f_text := PackedStringArray()
+	var _f_at := PackedVector2Array()
+
+	func invalidate_labels() -> void:
+		_place_valid = false
+
+	func _ensure_placement() -> void:
+		var d := map.data
+		if d == null or map.sheet == null:
+			return
+		var g := d.grave()
+		if _place_valid and _sig_zoom == map.zoom and _sig_center == map.center and _sig_size == map.sheet.size and _sig_grave == g:
+			return
+		_place_valid = true
+		_sig_zoom = map.zoom
+		_sig_center = map.center
+		_sig_size = map.sheet.size
+		_sig_grave = g
+		_build_placement()
+
+	func _build_placement() -> void:
+		var d := map.data
+		var ppm := map.ppm()
+		_glyph_r = clampf(3.0 + ppm * 0.6, 5.0, 10.0)
+		_rsize = int(clampf(14.0 + map.zoom * 4.0, 16.0, 30.0))
+		_l_text.clear()
+		_l_at.clear()
+		_l_rect.clear()
+		_l_size.clear()
+		_l_kind.clear()
+		_l_tilt.clear()
+		_l_col.clear()
+		_f_text.clear()
+		_f_at.clear()
+		labels_placed = 0
+		labels_skipped = 0
+		var serif := MapArt.serif()
+		var hand := MapArt.hand()
+		var caps := MapArt.caps()
+		# 1) quest, waypoint and death labels
+		var grave := d.grave()
+		if grave != Vector2.INF:
+			_place_mark_label("death", grave, _glyph_r, str(d.types.get("death", {}).get("label", "Grave")))
+		for m in d.dynamic:
+			if m.label != "":
+				_place_mark_label(m.type, MinimapMarksLive.at(m), _glyph_r * (1.2 if m.type == "quest" else 0.9), m.label)
+		for m in d.extra:
+			if m.label != "":
+				_place_mark_label(m.type, MinimapMarksLive.at(m), _glyph_r * 1.2, m.label)
+		# 2) site names
+		for m in d.places:
+			if m.type != "site" or m.label == "" or not d.is_explored(Vector3(m.pos.x, 0, m.pos.y)):
+				continue
+			var at := map.world_to_sheet(m.pos)
+			var w := serif.get_string_size(m.label, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+			_place(serif, m.label, 15, at, at + Vector2(-w * 0.5, -_glyph_r - 8.0), MapArt.INK, 0.0, K_SITE, _glyph_r + 8.0, false)
+		# 3) region names
+		for r in d.regions:
+			if r.label == "":
+				continue
+			var at := map.world_to_sheet(r.pos)
+			var w := caps.get_string_size(r.label, HORIZONTAL_ALIGNMENT_LEFT, -1, _rsize).x
+			_place(caps, r.label, _rsize, at, at - Vector2(w * 0.5, 0.0), Color(MapArt.INK, 0.32), 0.0, K_REGION, 6.0, true)
+		# 4) notes
+		for n in d.notes:
+			if n.label == "" or not d.is_explored(Vector3(n.pos.x, 0, n.pos.y)):
+				continue
+			var at := map.world_to_sheet(n.pos)
+			var tilt := (posmod(hash(n.label), 7) - 3) * 0.018
+			_place(hand, n.label, 13, at, at, Color(MapArt.RED_INK, 0.85), tilt, K_NOTE, 6.0, false)
+		# 5) ruin names
+		if map.zoom >= 2.6:
+			for i in d.ruins.size():
+				if d.ruin_names[i] == "":
+					continue
+				var rr: Rect2 = d.ruins[i]
+				if not d.is_explored(Vector3(rr.get_center().x, 0, rr.get_center().y)):
+					continue
+				var a := map.world_to_sheet(rr.position)
+				_place(serif, d.ruin_names[i], 11, a, a + Vector2(0, -4), Color(MapArt.INK, 0.7), 0.0, K_RUIN, 6.0, false)
+
+	func _place_mark_label(type: String, w: Vector2, r: float, label: String) -> void:
+		if label == "":
+			return
+		var at := map.world_to_sheet(w)
+		_place(MapArt.serif(), label, 13, at, at + Vector2(r + 5.0, 5.0), MapArt.INK, 0.0, K_MARK, r + 5.0, false)
+
+	func _place(f: Font, text: String, fsize: int, anchor: Vector2, base: Vector2, col: Color, tilt: float, kind: int, gap: float, faint_allowed: bool) -> void:
+		var sz := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize)
+		var asc := f.get_ascent(fsize)
+		var desc := f.get_descent(fsize)
+		var w := sz.x
+		var h := asc + desc
+		for alt in 4:
+			var p := base
+			if alt == 1:
+				p = Vector2(anchor.x - w * 0.5, anchor.y - gap - desc)
+			elif alt == 2:
+				p = Vector2(anchor.x - w * 0.5, anchor.y + gap + asc)
+			elif alt == 3:
+				p = Vector2(anchor.x + gap, anchor.y + (asc - desc) * 0.5)
+			var rect := Rect2(p.x, p.y - asc, w, h)
+			if not _collides(rect):
+				_l_text.append(text)
+				_l_at.append(p)
+				_l_rect.append(rect)
+				_l_size.append(fsize)
+				_l_kind.append(kind)
+				_l_tilt.append(tilt)
+				_l_col.append(col)
+				labels_placed += 1
+				return
+		labels_skipped += 1
+		if faint_allowed:
+			_f_text.append(text)
+			_f_at.append(base)
+
+	func _collides(rect: Rect2) -> bool:
+		var probe := rect.grow(3.0)
+		for r in _l_rect:
+			if probe.intersects(r):
+				return true
+		return false
 
 	func _draw() -> void:
 		var d := map.data
 		var ppm := map.ppm()
 		_t = fmod(Time.get_ticks_msec() / 1000.0, 1000.0)
-		var glyph_r := clampf(3.0 + ppm * 0.6, 5.0, 10.0)
-		# region names: wide spaced capitals, faint, under everything else
+		_ensure_placement()
+		var glyph_r := _glyph_r
 		var caps := MapArt.caps()
-		var rsize := int(clampf(14.0 + map.zoom * 4.0, 16.0, 30.0))
-		for r in d.regions:
-			var at := map.world_to_sheet(r.pos)
-			var w := caps.get_string_size(r.label, HORIZONTAL_ALIGNMENT_LEFT, -1, rsize).x
-			draw_string(caps, at - Vector2(w * 0.5, 0), r.label, HORIZONTAL_ALIGNMENT_LEFT, -1, rsize, Color(MapArt.INK, 0.32))
+		var serif := MapArt.serif()
+		var hand := MapArt.hand()
+		# region names: wide spaced capitals, faint, under everything else
+		for i in _l_text.size():
+			if _l_kind[i] == K_REGION:
+				draw_string(caps, _l_at[i], _l_text[i], HORIZONTAL_ALIGNMENT_LEFT, -1, _l_size[i], _l_col[i])
+		for i in _f_text.size():
+			draw_string(caps, _f_at[i], _f_text[i], HORIZONTAL_ALIGNMENT_LEFT, -1, _rsize, Color(MapArt.INK, 0.12))
 		# ruins, inked solid where explored
 		var ruin_col := Color(0.28, 0.21, 0.14, 0.88)
 		for i in d.ruins.size():
@@ -344,32 +504,31 @@ class WorldMapInk extends Control:
 			var rect := Rect2(a, r.size * ppm)
 			draw_rect(rect.grow(1.0), Color(0.95, 0.9, 0.78, 0.5))
 			draw_rect(rect, ruin_col)
-			if map.zoom >= 2.6 and d.ruin_names[i] != "":
-				draw_string(MapArt.serif(), a + Vector2(0, -4), d.ruin_names[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(MapArt.INK, 0.7))
+		for i in _l_text.size():
+			if _l_kind[i] == K_RUIN:
+				draw_string(serif, _l_at[i], _l_text[i], HORIZONTAL_ALIGNMENT_LEFT, -1, _l_size[i], _l_col[i])
 		# notes in the margin of the places they talk about
-		var hand := MapArt.hand()
 		for n in d.notes:
 			if not d.is_explored(Vector3(n.pos.x, 0, n.pos.y)):
 				continue
 			var at := map.world_to_sheet(n.pos)
-			var tilt := (posmod(hash(n.label), 7) - 3) * 0.018
 			MapArt.draw_glyph(self, "diamond", at + Vector2(-8, -5), 3.0, MapArt.color_of(d, "note"), Color(MapArt.RED_INK, 0.8), 1.0)
-			draw_set_transform(at, tilt)
-			draw_string(hand, Vector2.ZERO, n.label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(MapArt.RED_INK, 0.85))
-			draw_set_transform(Vector2.ZERO)
+		for i in _l_text.size():
+			if _l_kind[i] == K_NOTE:
+				draw_set_transform(_l_at[i], _l_tilt[i])
+				draw_string(hand, Vector2.ZERO, _l_text[i], HORIZONTAL_ALIGNMENT_LEFT, -1, _l_size[i], _l_col[i])
+		draw_set_transform(Vector2.ZERO)
 		# wrecks and barrels, then sites with their names
-		var serif := MapArt.serif()
 		for m in d.places:
 			if not d.is_explored(Vector3(m.pos.x, 0, m.pos.y)):
 				continue
 			var at := map.world_to_sheet(m.pos)
 			var col := MapArt.color_of(d, m.type).darkened(0.25)
 			MapArt.draw_glyph(self, MapArt.glyph_of(d, m.type), at, glyph_r * (1.15 if m.type == "site" else 0.8), col, MapArt.OUTLINE, 1.3)
-			if m.type == "site":
-				var w := serif.get_string_size(m.label, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
-				var p := at + Vector2(-w * 0.5, -glyph_r - 8.0)
-				draw_string_outline(serif, p, m.label, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 5, Color(0.93, 0.88, 0.76, 0.85))
-				draw_string(serif, p, m.label, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, MapArt.INK)
+		for i in _l_text.size():
+			if _l_kind[i] == K_SITE:
+				draw_string_outline(serif, _l_at[i], _l_text[i], HORIZONTAL_ALIGNMENT_LEFT, -1, _l_size[i], 5, Color(0.93, 0.88, 0.76, 0.85))
+				draw_string(serif, _l_at[i], _l_text[i], HORIZONTAL_ALIGNMENT_LEFT, -1, _l_size[i], _l_col[i])
 		# what the player can see now: loot and enemies near, enemies on the hunt
 		var me := map.data.player
 		var me_xz := Vector2(me.global_position.x, me.global_position.z) if is_instance_valid(me) else Vector2.ZERO
@@ -383,11 +542,15 @@ class WorldMapInk extends Control:
 		# the grave, backend markers, quest targets and the waypoint: always
 		var grave := d.grave()
 		if grave != Vector2.INF:
-			_labelled("death", grave, glyph_r, str(d.types.get("death", {}).get("label", "Grave")))
+			_mark_glyph("death", grave, glyph_r)
 		for m in d.dynamic:
-			_labelled(m.type, MinimapMarksLive.at(m), glyph_r * (1.2 if m.type == "quest" else 0.9), m.label)
+			_mark_glyph(m.type, MinimapMarksLive.at(m), glyph_r * (1.2 if m.type == "quest" else 0.9))
 		for m in d.extra:
-			_labelled(m.type, MinimapMarksLive.at(m), glyph_r * 1.2, m.label)
+			_mark_glyph(m.type, MinimapMarksLive.at(m), glyph_r * 1.2)
+		for i in _l_text.size():
+			if _l_kind[i] == K_MARK:
+				draw_string_outline(serif, _l_at[i], _l_text[i], HORIZONTAL_ALIGNMENT_LEFT, -1, _l_size[i], 5, Color(0.93, 0.88, 0.76, 0.85))
+				draw_string(serif, _l_at[i], _l_text[i], HORIZONTAL_ALIGNMENT_LEFT, -1, _l_size[i], _l_col[i])
 		# the player: view cone and arrow
 		if is_instance_valid(me):
 			var at := map.world_to_sheet(me_xz)
@@ -410,7 +573,7 @@ class WorldMapInk extends Control:
 		_draw_rose()
 		_draw_scale(ppm)
 
-	func _labelled(type: String, w: Vector2, r: float, label: String) -> void:
+	func _mark_glyph(type: String, w: Vector2, r: float) -> void:
 		var d := map.data
 		var at := map.world_to_sheet(w)
 		var col := MapArt.color_of(d, type)
@@ -418,10 +581,6 @@ class WorldMapInk extends Control:
 			var p := fmod(_t * 0.8, 1.0)
 			draw_arc(at, r + 3.0 + p * 10.0, 0.0, TAU, 28, Color(col.darkened(0.3), 0.7 * (1.0 - p)), 2.0, true)
 		MapArt.draw_glyph(self, MapArt.glyph_of(d, type), at, r, col, MapArt.OUTLINE, 1.5)
-		if label != "":
-			var f := MapArt.serif()
-			draw_string_outline(f, at + Vector2(r + 5, 5), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 5, Color(0.93, 0.88, 0.76, 0.85))
-			draw_string(f, at + Vector2(r + 5, 5), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, MapArt.INK)
 
 	## A compass rose in the lower-left corner.
 	func _draw_rose() -> void:
