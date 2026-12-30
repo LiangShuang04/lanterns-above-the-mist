@@ -34,9 +34,9 @@ Every delegated task must state:
 - Commit and merge only after the user has seen the result when they have asked to.
 
 ## Game design
-- **Theme:** post-apocalyptic + sci-fi (ruins, wasteland, scavenging, mutants, salvaged and failing high tech). All generated content must fit this tone.
+- **Theme:** an original cultivation (xianxia) world: cultivators rise through realms by gathering spirit energy, refining pills and comprehending techniques; misty mountains, sects, spirit beasts. All generated content must fit this tone. (Post-apocalyptic and sci-fi were dropped on 2026-12-31.)
 - **Originality:** everything is original: no names, characters, factions, designs, lore, music or layouts from existing games, films or books. Web-check existing ideas first and make ours clearly different.
-- **Combat:** real-time action in the world (hit and dodge, no separate battle screen). Free movement, not grid-stepped.
+- **Combat:** real-time action in the world (hit and dodge, no separate battle screen). Spells (techniques cast from spirit energy) are the main attacks, with sword arts as melee; no guns. Free movement, not grid-stepped.
 - **View:** 3D, third-person camera following behind the player.
 
 ## Stack
