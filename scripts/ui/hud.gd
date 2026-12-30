@@ -152,14 +152,32 @@ func _on_pack_toggled(open: bool) -> void:
 		radio_line.visible = not open
 		radio.get_child(0).visible = not open
 
+const HINT_MARGIN := 24.0
+var hint: Label
+
 ## The camera's control hint (Player/CameraRig/HUD/Hint) joins the scaled root, under the
-## compass, so it scales with the rest and does not run into the compass strip.
+## compass, wrapped inside the 1280×720 design area so it scales with the rest and never
+## runs off the side of a 720p window.
 func _adopt_hint() -> void:
-	var hint := get_parent().get_node_or_null("Player/CameraRig/HUD/Hint") as Label
+	hint = get_parent().get_node_or_null("Player/CameraRig/HUD/Hint") as Label
 	if hint == null:
 		return
 	hint.reparent(root, false)
-	hint.position = Vector2(24, 70)
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hint.clip_text = false
+	hint.grow_horizontal = Control.GROW_DIRECTION_END
+	hint.grow_vertical = Control.GROW_DIRECTION_END
+	root.resized.connect(_fit_hint)
+	_fit_hint()
+
+func _fit_hint() -> void:
+	if hint == null:
+		return
+	var w := maxf(1.0, root.size.x - HINT_MARGIN * 2.0)
+	hint.size = Vector2(w, hint.size.y)
+	hint.size = Vector2(w, hint.get_minimum_size().y)
+	hint.position = Vector2(HINT_MARGIN, 70)
 
 func _build_vignette() -> void:
 	vignette = ColorRect.new()
