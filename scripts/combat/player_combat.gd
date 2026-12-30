@@ -187,11 +187,20 @@ func _exit_tree() -> void:
 func is_attack_active() -> bool:
 	return not active_kind.is_empty()
 
+static var _hit_point_cache := {}
+
 static func takes_hit_point(enemy: Node) -> bool:
+	var script := enemy.get_script() as Script
+	if script != null and _hit_point_cache.has(script):
+		return bool(_hit_point_cache[script])
+	var supported := false
 	for method in enemy.get_method_list():
 		if str(method.get("name", "")) == "take_hit":
-			return (method.get("args", []) as Array).size() >= 4
-	return false
+			supported = (method.get("args", []) as Array).size() >= 4
+			break
+	if script != null:
+		_hit_point_cache[script] = supported
+	return supported
 
 func mouse_captured() -> bool:
 	return Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
