@@ -122,7 +122,8 @@ static func hit_spark(parent: Node3D, point: Vector3, on_weak_point: bool) -> No
 		root.position = point
 	var tint := MOLTEN if on_weak_point else Color(1.0, 0.72, 0.35)
 	_burst(root, Vector3.ZERO, 36 if on_weak_point else 14, 0.45, _spark_mat(7.0 if on_weak_point else 4.0, tint), _spark_mesh(tint))
-	_burst(root, Vector3.ZERO, 10 if on_weak_point else 0, 0.5, _dust_mat(0.6), _puff_mesh(DUST))
+	if on_weak_point:
+		_burst(root, Vector3.ZERO, 10, 0.5, _dust_mat(0.6), _puff_mesh(DUST))
 	var light := OmniLight3D.new()
 	light.light_color = tint
 	light.omni_range = 3.8 if on_weak_point else 2.2

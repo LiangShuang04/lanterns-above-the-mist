@@ -1,0 +1,81 @@
+{
+  "id": "cinderbill",
+  "name": "Cinderbill",
+  "faction": "beast",
+  "tier": 1,
+  "behaviour": "ambusher",
+  "element": "fire",
+  "weakness": "water",
+  "quirk": "ambush",
+  "description": "A huge carrion spirit vulture of the ruined sect gate-towers, its ragged ash-gray wings drooping like a burned cloak as it watches the mist below. When prey crosses beneath its crag it stoops in a searing dive, then stands hunched and panting while the coal of its crop rekindles.",
+  "health": 60,
+  "damage": 8,
+  "move_speed": 9.0,
+  "sight_range": 26,
+  "attack_range": 6.0,
+  "attack_cooldown": 2.0,
+  "windup": 0.9,
+  "pack_size": [1, 2],
+  "spawn": {
+    "groups": 2,
+    "where": ["ruin", "open"]
+  },
+  "body": {
+    "build": "cinderbill",
+    "height": 1.3,
+    "color": "#6b6763",
+    "accent": "#ff6a1a",
+    "features": [
+      "broad ragged wings half-spread and drooping like a burned cloak, over 3 m across",
+      "fingered primaries with ember cracks glowing along the feather tips",
+      "bald wrinkled head sunk low in front of the shoulders on a short S-neck",
+      "thick ash ruff at the neck base",
+      "heavy hooked beak with a curved ember-glowing horn on top",
+      "short thick scaled legs with big hooked talons",
+      "the banked coal of its crop hanging bare under the breast"
+    ]
+  },
+  "loot": [
+    {"id": "charred_radroach_jerky", "chance": 0.5, "count": [1, 2]},
+    {"id": "scavenger_cloth_bundle", "chance": 0.3, "count": [1, 2]},
+    {"id": "amber_glow_tea", "chance": 0.25, "count": [1, 1]}
+  ],
+  "weak_point": {
+    "part": "weak_point",
+    "multiplier": 2.2,
+    "exposed": "after:dive"
+  },
+  "attacks": [
+    {
+      "name": "dive",
+      "windup": 0.9,
+      "active": 0.3,
+      "recover": 0.7,
+      "damage": 14,
+      "range": 6.0,
+      "telegraph": "The crop coal flares under its breast, the neck levels and the folded wings crack half open with a dry roar; a line of embers streaks across the ground to where the stoop will land, and the whole bird tilts forward off its perch.",
+      "counter": "The streak of embers marks the landing line: sidestep it or break cover behind a ruin wall as the shadow sweeps over, then punish the panting recovery, when the glowing crop hangs wide and unguarded."
+    },
+    {
+      "name": "rake",
+      "windup": 0.4,
+      "active": 0.15,
+      "recover": 0.5,
+      "damage": 8,
+      "range": 1.7,
+      "telegraph": "It rears its bald head back until the down collar bristles, the hooked beak opens with a horn click, and both eyes catch the light before the neck snaps forward in a raking slash.",
+      "counter": "A short, straight slash: step inside its arc as the beak snaps and strike the breast, where the rearing head leaves the crop coal exposed for a breath."
+    },
+    {
+      "name": "gust",
+      "windup": 0.7,
+      "active": 0.3,
+      "recover": 0.6,
+      "damage": 5,
+      "range": 3.0,
+      "telegraph": "Both folded wings snap wide with a paper-rustle hiss, dragging a whirl of hot ash and stray embers off the mantle that it hurls forward in a scorched gust.",
+      "counter": "The gust burns but barely: dodge through the ash cloud or weather it behind stone, then close on the wide-held wings, which leave the hanging coal open from every side."
+    }
+  ],
+  "death_fx": "cinderbill"
+}
