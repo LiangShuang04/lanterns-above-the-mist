@@ -39,6 +39,7 @@ func _ready() -> void:
 	var layout := _layout_ruins()
 	Dressing.sand_drifts(terrain, ruin_rects)
 	Dressing.paint_ground(terrain, ruin_rects)
+	GroundPaint.paint(terrain, ruin_rects)
 	terrain.data.update_maps()
 	# ClassDB: FULL_GAME=3, full collision in-game (not the editor-only mode).
 	terrain.collision_mode = Terrain3DCollision.FULL_GAME
@@ -77,29 +78,52 @@ func _ground_height(x: float, z: float) -> float:
 	return (dunes + ripples) * edge
 
 func _terrain_textures() -> void:
-	var layers := [["coast_sand_01", 3.0, Color(0.93, 0.86, 0.76)], ["dry_ground_rocks", 3.0, Color(0.95, 0.88, 0.80)]]
-	if not ResourceLoader.exists(TEX % [layers[0][0], layers[0][0] + "_alb_h.png"]):
-		push_warning("Ground scans missing, run tools/fetch_assets.py; using plain sand")
-		var sand := Terrain3DTextureAsset.new()
-		sand.name = "Dusty sand"
-		sand.albedo_color = Color(0.61, 0.50, 0.35)
-		sand.albedo_texture = _plain_texture()
-		terrain.assets.set_texture_asset(0, sand)
-		return
-	for i in layers.size():
-		var slug: String = layers[i][0]
+	var layers := [
+		["forest floor", "forrest_ground_01", 4.0, Color(0.78, 0.88, 0.76), "coast_sand_01"],
+		["rocky", "rock_face_03", 4.0, Color(0.86, 0.94, 1.00), "dry_ground_rocks"],
+		["grass", "leafy_grass", 3.0, Color(0.74, 0.88, 0.74), ""],
+		["mud", "brown_mud_leaves_01", 3.0, Color(1.04, 1.02, 0.98), ""],
+		["paving", "monastery_stone_floor", 3.0, Color(1.00, 1.05, 1.08), ""],
+	]
+	var missing: PackedStringArray = []
+	var slot := 0
+	for l in layers:
+		var slug: String = l[1]
+		var fallback: String = l[4]
+		var alb := TEX % [slug, slug + "_alb_h.png"]
+		var nrm := TEX % [slug, slug + "_nrm_r.png"]
+		if not (ResourceLoader.exists(alb) and ResourceLoader.exists(nrm)) and fallback != "":
+			var fb_alb := TEX % [fallback, fallback + "_alb_h.png"]
+			var fb_nrm := TEX % [fallback, fallback + "_nrm_r.png"]
+			if ResourceLoader.exists(fb_alb) and ResourceLoader.exists(fb_nrm):
+				slug = fallback
+				alb = fb_alb
+				nrm = fb_nrm
+		if not (ResourceLoader.exists(alb) and ResourceLoader.exists(nrm)):
+			missing.append(l[1])
+			continue
 		var t := Terrain3DTextureAsset.new()
-		t.name = slug
-		t.albedo_texture = _runtime_texture(TEX % [slug, slug + "_alb_h.png"])
-		t.normal_texture = _runtime_texture(TEX % [slug, slug + "_nrm_r.png"])
-		t.albedo_color = layers[i][2]
-		t.uv_scale = 1.0 / layers[i][1]
+		t.name = l[0]
+		t.albedo_texture = _runtime_texture(alb)
+		t.normal_texture = _runtime_texture(nrm)
+		t.albedo_color = l[3]
+		t.uv_scale = 1.0 / l[2]
 		t.roughness = 0.0
 		t.detiling_rotation = 0.3
 		t.detiling_shift = 0.3
-		terrain.assets.set_texture_asset(i, t)
+		terrain.assets.set_texture_asset(slot, t)
+		slot += 1
+	if missing.size() > 0:
+		push_warning("Ground scans missing for %s, run tools/fetch_assets.py; skipping those layers" % ", ".join(missing))
+	if slot == 0:
+		var sand := Terrain3DTextureAsset.new()
+		sand.name = "forest floor"
+		sand.albedo_color = Color(0.61, 0.50, 0.35)
+		sand.albedo_texture = _plain_texture()
+		terrain.assets.set_texture_asset(0, sand)
 	terrain.material.macro_variation_enabled = true
 	terrain.material.world_background = Terrain3DMaterial.FLAT
+	terrain.material.set_shader_param("blend_sharpness", 0.85)
 
 # Terrain3D wants every layer in one format with mipmaps; imported PNGs may differ, so rebuild.
 func _runtime_texture(path: String) -> ImageTexture:
