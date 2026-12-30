@@ -37,6 +37,14 @@ func take_hit(damage: float, _from: Vector3, _impulse: Vector3 = Vector3.ZERO) -
 		died.emit(self)
 """
 
+const FAKE_MEDITATOR := """extends Node3D
+var state := "idle"
+var invulnerable := false
+var med_calls: Array = []
+func set_meditating(on: bool) -> void:
+	med_calls.append(on)
+"""
+
 func _initialize() -> void:
 	call_deferred("_run")
 	create_timer(120.0).timeout.connect(func():
@@ -93,11 +101,15 @@ func _run() -> void:
 	gs = root.get_node("GameState")
 	var vitals := root.get_node("Vitals")
 	var inv := root.get_node("Inventory")
-	var events := {"xp": [], "tier": [], "fired": [], "traces": 0}
+	var events := {"xp": [], "tier": [], "fired": [], "traces": 0, "bstart": 0, "bend": [], "realm": [], "gs_realm": []}
 	prog.xp_gained.connect(func(amount, source, at): events.xp.append([amount, source, at]))
 	prog.tier_up.connect(func(t, p): events.tier.append([t, p]))
 	prog.trace_fired.connect(func(id, at): events.fired.append([id, at]))
 	prog.traces_changed.connect(func(): events.traces += 1)
+	prog.breakthrough_started.connect(func(): events.bstart += 1)
+	prog.breakthrough_ended.connect(func(ok): events.bend.append(ok))
+	prog.realm_changed.connect(func(info): events.realm.append(info))
+	gs.realm_changed.connect(func(info): events.gs_realm.append(info))
 	check(Gameplay.progression() == prog, "Gameplay.progression() finds the autoload")
 
 	# --- pure progression -----------------------------------------------------------
@@ -108,9 +120,12 @@ func _run() -> void:
 	var circuits := {}
 	for t in all_traces:
 		circuits[t.get("circuit", "")] = true
-	check(all_traces.size() == 12 and circuits.has("arc") and circuits.has("scrounge") and circuits.has("marrow"), "all_traces: 12 traces in 3 circuits")
+	check(all_traces.size() == 12 and circuits.has("arc") and circuits.has("scrounge") and circuits.has("marrow"), "all_traces: 12 insights in 3 schools")
 	var lw: Dictionary = prog.trace("live_wire")
-	check(lw.get("circuit", "") == "arc" and lw.get("name", "") == "Live Wire", "trace(live_wire) carries its circuit")
+	var first_circuit: Dictionary = prog.data.get("circuits", [])[0]
+	var first_trace: Dictionary = first_circuit.get("traces", [])[0]
+	check(lw.get("circuit", "") == "arc" and lw.get("name", "") == first_trace.get("name", ""), "trace(live_wire) carries its school and the data file's name (%s)" % lw.get("name", ""))
+	check(prog.data.get("realms", []).size() == 9 and prog.max_tier() == 27, "realms: %d realms x %d stages = max tier %d" % [prog.data.get("realms", []).size(), 3, prog.max_tier()])
 
 	# tier up heals: health 50 -> 80
 	prog.reset()
@@ -121,6 +136,9 @@ func _run() -> void:
 	check(added == 100 and prog.tier == 2 and prog.points == 1, "add_xp(100) reaches tier 2 with 1 point (tier %d, points %d)" % [prog.tier, prog.points])
 	check(is_equal_approx(vitals.health, 80.0), "tier_up heals 30 (health %.1f)" % vitals.health)
 	check(events.tier.size() == 1 and events.tier[0][0] == 2 and events.tier[0][1] == 1, "tier_up emitted once with (2, 1): %s" % str(events.tier))
+	var ri0: Dictionary = prog.realm_info()
+	check(ri0.get("realm") == 1 and ri0.get("stage") == 2 and ri0.get("name") == str(prog.data.get("realms", [])[0].get("name", "")) and not bool(ri0.get("ready_to_break")),
+		"realm_info after 1 stage: realm %s stage %s name %s ready %s" % [str(ri0.get("realm")), str(ri0.get("stage")), str(ri0.get("name")), str(ri0.get("ready_to_break"))])
 
 	# crossing two tiers at once gives 2 points and 2 signals
 	prog.reset()
@@ -156,6 +174,8 @@ func _run() -> void:
 	# buy + reroute refunds all
 	prog.reset()
 	prog.add_xp(399, "test", Vector3.INF)
+	check(prog.tier == 3 and prog.ready_to_break() and prog.points == 2, "399 base seals at realm 1 stage 3, ready to break, 2 points")
+	prog.complete_breakthrough()
 	_clear(events)
 	var bought: bool = prog.buy("live_wire") and prog.buy("live_wire") and prog.buy("hammer_coil")
 	check(bought and prog.rank("live_wire") == 2 and prog.rank("hammer_coil") == 1 and prog.points == 0 and events.traces == 3,
@@ -173,14 +193,78 @@ func _run() -> void:
 	prog.ranks.clear()
 	prog.ranks["scab_weave"] = 3
 	check(is_equal_approx(prog.mult("damage_taken"), 0.82), "mult(damage_taken) scab_weave x3 = %.2f" % prog.mult("damage_taken"))
+	prog.ranks.clear()
+	prog.ranks["tuned_ear"] = 1
+	prog.ranks["live_wire"] = 1
+	check(is_equal_approx(prog.mult("qi_max"), 1.10) and is_equal_approx(prog.mult("spell_damage"), 1.06),
+		"mult(qi_max) tuned_ear x1 = %.2f, mult(spell_damage) live_wire x1 = %.2f" % [prog.mult("qi_max"), prog.mult("spell_damage")])
+	prog.ranks.clear()
+	check(is_equal_approx(prog.mult("qi_max"), 1.0) and is_equal_approx(prog.mult("spell_damage"), 1.0), "mult(qi_max/spell_damage) with no insights = 1.0")
 
-	# tier_progress and cap
+	# tier_progress and realm gate
 	prog.reset()
 	prog.add_xp(50, "test", Vector3.INF)
 	check(is_equal_approx(prog.tier_progress(), 0.5), "tier_progress at 50/100 = %.2f" % prog.tier_progress())
 	prog.reset()
+	_clear(events)
 	prog.add_xp(1000000, "test", Vector3.INF)
-	check(prog.tier == 15 and is_equal_approx(prog.tier_progress(), 1.0) and prog.xp == 1000000, "capped at max_tier 15, progress 1.0, xp keeps counting (%d)" % prog.tier)
+	check(prog.tier == 3 and prog.ready_to_break() and is_equal_approx(prog.tier_progress(), 1.0) and prog.xp == 1000000 and events.tier.size() == 2,
+		"sealed at realm 1 stage 3 (tier %d), ready to break, progress 1.0, xp keeps counting (%d), 2 stage-ups" % [prog.tier, prog.xp])
+	var sealed: Dictionary = prog.realm_info()
+	check(sealed.get("realm") == 1 and sealed.get("stage") == 3 and bool(sealed.get("ready_to_break")) and is_equal_approx(float(sealed.get("progress", 0.0)), 1.0),
+		"realm_info at the gate: %s" % str(sealed))
+	prog.tier = prog.max_tier()
+	check(is_equal_approx(prog.tier_progress(), 1.0) and not prog.ready_to_break() and bool(prog.realm_info().get("at_max")),
+		"at final realm/stage (tier %d): progress 1.0, no breakthrough, at_max" % prog.max_tier())
+
+	# breakthrough success: complete_breakthrough enters realm 2 stage 1 and fires signals
+	prog.reset()
+	vitals.dead = false
+	vitals.health = 40.0
+	events.tier.clear()
+	events.bend.clear()
+	events.realm.clear()
+	events.gs_realm.clear()
+	prog.add_xp(399, "test", Vector3.INF)
+	vitals.health = 40.0
+	events.tier.clear()
+	var advanced: bool = prog.complete_breakthrough()
+	var after: Dictionary = prog.realm_info()
+	check(advanced and prog.tier == 4 and after.get("realm") == 2 and after.get("stage") == 1 and after.get("name") == str(prog.data.get("realms", [])[1].get("name", "")) and prog.points == 3,
+		"complete_breakthrough: tier %d, realm %s stage %s name %s, points %d" % [prog.tier, str(after.get("realm")), str(after.get("stage")), str(after.get("name")), prog.points])
+	check(events.tier.size() == 1 and events.tier[0][0] == 4 and events.bend == [true] and events.realm.size() == 1 and int(events.realm[0].get("realm", 0)) == 2,
+		"breakthrough success emits tier_up(4,..), breakthrough_ended(true), realm_changed(realm 2): tier %s end %s realm %s" % [str(events.tier), str(events.bend), str(events.realm)])
+	check(events.gs_realm.size() == 1 and int(events.gs_realm[0].get("realm", 0)) == 2 and gs.realm_info().get("name", "") == after.get("name", ""),
+		"GameState forwards realm_info() and realm_changed from Progression")
+	check(is_equal_approx(vitals.health, 70.0), "breakthrough heals like a stage-up (health %.1f)" % vitals.health)
+	check(not prog.complete_breakthrough(), "complete_breakthrough without readiness returns false")
+
+	# breakthrough failure: small loss, never below the stage floor, stays in realm 1
+	prog.reset()
+	vitals.dead = false
+	prog.add_xp(399, "test", Vector3.INF)
+	events.bend.clear()
+	var floor_xp: int = prog.xp_for_tier(3)
+	prog.fail_breakthrough()
+	check(prog.tier == 3 and events.bend == [false] and prog.xp < 399 and prog.xp >= floor_xp and not prog.ready_to_break(),
+		"fail_breakthrough: tier %d, xp 399 -> %d (floor %d), ready=%s, ended(false)" % [prog.tier, prog.xp, floor_xp, str(prog.ready_to_break())])
+	prog.add_xp(399 - prog.xp, "test", Vector3.INF)
+	check(prog.ready_to_break(), "after regaining the small loss the player is ready to retry")
+
+	# realm names from data/realms.json (story file) override placeholders
+	var rpath := "user://test_gameplay_realms.json"
+	var rf := FileAccess.open(rpath, FileAccess.WRITE)
+	if rf:
+		rf.store_string(JSON.stringify({"realms": ["Tide One", "Tide Two", "Tide Three", "Tide Four", "Tide Five", "Tide Six", "Tide Seven", "Tide Eight", "Tide Nine"]}))
+		rf.close()
+	prog.realms_path = rpath
+	prog.reload_data()
+	check(prog.realm_info().get("name") == "Tide One" and prog.data.get("realms", []).size() == 9 and prog.max_tier() == 27,
+		"realms.json names override placeholders: %s" % str(prog.realm_info().get("name")))
+	prog.realms_path = prog.DEFAULT_REALMS_PATH
+	prog.reload_data()
+	DirAccess.remove_absolute(rpath)
+	check(prog.realm_info().get("name") == str(prog.data.get("realms", [])[0].get("name", "")), "reload_data restores the progression.json realm names")
 
 	# to_save / from_save round trip
 	prog.reset()
@@ -191,7 +275,7 @@ func _run() -> void:
 	prog.found.clear()
 	prog.found.append("Ruin03")
 	var saved: Dictionary = prog.to_save()
-	check(saved.get("version") == 1 and saved.get("xp") == 500 and saved.get("tier") == 4 and saved.get("points") == 0 and saved.get("found") == ["Ruin03"],
+	check(saved.get("version") == 2 and saved.get("xp") == 500 and saved.get("tier") == 4 and saved.get("points") == 0 and saved.get("found") == ["Ruin03"],
 		"to_save shape: %s" % str(saved))
 	prog.reset()
 	_clear(events)
@@ -201,8 +285,58 @@ func _run() -> void:
 	prog.from_save({"version": 1, "xp": -50, "tier": 2, "points": -5, "ranks": {"live_wire": 99, "bogus": 4, "scab_weave": -2}, "found": ["Ruin01", 7, "Ruin01"]})
 	check(prog.xp == 0 and prog.tier == 2 and prog.points == 0 and prog.rank("live_wire") == 3 and prog.rank("bogus") == 0 and prog.rank("scab_weave") == 0 and prog.found == ["Ruin01"],
 		"corrupted save repaired: xp %d tier %d points %d ranks %s found %s" % [prog.xp, prog.tier, prog.points, str(prog.ranks), str(prog.found)])
+	# old version-1 save (before realms) loads without crashing
+	prog.from_save({"version": 1, "xp": 130, "tier": 2, "points": 1, "ranks": {"live_wire": 1}, "found": ["Ruin02"]})
+	check(prog.xp == 130 and prog.tier == 2 and prog.points == 0 and prog.rank("live_wire") == 1 and prog.found == ["Ruin02"] and prog.realm_info().get("realm") == 1 and prog.realm_info().get("stage") == 2,
+		"old version-1 save loads cleanly: tier %d realm %s stage %s" % [prog.tier, str(prog.realm_info().get("realm")), str(prog.realm_info().get("stage"))])
+	prog.from_save({})
+	check(prog.xp == 0 and prog.tier == 1 and prog.points == 0, "empty save dictionary resets safely")
 	prog.reset()
 	check(prog.xp == 0 and prog.tier == 1 and prog.points == 0 and prog.ranks.is_empty(), "reset -> tier 1, xp 0, no ranks, 0 points")
+
+	# meditate calls player.set_meditating(on) guarded by has_method, and starts the tribulation
+	prog.reset()
+	prog.add_xp(399, "test", Vector3.INF)
+	var bt_cfg: Dictionary = prog.data["breakthrough"]
+	var bt_saved: Dictionary = bt_cfg.duplicate()
+	bt_cfg["meditate_seconds"] = 0.14
+	bt_cfg["telegraph_seconds"] = 0.1
+	bt_cfg["telegraph_min"] = 0.05
+	bt_cfg["strike_interval"] = 0.05
+	bt_cfg["strike_interval_min"] = 0.03
+	bt_cfg["speed_decay"] = 1.0
+	bt_cfg["safe_radius"] = 0.0
+	bt_cfg["safe_seconds_after_hurt"] = 0.0
+	bt_cfg["strikes_base"] = 1
+	bt_cfg["strikes_per_realm"] = 0
+	var fake_world := Node3D.new()
+	root.add_child(fake_world)
+	var fake_player: Node3D = _script(FAKE_MEDITATOR).new()
+	fake_player.name = "Player"
+	fake_world.add_child(fake_player)
+	var bt_script: Script = load("res://scripts/gameplay/breakthrough.gd")
+	var bt_node: Node = bt_script.new()
+	fake_world.add_child(bt_node)
+	bt_node.call("setup", prog, fake_world)
+	events.bstart = 0
+	events.bend.clear()
+	fake_player.set("invulnerable", true)
+	Input.action_press("meditate")
+	await frames(3)
+	check(str(bt_node.get("phase")) == "meditating" and (fake_player.get("med_calls") as Array) == [true],
+		"hold meditate while safe: channeling with set_meditating(true): %s" % str(fake_player.get("med_calls")))
+	await frames(12)
+	check(events.bstart == 1 and str(bt_node.get("phase")) in ["tribulation", "idle"] and (fake_player.get("med_calls") as Array) == [true, false],
+		"channel completes: breakthrough_started (%d), meditation released (%s)" % [events.bstart, str(fake_player.get("med_calls"))])
+	await frames(30)
+	check(events.bend == [true] and prog.tier == 4, "fake player invulnerable survives the tribulation: ended %s, tier %d" % [str(events.bend), prog.tier])
+	Input.action_release("meditate")
+	bt_node.call("cancel")
+	check((fake_player.get("med_calls") as Array).back() == false, "cancel calls set_meditating(false)")
+	fake_world.queue_free()
+	await frames(2)
+	for k in bt_saved:
+		bt_cfg[k] = bt_saved[k]
 
 	# --- sidecar save / load --------------------------------------------------------
 	_wipe(TEST_SAVES)
@@ -459,11 +593,79 @@ func _run() -> void:
 	gs.quest_done.emit("q_test")
 	check(events.xp.size() == 1 and events.xp[0][0] == 150 and events.xp[0][1] == "quest", "quest_done gives 150 Signal from 'quest'")
 
+	# in-world breakthrough: hold meditate -> telegraphed strikes -> dodge i-frames -> new realm
+	prog.reset()
+	vitals.reset()
+	player.global_position = Vector3(0.0, 0.1, 0.0)
+	player.velocity = Vector3.ZERO
+	await frames(20)
+	var wbt: Dictionary = prog.data["breakthrough"]
+	var wbt_saved: Dictionary = wbt.duplicate()
+	wbt["meditate_seconds"] = 0.12
+	wbt["telegraph_seconds"] = 0.10
+	wbt["telegraph_min"] = 0.05
+	wbt["strike_interval"] = 0.08
+	wbt["strike_interval_min"] = 0.03
+	wbt["speed_decay"] = 1.0
+	wbt["safe_radius"] = 0.0
+	wbt["safe_seconds_after_hurt"] = 0.0
+	wbt["strikes_base"] = 2
+	wbt["strikes_per_realm"] = 0
+	wbt["retry_cooldown"] = 0.2
+	wbt["strike_damage"] = 5.0
+	var bt := main.get_node_or_null("Breakthrough") as Node
+	check(bt != null and prog.breakthrough == bt, "Breakthrough node is installed in the world")
+	prog.add_xp(prog.xp_for_tier(4), "test", Vector3.INF)
+	events.bstart = 0
+	events.bend.clear()
+	events.realm.clear()
+	player.invulnerable = true
+	Input.action_press("meditate")
+	await frames(12)
+	check(events.bstart == 1 and str(bt.get("phase")) == "tribulation", "hold meditate in the world starts the tribulation (started %d, phase %s)" % [events.bstart, str(bt.get("phase"))])
+	await frames(30)
+	Input.action_release("meditate")
+	check(events.bend == [true] and prog.tier == 4 and events.realm.size() == 1 and int(events.realm[0].get("realm", 0)) == 2,
+		"tribulation survived with dodge i-frames: ended %s, tier %d, realm %s" % [str(events.bend), prog.tier, str(events.realm)])
+	player.invulnerable = false
+	# a strike that lands interrupts: small loss, short cooldown, never kills
+	prog.reset()
+	vitals.reset()
+	if bt:
+		bt.call("cancel")
+	events.bstart = 0
+	events.bend.clear()
+	prog.add_xp(prog.xp_for_tier(4), "test", Vector3.INF)
+	var xp_before: int = prog.xp
+	Input.action_press("meditate")
+	await frames(20)
+	Input.action_release("meditate")
+	check(events.bstart == 1 and events.bend == [false] and prog.tier == 3 and prog.xp < xp_before and prog.xp >= prog.xp_for_tier(3) and not vitals.dead and vitals.health > 0.0,
+		"a lightning hit interrupts the tribulation: ended %s, tier %d, xp %d -> %d, health %.1f" % [str(events.bend), prog.tier, xp_before, prog.xp, vitals.health])
+	check(prog.seconds_since_hurt() < 1.0, "the hit marks the player recently hurt (meditation needs calm)")
+	check(bt != null and float(bt.get("cooldown_left")) > 0.0, "a short retry cooldown is set (%s s)" % str(bt.get("cooldown_left") if bt else 0.0))
+	# retry soon: regain the small loss, dodge the strikes, enter realm 2
+	if bt:
+		bt.set("cooldown_left", 0.0)
+	prog.add_xp(prog.xp_for_tier(4) - prog.xp, "test", Vector3.INF)
+	events.bstart = 0
+	events.bend.clear()
+	events.realm.clear()
+	player.invulnerable = true
+	Input.action_press("meditate")
+	await frames(45)
+	Input.action_release("meditate")
+	check(events.bstart == 1 and events.bend == [true] and prog.tier == 4 and prog.realm_info().get("realm") == 2,
+		"retry after the short cooldown succeeds: ended %s, tier %d, realm %s" % [str(events.bend), prog.tier, str(prog.realm_info().get("realm"))])
+	player.invulnerable = false
+	for k in wbt_saved:
+		wbt[k] = wbt_saved[k]
+
 	prog.reset()
 	main.queue_free()
 	await frames(3)
 	# after the world is freed, Progression still answers without errors
-	check(prog.get("_world") == null and is_equal_approx(prog.mult("melee_damage"), 1.0), "world freed cleanly, Progression detaches")
+	check(prog.get("_world") == null and prog.get("breakthrough") == null and is_equal_approx(prog.mult("melee_damage"), 1.0), "world freed cleanly, Progression detaches")
 	print("Result: %d failure(s)" % failures)
 	quit(0 if failures == 0 else 1)
 

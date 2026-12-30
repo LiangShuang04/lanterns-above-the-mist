@@ -1,28 +1,56 @@
 {
-  "version": 1,
-  "max_tier": 15,
+  "version": 2,
+  "max_tier": 27,
   "xp_curve": {"base": 100, "growth": 1.3},
   "points_per_tier": 1,
   "tier_up_heal": 30,
   "xp": {"kill_tier": {"1": 20, "2": 45, "3": 110}, "elite_mult": 2.5, "discover_site": 40, "quest_done": 150, "rare_pickup": 15},
+  "realms": [
+    {"id": "mist_gatherer", "name": "Mist Gatherer", "stages": 3, "blurb": "Draw the first thin breath of spirit from the morning fog."},
+    {"id": "dew_condenser", "name": "Dew Condenser", "stages": 3, "blurb": "Gather scattered droplets into a single clear pool."},
+    {"id": "spring_listener", "name": "Spring Listener", "stages": 3, "blurb": "Hear the hidden current beneath stone and root."},
+    {"id": "brook_walker", "name": "Brook Walker", "stages": 3, "blurb": "Move with the stream, never against it."},
+    {"id": "tide_binder", "name": "Tide Binder", "stages": 3, "blurb": "Bind the turning tide to your breath."},
+    {"id": "lake_mirror", "name": "Lake Mirror", "stages": 3, "blurb": "Still the surface until the depths reflect the sky."},
+    {"id": "rain_caller", "name": "Rain Caller", "stages": 3, "blurb": "Call the rain and let it answer."},
+    {"id": "storm_tamer", "name": "Storm Tamer", "stages": 3, "blurb": "Stand in the storm and let the lightning pass."},
+    {"id": "abyssal_current", "name": "Abyssal Current", "stages": 3, "blurb": "Carry the weight of the deepest water."}
+  ],
+  "breakthrough": {
+    "meditate_seconds": 1.6,
+    "safe_radius": 12.0,
+    "safe_seconds_after_hurt": 4.0,
+    "strikes_base": 3,
+    "strikes_per_realm": 1,
+    "strike_interval": 0.85,
+    "strike_interval_min": 0.35,
+    "telegraph_seconds": 1.25,
+    "telegraph_min": 0.55,
+    "speed_decay": 0.9,
+    "strike_damage": 14.0,
+    "strike_radius": 2.4,
+    "strike_spread": 5.0,
+    "fail_loss": 0.15,
+    "retry_cooldown": 6.0
+  },
   "circuits": [
-    {"id": "arc", "name": "Arc", "color": "#7fd4ff", "blurb": "Overdrive the lattice into your swing.", "traces": [
-      {"id": "live_wire", "name": "Live Wire", "ranks": 3, "requires": [], "min_tier": 1, "text": "+8% melee damage per rank.", "effects": [{"stat": "melee_damage", "per_rank": 0.08}, {"stat": "heavy_damage", "per_rank": 0.08}]},
-      {"id": "hammer_coil", "name": "Hammer Coil", "ranks": 2, "requires": ["live_wire"], "min_tier": 3, "text": "Heavy blows hit +15% harder per rank.", "effects": [{"stat": "heavy_damage", "per_rank": 0.15}]},
-      {"id": "overvolt", "name": "Overvolt", "ranks": 1, "requires": ["hammer_coil"], "min_tier": 5, "text": "Every 5th blow that lands arcs to up to 3 enemies within 5 m for 12 damage.", "trigger": {"kind": "chain_arc", "every": 5, "targets": 3, "radius": 5.0, "damage": 12}},
-      {"id": "discharge", "name": "Discharge", "ranks": 1, "requires": ["overvolt"], "min_tier": 8, "text": "Kills release a 4 m shock ring for 15 damage.", "trigger": {"kind": "kill_ring", "radius": 4.0, "damage": 15}}
+    {"id": "arc", "name": "Thunder Palm", "color": "#7fd4ff", "blurb": "Guide the storm through your limbs.", "traces": [
+      {"id": "live_wire", "name": "Crackling Palm", "ranks": 3, "requires": [], "min_tier": 1, "text": "+8% melee damage and +6% spell damage per rank.", "effects": [{"stat": "melee_damage", "per_rank": 0.08}, {"stat": "heavy_damage", "per_rank": 0.08}, {"stat": "spell_damage", "per_rank": 0.06}]},
+      {"id": "hammer_coil", "name": "Falling Thunder", "ranks": 2, "requires": ["live_wire"], "min_tier": 3, "text": "Heavy blows hit +15% harder per rank.", "effects": [{"stat": "heavy_damage", "per_rank": 0.15}]},
+      {"id": "overvolt", "name": "Forked Arc", "ranks": 1, "requires": ["hammer_coil"], "min_tier": 5, "text": "Every 5th blow that lands arcs to up to 3 enemies within 5 m for 12 damage.", "trigger": {"kind": "chain_arc", "every": 5, "targets": 3, "radius": 5.0, "damage": 12}},
+      {"id": "discharge", "name": "Thunder Ring", "ranks": 1, "requires": ["overvolt"], "min_tier": 8, "text": "Kills release a 4 m shock ring for 15 damage.", "trigger": {"kind": "kill_ring", "radius": 4.0, "damage": 15}}
     ]},
-    {"id": "scrounge", "name": "Scrounge", "color": "#e8b45a", "blurb": "Read the scrap the way the old machines did.", "traces": [
-      {"id": "magpie_eye", "name": "Magpie Eye", "ranks": 3, "requires": [], "min_tier": 1, "text": "Kills have a 10% chance per rank to drop an extra salvaged item.", "trigger": {"kind": "extra_drop", "chance_per_rank": 0.10}},
-      {"id": "strip_down", "name": "Strip Down", "ranks": 2, "requires": ["magpie_eye"], "min_tier": 2, "text": "Kills yield 2-5 caps per rank.", "trigger": {"kind": "kill_caps", "min": 2, "max": 5}},
-      {"id": "tuned_ear", "name": "Tuned Ear", "ranks": 2, "requires": ["strip_down"], "min_tier": 4, "text": "+15% Signal per rank.", "effects": [{"stat": "xp_gain", "per_rank": 0.15}]},
-      {"id": "lucky_static", "name": "Lucky Static", "ranks": 1, "requires": ["tuned_ear"], "min_tier": 7, "text": "Magpie Eye drops roll one rarity higher.", "trigger": {"kind": "rarity_up"}}
+    {"id": "scrounge", "name": "River's Bounty", "color": "#e8b45a", "blurb": "What the water carries, you keep.", "traces": [
+      {"id": "magpie_eye", "name": "River Finds", "ranks": 3, "requires": [], "min_tier": 1, "text": "Kills have a 10% chance per rank to leave a useful item behind.", "trigger": {"kind": "extra_drop", "chance_per_rank": 0.10}},
+      {"id": "strip_down", "name": "Tide Tithe", "ranks": 2, "requires": ["magpie_eye"], "min_tier": 2, "text": "Kills yield 2-5 caps per rank.", "trigger": {"kind": "kill_caps", "min": 2, "max": 5}},
+      {"id": "tuned_ear", "name": "Still Water", "ranks": 2, "requires": ["strip_down"], "min_tier": 4, "text": "+15% cultivation gain and +10% qi pool per rank.", "effects": [{"stat": "xp_gain", "per_rank": 0.15}, {"stat": "qi_max", "per_rank": 0.10}]},
+      {"id": "lucky_static", "name": "Favored Current", "ranks": 1, "requires": ["tuned_ear"], "min_tier": 7, "text": "River Finds drops roll one rarity higher.", "trigger": {"kind": "rarity_up"}}
     ]},
-    {"id": "marrow", "name": "Marrow", "color": "#d46a5a", "blurb": "Teach the lattice to keep you breathing.", "traces": [
-      {"id": "scab_weave", "name": "Scab Weave", "ranks": 3, "requires": [], "min_tier": 1, "text": "-6% damage taken per rank.", "effects": [{"stat": "damage_taken", "per_rank": -0.06}]},
-      {"id": "gutter_feed", "name": "Gutter Feed", "ranks": 2, "requires": ["scab_weave"], "min_tier": 2, "text": "Each kill restores 4 health per rank.", "trigger": {"kind": "kill_heal", "per_rank": 4}},
-      {"id": "clotting", "name": "Clotting", "ranks": 1, "requires": ["gutter_feed"], "min_tier": 4, "text": "Falling under 30 health regrows 2 health a second for 6 s (90 s cooldown).", "trigger": {"kind": "clot", "below": 30, "per_sec": 2, "seconds": 6, "cooldown": 90}},
-      {"id": "last_light", "name": "Last Light", "ranks": 1, "requires": ["clotting"], "min_tier": 7, "text": "A killing blow leaves you at 25 health instead (180 s cooldown).", "trigger": {"kind": "last_light", "health": 25, "cooldown": 180}}
+    {"id": "marrow", "name": "Tide Body", "color": "#d46a5a", "blurb": "Teach the body to flow and mend.", "traces": [
+      {"id": "scab_weave", "name": "Tidal Hide", "ranks": 3, "requires": [], "min_tier": 1, "text": "-6% damage taken per rank.", "effects": [{"stat": "damage_taken", "per_rank": -0.06}]},
+      {"id": "gutter_feed", "name": "Spring's Breath", "ranks": 2, "requires": ["scab_weave"], "min_tier": 2, "text": "Each kill restores 4 health per rank.", "trigger": {"kind": "kill_heal", "per_rank": 4}},
+      {"id": "clotting", "name": "Renewing Tide", "ranks": 1, "requires": ["gutter_feed"], "min_tier": 4, "text": "Falling under 30 health regrows 2 health a second for 6 s (90 s cooldown).", "trigger": {"kind": "clot", "below": 30, "per_sec": 2, "seconds": 6, "cooldown": 90}},
+      {"id": "last_light", "name": "Undertow", "ranks": 1, "requires": ["clotting"], "min_tier": 7, "text": "A killing blow leaves you at 25 health instead (180 s cooldown).", "trigger": {"kind": "last_light", "health": 25, "cooldown": 180}}
     ]}
   ]
 }
