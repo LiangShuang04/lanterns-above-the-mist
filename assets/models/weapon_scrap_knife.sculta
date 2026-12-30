@@ -1,0 +1,11 @@
+# scrap_knife - generated from data/weapon_designs.json (AAA scavenged detail pass)
+# Z-up, metres, grip centre at origin, +Z (design +Y) along weapon, -Y (design +Z) striking side.
+smooth(40)
+_p0 = cyl(0.0170, 0.1000, segs=10) | scale(1, 0.882, 1) | deform("noise", amount=0.00090, scale=0.035, seed=11) | mat("leather_7a5738", color=(0.417, 0.298, 0.191), metallic=0.00, roughness=0.78)
+_p1 = union([torus(0.0174, 0.0027, segs=10, rings=3) | scale(1, 0.882, 1) | rot(9.0, 0, 0) | move(0, 0, -0.0312) | mat("leather_87684c", color=(0.463, 0.355, 0.260), metallic=0.00, roughness=0.78), torus(0.0174, 0.0027, segs=10, rings=3) | scale(1, 0.882, 1) | rot(-9.0, 0, 0) | move(0, 0, 0.0000) | mat("leather_87684c", color=(0.463, 0.355, 0.260), metallic=0.00, roughness=0.78), torus(0.0174, 0.0027, segs=10, rings=3) | scale(1, 0.882, 1) | rot(9.0, 0, 0) | move(0, 0, 0.0312) | mat("leather_87684c", color=(0.463, 0.355, 0.260), metallic=0.00, roughness=0.78)])
+_p2 = cyl(0.0190, 0.0240, segs=10) | deform("noise", amount=0.00050, scale=0.035, seed=25) | move(0.00000, -0.00000, -0.05800) | mat("bone_c8bda3", color=(0.703, 0.664, 0.573), metallic=0.00, roughness=0.62)
+_p3 = box(0.0500, 0.0620, 0.0260) | bevel(all, 0.0042, segs=1) | deform("noise", amount=0.00120, scale=0.035, seed=32) | move(0.00000, -0.00600, 0.05500) | mat("rust_5c4a3c", color=(0.315, 0.253, 0.205), metallic=0.28, roughness=0.88)
+_p4 = extrude2d([(0.02600, -0.06250), (-0.01768, -0.06250), (-0.02600, -0.05000), (-0.02600, 0.05750), (-0.01352, 0.06250), (0.02600, 0.04750)], -0.00350, 0.00350, plane="yz") | move(0.00000, -0.00800, 0.12600) | mat("steel_9a9892", color=(0.556, 0.548, 0.527), metallic=0.88, roughness=0.50)
+_p5 = extrude2d([(-0.00329, 0.00676), (0.00329, 0.00676), (0, -0.00676)], -0.05250, 0.05250, plane="xy") | move(0.00000, -0.02802, 0.12412) | mat("steel_acaba6", color=(0.648, 0.642, 0.624), metallic=0.88, roughness=0.38)
+_p6 = cyl(0.0130, 0.0240, segs=10) | scale(1, 1.923, 1) | deform("noise", amount=0.00040, scale=0.035, seed=53) | move(0.00000, -0.00800, 0.07400) | mat("wire_5b5348", color=(0.317, 0.289, 0.251), metallic=0.78, roughness=0.61)
+weapon = union([_p0, _p1, _p2, _p3, _p4, _p5, _p6])
