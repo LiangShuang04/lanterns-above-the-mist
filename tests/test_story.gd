@@ -582,11 +582,12 @@ func _check_name_map() -> void:
 	var m_sites: Variant = nm.get("sites")
 	var sites_ok: bool = m_sites is Dictionary and m_sites.size() == sites.size()
 	if m_sites is Dictionary:
-		for s in sites:
-			if not _is_str(m_sites.get(s)):
-				sites_ok = false
+		var mapped_sites := {}
 		for k in m_sites.keys():
-			if not site_names.has(k):
+			if _is_str(m_sites[k]):
+				mapped_sites[m_sites[k]] = true
+		for s in sites:
+			if not mapped_sites.has(s):
 				sites_ok = false
 	check(sites_ok, "name_map: sites maps every landmarks site to a new name (%d mapped)" % (m_sites.size() if m_sites is Dictionary else -1))
 

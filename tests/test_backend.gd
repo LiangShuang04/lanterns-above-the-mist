@@ -380,7 +380,7 @@ func _run() -> void:
 	var repo_notes: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/notes_story.json"))
 	if repo_notes is Array:
 		story_notes = repo_notes.duplicate(true)
-	story_notes.append({"id": "note_story_test", "title": "Story Note", "site": "Passenger Platform", "text": "A note."})
+	story_notes.append({"id": "note_story_test", "title": "Story Note", "site": "Pilgrim's Rest", "text": "A note."})
 	var write_story := func(notes: Variant):
 		for f in story_data:
 			var sfa := FileAccess.open(TEST_DATA + "/%s.json" % f, FileAccess.WRITE)
@@ -524,7 +524,7 @@ func _quest_tests(main: Node) -> void:
 	# note start + visit + read
 	gs.read_note("note_old_town_sign")
 	var note_started: bool = q.active.has("q_ticket_yard_tour")
-	_stand_at_ruin(main, q.sites["Depot Ticket Yard"][0])
+	_stand_at_ruin(main, q.sites["Shardgate Market"][0])
 	await frames(45)
 	var visited: bool = q.active.has("q_ticket_yard_tour") and q.active.q_ticket_yard_tour.step == 1
 	gs.read_note("note_childs_drawing_caption")
@@ -532,7 +532,7 @@ func _quest_tests(main: Node) -> void:
 	# a note read before its step counts when the step comes up
 	gs.read_note("note_map_fragment_hint")
 	gs.read_note("note_merchants_price_list")
-	_stand_at_ruin(main, q.sites["Dispatch Quarter"][0])
+	_stand_at_ruin(main, q.sites["Tidewatch Terrace"][0])
 	await frames(45)
 	var skipped: int = q.active.get("q_dispatch_errands", {}).get("step", -1)
 	gs.read_note("note_raider_gate_rules")

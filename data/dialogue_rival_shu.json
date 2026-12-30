@@ -2,7 +2,7 @@
   "npc": "rival_shu",
   "name": "Shu Yunqi",
   "title": "Disciple of Cranecliff Pavilion",
-  "site": "Dispatch Quarter",
+  "site": "Tidewatch Terrace",
   "offset": [4.0, 2.5],
   "look": {"tint": [0.86, 0.88, 0.92], "hat": "none", "prop": "staff"},
   "start": [

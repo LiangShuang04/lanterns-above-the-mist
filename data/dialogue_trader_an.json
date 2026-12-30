@@ -2,7 +2,7 @@
   "npc": "trader_an",
   "name": "An Xiao",
   "title": "Trader and Courier of Mistgrange",
-  "site": "Depot Ticket Yard",
+  "site": "Shardgate Market",
   "offset": [-2.0, -5.0],
   "look": {"tint": [0.78, 0.64, 0.44], "hat": "cap", "prop": "satchel"},
   "start": [
@@ -55,7 +55,7 @@
     },
     "offer_shrine": {
       "lines": [
-        {"speaker": "npc", "text": "A letter got nailed to the door of Eastwind Shrine on the east platform. Not by me! I deliver letters; I do not nail them to shrines."},
+        {"speaker": "npc", "text": "A letter got nailed to the door of Eastwind Shrine out on the east terrace. Not by me! I deliver letters; I do not nail them to shrines."},
         {"speaker": "npc", "text": "Somebody wants it read, and they asked me to pass the word up the mountain. Go and read it, and visit the shrine before the fog takes the ink. I will tell my aunt; she is on the hill above the shrine, or she was."}
       ],
       "choices": [
@@ -65,7 +65,7 @@
     },
     "shrine_accept": {
       "lines": [
-        {"speaker": "npc", "text": "Eastwind Shrine is on the East Freight Platform. Read the letter, visit the shrine, come back. Three steps, one price: your time."}
+        {"speaker": "npc", "text": "Eastwind Shrine is out on the east terrace. Read the letter, visit the shrine, come back. Three steps, one price: your time."}
       ],
       "choices": [
         {"text": "I'll go.", "next": null}
@@ -73,7 +73,7 @@
     },
     "shrine_watch": {
       "lines": [
-        {"speaker": "npc", "text": "Eastwind Shrine, East Freight Platform. Read the letter on the door and stand a moment in the shrine. The fog is patient but it is not that patient."}
+        {"speaker": "npc", "text": "Eastwind Shrine, out on the east terrace. Read the letter on the door and stand a moment in the shrine. The fog is patient but it is not that patient."}
       ],
       "choices": [
         {"text": "About the brass lamps?", "if": {"quest_not_started": "q_side_trader_lamps"}, "next": "offer_lamps"},

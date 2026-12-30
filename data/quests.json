@@ -1,6 +1,6 @@
 [
   {
-    "complete_text": "The howling stops. For one night, the Flats belong to the living. The radio pays up without complaint.",
+    "complete_text": "The howling stops. For one night, the terraces belong to the living. The bowl's keeper pays up without complaint.",
     "giver": "radio",
     "id": "q_hound_cull",
     "reward": {
@@ -21,15 +21,15 @@
       {
         "count": 6,
         "target": "rust_hound",
-        "text": "Kill Rust Hounds on the tracks (6)",
+        "text": "Put down Mistgaunt Hounds on the paths (6)",
         "type": "kill"
       }
     ],
-    "summary": "Rust hounds have been dragging scavengers off the tracks at night. The radio offers caps for every hound you put down.",
-    "title": "Hound Cull"
+    "summary": "Mistgaunt Hounds have been dragging travellers off the lantern paths at night. A voice over the resonance bowl offers spirit shards for every hound you put down.",
+    "title": "Mistgaunt Cull"
   },
   {
-    "complete_text": "The ghouls stop clawing at phantom levers. The foreman's stamp is at rest, and his locker is yours.",
+    "complete_text": "The husks stop clawing at the cold braziers. The keeper's lamp token is at rest, and the locker is yours.",
     "giver": "note",
     "id": "q_ghouls_on_the_line",
     "reward": {
@@ -50,12 +50,12 @@
       {
         "count": 8,
         "target": "cinder_ghoul",
-        "text": "Put Cinder Ghouls out of their shift (8)",
+        "text": "Put Ember Husks to rest (8)",
         "type": "kill"
       }
     ],
-    "summary": "The foreman's safety notice begs someone to thin out the Cinder Ghouls still pulling shifts in the depot. He signs off with a dead man's stamp.",
-    "title": "Ghouls on the Line"
+    "summary": "The keeper's safety notice begs someone to put the Ember Husks to rest before they carry their embers up the Lantern Stair. The note ends with a dead keeper's mark.",
+    "title": "Husks on the Stair"
   },
   {
     "complete_text": "Three scarecrows lie in pieces. The crows return, and so do the caravans, cautiously.",
@@ -79,15 +79,15 @@
       {
         "count": 3,
         "target": "rail_scarecrow",
-        "text": "Destroy Rail Scarecrows (3)",
+        "text": "Tear down the Cliff Scarecrows (3)",
         "type": "kill"
       }
     ],
-    "summary": "The Rail Scarecrows have started throwing spikes at anything that moves. The radio wants the worst nests cleared before the next supply run.",
+    "summary": "The Cliff Scarecrows have started flinging stone spines at anything that moves. The voice on the bowl wants the worst posts cleared before the next herb caravan climbs.",
     "title": "Scarecrow Season"
   },
   {
-    "complete_text": "With the slingers gone, the tolls stop. You collect the whole owed amount, plus interest.",
+    "complete_text": "With the slingers gone, the crossing fees stop. You collect the whole owed amount, plus interest.",
     "giver": "note",
     "id": "q_slinger_silence",
     "reward": {
@@ -108,15 +108,15 @@
       {
         "count": 4,
         "target": "scrap_slinger",
-        "text": "Take out Scrap Slingers (4)",
+        "text": "Take out Shard Slingers (4)",
         "type": "kill"
       }
     ],
-    "summary": "A raider toll tally lists Scrap Slingers extorting every crossing. The ledger's last line is a bounty written by someone who never collected it.",
+    "summary": "A weir-wayfarer's ledger lists Shard Slingers extorting every crossing. The ledger's last line is a bounty written by someone who never collected it.",
     "title": "Slinger Silence"
   },
   {
-    "complete_text": "The settlement drinks without coughing. They pay in caps and a suspicious cut of mystery meat.",
+    "complete_text": "The market drinks without coughing. They pay in spirit shards and a suspicious cut of pickled beast-jar.",
     "giver": "radio",
     "id": "q_rainwater_run",
     "reward": {
@@ -137,15 +137,15 @@
       {
         "count": 5,
         "target": "rust_filtered_rainwater",
-        "text": "Collect rust-filtered rainwater (5)",
+        "text": "Collect Mist-filtered Springwater (5)",
         "type": "collect"
       }
     ],
-    "summary": "A parched settlement is radioing for clean water. They will trade good caps for sealed jugs of rust-filtered rainwater.",
-    "title": "Rainwater Run"
+    "summary": "A parched market is calling for clean springwater. They will trade good spirit shards for sealed flasks of mist-filtered springwater.",
+    "title": "Springwater Run"
   },
   {
-    "complete_text": "The coil hums back to life and the tap runs clear. Your reward is a radio that mostly works.",
+    "complete_text": "The ward-chimes hum back to life and the spring runs clear. Your reward is a resonance bowl that mostly works.",
     "giver": "note",
     "id": "q_copper_for_the_coil",
     "reward": {
@@ -166,15 +166,15 @@
       {
         "count": 4,
         "target": "copper_wire_spool",
-        "text": "Scavenge copper wire spools (4)",
+        "text": "Gather Copper Spirit Wire (4)",
         "type": "collect"
       }
     ],
-    "summary": "Purifier instructions are scribbled over with a plea for copper wire. Without it, the whole quarter goes back to drinking rust.",
-    "title": "Copper for the Coil"
+    "summary": "Purifier instructions are scribbled over with a plea for copper wire. Without it, the whole terrace goes back to drinking fog.",
+    "title": "Copper for the Chimes"
   },
   {
-    "complete_text": "The wall goes up patched and ugly. It will hold. The quarter now owes you a favor and some tape.",
+    "complete_text": "The wall goes up patched and ugly. It will hold. The market now owes you a favour and some resin.",
     "giver": "note",
     "id": "q_tires_for_the_wall",
     "reward": {
@@ -195,12 +195,12 @@
       {
         "count": 5,
         "target": "rubber_tire_strip",
-        "text": "Gather rubber tire strips (5)",
+        "text": "Gather Stretched Resin Strips (5)",
         "type": "collect"
       }
     ],
-    "summary": "The closure memo has a newer note on the back: bring tire rubber and the depot's south wall might hold another season.",
-    "title": "Tires for the Wall"
+    "summary": "The closure notice has a newer note on the back: bring boiled resin strips and the market's south wall might hold another season.",
+    "title": "Resin for the Wall"
   },
   {
     "complete_text": "The tea goes around the sickroom. Nobody is cured, but the coughing quiets down to a murmur.",
@@ -224,15 +224,15 @@
       {
         "count": 3,
         "target": "amber_glow_tea",
-        "text": "Find amber glow tea (3)",
+        "text": "Find Emberleaf Tea (3)",
         "type": "collect"
       }
     ],
-    "summary": "A last will left beside a canteen asks for amber glow tea to ease the writer's neighbors through radiation sickness.",
+    "summary": "A last will left beside a gourd asks for Emberleaf Tea to ease the writer's neighbours through the fog's chill.",
     "title": "Tea for the Dying"
   },
   {
-    "complete_text": "The ticket yard is a grave of bent rails. The drawing and sign make a strange kind of sense together.",
+    "complete_text": "The market square is a grave of crooked stalls. The drawing and the sign make a strange kind of sense together.",
     "giver": "note",
     "id": "q_ticket_yard_tour",
     "reward": {
@@ -252,8 +252,8 @@
     "steps": [
       {
         "count": 1,
-        "target": "Depot Ticket Yard",
-        "text": "Reach the Depot Ticket Yard",
+        "target": "Shardgate Market",
+        "text": "Reach Shardgate Market",
         "type": "visit"
       },
       {
@@ -263,11 +263,11 @@
         "type": "read"
       }
     ],
-    "summary": "An old town sign invites travelers to see what became of the ticket yard. Few who accept the invitation leave disappointed.",
-    "title": "Ticket Yard Tour"
+    "summary": "An old market sign invites travellers to see what became of the market terrace. Few who accept the invitation leave disappointed.",
+    "title": "Shardgate Tour"
   },
   {
-    "complete_text": "The platform is empty, as always. You leave a mark on the timetable so the family knows someone waited.",
+    "complete_text": "The landing is empty, as always. You leave a mark on the timetable so the family knows someone waited.",
     "giver": "note",
     "id": "q_last_train_vigil",
     "reward": {
@@ -287,22 +287,22 @@
     "steps": [
       {
         "count": 1,
-        "target": "Passenger Platform",
-        "text": "Visit the Passenger Platform",
+        "target": "Pilgrim's Rest",
+        "text": "Visit Pilgrim's Rest",
         "type": "visit"
       },
       {
         "count": 1,
         "target": "note_track_warning_sign",
-        "text": "Read the track warning sign",
+        "text": "Read the stair warning plaque",
         "type": "read"
       }
     ],
-    "summary": "A note left on the platform swears the last train is only late, not gone. The writer's family will pay for proof someone checked.",
-    "title": "Last Train Vigil"
+    "summary": "A letter left at the landing swears the last mist-ferry is only late, not gone. The writer's family will pay for proof someone checked.",
+    "title": "Last Ferry Vigil"
   },
   {
-    "complete_text": "The quarter's alleys still smell of coal smoke. The cache holds gear someone meant to come back for.",
+    "complete_text": "The terrace's alleys still smell of lamp-oil and rain. The cache holds gear someone meant to come back for.",
     "giver": "note",
     "id": "q_dispatch_errands",
     "reward": {
@@ -322,8 +322,8 @@
     "steps": [
       {
         "count": 1,
-        "target": "Dispatch Quarter",
-        "text": "Reach the Dispatch Quarter",
+        "target": "Tidewatch Terrace",
+        "text": "Reach Tidewatch Terrace",
         "type": "visit"
       },
       {
@@ -335,15 +335,15 @@
       {
         "count": 1,
         "target": "note_raider_gate_rules",
-        "text": "Read the raider gate rules",
+        "text": "Read the weir-gate rules",
         "type": "read"
       }
     ],
-    "summary": "A merchant's price list has directions scrawled in the margins pointing to the Dispatch Quarter and a hidden cache.",
-    "title": "Dispatch Errands"
+    "summary": "A market price list has directions scrawled in the margins pointing to Tidewatch Terrace and a hidden cache.",
+    "title": "Terrace Errands"
   },
   {
-    "complete_text": "The switchyard is quiet and the Dust Reavers are scattered. You take their sign down on the way out.",
+    "complete_text": "The weirs are quiet and the Crag Reavers are scattered. You take their chalk mark down on the way out.",
     "giver": "note",
     "id": "q_track_clearance",
     "reward": {
@@ -363,25 +363,25 @@
     "steps": [
       {
         "count": 1,
-        "target": "Freight Switchyard",
-        "text": "Scout the Freight Switchyard",
+        "target": "The Old Weirs",
+        "text": "Scout the Old Weirs",
         "type": "visit"
       },
       {
         "count": 5,
         "target": "dust_reaver",
-        "text": "Clear out Dust Reavers (5)",
+        "text": "Clear out Crag Reavers (5)",
         "type": "kill"
       },
       {
         "count": 4,
         "target": "twisted_scrap_metal",
-        "text": "Recover twisted scrap metal (4)",
+        "text": "Recover Spirit-touched Iron (4)",
         "type": "collect"
       }
     ],
-    "summary": "Graffiti on the track sign reads 'SWITCHYARD BELONGS TO THE DUST.' The scrawler left a price for taking it back, paid on delivery.",
-    "title": "Track Clearance"
+    "summary": "Chalk on the stair post reads 'THE WEIRS BELONG TO THE CRAG.' The scrawler left a price for taking them back, paid on delivery.",
+    "title": "Weir Clearance"
   },
   {
     "complete_text": "The shelter shelves are stocked. It is not a home, but it might be a winter, and that is enough.",
@@ -404,28 +404,28 @@
     "steps": [
       {
         "count": 1,
-        "target": "Northern Loading Docks",
-        "text": "Locate the shelter in the docks",
+        "target": "The Lantern Stair",
+        "text": "Locate the shelter on the Lantern Stair",
         "type": "visit"
       },
       {
         "count": 4,
         "target": "canned_mystery_meat",
-        "text": "Stock canned mystery meat (4)",
+        "text": "Stock Pickled Beast-jars (4)",
         "type": "collect"
       },
       {
         "count": 3,
         "target": "stagnant_water_jug",
-        "text": "Store stagnant water jugs (3)",
+        "text": "Store Still-water Gourds (3)",
         "type": "collect"
       }
     ],
-    "summary": "A shelter diary scrap begs whoever finds it to stock the hideout with food and water before winter. The door code is still good.",
+    "summary": "A shelter diary page begs whoever finds it to stock the hideout with food and water before winter. The door is still unlocked.",
     "title": "Shelter Stockpile"
   },
   {
-    "complete_text": "The sump is quiet and the ledger balances. You pour one bottle cap out for the scavenger who kept the books.",
+    "complete_text": "The sump is quiet and the ledger balances. You pour one spirit shard out for the gatherer who kept the books.",
     "giver": "note",
     "id": "q_ledgers_last_debt",
     "reward": {
@@ -446,23 +446,23 @@
       {
         "count": 3,
         "target": "sump_crawler",
-        "text": "Kill Sump Crawlers (3)",
+        "text": "Kill Oil-mire Crawlers (3)",
         "type": "kill"
       },
       {
         "count": 2,
         "target": "bottle_cap_collection",
-        "text": "Recover bottle cap collections (2)",
+        "text": "Recover Spirit Shard Pouches (2)",
         "type": "collect"
       },
       {
         "count": 1,
-        "target": "East Freight Platform",
-        "text": "Reach the East Freight Platform",
+        "target": "Eastwind Shrine",
+        "text": "Reach Eastwind Shrine",
         "type": "visit"
       }
     ],
-    "summary": "A scavenger's pickings ledger lists debts owed by the dead and a Sump Crawler nest that swallowed the rest. Collect what's due.",
+    "summary": "A gatherer's ledger lists debts owed by the dead and an Oil-mire Crawler nest that swallowed the rest. Collect what's due.",
     "title": "Ledger's Last Debt"
   },
   {
@@ -488,7 +488,7 @@
       },
       {
         "count": 1,
-        "target": "Depot Ticket Yard",
+        "target": "Shardgate Market",
         "text": "Find Shardgate Market at the old ticket yard",
         "type": "visit"
       },
@@ -531,7 +531,7 @@
       },
       {
         "count": 1,
-        "target": "Passenger Platform",
+        "target": "Pilgrim's Rest",
         "text": "Read the old stele at Pilgrim's Rest",
         "type": "visit"
       },
@@ -568,7 +568,7 @@
       },
       {
         "count": 1,
-        "target": "Dispatch Quarter",
+        "target": "Tidewatch Terrace",
         "text": "Climb to Tidewatch Terrace",
         "type": "visit"
       },
@@ -642,7 +642,7 @@
     "steps": [
       {
         "count": 1,
-        "target": "Freight Switchyard",
+        "target": "The Old Weirs",
         "text": "Cross the Old Weirs",
         "type": "visit"
       },
@@ -660,7 +660,7 @@
       },
       {
         "count": 1,
-        "target": "East Freight Platform",
+        "target": "Eastwind Shrine",
         "text": "Reach Eastwind Shrine",
         "type": "visit"
       }
@@ -685,7 +685,7 @@
     "steps": [
       {
         "count": 1,
-        "target": "Northern Loading Docks",
+        "target": "The Lantern Stair",
         "text": "Climb the Lantern Stair",
         "type": "visit"
       },
@@ -740,7 +740,7 @@
       },
       {
         "count": 1,
-        "target": "Depot Ticket Yard",
+        "target": "Shardgate Market",
         "text": "Deliver them at Shardgate Market",
         "type": "visit"
       }
@@ -808,7 +808,7 @@
       },
       {
         "count": 1,
-        "target": "Dispatch Quarter",
+        "target": "Tidewatch Terrace",
         "text": "Return to Tidewatch Terrace",
         "type": "visit"
       }
@@ -839,7 +839,7 @@
       },
       {
         "count": 1,
-        "target": "East Freight Platform",
+        "target": "Eastwind Shrine",
         "text": "Visit Eastwind Shrine",
         "type": "visit"
       }

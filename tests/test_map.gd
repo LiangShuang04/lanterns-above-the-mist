@@ -165,7 +165,7 @@ func _run() -> void:
 		st.get("quests").start("q_hound_cull")
 		data.refresh()
 		var visit := data.dynamic.filter(func(m): return m.type == "quest" and m.id == "q_track_clearance")
-		var yard := data.places.filter(func(m): return m.label == "Freight Switchyard")
+		var yard := data.places.filter(func(m): return m.label == "The Old Weirs")
 		check(visit.size() == 1 and yard.size() == 1 and visit[0].pos.distance_to(yard[0].pos) < 0.01, "a visit quest puts an objective on its site")
 		var hunt := data.dynamic.filter(func(m): return m.type == "quest" and m.id == "q_hound_cull")
 		check(hunt.size() == 1 and hunt[0].node != null and str(hunt[0].node.get("enemy_id")) == "rust_hound", "a kill quest puts an objective on the nearest target")
