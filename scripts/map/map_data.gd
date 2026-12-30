@@ -126,6 +126,9 @@ func _load_types() -> void:
 	info["region_names"] = data.get("region_names", [])
 	if not types.has("travel"):
 		types["travel"] = {"label": "Spirit Array", "glyph": "diamond", "color": Color("#8fe6d0"), "priority": 4}
+	# Spirit Sense ink marks (temporary, not a legend row, so the legend stays unchanged).
+	if not types.has("sense"):
+		types["sense"] = {"label": "Spirit Sense", "glyph": "drop", "color": Color("#6fe6bf"), "priority": 4}
 
 func _load_places() -> void:
 	var nm_data = _json(NAME_MAP_PATH)
