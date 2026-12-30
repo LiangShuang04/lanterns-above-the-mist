@@ -1,6 +1,6 @@
 extends Node3D
 ## Sword flight: the jade-and-bronze blade forms under the player's feet; WASD flies
-## relative to the camera, Space rises, X descends, Shift boosts, V dismounts.
+## relative to the camera, Space rises, X descends, Shift boosts, G dismounts.
 ## Qi drains while flying; at empty qi the flight slows to a gentle glide. Attack while
 ## at least 6 m up is a plunge strike: the blade dives with the player and the landing
 ## sends a shockwave through nearby enemies. Uses the built-in CharacterBody3D, Trail3D
@@ -11,7 +11,7 @@ signal dismounted(reason: String)
 signal plunge_landed(position: Vector3, damage: float, hits: int)
 
 const BLADE_PATH := "res://assets/models/flying_blade.glb"
-const HINT := "Sword flight: V dismount · Space rise · X descend · Shift boost · LMB plunge"
+const HINT := "Sword flight: G dismount · Space rise · X descend · Shift boost · LMB plunge"
 const QI_DRAIN_TIME := 25.0
 const BOOST_DRAIN := 1.25
 const CEILING := 25.0

@@ -85,6 +85,14 @@ func _run() -> void:
 		enemy.set_physics_process(false)
 		enemy.remove_from_group("enemy")
 	check(flight != null, "Player has the SwordFlight node")
+	var g_bound := false
+	for ev in InputMap.action_get_events("fly"):
+		if ev is InputEventKey and (ev as InputEventKey).physical_keycode == KEY_G:
+			g_bound = true
+	var hint_text := ""
+	if flight != null:
+		hint_text = str(flight.get_script().get_script_constant_map().get("HINT", ""))
+	check(g_bound and "G dismount" in hint_text and not "V dismount" in hint_text, "Fly action is bound to G and hint says G")
 	if flight == null:
 		print("Result: %d failure(s)" % failures)
 		quit(1)
