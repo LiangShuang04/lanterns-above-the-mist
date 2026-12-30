@@ -34,6 +34,8 @@ const ActiveRagdoll = preload("res://scripts/character/active_ragdoll.gd")
 const Gait = preload("res://scripts/character/run_gait.gd")
 const MoveKit = preload("res://scripts/character/move_kit.gd")
 const SwordFlight = preload("res://scripts/character/sword_flight.gd")
+const RobeDyes = preload("res://scripts/character/robe_dyes.gd")
+const Emotes = preload("res://scripts/character/emotes.gd")
 const MATERIALS_PATH := "res://scripts/graphics/materials.gd"
 const PLAYER_MATERIALS := {
 	"coat": "cloth", "trousers": "cloth", "canvas": "cloth", "scarf": "silk",
@@ -118,6 +120,11 @@ var cast_sent := false
 var meditating := false
 var meditate_weight := 0.0
 var flight: Node3D
+var _robe_base := {}
+var _robe_id := ""
+var emote_id := ""
+var emote_clock := 0.0
+var emote_duration := 0.0
 
 func _ready() -> void:
 	body = model.get_child(0)
@@ -146,6 +153,7 @@ func _ready() -> void:
 		palms[side] = palm
 	_dress_graphics(model, PLAYER_MATERIALS)
 	_dress(body)
+	_load_robe()
 	steps = Pool.new(func():
 		var a := AudioStreamPlayer3D.new()
 		a.unit_size = 4.0
@@ -172,6 +180,10 @@ func _dress_graphics(root: Node, overrides: Dictionary = {}) -> int:
 func _set_state(next: String) -> void:
 	if state == next:
 		return
+	if state == "emote" and next != "emote":
+		emote_id = ""
+		emote_clock = 0.0
+		emote_duration = 0.0
 	state = next
 	state_age = 0.0
 	changed_state = true
@@ -196,6 +208,24 @@ func _physics_process(delta: float) -> void:
 		return
 	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var direction := Vector3(input.x, 0.0, input.y).rotated(Vector3.UP, camera_rig.get_yaw())
+	if InputMap.has_action("cycle_robe") and Input.is_action_just_pressed("cycle_robe"):
+		cycle_robe()
+	if InputMap.has_action("cycle_emote") and Input.is_action_just_pressed("cycle_emote"):
+		cycle_emote()
+	if state == "emote":
+		var cancel := input.length() > 0.1 or Input.is_action_just_pressed("jump") or Input.is_action_just_pressed("dodge") or (InputMap.has_action("attack") and Input.is_action_just_pressed("attack"))
+		if cancel:
+			stop_emote()
+		else:
+			velocity = Vector3.ZERO
+			_emote_ground(delta)
+			emote_clock += delta
+			if emote_clock >= emote_duration:
+				stop_emote()
+				_animate(delta, 0.0)
+				return
+			_animate(delta, 0.0)
+			return
 	if state == "climb":
 		_mantle(delta)
 		_animate(delta, 0.0)
@@ -364,6 +394,14 @@ func _meditate_ground(delta: float) -> void:
 		velocity.y -= gravity * delta
 		move_and_slide()
 
+func _emote_ground(delta: float) -> void:
+	if is_on_floor():
+		coyote_clock = COYOTE_TIME
+		fall_peak = global_position.y
+	else:
+		velocity.y -= gravity * delta
+		move_and_slide()
+
 func _ray(from: Vector3, to: Vector3) -> Dictionary:
 	var query := PhysicsRayQueryParameters3D.create(from, to, 1, [get_rid()])
 	return get_world_3d().direct_space_state.intersect_ray(query)
@@ -445,6 +483,11 @@ func _animate(delta: float, speed: float) -> void:
 		MoveKit.blend(targets, MoveKit.leap_pose(), leap_weight)
 	if meditate_weight > 0.001:
 		MoveKit.blend(targets, MoveKit.meditate_pose(time).get("pose", {}), meditate_weight)
+	if state == "emote" and emote_duration > 0.0:
+		var emote_pose: Dictionary = Emotes.pose(emote_id, emote_clock)
+		var emote_weight := smoothstep(0.0, 0.22, emote_clock) * (1.0 - smoothstep(emote_duration - 0.28, emote_duration, emote_clock))
+		MoveKit.blend(targets, emote_pose.get("pose", {}), emote_weight)
+		body.position.y -= float(emote_pose.get("drop", 0.0)) * emote_weight
 	_combat_pose(targets, delta)
 	if flight and flight.active:
 		flight.pose(targets, delta)
@@ -469,7 +512,7 @@ func _animate(delta: float, speed: float) -> void:
 	if recovering and state_age > 0.65:
 		recovering = false
 	changed_state = false
-	if is_on_floor() and state not in ["climb", "ragdoll", "meditate", "fly", "plunge"]:
+	if is_on_floor() and state not in ["climb", "ragdoll", "meditate", "emote", "fly", "plunge"]:
 		if run_blend > 0.05:
 			_run_pose(speed, run_blend)
 		else:
@@ -609,7 +652,7 @@ func reach_for(point: Vector3, duration: float = 0.6) -> void:
 	reach_start = parts["hand_r"].global_position
 
 func _reach(delta: float) -> void:
-	if reach_time < 0.0 or state in ["ragdoll", "climb", "meditate"]:
+	if reach_time < 0.0 or state in ["ragdoll", "climb", "meditate", "emote"]:
 		return
 	reach_time += delta
 	var u := reach_time / reach_duration
@@ -680,6 +723,8 @@ func apply_hit(impulse: Vector3) -> void:
 		flight.on_hit()
 	if state == "meditate":
 		set_meditating(false)
+	if state == "emote":
+		stop_emote()
 	if impulse.length() >= 8.0:
 		set_ragdoll(true)
 		if ragdoll:
@@ -772,6 +817,8 @@ func _dress(root: Node) -> void:
 func play_attack(kind: String) -> float:
 	if kind not in ["light", "heavy"]:
 		return 0.0
+	if state == "emote":
+		stop_emote()
 	if state in ["attack", "dodge", "cast"] and is_on_floor():
 		attack_buffer = kind
 		attack_buffer_clock = INPUT_BUFFER
@@ -877,6 +924,8 @@ func hit_react(from: Vector3, strength: float) -> void:
 		return
 	if state == "meditate":
 		set_meditating(false)
+	if state == "emote":
+		stop_emote()
 	var away := global_position - from
 	away.y = 0.0
 	if away.length_squared() < 0.01:
@@ -1049,13 +1098,81 @@ func _run_pose(speed: float, weight: float) -> void:
 func get_hand(side: String) -> Node3D:
 	return palms.get({"left": "l", "right": "r", "l": "l", "r": "r"}.get(side, ""))
 
+# ---- style: robe dyes -------------------------------------------------------
+
+func _load_robe() -> void:
+	var saved := RobeDyes.load_id()
+	_apply_robe(saved if RobeDyes.has_id(saved) else RobeDyes.first_id())
+
+func _apply_robe(id: String) -> void:
+	_robe_id = id
+	RobeDyes.apply(model, _robe_base, id)
+
+func set_robe(id: String) -> bool:
+	if not RobeDyes.has_id(id):
+		return false
+	_apply_robe(id)
+	RobeDyes.save_id(id)
+	return true
+
+func robe_id() -> String:
+	return _robe_id
+
+func robe_list() -> Array:
+	return RobeDyes.ids()
+
+func cycle_robe() -> String:
+	var next_robe := RobeDyes.next_id(_robe_id)
+	set_robe(next_robe)
+	_toast("Robe: %s" % RobeDyes.display_name(next_robe))
+	return next_robe
+
+func _toast(text: String) -> void:
+	var hands := get_node_or_null("Interactor")
+	if hands and hands.has_method("show_toast"):
+		hands.call("show_toast", text)
+
+# ---- style: emotes ----------------------------------------------------------
+
+func emote_list() -> Array:
+	return Emotes.ids()
+
+func play_emote(id: String) -> float:
+	if not Emotes.has_id(id):
+		return 0.0
+	if state in ["ragdoll", "climb", "fly", "plunge", "attack", "dodge", "cast"]:
+		return 0.0
+	if state != "emote" and not is_on_floor():
+		return 0.0
+	if state == "meditate":
+		set_meditating(false)
+	emote_id = id
+	emote_clock = 0.0
+	emote_duration = Emotes.duration(id)
+	velocity = Vector3.ZERO
+	_set_state("emote")
+	return emote_duration
+
+func stop_emote() -> void:
+	if state == "emote":
+		_set_state("idle")
+	emote_id = ""
+	emote_clock = 0.0
+	emote_duration = 0.0
+
+func cycle_emote() -> String:
+	var next_emote := Emotes.next_id(emote_id if state == "emote" else "")
+	if play_emote(next_emote) > 0.0:
+		_toast("Emote: %s" % Emotes.display_name(next_emote))
+	return next_emote
+
 func set_off_hand_target(node: Node3D) -> void:
 	off_hand_target = node
 
 func _hold_weapon(delta: float) -> void:
-	var active := is_instance_valid(off_hand_target) and state not in ["climb", "ragdoll", "dodge", "cast", "meditate", "fly", "plunge"] and reach_time < 0.0
+	var active := is_instance_valid(off_hand_target) and state not in ["climb", "ragdoll", "dodge", "cast", "meditate", "emote", "fly", "plunge"] and reach_time < 0.0
 	off_hand_weight = move_toward(off_hand_weight, 1.0 if active else 0.0, delta * 8.0)
-	if off_hand_weight <= 0.0 or state in ["climb", "ragdoll", "dodge", "cast", "meditate", "fly", "plunge"]:
+	if off_hand_weight <= 0.0 or state in ["climb", "ragdoll", "dodge", "cast", "meditate", "emote", "fly", "plunge"]:
 		return
 	# Bring the right arm into a carrying pose before resolving the target, which
 	# may be parented to a weapon on that very hand.
