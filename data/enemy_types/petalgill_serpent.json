@@ -1,0 +1,82 @@
+{
+  "id": "petalgill_serpent",
+  "name": "Petal-gill Serpent",
+  "description": "A long translucent serpent that lies S-coiled in the crystal pools of spirit springs, lotus petals opening and closing along its spine as it glides. It waits under the water like a drifting blossom until prey drinks, then the petal gills flare and the coil strikes.",
+  "faction": "beast",
+  "tier": 3,
+  "behaviour": "ambusher",
+  "element": "water",
+  "weakness": "lightning",
+  "quirk": "ambush",
+  "habitat": "Spirit springs' crystal-clear pools",
+  "health": 300,
+  "damage": 22,
+  "move_speed": 6,
+  "sight_range": 16,
+  "attack_range": 2.6,
+  "attack_cooldown": 1.8,
+  "windup": 0.7,
+  "pack_size": [1, 2],
+  "spawn": {
+    "groups": 2,
+    "where": ["ruin", "open"]
+  },
+  "body": {
+    "build": "petalgill_serpent",
+    "height": 0.95,
+    "color": "#617a70",
+    "accent": "#e9b6cf",
+    "features": [
+      "rear two thirds lie in flat S-coils, front third rising in a slim S-neck",
+      "large lotus collar behind the head: a forward-facing ring of twelve solid opaque pale-pink petals, each over half a metre long, rims glowing thin jade - from the front the ring is the biggest shape on it",
+      "smaller translucent petal frills down the raised neck and a five-petal frill at the tail tip",
+      "translucent lotus petals dotted along the spine, opening and closing as it glides",
+      "slender wedge head with gold eyes, swept-back horn nubs and jade-tipped barbels",
+      "glowing jade Lotus Core bud cradled in a stony calyx at the throat"
+    ]
+  },
+  "loot": [
+    {"id": "preserved_rat_meat", "chance": 0.55, "count": [1, 2]},
+    {"id": "murky_tincture", "chance": 0.35, "count": [1, 1]},
+    {"id": "cracked_snow_globe", "chance": 0.25, "count": [1, 1]}
+  ],
+  "weak_point": {
+    "part": "weak_point",
+    "multiplier": 2.0,
+    "exposed": "after:petal_burst"
+  },
+  "attacks": [
+    {
+      "name": "coil_strike",
+      "windup": 0.5,
+      "active": 0.2,
+      "recover": 0.45,
+      "damage": 22,
+      "range": 2.6,
+      "telegraph": "The neck coils back an extra loop, gill petals snapping shut along it, and the gold eyes flare before the head snaps forward in a straight bite.",
+      "counter": "The strike is a dead-straight lunge: one sidestep as the gills snap shut leaves the fangs in empty air, and the neck hangs overextended through the short recovery."
+    },
+    {
+      "name": "petal_burst",
+      "windup": 1.1,
+      "active": 0.3,
+      "recover": 0.8,
+      "damage": 16,
+      "range": 4.2,
+      "telegraph": "Every petal on its body flares bright pink-white and sheds hissing droplets, and a spreading ring of water marks how far the burst will reach.",
+      "counter": "The burst only reaches the marked ring: step back out of it and let the droplets spend themselves, then punish the spent serpent while its open petals leave the Lotus Core showing."
+    },
+    {
+      "name": "spring_jet",
+      "windup": 0.8,
+      "active": 0.25,
+      "recover": 0.6,
+      "damage": 12,
+      "range": 7.0,
+      "telegraph": "The throat bud brightens and the barbels sweep back flat as pressure builds, then it spits a hissing jet of spring water in a straight line.",
+      "counter": "The jet travels dead straight and cannot turn: keep moving sideways as the bud brightens and it only soaks stone."
+    }
+  ],
+  "death_fx": "petalgill_serpent",
+  "king": false
+}
