@@ -371,5 +371,35 @@
     "player_low_health": [
       "Warning: target vitals critical. Execute?"
     ]
+  },
+  "bell_warden": {
+    "alert": [
+      "The bell stirs. Leave this place.",
+      "A step closer and the oath answers.",
+      "Silence breaks. Stand ready."
+    ],
+    "attack": [
+      "The first stroke falls!",
+      "Hear the bronze toll!",
+      "The vow lands."
+    ],
+    "hurt": [
+      "The bronze rings hollow.",
+      "A crack in the old oath.",
+      "Again. Strike true."
+    ],
+    "death": [
+      "The bell falls silent.",
+      "The oath is released.",
+      "Bronze settles into dust."
+    ],
+    "idle": [
+      "Stillness holds the bell.",
+      "A faint hum in the bronze.",
+      "The vow waits."
+    ],
+    "player_low_health": [
+      "Your breath falters. The bell listens."
+    ]
   }
 }

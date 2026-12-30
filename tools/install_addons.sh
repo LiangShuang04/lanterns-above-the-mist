@@ -7,6 +7,8 @@ TERRAIN3D_TAG="v1.1.0-stable"          # TokisanGames/Terrain3D, supports Godot 
 EFFEKSEER_TAG="1.80.5.1"               # effekseer/EffekseerForGodot4
 VOXEL_RUN_ID="${VOXEL_RUN_ID:-52340802173}"  # Zylann/godot_voxel master CI run with the 'libvoxel' GDExtension artifact
 VOXEL_REF="master"                     # editor/ icons + .gdextension come from this ref
+LIMBOAI_TAG="v1.9.0"                   # limbonaut/limboai, GDExtension build for Godot 4.8
+LIMBOAI_SHA256="c518d61e2d9e4e8a1224eb2f92181af6ad3f4f407948db5b584e9c1cc435da53"
 
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$PROJECT/addons"
@@ -35,6 +37,14 @@ gh api "repos/Zylann/godot_voxel/contents/project/addons/zylann.voxel/voxel.gdex
 git clone -q --depth 1 --branch "$VOXEL_REF" --filter=blob:none --sparse https://github.com/Zylann/godot_voxel.git "$tmp/vox/src"
 git -C "$tmp/vox/src" sparse-checkout set project/addons/zylann.voxel/editor
 cp -R "$tmp/vox/src/project/addons/zylann.voxel/editor" "$dest/editor"
+
+echo "LimboAI $LIMBOAI_TAG"
+mkdir -p "$tmp/limboai"
+gh release download "$LIMBOAI_TAG" -R limbonaut/limboai -p "limboai+${LIMBOAI_TAG}.gdextension-4.8.zip" -D "$tmp/limboai"
+limbo_zip="$tmp/limboai/limboai+${LIMBOAI_TAG}.gdextension-4.8.zip"
+echo "$LIMBOAI_SHA256  $limbo_zip" | shasum -a 256 -c -
+unzip -qo "$limbo_zip" "addons/limboai/*" -d "$tmp/limboai"
+rm -rf "$PROJECT/addons/limboai"; cp -R "$tmp/limboai/addons/limboai" "$PROJECT/addons/"
 
 # Godot 4.8 crashes (SIGSEGV on exit) on the first headless import of a project that has new
 # GDExtensions; the second import succeeds. Import twice so the project is ready to open/run.
