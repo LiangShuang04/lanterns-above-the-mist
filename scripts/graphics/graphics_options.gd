@@ -92,6 +92,12 @@ var _peaks: Array = []
 # [node, original amount]
 var _particles: Array = []
 var _quality: Node = null
+var _captured := false
+var _refreshing := false
+var _cur_range := 1.0
+var _cur_density := 1.0
+var _cur_peak_dist := 1000.0
+var _cur_particles := 1.0
 
 static func install(world: Node3D) -> Node:
 	var g := GraphicsOptions.new()
@@ -102,11 +108,37 @@ static func install(world: Node3D) -> Node:
 func _ready() -> void:
 	add_to_group("graphics_options")
 	_capture()
+	var tree := get_tree()
+	if tree != null:
+		tree.node_added.connect(_on_node_added)
+
+func _on_node_added(n: Node) -> void:
+	if _world == null or _refreshing:
+		return
+	if n is MultiMeshInstance3D or (n is GPUParticles3D and _is_graphics_particle(n)):
+		if _world.is_ancestor_of(n):
+			call_deferred("_refresh_and_reapply")
+
+## Scenery or AmbientLife may be rebuilt at runtime: pick up their new nodes and re-apply the
+## active preset to them, dropping references to freed nodes.
+func _refresh_and_reapply() -> void:
+	if _world == null or not is_instance_valid(_world):
+		return
+	_refreshing = true
+	_refresh_tracked()
+	_refreshing = false
+	if _active:
+		_apply_scenery(_cur_range, _cur_density, _cur_peak_dist)
+		_apply_particles(_cur_particles)
 
 func _capture() -> void:
+	if _captured:
+		_refresh_tracked()
+		return
 	_world = get_parent() as Node3D
 	if _world == null:
 		return
+	_captured = true
 	_viewport = get_viewport()
 	var we := _world.get_node_or_null("WorldEnvironment") as WorldEnvironment
 	_env = we.environment if we != null else null
@@ -123,34 +155,83 @@ func _capture() -> void:
 	if _env != null and _env.sky != null:
 		_orig_radiance = _env.sky.radiance_size
 		_orig_process = _env.sky.process_mode
-
-	var scenery := _world.get_node_or_null("Scenery")
-	if scenery != null:
-		for n in scenery.find_children("*", "MultiMeshInstance3D", true, false):
-			var mmi := n as MultiMeshInstance3D
-			if mmi != null and _is_scenery_batch(mmi.name):
-				_multimeshes.append([mmi, mmi.visibility_range_end])
-		var peaks := scenery.get_node_or_null("Peaks")
-		if peaks != null:
-			for c in peaks.get_children():
-				if c is MeshInstance3D and RING_RADII.has(String(c.name)):
-					_peaks.append([c, c.visible, float(RING_RADII[String(c.name)])])
-		var floating := scenery.get_node_or_null("FloatingPeaks")
-		if floating != null:
-			for c in floating.get_children():
-				if c is MeshInstance3D:
-					_peaks.append([c, c.visible, FLOATING_RING_RADIUS])
-
-	for p in _world.find_children("*", "GPUParticles3D", true, false):
-		var gp := p as GPUParticles3D
-		if gp != null:
-			_particles.append([gp, gp.amount])
-
 	for c in _world.get_children():
 		var s = c.get_script()
 		if s != null and String(s.resource_path).ends_with("quality.gd"):
 			_quality = c
 			break
+	_refresh_tracked()
+
+## Re-scans the current Scenery batches, peaks and world particles. Existing nodes keep their
+## original (unscaled) values; newly added nodes are recorded with their current values.
+func _refresh_tracked() -> void:
+	if _world == null or not is_instance_valid(_world):
+		return
+	var old_mm := {}
+	for e in _multimeshes:
+		var node: Variant = e[0]
+		if is_instance_valid(node) and not (node as Node).is_queued_for_deletion():
+			old_mm[(node as Node).get_instance_id()] = e[1]
+	var new_mm := []
+	var old_peaks := {}
+	for e in _peaks:
+		var node: Variant = e[0]
+		if is_instance_valid(node) and not (node as Node).is_queued_for_deletion():
+			old_peaks[(node as Node).get_instance_id()] = [e[1], e[2]]
+	var new_peaks := []
+	var scenery := _world.get_node_or_null("Scenery")
+	if scenery != null:
+		for n in scenery.find_children("*", "MultiMeshInstance3D", true, false):
+			var mmi := n as MultiMeshInstance3D
+			if mmi != null and not mmi.is_queued_for_deletion() and _is_scenery_batch(mmi.name):
+				var id := mmi.get_instance_id()
+				new_mm.append([mmi, old_mm[id] if old_mm.has(id) else mmi.visibility_range_end])
+		var peaks := scenery.get_node_or_null("Peaks")
+		if peaks != null:
+			for c in peaks.get_children():
+				if c is MeshInstance3D and not c.is_queued_for_deletion() and RING_RADII.has(String(c.name)):
+					var id := c.get_instance_id()
+					if old_peaks.has(id):
+						new_peaks.append([c, old_peaks[id][0], old_peaks[id][1]])
+					else:
+						new_peaks.append([c, c.visible, float(RING_RADII[String(c.name)])])
+		var floating := scenery.get_node_or_null("FloatingPeaks")
+		if floating != null:
+			for c in floating.get_children():
+				if c is MeshInstance3D and not c.is_queued_for_deletion():
+					var id := c.get_instance_id()
+					if old_peaks.has(id):
+						new_peaks.append([c, old_peaks[id][0], old_peaks[id][1]])
+					else:
+						new_peaks.append([c, c.visible, FLOATING_RING_RADIUS])
+	_multimeshes = new_mm
+	_peaks = new_peaks
+
+	var old_particles := {}
+	for e in _particles:
+		var node: Variant = e[0]
+		if is_instance_valid(node) and not (node as Node).is_queued_for_deletion():
+			old_particles[(node as Node).get_instance_id()] = e[1]
+	var new_particles := []
+	for p in _world.find_children("*", "GPUParticles3D", true, false):
+		var gp := p as GPUParticles3D
+		if gp != null and not gp.is_queued_for_deletion() and _is_graphics_particle(gp):
+			var id := gp.get_instance_id()
+			new_particles.append([gp, old_particles[id] if old_particles.has(id) else gp.amount])
+	_particles = new_particles
+
+## Only the graphics layer's own ambient effects (scenery, ambient life, weather, player dust)
+## are scaled by the quality preset; gameplay VFX pools keep their authored amounts.
+func _is_graphics_particle(n: Node) -> bool:
+	var cur := n.get_parent()
+	while cur != null and cur != _world:
+		var cname := String(cur.name)
+		if cname == "Scenery" or cname == "AmbientLife" or cname == "Weather":
+			return true
+		if cname == "Dust" and cur.get_parent() != null and String(cur.get_parent().name) == "Player":
+			return true
+		cur = cur.get_parent()
+	return false
 
 static func _is_scenery_batch(node_name: String) -> bool:
 	var i := node_name.find("_")
@@ -183,11 +264,16 @@ func apply_preset(preset_name: String, options: Dictionary = {}) -> void:
 	_want_taa = _bool_opt(options, "taa", bool(spec["taa"]))
 	view_distance = _num_opt(options, "view_distance", 1.0, 0.5, 1.5)
 
+	_cur_range = float(spec["range"])
+	_cur_density = float(spec["density"])
+	_cur_peak_dist = float(spec["peak_dist"])
+	_cur_particles = float(spec["particles"])
+	_refresh_tracked()
 	_apply_window_and_viewport(options)
 	_apply_shadows(shadow_level)
 	_apply_sky(sky_level)
-	_apply_scenery(float(spec["range"]), float(spec["density"]), float(spec["peak_dist"]))
-	_apply_particles(float(spec["particles"]))
+	_apply_scenery(_cur_range, _cur_density, _cur_peak_dist)
+	_apply_particles(_cur_particles)
 	_active = true
 	_stick_environment()
 

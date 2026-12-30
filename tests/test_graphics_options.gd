@@ -88,6 +88,12 @@ func _run() -> void:
 		_finish(main)
 		return
 
+	# The release settings menu (Options autoload) re-applies the user's saved preset when
+	# the world loads, so the scene may not start in the original look. Reset to the ultra
+	# baseline before recording the originals, and wait for any deferred re-apply.
+	g.apply_preset("ultra", {})
+	await frames(3)
+
 	# originals (ultra = current look)
 	var o_ssao: bool = env.ssao_enabled
 	var o_ssil: bool = env.ssil_enabled
