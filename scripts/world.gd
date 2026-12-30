@@ -58,6 +58,7 @@ func _ready() -> void:
 	SectTemple.build(self, terrain, ruin_rects)
 	AmbientLife.build(self)
 	GraphicsOptions.install(self)
+	ModelDresser.install(self)
 	Spawner.spawn(self, terrain, ruin_rects)
 	Story.spawn(self, terrain, ruin_rects)
 	WeaponVisuals.attach(player)
