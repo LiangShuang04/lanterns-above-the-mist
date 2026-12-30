@@ -8,14 +8,48 @@
         "baseURL": "https://soclaas-api.comp.nus.edu.sg/v1"
       },
       "models": {
-        "deepseek-v4.1-flash": { "name": "DeepSeek V4.1 Flash" },
-        "glm-5.3-flash": { "name": "GLM 5.3 Flash" },
-        "gpt-oss-120b": { "name": "GPT OSS 120B" },
-        "nemotron3.5:30b": { "name": "Nemotron 3.5 Lightning" },
-        "qwen3.8:27b": { "name": "Qwen 3.8 27B" },
-        "qwen4:35b": { "name": "Qwen 4 35B A3B" }
+        "deepseek-v4.1-flash": {
+          "name": "DeepSeek V4.1 Flash"
+        },
+        "glm-5.3-flash": {
+          "name": "GLM 5.3 Flash"
+        },
+        "gpt-oss-120b": {
+          "name": "GPT OSS 120B"
+        },
+        "nemotron3.5:30b": {
+          "name": "Nemotron 3.5 Lightning"
+        },
+        "qwen3.8:27b": {
+          "name": "Qwen 3.8 27B"
+        },
+        "qwen4:35b": {
+          "name": "Qwen 4 35B A3B"
+        }
       }
     }
   },
-  "permission": { "edit": "deny", "bash": "deny" }
+  "permission": {
+    "edit": "allow",
+    "external_directory": "deny",
+    "webfetch": "deny",
+    "bash": {
+      "*": "deny",
+      "godot *": "allow",
+      "sculta *": "allow",
+      "git status*": "allow",
+      "git diff*": "allow",
+      "git log*": "allow",
+      "git show*": "allow",
+      "ls*": "allow",
+      "cat *": "allow",
+      "head *": "allow",
+      "tail *": "allow",
+      "rg *": "allow",
+      "grep *": "allow",
+      "wc *": "allow",
+      "find *": "allow",
+      "graphify *": "allow"
+    }
+  }
 }

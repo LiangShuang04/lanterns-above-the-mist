@@ -14,10 +14,12 @@ var health := 100.0
 var max_health := 100.0
 var faction := "raider"
 var hit_pause := 0.0
+var last_force := Vector3.ZERO
 func _ready() -> void:
 	add_to_group("enemy")
-func take_hit(amount: float, _from: Vector3, _force := Vector3.ZERO) -> void:
+func take_hit(amount: float, _from: Vector3, force := Vector3.ZERO) -> void:
 	health -= amount
+	last_force = force
 """
 
 func _initialize() -> void:
@@ -105,6 +107,15 @@ func _gameplay_checks(main: Node3D) -> void:
 	check(inv.equip(slot), "Equip machete from the pack")
 	await frames(3)
 	check(visuals.weapon_id == "rusty_machete" and visuals.weapon != null and visuals.weapon.get_parent() == right_hand, "Equipped weapon sits in the right hand")
+	var held_rim := false
+	for raw in visuals.weapon.find_children("*", "MeshInstance3D", true, false):
+		var mi := raw as MeshInstance3D
+		if mi.mesh:
+			for i in mi.mesh.get_surface_count():
+				var mat := mi.get_active_material(i) as StandardMaterial3D
+				if mat and mat.rim_enabled:
+					held_rim = true
+	check(visuals.weapon.scale.x > 1.0 and visuals.weapon.scale.x <= 1.15 and held_rim, "Equipped weapon reads brighter (rim materials, held scale %.2f <= 1.15)" % visuals.weapon.scale.x)
 	inv.unequip("weapon")
 	await frames(3)
 	check(visuals.weapon == null and right_hand.get_node_or_null("EquippedWeapon") == null, "Unequipped weapon is removed from the hand")
@@ -281,6 +292,14 @@ func _gameplay_checks(main: Node3D) -> void:
 	var dust_color := dust_mat.albedo_color if dust_mat else Color.BLACK
 	check(dust != null and str(dust.get_meta("effect_kind")) == "dust" and dust.amount == 10 and is_equal_approx(dust.lifetime, 0.6) and dust_mesh != null and dust_mesh.size.is_equal_approx(Vector2(0.18, 0.18)) and is_equal_approx(dust_proc.scale_min, 0.7) and is_equal_approx(dust_proc.scale_max, 1.4) and dust_min >= 0.125 and dust_max <= 0.253 and dust_proc != null and dust_proc.alpha_curve != null and dust_proc.gravity.y >= 0.0 and dust_mat != null and dust_mat.billboard_mode == BaseMaterial3D.BILLBOARD_ENABLED and dust_mat.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA and dust_tex_ok and dust_color.is_equal_approx(Color(0.55, 0.47, 0.36, 0.35)), "Dust: 10 soft radial-alpha billboard puffs 0.12-0.25 m drifting up")
 	check(spark != null and blood != null and dust != null and spark.draw_pass_1 != blood.draw_pass_1 and blood.draw_pass_1 != dust.draw_pass_1 and spark.draw_pass_1 != dust.draw_pass_1, "Each effect kind uses its own draw pass/size")
+	var decal_kinds := {}
+	for d in impacts.decals:
+		if d.visible and d.has_meta("decal_kind"):
+			decal_kinds[str(d.get_meta("decal_kind"))] = d
+	var blood_decal := decal_kinds.get("blood") as Decal
+	var scorch_decal := decal_kinds.get("scorch") as Decal
+	check(impacts.decals.size() == WeaponImpacts.DECAL_POOL_SIZE and impacts.decal_textures.has("blood") and impacts.decal_textures.has("scorch") and blood_decal != null and scorch_decal != null, "Hits leave pooled blood/scorch decals on the ground (max 24)")
+	check(blood_decal != null and scorch_decal != null and blood_decal.texture_albedo != null and scorch_decal.texture_albedo != null and blood_decal.texture_albedo != scorch_decal.texture_albedo and blood_decal.global_position.y < 0.6 and scorch_decal.global_position.y < 0.6, "Blood and scorch decals use distinct splat textures on the ground")
 	check(impacts.flash_left > 0.0 and impacts.flash_light.visible and is_equal_approx(impacts.flash_light.light_energy, 2.0) and is_equal_approx(impacts.flash_light.omni_range, 2.0) and not impacts.flash_light.shadow_enabled, "Sparks flash one pooled 2 m / energy 2 / no-shadow OmniLight")
 	await frames(8)
 	check(not impacts.flash_light.visible, "Spark flash lasts only ~0.06 s")
@@ -289,7 +308,7 @@ func _gameplay_checks(main: Node3D) -> void:
 	var children_before := impacts.get_child_count()
 	for i in 30:
 		impacts.burst(Vector3.ZERO, ["metal", "flesh", "wood"][i % 3], ["construct", "raider", ""][i % 3])
-	check(impacts.get_child_count() == children_before and impacts.pool.size() == WeaponImpacts.POOL_SIZE, "30 bursts create no new nodes (%d children)" % impacts.get_child_count())
+	check(impacts.get_child_count() == children_before and impacts.pool.size() == WeaponImpacts.POOL_SIZE and impacts.decals.size() == WeaponImpacts.DECAL_POOL_SIZE, "30 bursts create no new nodes (%d children)" % impacts.get_child_count())
 	await frames(50)
 	check(impacts.active_count() == 0 and impacts.pool.all(func(p): return not p.emitting), "Effect pool returns all particles after the bursts")
 	var spark_fill := []
@@ -301,6 +320,22 @@ func _gameplay_checks(main: Node3D) -> void:
 	check(blood_side != null and str(blood_side.get_meta("effect_kind")) == "blood", "Other sub-pools stay usable when sparks are saturated")
 	await frames(50)
 	check(impacts.active_count() == 0 and impacts.pool.all(func(p): return not p.emitting), "Sub-pool emitters return after their lifetimes")
+	# hit-stop and enemy flinch through public combat/enemy API
+	var light_hit := _measure_hitstop(player, combat, dummy, "light", 100.0)
+	var heavy_hit := _measure_hitstop(player, combat, dummy, "heavy", 100.0)
+	var kill_hit := _measure_hitstop(player, combat, dummy, "light", 1.0)
+	check(float(light_hit["pause"]) >= 0.049 and int(light_hit["ms"]) >= 40 and bool(light_hit["player_frozen"]) and not bool(light_hit["dead"]), "Light hit freezes attacker swing and struck target (~0.05 s)")
+	check(float(heavy_hit["pause"]) > float(light_hit["pause"]) and int(heavy_hit["ms"]) > int(light_hit["ms"]) and bool(heavy_hit["player_frozen"]) and not bool(heavy_hit["dead"]), "Heavy hit has a longer hit-stop (%.3f s > %.3f s)" % [float(heavy_hit["pause"]), float(light_hit["pause"])])
+	check(float(kill_hit["pause"]) > float(heavy_hit["pause"]) and bool(kill_hit["dead"]) and bool(kill_hit["player_frozen"]), "Kill hit has the longest hit-stop (%.3f s)" % float(kill_hit["pause"]))
+	check(float(heavy_hit["force"]) > float(light_hit["force"]) * 1.2, "Heavy hit flinches harder through take_hit impulse (%.2f > %.2f)" % [float(heavy_hit["force"]), float(light_hit["force"])])
+	dummy.health = 100.0
+	dummy.hit_pause = 0.0
+	player.set_physics_process(true)
+	await frames(15)
+	# decals fade out and return to the pool
+	var decals_before_fade := impacts.active_decal_count()
+	impacts._process(10.0)
+	check(decals_before_fade > 0 and impacts.active_decal_count() == 0 and impacts.decals.all(func(d): return not d.visible and d.modulate.a == 0.0), "Impact decals fade out and return to the pool")
 	# camera kick stays tiny (<= 0.5 deg) and only heavy hits trigger it.
 	# kind is the authored hit_sound, so heavy comes from PlayerCombat's active attack kind.
 	var camera := player.get_node_or_null("CameraRig/SpringArm3D/Camera3D") as Camera3D
@@ -351,7 +386,7 @@ func _gameplay_checks(main: Node3D) -> void:
 	main.add_child(pickup)
 	pickup.global_position = player.global_position + Vector3(2, 0, 0)
 	await frames(2)
-	check(pickup.get_node_or_null("WeaponModel") != null and pickup._meshes.size() > 0 and pickup._meshes.all(func(m): return m.material_override is StandardMaterial3D), "Weapon pickup is built from the weapon model (%d surfaces)" % pickup._meshes.size())
+	check(pickup.get_node_or_null("WeaponModel") != null and pickup._meshes.size() > 0 and pickup._meshes.all(func(m): return m.material_override is StandardMaterial3D and not (m.material_override as StandardMaterial3D).rim_enabled), "Weapon pickup is built from the unchanged weapon model without equipped rim (%d surfaces)" % pickup._meshes.size())
 	pickup.highlight(true)
 	pickup.highlight(false)
 	pickup.queue_free()
@@ -362,6 +397,36 @@ func _gameplay_checks(main: Node3D) -> void:
 	junk.queue_free()
 	dummy.queue_free()
 	await frames(2)
+
+func _measure_hitstop(player: CharacterBody3D, combat: Node, dummy: Node3D, kind: String, health: float) -> Dictionary:
+	combat.call("_release_hitstop")
+	player.set_physics_process(true)
+	dummy.set_physics_process(false)
+	dummy.health = health
+	dummy.hit_pause = 0.0
+	dummy.last_force = Vector3.ZERO
+	var model := player.get_node("Model") as Node3D
+	model.rotation.y = 0.0
+	var weapon: Dictionary = Game.inventory().equipped_item("weapon")
+	combat.weapon_stats = weapon.get("stats", {}).duplicate()
+	combat.moveset = PlayerCombat.moveset_for(str(weapon.get("id", "fists")))
+	combat.attack_move = combat.moveset[kind].duplicate(true)
+	combat.attack_forward = -model.global_basis.z
+	combat.attack_forward.y = 0.0
+	combat.attack_forward = combat.attack_forward.normalized()
+	combat.swing_hits.clear()
+	dummy.global_position = player.global_position + Vector3(0, 0.1, -0.8)
+	var before_ms := Time.get_ticks_msec()
+	combat.land_attack(kind)
+	var result := {
+		"pause": float(dummy.hit_pause),
+		"force": (dummy.last_force as Vector3).length(),
+		"ms": combat.hitstop_until - before_ms,
+		"dead": dummy.health <= 0.0,
+		"player_frozen": not player.is_physics_processing(),
+	}
+	combat._release_hitstop()
+	return result
 
 func _hand(player: CharacterBody3D, side: String) -> Node3D:
 	if player.has_method("get_hand"):

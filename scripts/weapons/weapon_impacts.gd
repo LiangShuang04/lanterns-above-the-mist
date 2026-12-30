@@ -1,16 +1,25 @@
 class_name WeaponImpacts
 extends Node3D
-## Fixed pools (no nodes/resources allocated on hit): 12 particle emitters reconfigured per
-## effect kind (sparks / blood / dust) plus one pooled OmniLight3D flash for sparks.
+## Fixed pools (no nodes/resources allocated on hit): 12 particle emitters (sparks/blood/dust
+## sub-pools), one pooled OmniLight3D flash for sparks, and 24 pooled ground Decals.
 const POOL_SIZE := 12
 const LIFETIME := 0.6
 const FLASH_TIME := 0.06
+const DECAL_POOL_SIZE := 24
+const DECAL_LIFETIME := 4.0
+const DECAL_FADE := 1.5
 const SUB_POOL_COUNTS := {"sparks": 5, "blood": 4, "dust": 3}
 var pool: Array[GPUParticles3D] = []
 var sub_pools := {}
 var remaining: Array[float] = []
 var flash_light: OmniLight3D
 var flash_left := 0.0
+var decals: Array[Decal] = []
+var decal_remaining: Array[float] = []
+var decal_base_alpha: Array[float] = []
+var decal_textures := {}
+var _decal_ray := PhysicsRayQueryParameters3D.new()
+var _decal_rng := RandomNumberGenerator.new()
 var _meshes := {}
 var _processes := {}
 const _AMOUNTS := {"sparks": 24, "blood": 16, "dust": 10}
@@ -50,6 +59,101 @@ func _ready() -> void:
 	flash_light.shadow_enabled = false
 	flash_light.visible = false
 	add_child(flash_light)
+	_build_decals()
+
+func _build_decals() -> void:
+	decal_textures["blood"] = _make_splat_texture("blood")
+	decal_textures["scorch"] = _make_splat_texture("scorch")
+	decal_textures["dust"] = _make_splat_texture("dust")
+	_decal_ray.collision_mask = 1
+	_decal_rng.seed = 1337
+	for i in DECAL_POOL_SIZE:
+		var d := Decal.new()
+		d.name = "ImpactDecal%02d" % i
+		d.size = Vector3(0.7, 0.5, 0.7)
+		d.texture_albedo = decal_textures["scorch"]
+		d.upper_fade = 0.7
+		d.lower_fade = 0.7
+		d.normal_fade = 0.5
+		d.modulate = Color(1, 1, 1, 0)
+		d.visible = false
+		d.set_meta("decal_kind", "")
+		add_child(d)
+		decals.append(d)
+		decal_remaining.append(0.0)
+		decal_base_alpha.append(1.0)
+
+func _make_splat_texture(kind: String) -> ImageTexture:
+	var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+	for y in 64:
+		for x in 64:
+			var u := (float(x) + 0.5) / 64.0 * 2.0 - 1.0
+			var v := (float(y) + 0.5) / 64.0 * 2.0 - 1.0
+			var r := sqrt(u * u + v * v)
+			var ang := atan2(v, u)
+			var edge := 0.72 + 0.09 * sin(ang * 5.0 + 1.3) + 0.05 * sin(ang * 11.0 - 0.7)
+			var a := clampf((edge - r) / 0.16, 0.0, 1.0)
+			var col := Color(0, 0, 0, 0)
+			match kind:
+				"blood":
+					var speck := 0.85 + 0.15 * sin(ang * 9.0 + r * 12.0)
+					col = Color(0.36, 0.018, 0.012, a * 0.92 * speck)
+				"scorch":
+					var ring := clampf((r - 0.18) / 0.45, 0.0, 1.0)
+					col = Color(0.05, 0.045, 0.04, a * 0.85).lerp(Color(0.20, 0.11, 0.055, a * 0.65), ring)
+				_:
+					col = Color(0.55, 0.47, 0.36, a * 0.45)
+			img.set_pixel(x, y, col)
+	if kind == "blood":
+		for spot in [Vector2(0.72, 0.15), Vector2(-0.66, 0.32), Vector2(0.28, -0.74), Vector2(-0.35, -0.62), Vector2(0.80, -0.42)]:
+			var center: Vector2 = spot
+			for y in 64:
+				for x in 64:
+					var u := (float(x) + 0.5) / 64.0 * 2.0 - 1.0
+					var v := (float(y) + 0.5) / 64.0 * 2.0 - 1.0
+					var sd := Vector2(u, v).distance_to(center)
+					if sd < 0.06:
+						var sa := clampf((0.06 - sd) / 0.025, 0.0, 1.0)
+						var prev := img.get_pixel(x, y)
+						if sa > prev.a:
+							img.set_pixel(x, y, Color(0.36, 0.018, 0.012, sa * 0.9))
+	return ImageTexture.create_from_image(img)
+
+func _spawn_decal(point: Vector3, effect: String) -> Decal:
+	var index := -1
+	for i in decal_remaining.size():
+		if decal_remaining[i] == 0.0:
+			index = i
+			break
+	if index < 0:
+		return null
+	var kind := "blood" if effect == "blood" else ("dust" if effect == "dust" else "scorch")
+	var ground := Vector3(point.x, 0.0, point.z)
+	var normal := Vector3.UP
+	if is_inside_tree() and get_world_3d():
+		_decal_ray.from = point + Vector3.UP * 1.5
+		_decal_ray.to = point - Vector3.UP * 4.0
+		var hit := get_world_3d().direct_space_state.intersect_ray(_decal_ray)
+		if not hit.is_empty():
+			ground = hit.position
+			normal = hit.normal
+	var up := normal.normalized()
+	var ref := Vector3.FORWARD if absf(up.dot(Vector3.FORWARD)) < 0.9 else Vector3.RIGHT
+	var x_axis := ref.cross(up).normalized()
+	var z_axis := x_axis.cross(up).normalized()
+	var basis := Basis(x_axis, up, z_axis).rotated(up, _decal_rng.randf_range(0.0, TAU))
+	var footprint := 0.62 + _decal_rng.randf_range(0.0, 0.30)
+	var d := decals[index]
+	d.size = Vector3(footprint, 0.5, footprint)
+	d.texture_albedo = decal_textures[kind]
+	d.set_meta("decal_kind", kind)
+	var alpha := 0.9 if kind == "blood" else (0.78 if kind == "scorch" else 0.45)
+	d.modulate = Color(1, 1, 1, alpha)
+	d.global_transform = Transform3D(basis, ground + up * 0.14)
+	d.visible = true
+	decal_remaining[index] = DECAL_LIFETIME
+	decal_base_alpha[index] = alpha
+	return d
 
 func _build_effects() -> void:
 	# --- sparks: 24 aligned streaks, hot HDR orange-white
@@ -157,6 +261,7 @@ func effect_kind(impact: String, faction: String) -> String:
 
 func burst(point: Vector3, impact: String, faction: String) -> GPUParticles3D:
 	var effect := effect_kind(impact, faction)
+	_spawn_decal(point, effect)
 	var chosen: GPUParticles3D = null
 	var index := -1
 	for raw in sub_pools[effect]:
@@ -189,10 +294,28 @@ func _process(delta: float) -> void:
 		flash_left = maxf(0, flash_left - delta)
 		if flash_left == 0:
 			flash_light.visible = false
+	for i in decals.size():
+		if decal_remaining[i] > 0:
+			decal_remaining[i] = maxf(0, decal_remaining[i] - delta)
+			if decal_remaining[i] == 0:
+				decals[i].visible = false
+				decals[i].modulate = Color(1, 1, 1, 0)
+			else:
+				var fade := clampf(decal_remaining[i] / DECAL_FADE, 0.0, 1.0)
+				var mod := decals[i].modulate
+				mod.a = decal_base_alpha[i] * fade
+				decals[i].modulate = mod
 
 func active_count() -> int:
 	var count := 0
 	for t in remaining:
+		if t > 0:
+			count += 1
+	return count
+
+func active_decal_count() -> int:
+	var count := 0
+	for t in decal_remaining:
 		if t > 0:
 			count += 1
 	return count

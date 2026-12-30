@@ -3,6 +3,7 @@ extends Node3D
 ## Public character API only: get_hand, set_off_hand_target.
 const MODEL_PATH := "res://assets/models/weapon_%s.glb"
 const MAX_KICK := deg_to_rad(0.5)
+const HELD_SCALE := 1.1
 static var designs: Dictionary = {}
 var player: Node3D
 var combat: Node
@@ -138,11 +139,13 @@ func refresh() -> void:
 	weapon.name = "EquippedWeapon"
 	hand.add_child(weapon)
 	weapon.transform = _grip_transform(design.get("hold", "one_hand") == "two_hand")
+	weapon.scale = Vector3.ONE * HELD_SCALE
 	trail = _make_trail(weapon, design)
 	for upgrade in upgrades:
 		var mesh := WeaponUpgrades.create(str(upgrade), design)
 		if mesh:
 			weapon.add_child(mesh)
+	_brighten_equipped(weapon)
 	if design.get("hold", "one_hand") == "two_hand":
 		var grip: Variant = design.get("second_grip", 0.25)
 		var second := Vector3(float(grip[0]), float(grip[1]), float(grip[2])) if grip is Array else Vector3(0, float(grip), 0)
@@ -161,6 +164,30 @@ func _get_hand(side: String) -> Node3D:
 		var key := "hand_l" if side in ["l", "left"] else "hand_r"
 		return parts.get(key) as Node3D
 	return null
+
+func _brighten_equipped(held: Node3D) -> void:
+	var meshes: Array = held.find_children("*", "MeshInstance3D", true, false)
+	if held is MeshInstance3D:
+		meshes.append(held)
+	for raw in meshes:
+		var mi := raw as MeshInstance3D
+		if mi.material_override is StandardMaterial3D:
+			var dup := (mi.material_override as StandardMaterial3D).duplicate() as StandardMaterial3D
+			_enhance_material(dup)
+			mi.material_override = dup
+		elif mi.mesh:
+			for i in mi.mesh.get_surface_count():
+				var mat := mi.mesh.surface_get_material(i) as StandardMaterial3D
+				if mat:
+					var dup := mat.duplicate() as StandardMaterial3D
+					_enhance_material(dup)
+					mi.set_surface_override_material(i, dup)
+
+func _enhance_material(mat: StandardMaterial3D) -> void:
+	mat.rim_enabled = true
+	mat.rim = 0.55
+	mat.rim_tint = 0.55
+	mat.albedo_color = mat.albedo_color.lightened(0.08)
 
 func _make_trail(held: Node3D, held_design: Dictionary) -> Trail3D:
 	var length := float(held_design.get("length", 0.7))
