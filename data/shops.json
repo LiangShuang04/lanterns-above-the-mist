@@ -1,0 +1,52 @@
+{
+  "guild": {
+    "id": "shardscale_guild",
+    "name": "The Shardscale Guild",
+    "motto": "Every shard weighed twice.",
+    "flavour": "A chartered circle of stall-keepers at Shardgate Market, named for the brass shard-scales hung from every stall post. The Guild buys and sells by the posted scale, and its stalls restock whenever a favour is settled on the mountain."
+  },
+  "buy_rate": 1.0,
+  "sell_rate": 0.4,
+  "shops": [
+    {
+      "id": "trader_an",
+      "npc": "trader_an",
+      "merchant": "An Xiao",
+      "title": "Trader and Courier of Mistgrange",
+      "greeting": "Fresh stocks, fair scales, no haggling below the posted shard. What will it be?",
+      "stock": [
+        {"id": "stagnant_water_jug", "count": 3},
+        {"id": "canned_mystery_meat", "count": 2},
+        {"id": "stale_bread", "count": 3},
+        {"id": "brackish_tea", "count": 2},
+        {"id": "scavenger_cloth_bundle", "count": 2},
+        {"id": "scrap_knife", "count": 1},
+        {"id": "rebar_cudgel", "count": 1},
+        {"id": "tire_tread_vest", "count": 1},
+        {"id": "scrap_helmet", "count": 1},
+        {"id": "prying_crowbar", "count": 1},
+        {"id": "flickering_flashlight", "count": 1}
+      ]
+    },
+    {
+      "id": "herbalist_lin",
+      "npc": "herbalist_lin",
+      "merchant": "Lin Zhaoyu",
+      "title": "Herbalist of Mistgrange",
+      "greeting": "Roots, pills, spring water. Everything measured, nothing wasted.",
+      "stock": [
+        {"id": "blighted_mushroom_cap", "count": 4},
+        {"id": "charred_radroach_jerky", "count": 2},
+        {"id": "rust_filtered_rainwater", "count": 3},
+        {"id": "murky_tincture", "count": 2},
+        {"id": "expired_iodine_tablets", "count": 2},
+        {"id": "chalky_antacid_tin", "count": 2},
+        {"id": "cave_scum_brew", "count": 2},
+        {"id": "salvaged_saline_pouch", "count": 1},
+        {"id": "radsafe_tablets", "count": 1},
+        {"id": "amber_glow_tea", "count": 1},
+        {"id": "synth_stim_injector", "count": 1}
+      ]
+    }
+  ]
+}
