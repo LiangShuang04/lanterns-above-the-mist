@@ -29,20 +29,21 @@ extends RefCounted
 ##   spirit_glow  emissive qi: emission = tint * 1.6 (cotton_jersey)
 ##   glass        lenses / visors: low roughness, slight emission (cotton_jersey)
 ##
-## Name rules for kind_for() (lower-case substring match, first hit wins):
+## Name rules for kind_for() (lower-case substring match, first hit wins; a trailing
+## _<hex> suffix such as gold_d8b35a is stripped before matching):
 ##   eyes                                                      -> spirit_glow (spirit-beast eyes glow; dark ones demote to stone in dress())
 ##   lens | eye | visor                                         -> glass (plural "eyes" above wins first)
 ##   glow | light | core | led | sign | qi | spirit | rune | talisman -> spirit_glow (dress uses stone if the colour is not bright)
 ##   roof | tile | shingle                                     -> roof_tile
 ##   bamboo | stalk | cane | reed | tube                       -> bamboo
 ##   jade | gem | jewel | pendant | ring                       -> jade
-##   bronze | copper | brass | bell | ornament | medallion | buckle | canteen -> bronze (a canteen is a bronze gourd)
-##   plate | armor | armour | knee | shoulder | shield | helmet | gauntlet -> iron
+##   bronze | copper | brass | gold | bell | ornament | medallion | buckle | canteen -> bronze (a canteen is a bronze gourd)
+##   steel | plate | armor | armour | knee | shoulder | shield | helmet | gauntlet -> iron
 ##   rim | vent | bolt | pipe | gun | blade | metal | grille | rivet | chain | goggle -> iron or bronze (alternates by hash of the name)
 ##   wood | plank | timber | lacquer | beam | door | staff | bow | handle | frame -> wood
 ##   stone | rock | marble | brick | wall | floor | pillar | column | statue -> stone
 ##   silk | robe | sash | ribbon | tassel                      -> silk
-##   cloth | coat | scarf | wrap | pants | shirt | cape | trousers | canvas | tarp | bedroll | rope | thread | lace -> cloth
+##   cloth | coat | scarf | wrap | pants | shirt | cape | trousers | canvas | tarp | bedroll | rope | thread | lace | cord | collar | herb -> cloth (herbs are leaf-like cloth)
 ##   strap | belt | boot | glove | pack | bag | pouch | sheath | saddle | leather | sole | welt | respirator -> leather
 ##   hide | skin | flesh | scale | fur | beast | hair | sinew  -> hide
 ##   teeth | claw | bone | horn | rib                          -> bone
@@ -136,9 +137,9 @@ const _RULES := [
 	["roof", "roof_tile"], ["tile", "roof_tile"], ["shingle", "roof_tile"],
 	["bamboo", "bamboo"], ["stalk", "bamboo"], ["cane", "bamboo"], ["reed", "bamboo"], ["tube", "bamboo"],
 	["jade", "jade"], ["gem", "jade"], ["jewel", "jade"], ["pendant", "jade"], ["ring", "jade"],
-	["bronze", "bronze"], ["copper", "bronze"], ["brass", "bronze"], ["bell", "bronze"],
+	["bronze", "bronze"], ["copper", "bronze"], ["brass", "bronze"], ["gold", "bronze"], ["bell", "bronze"],
 	["ornament", "bronze"], ["medallion", "bronze"], ["buckle", "bronze"], ["canteen", "bronze"],
-	["plate", "iron"], ["armor", "iron"], ["armour", "iron"], ["knee", "iron"],
+	["steel", "iron"], ["plate", "iron"], ["armor", "iron"], ["armour", "iron"], ["knee", "iron"],
 	["shoulder", "iron"], ["shield", "iron"], ["helmet", "iron"], ["gauntlet", "iron"],
 	["rim", "metal"], ["vent", "metal"], ["bolt", "metal"], ["pipe", "metal"], ["gun", "metal"],
 	["blade", "metal"], ["metal", "metal"], ["grille", "metal"], ["rivet", "metal"],
@@ -151,6 +152,7 @@ const _RULES := [
 	["cloth", "cloth"], ["coat", "cloth"], ["scarf", "cloth"], ["wrap", "cloth"], ["pants", "cloth"],
 	["shirt", "cloth"], ["cape", "cloth"], ["trousers", "cloth"], ["canvas", "cloth"], ["tarp", "cloth"],
 	["bedroll", "cloth"], ["rope", "cloth"], ["thread", "cloth"], ["lace", "cloth"],
+	["cord", "cloth"], ["collar", "cloth"], ["herb", "cloth"],
 	["strap", "leather"], ["belt", "leather"], ["boot", "leather"], ["glove", "leather"],
 	["pack", "leather"], ["bag", "leather"], ["pouch", "leather"], ["sheath", "leather"], ["saddle", "leather"],
 	["leather", "leather"], ["sole", "leather"], ["welt", "leather"], ["respirator", "leather"],
@@ -312,9 +314,25 @@ static func dress(node: Node, overrides: Dictionary = {}) -> int:
 static func apply(node: Node, overrides: Dictionary = {}) -> int:
 	return dress(node, overrides)
 
+## Drops a trailing _<hex> suffix (gold_d8b35a -> gold) so colour-coded export names match.
+static func _base_name(material_name: String) -> String:
+	var name := material_name.to_lower()
+	var cut := name.rfind("_")
+	if cut > 0 and name.length() - cut - 1 >= 4:
+		var suffix := name.substr(cut + 1)
+		var all_hex := true
+		for i in suffix.length():
+			var c := suffix.unicode_at(i)
+			if not ((c >= 48 and c <= 57) or (c >= 97 and c <= 102)):
+				all_hex = false
+				break
+		if all_hex:
+			name = name.substr(0, cut)
+	return name
+
 ## The kind dress() would pick for a material name (lower-case substring match, first hit wins).
 static func kind_for(material_name: String) -> String:
-	var name := material_name.to_lower()
+	var name := _base_name(material_name)
 	for rule in _RULES:
 		if name.find(rule[0]) >= 0:
 			if rule[1] == "metal":
@@ -324,7 +342,7 @@ static func kind_for(material_name: String) -> String:
 
 ## True when no name rule matches, i.e. kind_for() falls through to its default kind ("cloth").
 static func is_unmatched(material_name: String) -> bool:
-	return not _has_keyword(material_name.to_lower())
+	return not _has_keyword(_base_name(material_name))
 
 ## Table of kind -> {texture, tile, roughness, metallic, fallback} for docs/tests.
 static func kind_table() -> Dictionary:

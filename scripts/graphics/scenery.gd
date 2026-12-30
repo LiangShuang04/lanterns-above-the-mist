@@ -387,6 +387,8 @@ func _build_spring(terrain: Terrain3D, rects: Array[Rect2]) -> Vector3:
 				var cut := lerpf(floor_y, h_orig, smoothstep(2.2, 3.4, d))
 				if cut < h_orig - 0.002:
 					terrain.data.set_height(p3, cut)
+		# the cut bank is steeper than the ground GroundPaint saw: repaint its layers
+		GroundPaint.paint_region(terrain, rects, best, 5.0)
 		terrain.data.update_maps()
 		terrain.set_meta("scenery_spring", [best.x, best.y, best_rim])
 	var water_y := best_rim - 0.22
