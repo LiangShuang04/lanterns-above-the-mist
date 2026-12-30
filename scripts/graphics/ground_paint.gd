@@ -1,0 +1,205 @@
+class_name GroundPaint
+## Rich, blended mountain ground painted over Dressing.paint_ground(): forest floor, rock on
+## steep slopes, mountain grass, damp mud in the low basins and old sect stone paving along
+## the former track and around the ruins. Every layer falls back gracefully when its scan
+## is missing (terrain.assets keeps only the layers world.gd could load).
+
+const SCAR_CENTRE := Vector2(110.0, 40.0)
+const SCAR_RADIUS := 150.0
+
+const LAYER_FOREST := 0
+const LAYER_ROCK := 1
+const LAYER_GRASS := 2
+const LAYER_MUD := 3
+const LAYER_PAVING := 4
+const LAYER_NAMES := ["forest floor", "rocky", "grass", "mud", "paving"]
+
+const SIZE := 128
+const ORIGIN := -64
+
+## Metres from the line where the old ring used to pass (kept for other teams).
+static func scar_distance(p: Vector2) -> float:
+	return absf(p.distance_to(SCAR_CENTRE) - SCAR_RADIUS)
+
+## Terrain texture id for each logical layer, -1 when that scan is not loaded.
+static func layer_slots(terrain: Terrain3D) -> PackedInt32Array:
+	var slots := PackedInt32Array()
+	slots.resize(LAYER_NAMES.size())
+	slots.fill(-1)
+	if terrain == null or terrain.assets == null:
+		return slots
+	var count := terrain.assets.get_texture_count()
+	for i in count:
+		var t := terrain.assets.get_texture_asset(i)
+		if t == null:
+			continue
+		var logical := LAYER_NAMES.find(String(t.name))
+		if logical >= 0:
+			slots[logical] = i
+	return slots
+
+static func paint(terrain: Terrain3D, rects: Array[Rect2]) -> void:
+	if terrain == null or terrain.data == null:
+		return
+	var slots := layer_slots(terrain)
+	if slots[LAYER_FOREST] < 0:
+		push_warning("GroundPaint: no forest floor texture asset; ground left as painted by Dressing")
+		return
+	var data := terrain.data
+	var rock_ok := slots[LAYER_ROCK] >= 0
+	var grass_ok := slots[LAYER_GRASS] >= 0
+	var mud_ok := slots[LAYER_MUD] >= 0
+	var paving_ok := slots[LAYER_PAVING] >= 0
+
+	var ground := PackedFloat32Array()
+	ground.resize(SIZE * SIZE)
+	for x in SIZE:
+		for z in SIZE:
+			ground[z * SIZE + x] = data.get_height(Vector3(ORIGIN + x, 0.0, ORIGIN + z))
+
+	var rect_data := PackedFloat32Array()
+	rect_data.resize(rects.size() * 4)
+	for i in rects.size():
+		var r: Rect2 = rects[i]
+		rect_data[i * 4] = r.position.x
+		rect_data[i * 4 + 1] = r.position.y
+		rect_data[i * 4 + 2] = r.end.x
+		rect_data[i * 4 + 3] = r.end.y
+	var rect_count := rects.size()
+
+	var n_edge := FastNoiseLite.new()
+	n_edge.seed = 301
+	n_edge.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	n_edge.frequency = 0.09
+	n_edge.fractal_octaves = 3
+	var n_low := FastNoiseLite.new()
+	n_low.seed = 302
+	n_low.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	n_low.frequency = 0.028
+	n_low.fractal_octaves = 2
+	var n_grass := FastNoiseLite.new()
+	n_grass.seed = 303
+	n_grass.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	n_grass.frequency = 0.045
+	n_grass.fractal_octaves = 3
+	var n_col := FastNoiseLite.new()
+	n_col.seed = 306
+	n_col.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	n_col.frequency = 0.05
+	n_col.fractal_octaves = 2
+
+	var track_lo := Dressing.TRACK_HALF - 0.45
+	var track_hi := Dressing.TRACK_HALF + 0.45
+	for x in SIZE:
+		var wx := ORIGIN + x
+		var x0 := maxi(x - 1, 0)
+		var x1 := mini(x + 1, SIZE - 1)
+		var track_z := Dressing.track_z(wx)
+		for z in SIZE:
+			var wz := ORIGIN + z
+			var p := Vector3(wx, 0.0, wz)
+			var h := ground[z * SIZE + x]
+			var hx := ground[z * SIZE + x1] - ground[z * SIZE + x0]
+			var z0 := maxi(z - 1, 0) * SIZE
+			var z1 := mini(z + 1, SIZE - 1) * SIZE
+			var hz := ground[z1 + x] - ground[z0 + x]
+			var slope := 0.5 * sqrt(hx * hx + hz * hz)
+			var ragged := n_edge.get_noise_2d(wx, wz)
+			var nc := n_col.get_noise_2d(wx, wz)
+
+			var w0 := 0.5 + 0.25 * nc
+			var gn := n_grass.get_noise_2d(wx * 1.7 + 19.0, wz * 1.7 - 7.0)
+			var w1 := 0.0
+			if rock_ok:
+				w1 = smoothstep(0.13, 0.22, slope + ragged * 0.04)
+				w1 = maxf(w1, smoothstep(0.45, 0.65, gn) * 0.85)
+			var w2 := 0.0
+			if grass_ok:
+				w2 = smoothstep(-0.05, 0.45, gn + 0.25 * smoothstep(-0.5, 0.8, h)) * (1.0 - w1)
+			var w3 := 0.0
+			if mud_ok:
+				var thr := -0.35 + n_low.get_noise_2d(wx, wz) * 0.30
+				w3 = (1.0 - smoothstep(thr - 0.22, thr + 0.22, h + ragged * 0.10)) * (1.0 - 0.85 * w1)
+				w2 *= 1.0 - w3
+			var w4 := 0.0
+			if paving_ok:
+				var track := 1.0 - smoothstep(track_lo, track_hi, absf(wz - track_z) + ragged * 0.6)
+				w4 = track * 2.0
+				if rect_count > 0:
+					var near2 := 1000.0
+					for i in rect_count:
+						var j := i * 4
+						if wx < rect_data[j] - 4.0 or wx > rect_data[j + 2] + 4.0 or wz < rect_data[j + 1] - 4.0 or wz > rect_data[j + 3] + 4.0:
+							continue
+						var qx := wx - clampf(wx, rect_data[j], rect_data[j + 2])
+						var qz := wz - clampf(wz, rect_data[j + 1], rect_data[j + 3])
+						near2 = minf(near2, qx * qx + qz * qz)
+					if near2 < 16.0:
+						w4 = maxf(w4, (1.0 - smoothstep(1.0, 3.2, sqrt(near2) + ragged * 0.5)) * 0.95)
+
+			var first := 0
+			var fw := w0
+			var second := 0
+			var sw := -1.0
+			if w1 > fw:
+				second = first
+				sw = fw
+				first = 1
+				fw = w1
+			elif w1 > sw:
+				second = 1
+				sw = w1
+			if w2 > fw:
+				second = first
+				sw = fw
+				first = 2
+				fw = w2
+			elif w2 > sw:
+				second = 2
+				sw = w2
+			if w3 > fw:
+				second = first
+				sw = fw
+				first = 3
+				fw = w3
+			elif w3 > sw:
+				second = 3
+				sw = w3
+			if w4 > fw:
+				second = first
+				sw = fw
+				first = 4
+				fw = w4
+			elif w4 > sw:
+				second = 4
+				sw = w4
+
+			data.set_control_base_id(p, slots[first])
+			if sw > 0.001:
+				data.set_control_overlay_id(p, slots[second])
+				data.set_control_blend(p, clampf(sw / (fw + sw), 0.0, 1.0))
+			else:
+				data.set_control_overlay_id(p, slots[first])
+				data.set_control_blend(p, 0.0)
+
+			data.set_control_angle(p, (ragged * 0.5 + 0.5) * 315.0)
+			data.set_control_scale(p, 30.0 + (gn * 0.5 + 0.5) * 50.0)
+
+			var c := data.get_color(p)
+			var tint_r := 0.94
+			var tint_g := 0.99
+			var tint_b := 0.93
+			if first == LAYER_GRASS:
+				tint_r = 0.90
+				tint_g = 1.0
+				tint_b = 0.88
+			elif first == LAYER_MUD:
+				tint_r = 0.90
+				tint_g = 0.94
+				tint_b = 0.88
+			elif first == LAYER_PAVING:
+				tint_r = 0.97
+				tint_g = 0.98
+				tint_b = 0.97
+			var nv := 0.93 + 0.07 * (nc * 0.5 + 0.5)
+			data.set_color(p, Color(c.r * tint_r * nv, c.g * tint_g * nv, c.b * tint_b * nv, c.a))
