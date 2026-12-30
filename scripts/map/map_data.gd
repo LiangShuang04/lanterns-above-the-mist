@@ -17,6 +17,7 @@ signal markers_changed
 const MARKERS_PATH := "res://data/map_markers.json"
 const LAYOUT_PATH := "res://data/map_layout.json"
 const LANDMARKS_PATH := "res://data/landmarks.json"
+const NAME_MAP_PATH := "res://data/name_map.json"
 const HALF := 64.0          # the map covers [-HALF, HALF) in x and z
 const FOG_N := 64           # fog cells per side (2 m each)
 const REVEAL := 20.0        # metres revealed around the player
@@ -35,12 +36,15 @@ class Mark:
 
 var types := {}                    # type -> {label, glyph, color: Color, priority}
 var type_list: Array[String] = []  # in file order (the legend)
+var site_names := {}               # old site/landmark/ruin name -> new name (data/name_map.json "sites")
 var info := {}                     # map_title, legend_title, fog_hint
 var ruins: Array[Rect2] = []       # footprints (x, z)
 var ruin_names: Array[String] = []
 var places: Array[Mark] = []       # sites, wrecks, barrels: fixed
 var regions: Array[Mark] = []      # region names (label at pos)
 var notes: Array[Mark] = []        # scribbled notes (label at pos)
+var player_notes: Array[Mark] = [] # the player's own margin notes (text at pos)
+var travel: FastTravel             # spirit arrays, region discovery and player notes
 var enemies := []                  # Node3D, refreshed every second (untyped: may hold freed ones until then)
 var loot: Array[Mark] = []         # node + rarity type, refreshed every second
 var dynamic: Array[Mark] = []      # quest targets and backend markers, refreshed every second
@@ -75,6 +79,9 @@ func setup(w: Node3D, who: Node3D) -> void:
 	get_tree().node_added.connect(_on_node_added)
 	refresh()
 	reveal_around(player.global_position)
+	travel = FastTravel.new()
+	add_child(travel)
+	travel.setup(world, player, self)
 
 func _on_node_added(n: Node) -> void:
 	if n is Pickup:
@@ -117,8 +124,14 @@ func _load_types() -> void:
 		types[k] = {"label": str(v.get("label", k)), "glyph": str(v.get("glyph", "square")), "color": Color.from_string(str(v.get("color", "#ffffff")), Color.WHITE), "priority": int(v.get("priority", 1))}
 		type_list.append(k)
 	info["region_names"] = data.get("region_names", [])
+	if not types.has("travel"):
+		types["travel"] = {"label": "Spirit Array", "glyph": "diamond", "color": Color("#8fe6d0"), "priority": 4}
 
 func _load_places() -> void:
+	var nm_data = _json(NAME_MAP_PATH)
+	if nm_data is Dictionary and nm_data.get("sites") is Dictionary:
+		for k in nm_data.sites:
+			site_names[str(k)] = str(nm_data.sites[k])
 	var rects = world.get("ruin_rects") if world else null
 	var holder := world.get_node_or_null("Ruins") if world else null
 	var lm = _json(LANDMARKS_PATH)
@@ -135,7 +148,7 @@ func _load_places() -> void:
 			if rects is Array and i < rects.size():
 				r = rects[i]
 			ruins.append(r)
-			ruin_names.append(str(named.get(String(body.name), {}).get("name", "")))
+			ruin_names.append(mapped_name(str(named.get(String(body.name), {}).get("name", ""))))
 			i += 1
 	if lm is Dictionary:
 		for s in lm.get("sites", []):
@@ -146,7 +159,7 @@ func _load_places() -> void:
 					c += where[str(id)]
 					n += 1
 			if n > 0:
-				places.append(_mark("site", c / n, str(s.get("name", ""))))
+				places.append(_mark("site", c / n, mapped_name(str(s.get("name", "")))))
 	var spots: Dictionary = Dressing.spots
 	var anchors := where.duplicate()
 	for kind in ["car", "barrels"]:
@@ -174,6 +187,10 @@ func _load_places() -> void:
 				m.id = a
 				notes.append(m)
 			k += 1
+
+## A site/landmark/ruin name shown on the maps: data/name_map.json "sites", unknown unchanged.
+func mapped_name(old_name: String) -> String:
+	return str(site_names.get(old_name, old_name))
 
 func _mark(type: String, at: Vector2, label := "", id := "") -> Mark:
 	var m := Mark.new()
@@ -233,7 +250,7 @@ func _quest_targets() -> void:
 		match str(step.get("type", "")):
 			"visit":
 				for m in places:
-					if m.type == "site" and m.label == target:
+					if m.type == "site" and (m.label == target or m.label == mapped_name(target)):
 						dynamic.append(_mark("quest", m.pos, title, id))
 			"kill":
 				var best: Node3D = null
