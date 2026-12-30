@@ -1,2 +1,9 @@
 node_modules/
 dist/
+# Godot
+.godot/
+build/
+# Addon binaries (~450 MB): fetched by tools/install_addons.sh
+/addons/terrain_3d/
+/addons/zylann.voxel/
+/addons/effekseer/
