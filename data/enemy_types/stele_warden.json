@@ -1,0 +1,90 @@
+{
+  "id": "stele_warden",
+  "name": "Stele Warden",
+  "faction": "construct",
+  "tier": 3,
+  "behaviour": "brute",
+  "element": "earth",
+  "weakness": "wood",
+  "description": "A carved boundary stele of the stone-lantern sect that rose to keep its vows long after the last monk fell silent. It patrols the ruined courtyards with heavy stone seals for fists, and the jade seal of office set into the back of its slab is the one part no oath ever hardened.",
+  "health": 300,
+  "damage": 20,
+  "move_speed": 2.6,
+  "sight_range": 20,
+  "attack_range": 3.6,
+  "attack_cooldown": 2.0,
+  "windup": 1.0,
+  "pack_size": [1, 1],
+  "spawn": {
+    "groups": 1,
+    "where": ["ruin"]
+  },
+  "body": {
+    "build": "stele_warden",
+    "height": 2.6,
+    "color": "#6b6e60",
+    "accent": "#35e08a",
+    "features": [
+      "a tall carved stele slab for a torso, its front panel deep-cut with columns of jade-lit inscriptions",
+      "a glazed temple-roof cap with upturned eave tips, tile ribs and bronze ridge knobs",
+      "stacked-stone arms hung with bronze wrist bands, ending in huge round stone seal drums stamped with jade glyphs",
+      "short heavy stone legs with broad slab feet and jade-cut toes",
+      "moss growing in the slab shoulders, the plinth, the roof edge and the feet",
+      "a bronze-ringed niche on its back holding the glowing jade seal of office"
+    ]
+  },
+  "loot": [
+    {"id": "tarnished_brass_candlestick", "chance": 0.7, "count": [1, 2]},
+    {"id": "twisted_scrap_metal", "chance": 0.6, "count": [2, 4]},
+    {"id": "broken_bottle_glass", "chance": 0.35, "count": [1, 2]},
+    {"id": "copper_wire_spool", "chance": 0.25, "count": [1, 1]}
+  ],
+  "weak_point": {
+    "part": "weak_point",
+    "multiplier": 2.5,
+    "exposed": "always"
+  },
+  "attacks": [
+    {
+      "name": "seal_stamp",
+      "windup": 1.1,
+      "active": 0.2,
+      "recover": 0.9,
+      "damage": 24,
+      "range": 4.0,
+      "shape": "leap",
+      "radius": 2.2,
+      "moving": false,
+      "strength": 4.0,
+      "telegraph": "Both stacked arms lift the seal drums overhead and jade light pools in a wide circle on the flagstones where you stand; the drums hang there glowing before they drop.",
+      "counter": "The stamp falls only inside the glowing circle: step out before the arms fall, or roll through the drop, then circle around while the slab is still leaning into the stone."
+    },
+    {
+      "name": "arm_sweep",
+      "windup": 0.6,
+      "active": 0.2,
+      "recover": 0.7,
+      "damage": 16,
+      "range": 3.8,
+      "shape": "arc",
+      "arc": 140.0,
+      "strength": 3.0,
+      "telegraph": "The bronze wrist band flares and one stacked-stone arm drags outward in a wide arc, its seal drum grinding a bright groove through the dust.",
+      "counter": "The sweep covers only the half-circle in front of the slab: step past its shoulder or dodge through the arc, then strike the jade seal on its back while the arm is still finishing its swing."
+    },
+    {
+      "name": "inscription_line",
+      "windup": 1.0,
+      "active": 0.25,
+      "recover": 0.9,
+      "damage": 20,
+      "range": 7.5,
+      "shape": "line",
+      "width": 1.4,
+      "strength": 3.5,
+      "telegraph": "The inscription columns on its front flare one after another from bottom to top, and a narrow channel of jade spirit-light cuts a straight lane along the ground toward you.",
+      "counter": "The lane is straight and narrow: sidestep out of the glowing channel before the glyphs finish lighting, then close in while the inscription dims."
+    }
+  ],
+  "death_fx": "stele_warden"
+}
