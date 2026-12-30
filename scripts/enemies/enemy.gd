@@ -42,6 +42,7 @@ var impulse := Vector3.ZERO
 var hit_pause := 0.0
 var flash_time := 0.0
 var phase := 0.0
+var idle_phase := 0.0
 var reaction := 0.0
 var model: Node3D
 var parts := {}
@@ -319,7 +320,7 @@ func _tick(delta: float) -> void:
 			EnemyProfiler.add("movement", movement_started)
 	animation_clock += delta
 	animation_distance += Vector2(global_position.x - before.x, global_position.z - before.z).length()
-	if (state not in ["idle", "alert"] or reaction > 0) and (distance < 12 or animation_clock >= (0.1 if distance < 30 else 0.2)):
+	if distance < 12 or ((state not in ["idle", "alert"] or reaction > 0) and animation_clock >= (0.1 if distance < 30 else 0.2)):
 		var rig_started := Time.get_ticks_usec() if EnemyProfiler.enabled else 0
 		animate(animation_clock, animation_distance)
 		if EnemyProfiler.enabled:
@@ -406,13 +407,21 @@ func drop_loot() -> void:
 			pickup.global_position.y = terrain.data.get_height(pickup.global_position)
 
 func animate(delta: float, distance: float) -> void:
+	idle_phase += delta
 	phase += distance * 5
 	var gait := clampf(distance / maxf(delta, 0.001) / float(data.move_speed), 0, 1)
 	var s := sin(phase)
+	var calm := clampf(1.0 - gait * 2.0, 0.0, 1.0)
+	var breath := sin(idle_phase * 1.7)
+	var head_yaw := 0.0
+	if calm > 0.0 and is_instance_valid(player):
+		var to_player := model.global_transform.basis.inverse() * (player.global_position - global_position)
+		if Vector2(to_player.x, to_player.z).length_squared() > 0.01:
+			head_yaw = clampf(atan2(-to_player.x, -to_player.z), -0.75, 0.75) * calm
 	var charge := clampf(state_time / maxf(float(data.windup), 0.1), 0, 1) if state == "windup" else 0.0
 	var swing := 1.0 - clampf(state_time / 0.25, 0, 1) if state == "attack" else 0.0
-	pose("torso", Vector3(-gait * 0.14 + charge * 0.25 - swing * 0.45 + reaction, s * gait * 0.08, 0))
-	pose("head", Vector3(-charge * 0.25 - reaction * 0.5, -s * gait * 0.06, 0))
+	pose("torso", Vector3(-gait * 0.14 + charge * 0.25 - swing * 0.45 + reaction + breath * 0.012 * calm, s * gait * 0.08, 0))
+	pose("head", Vector3(-charge * 0.25 - reaction * 0.5 + breath * 0.015 * calm, -s * gait * 0.06 + head_yaw, 0))
 	pose("thigh_l", Vector3(s * gait * 0.65, 0, 0))
 	pose("thigh_r", Vector3(-s * gait * 0.65, 0, 0))
 	pose("shin_l", Vector3(-maxf(0, cos(phase - 0.3)) * gait * 0.8, 0, 0))
@@ -422,11 +431,11 @@ func animate(delta: float, distance: float) -> void:
 	pose("fore_l", Vector3(0.15 + charge * 0.6 + sin(phase - 0.5) * gait * 0.2, 0, 0))
 	pose("fore_r", Vector3(0.15 + charge * 0.8 - sin(phase - 0.5) * gait * 0.2, 0, 0))
 	pose("tail", Vector3(0, sin(phase - 0.7) * 0.2, 0))
-	model.position.y = -absf(s) * gait * 0.035
+	model.position.y = -absf(s) * gait * 0.035 + breath * 0.006 * calm
 	if data.body.build in ["quadruped", "crawler"]:
 		# Low creatures load their hindquarters and bare the jaw before a bite.
-		pose("torso", Vector3(charge * 0.16 - swing * 0.25 + reaction * 0.4, s * gait * 0.06, 0))
-		pose("head", Vector3(charge * 0.35 - swing * 0.5, 0, 0))
+		pose("torso", Vector3(charge * 0.16 - swing * 0.25 + reaction * 0.4 + breath * 0.008 * calm, s * gait * 0.06, 0))
+		pose("head", Vector3(charge * 0.35 - swing * 0.5 + breath * 0.01 * calm, head_yaw, 0))
 		pose("arm_l", Vector3(-s * gait * 0.5 - charge * 0.2 + swing * 0.4, 0, 0))
 		pose("arm_r", Vector3(s * gait * 0.5 - charge * 0.2 + swing * 0.4, 0, 0))
 		model.position.y -= charge * 0.09
