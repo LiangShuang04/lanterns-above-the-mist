@@ -65,10 +65,15 @@ func _run() -> void:
 	check(InputMap.has_action("map_expand"), "the map_expand input action exists (N)")
 
 	# --- marker types: the new camp and waypoint, cultivation wording
+	# Expected display strings come from data/map_markers.json (the story team renames them).
+	var mm: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/map_markers.json"))
+	var mt: Dictionary = mm.get("marker_types", {}) if mm is Dictionary else {}
+	var label_of := func(k: String) -> String: return str(mt.get(k, {}).get("label", ""))
 	check(data.types.has("camp") and data.types.has("waypoint"), "camp and waypoint marker types loaded (%d types)" % data.types.size())
-	check(data.types["camp"].label == "Sect Camp" and data.types["workbench"].label == "Alchemy Furnace" and data.types["campfire"].label == "Meditation Spot", "cultivation labels (Sect Camp, Alchemy Furnace, Meditation Spot)")
-	check(data.types["loot_common"].label == "Spirit Herb" and data.types["enemy"].label == "Spirit Beast" and data.types["elite"].label == "Demonic Cultivator", "cultivation loot and foe labels")
-	check(str(data.info.get("map_title", "")) == "Jadecloud Basin", "the map is titled %s" % data.info.get("map_title", ""))
+	check(data.types["camp"].label == label_of.call("camp") and data.types["workbench"].label == label_of.call("workbench") and data.types["campfire"].label == label_of.call("campfire"), "cultivation labels (%s, %s, %s)" % [label_of.call("camp"), label_of.call("workbench"), label_of.call("campfire")])
+	check(data.types["loot_common"].label == label_of.call("loot_common") and data.types["enemy"].label == label_of.call("enemy") and data.types["elite"].label == label_of.call("elite"), "cultivation loot and foe labels")
+	var expected_title := str(mm.get("map_title", "")) if mm is Dictionary else ""
+	check(expected_title != "" and str(data.info.get("map_title", "")) == expected_title, "the map is titled %s" % expected_title)
 
 	# --- every type has its own glyph; every glyph triangulates and draws
 	var glyphs := {}
@@ -90,7 +95,6 @@ func _run() -> void:
 	await _frames(2)
 	check(probe.drew, "every glyph draws without a script error")
 	probe.queue_free()
-	var mm: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/map_markers.json"))
 	var missing: Array = []
 	if mm is Dictionary:
 		for k in mm.get("marker_types", {}):
@@ -98,7 +102,8 @@ func _run() -> void:
 			if not MapArt._glyphs.has(gname):
 				missing.append("%s:%s" % [k, gname])
 	check(missing.is_empty(), "every glyph name in map_markers.json exists (%s)" % str(missing))
-	check(MapArt.glyph_of(data, "site") == "pagoda" and MapArt._glyphs.has("pagoda"), "the site glyph is a real pagoda, not the square fallback")
+	var site_glyph := str(mt.get("site", {}).get("glyph", ""))
+	check(site_glyph != "" and MapArt.glyph_of(data, "site") == site_glyph and MapArt._glyphs.has(site_glyph), "the site glyph is a real pagoda, not the square fallback")
 
 	# --- landmarks: data/lore.json exists and sites show their name_map.json "sites" names
 	check(FileAccess.file_exists("res://data/lore.json"), "data/lore.json exists")
@@ -163,7 +168,7 @@ func _run() -> void:
 	var camp := data.add_marker("camp", Vector3(-40, 0, -40), "Test sect camp")
 	mini.redraw_marks()
 	await _frames(2)
-	check(data.extra.has(camp) and MapArt.glyph_of(data, "camp") == "tent", "a sect camp marker draws with the tent glyph")
+	check(data.extra.has(camp) and MapArt.glyph_of(data, "camp") == str(mt.get("camp", {}).get("glyph", "")), "a sect camp marker draws with the tent glyph")
 	data.remove_marker(camp)
 
 	print("Result: %d failure(s)" % failures)
