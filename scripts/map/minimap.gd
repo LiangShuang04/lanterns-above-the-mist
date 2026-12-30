@@ -238,6 +238,20 @@ func set_sense_cooldown(remaining: float, total: float) -> void:
 	var ratio := 1.0 if ready else clampf(1.0 - remaining / maxf(total, 0.001), 0.0, 1.0)
 	sense_dial.set_state(ratio, ready)
 
+## Temporary sense herbs are drawn small and without rim arrows so beasts, demons and
+## arrays stand out on the minimap.
+static func extra_radius(type: String) -> float:
+	match type:
+		"sense_herb":
+			return 2.2
+		"sense_beast":
+			return 4.2
+		"sense_demon":
+			return 4.9
+		"sense_array":
+			return 3.8
+	return 4.0
+
 ## The circle that clips the ground and the markers.
 class MinimapMask extends Control:
 	func _draw() -> void:
@@ -324,7 +338,7 @@ class MinimapMarks extends Control:
 		for m in d.dynamic:
 			_mark(m.type, _live(m), 5.5 if m.type == "quest" else 4.0, m.type == "quest" or d.types.get(m.type, {}).get("priority", 0) >= 4, m.id)
 		for m in d.extra:
-			_mark(m.type, _live(m), 5.5 if m.type == "quest" else 4.0, true, m.id)
+			_mark(m.type, _live(m), Minimap.extra_radius(m.type), m.type != "sense_herb", m.id)
 
 	static func _live(m: MapData.Mark) -> Vector2:
 		if is_instance_valid(m.node) and m.node.is_inside_tree():
@@ -341,6 +355,8 @@ class MinimapMarks extends Control:
 		var s := (at - drawn_at).rotated(-drawn_heading) * map.px_per_m
 		var dist := s.length()
 		var col := MapArt.color_of(d, t)
+		if t == "sense_herb":
+			col.a *= 0.82
 		var c := size * 0.5
 		if dist > map.rim_px:
 			if not clamp:
