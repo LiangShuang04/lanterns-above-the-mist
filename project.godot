@@ -11,6 +11,7 @@ Inventory="*res://scripts/inventory.gd"
 Vitals="*res://scripts/vitals.gd"
 Sfx="*res://scripts/audio/sfx.gd"
 GameState="*res://scripts/backend/game_state.gd"
+Options="*res://scripts/settings/options.gd"
 Progression="*res://scripts/gameplay/progression.gd"
 
 [display]

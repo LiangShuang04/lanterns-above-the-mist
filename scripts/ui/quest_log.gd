@@ -151,20 +151,20 @@ static func step_line(id: String) -> String:
 		text = re.sub(text, "") + "   %d/%d" % [mini(s.progress, count), count]
 	return text
 
-## The "who gave it" line in the journal: radio, a note, or a person out in the world.
+## The "who gave it" line in the journal: the resonance bowl, a note, or a person out in the world.
 static func giver_line(id: String) -> String:
 	var q := get_def(id)
 	var g := str(q.get("giver", ""))
 	if g == "npc":
 		var who := str(q.get("giver_name", "")).strip_edges()
-		return ("FROM " + who if who != "" else "FROM A SURVIVOR").to_upper()
-	return {"radio": "OVER THE RADIO", "note": "FROM A NOTE"}.get(g, g.to_upper())
+		return ("FROM " + who if who != "" else "FROM A KEEPER").to_upper()
+	return {"radio": "OVER THE RESONANCE BOWL", "note": "FROM A NOTE"}.get(g, g.to_upper())
 
 static func reward_line(id: String) -> String:
 	var r: Dictionary = get_def(id).get("reward", {})
 	var parts := []
 	if int(r.get("caps", 0)) > 0:
-		parts.append("%d caps" % int(r.caps))
+		parts.append("%d spirit shards" % int(r.caps))
 	for it in r.get("items", []):
 		var item := Game.items().get_item(str(it.get("id", "")))
 		var n := int(it.get("count", 1))

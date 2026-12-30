@@ -1,13 +1,25 @@
 class_name Hud
 extends CanvasLayer
-## The in-game HUD (layer 5): vitals bars (bottom left), what is in hand and on the body
-## (bottom right), a compass strip (top), a crosshair while the mouse is captured, toasts,
-## a red damage vignette on Vitals.hurt (stronger on the side the blow came from), and the
-## enemy health bars and barks (EnemyBars).
-## Cheap: the bars and labels change only on Vitals.changed / Inventory.equipped_changed;
-## the per-frame work is a few float compares (compass heading, mouse mode) and no allocations.
+## The in-game HUD (layer 5): HP + qi bars, realm and cultivation progress (bottom left),
+## a compact warning strip that only appears when thirst, hunger or fog run high,
+## 6-slot technique hotbar (bottom centre), what is in hand and on the body (bottom right),
+## a compass strip (top), a crosshair while the mouse is captured, toasts, a red damage
+## vignette on Vitals.hurt (stronger on the side the blow came from), and the enemy health
+## bars and barks (EnemyBars).
+## Cheap: the bars and labels change only on Vitals.changed / qi_changed / equipped_changed
+## and a 4 Hz realm poll; the per-frame work is a few float compares (compass heading, mouse
+## mode, hotbar cooldown) and no allocations unless the hotbar actually changed.
 
 const LOW_HEALTH := 25.0
+const LOW_WATER := 25.0
+const LOW_FOOD := 25.0
+const HIGH_RADS := 60.0
+const REALM_POLL := 0.25
+const HINT_TIME := 12.0
+const HINT_FADE := 1.5
+const ROW_W := 240.0
+const NEED_W := 28.0
+const QI_COLOR := Color(0.46, 0.76, 0.66)
 const VIGNETTE_SHADER := """
 shader_type canvas_item;
 uniform float amount = 0.0;
@@ -24,10 +36,22 @@ void fragment() {
 
 var root: UiRoot
 var health_bar: ProgressBar
+var qi_bar: ProgressBar
 var water_bar: ProgressBar
 var food_bar: ProgressBar
 var rads_bar: ProgressBar
 var values: Array[Label] = []
+var qi_value: Label
+var qi_row: HBoxContainer
+var needs_panel: PanelContainer
+var need_rows: Array[HBoxContainer] = []
+var need_values: Array[Label] = []
+var realm_box: VBoxContainer
+var realm_label: Label
+var realm_stage: Label
+var progress_bar: ProgressBar
+var vitals_panel: PanelContainer
+var hotbar: Hotbar
 var equipment: Control
 var weapon_label: Label
 var armor_label: Label
@@ -52,6 +76,14 @@ var radio_wait := 0.0
 var _radio_tween: Tween
 var _save_tween: Tween
 var _rng := RandomNumberGenerator.new()
+var _spells: Node
+var _spell_conns := {}
+var _qi := 0.0
+var _max_qi := 100.0
+var _has_qi := false
+var _realm_t := 0.0
+var _realm_sig := ""
+var _hint_t := HINT_TIME
 
 const RADIO_FIRST := Vector2(45, 80)    # seconds before the first broadcast
 const RADIO_EVERY := Vector2(110, 210)  # and between broadcasts
@@ -70,6 +102,7 @@ func _ready() -> void:
 	root.add_child(enemy_bars)
 	_build_vitals()
 	_build_equipment()
+	_build_hotbar()
 	compass = Compass.new()
 	compass.anchor_left = 0.5
 	compass.anchor_right = 0.5
@@ -79,7 +112,7 @@ func _ready() -> void:
 	compass.offset_bottom = 58
 	root.add_child(compass)
 	crosshair = Crosshair.new()
-	# above the scavenger's head (the third-person aim point), not on its back
+	# above the cultivator's head (the third-person aim point), not on its back
 	crosshair.anchor_left = 0.5
 	crosshair.anchor_right = 0.5
 	crosshair.anchor_top = 0.38
@@ -125,9 +158,13 @@ func _ready() -> void:
 		landmarks.set_process(false)
 	Game.vitals().changed.connect(_on_vitals)
 	Game.vitals().hurt.connect(_on_hurt)
+	if Game.vitals().has_signal("qi_changed"):
+		Game.vitals().connect("qi_changed", _on_qi)
 	Game.inventory().equipped_changed.connect(_on_equipped)
 	_on_vitals()
 	_on_equipped()
+	_refresh_realm()
+	_bind_spells(_find_spells())
 
 func _process(delta: float) -> void:
 	crosshair.visible = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
@@ -144,6 +181,19 @@ func _process(delta: float) -> void:
 		hurt_amount = maxf(0.0, hurt_amount - delta * 0.9)
 		vignette.material.set_shader_parameter("amount", hurt_amount)
 	_update_vignette_visible()
+	_realm_t -= delta
+	if _realm_t <= 0.0:
+		_realm_t = REALM_POLL
+		_refresh_realm()
+		_bind_spells(_find_spells())
+	if _spells != null and is_instance_valid(_spells):
+		hotbar.refresh(_spells, _qi, _has_qi)
+	elif hotbar.visible:
+		_bind_spells(null)
+	if hint != null and _hint_t > 0.0:
+		_hint_t -= delta
+		if _hint_t <= 0.0:
+			_fade_hint()
 
 func _on_pack_toggled(open: bool) -> void:
 	equipment.visible = not open
@@ -170,6 +220,19 @@ func _adopt_hint() -> void:
 	hint.grow_vertical = Control.GROW_DIRECTION_END
 	root.resized.connect(_fit_hint)
 	_fit_hint()
+	hint.visible = true
+	if hint.modulate.a < 1.0:
+		hint.modulate.a = 1.0
+
+## After HINT_TIME seconds in the world the controls hint fades away and leaves the top clear.
+func _fade_hint() -> void:
+	if hint == null or not is_instance_valid(hint):
+		return
+	var tw := create_tween()
+	tw.tween_property(hint, "modulate:a", 0.0, HINT_FADE)
+	tw.tween_callback(func():
+		if is_instance_valid(hint):
+			hint.visible = false)
 
 func _fit_hint() -> void:
 	if hint == null:
@@ -216,25 +279,116 @@ func _panel(anchor_x: float) -> VBoxContainer:
 	return col
 
 func _build_vitals() -> void:
-	var col := _panel(0.0)
-	health_bar = _row(col, "HP", UiTheme.HEALTH)
-	water_bar = _row(col, "H2O", UiTheme.WATER)
-	food_bar = _row(col, "FOOD", UiTheme.FOOD)
-	rads_bar = _row(col, "RAD", UiTheme.RADS)
+	var stack := VBoxContainer.new()
+	stack.anchor_left = 0.0
+	stack.anchor_right = 0.0
+	stack.anchor_top = 1.0
+	stack.anchor_bottom = 1.0
+	stack.grow_horizontal = Control.GROW_DIRECTION_END
+	stack.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	stack.offset_left = 20
+	stack.offset_right = 20
+	stack.offset_top = -20
+	stack.offset_bottom = -20
+	stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stack.add_theme_constant_override("separation", 6)
+	root.add_child(stack)
+	_build_needs(stack)
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", UiTheme.box(Color(UiTheme.INK, 0.74), Color(UiTheme.BORDER, 0.55), 1, 10.0, 4))
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stack.add_child(panel)
+	vitals_panel = panel
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 4)
+	panel.add_child(col)
+	realm_box = VBoxContainer.new()
+	realm_box.add_theme_constant_override("separation", 3)
+	realm_box.custom_minimum_size.x = ROW_W + 72.0
+	col.add_child(realm_box)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	realm_box.add_child(head)
+	realm_label = UiTheme.label(head, 14, UiTheme.WARM)
+	realm_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	realm_stage = UiTheme.label(head, 11, UiTheme.DIM)
+	realm_stage.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	realm_stage.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	progress_bar = UiTheme.bar(realm_box, UiTheme.WARM, Vector2(ROW_W + 72.0, 4))
+	progress_bar.max_value = 1.0
+	progress_bar.step = 0.001
+	realm_box.visible = false
+	health_bar = _row(col, "HP", UiTheme.HEALTH, 12)
+	qi_bar = _row(col, "QI", QI_COLOR, 12)
+	qi_value = values[1]
+	qi_row = qi_value.get_parent() as HBoxContainer
+	qi_row.visible = false
 
-func _row(col: VBoxContainer, name: String, color: Color) -> ProgressBar:
+## A compact strip above the vitals panel: one chip per need, each visible only when low.
+func _build_needs(stack: VBoxContainer) -> void:
+	needs_panel = PanelContainer.new()
+	needs_panel.add_theme_stylebox_override("panel", UiTheme.box(Color(UiTheme.INK, 0.62), Color(UiTheme.BORDER, 0.42), 1, 6.0, 4))
+	needs_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stack.add_child(needs_panel)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	needs_panel.add_child(row)
+	water_bar = _need_chip(row, "THIRST", UiTheme.WATER)
+	food_bar = _need_chip(row, "HUNGER", UiTheme.FOOD)
+	rads_bar = _need_chip(row, "FOG", UiTheme.RADS)
+	needs_panel.visible = false
+
+func _need_chip(row: HBoxContainer, name: String, color: Color) -> ProgressBar:
+	var chip := HBoxContainer.new()
+	chip.add_theme_constant_override("separation", 4)
+	chip.visible = false
+	row.add_child(chip)
+	need_rows.append(chip)
+	var l := UiTheme.label(chip, 10, UiTheme.DIM)
+	l.text = name
+	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var b := UiTheme.bar(chip, color, Vector2(NEED_W, 5))
+	var v := UiTheme.label(chip, 10)
+	v.custom_minimum_size.x = 16
+	v.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	need_values.append(v)
+	return b
+
+func _row(col: VBoxContainer, name: String, color: Color, height := 11.0) -> ProgressBar:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	col.add_child(row)
-	var l := UiTheme.label(row, 12, UiTheme.DIM)
+	var l := UiTheme.label(row, 11, UiTheme.DIM)
 	l.text = name
-	l.custom_minimum_size.x = 38
-	var b := UiTheme.bar(row, color, Vector2(170, 9))
+	l.custom_minimum_size.x = 24
+	var b := UiTheme.bar(row, color, Vector2(ROW_W, height))
 	var v := UiTheme.label(row, 13)
-	v.custom_minimum_size.x = 30
+	v.custom_minimum_size.x = 32
 	v.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	values.append(v)
 	return b
+
+func _build_hotbar() -> void:
+	hotbar = Hotbar.new()
+	hotbar.name = "Hotbar"
+	hotbar.anchor_left = 0.5
+	hotbar.anchor_right = 0.5
+	hotbar.anchor_top = 1.0
+	hotbar.anchor_bottom = 1.0
+	hotbar.offset_left = -Hotbar.TOTAL_W * 0.5
+	hotbar.offset_right = Hotbar.TOTAL_W * 0.5
+	hotbar.offset_top = -20.0 - Hotbar.SLOT
+	hotbar.offset_bottom = -20.0
+	hotbar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hotbar.visible = false
+	root.add_child(hotbar)
+	hotbar.name_label = UiTheme.label(hotbar, 15, UiTheme.WARM)
+	hotbar.name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hotbar.name_label.position = Vector2((Hotbar.TOTAL_W - Hotbar.NAME_W) * 0.5, -28.0)
+	hotbar.name_label.size = Vector2(Hotbar.NAME_W, 22.0)
+	hotbar.name_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
+	hotbar.name_label.add_theme_constant_override("shadow_outline_size", 5)
+	hotbar.name_label.visible = false
 
 func _build_equipment() -> void:
 	var col := _panel(1.0)
@@ -261,13 +415,24 @@ func _equip_row(col: VBoxContainer) -> TextureRect:
 func _on_vitals() -> void:
 	var v := Game.vitals()
 	health_bar.value = v.health
-	water_bar.value = v.water
-	food_bar.value = v.food
-	rads_bar.value = v.radiation
 	values[0].text = str(roundi(v.health))
-	values[1].text = str(roundi(v.water))
-	values[2].text = str(roundi(v.food))
-	values[3].text = str(roundi(v.radiation))
+	var wv := float(v.water)
+	var fv := float(v.food)
+	var rv := float(v.radiation)
+	water_bar.value = wv
+	food_bar.value = fv
+	rads_bar.value = rv
+	need_values[0].text = str(roundi(wv))
+	need_values[1].text = str(roundi(fv))
+	need_values[2].text = str(roundi(rv))
+	var wl := wv < LOW_WATER
+	var fl := fv < LOW_FOOD
+	var rl := rv > HIGH_RADS
+	need_rows[0].visible = wl
+	need_rows[1].visible = fl
+	need_rows[2].visible = rl
+	needs_panel.visible = wl or fl or rl
+	_update_qi(v)
 	var low := v.health < LOW_HEALTH and v.health > 0.0 and not v.dead
 	if low and not _was_low:
 		toast(UiTheme.pick("low_health", "Health critical."))
@@ -275,6 +440,99 @@ func _on_vitals() -> void:
 		_was_low = low
 		vignette.material.set_shader_parameter("low", 0.28 if low else 0.0)
 		_update_vignette_visible()
+
+## Qi is owned by the vitals team; until it exists (or in a stand-in without it) the qi row hides.
+func _update_qi(v: Node) -> void:
+	var q: Variant = v.get("qi")
+	var known := (q is float or q is int)
+	_has_qi = known
+	if not known:
+		qi_row.visible = false
+		return
+	_qi = float(q)
+	var mq: Variant = v.get("max_qi")
+	_max_qi = maxf(float(mq), 1.0) if (mq is float or mq is int) else 100.0
+	qi_row.visible = true
+	qi_bar.max_value = _max_qi
+	qi_bar.value = clampf(_qi, 0.0, _max_qi)
+	qi_value.text = str(roundi(_qi))
+
+func _on_qi(qi: float = 0.0, max_qi: float = 0.0) -> void:
+	_has_qi = true
+	_qi = qi
+	_max_qi = maxf(max_qi, 1.0) if max_qi > 0.0 else maxf(_max_qi, 1.0)
+	qi_row.visible = true
+	qi_bar.max_value = _max_qi
+	qi_bar.value = clampf(_qi, 0.0, _max_qi)
+	qi_value.text = str(roundi(_qi))
+	if hotbar and _spells != null and is_instance_valid(_spells):
+		hotbar.refresh(_spells, _qi, _has_qi)
+
+func _refresh_realm() -> void:
+	var st := Game.state()
+	var info: Variant = null
+	if st and st.has_method("realm_info"):
+		info = st.call("realm_info")
+	if not (info is Dictionary) or (info as Dictionary).is_empty():
+		realm_box.visible = false
+		_realm_sig = ""
+		return
+	var d: Dictionary = info
+	var rname := str(d.get("name", ""))
+	var stage_v: Variant = d.get("stage", 1)
+	var stage_s := str(stage_v)
+	var prog := clampf(float(d.get("progress", 0.0)), 0.0, 1.0)
+	var sig := "%s|%s|%.3f" % [rname, stage_s, prog]
+	if sig == _realm_sig:
+		return
+	_realm_sig = sig
+	realm_box.visible = rname != ""
+	realm_label.text = rname
+	realm_stage.text = ("Stage %d" % roundi(float(stage_v))) if (stage_v is int or stage_v is float) else stage_s
+	progress_bar.value = prog
+
+func _find_spells() -> Node:
+	var n: Variant = null
+	var g: Script = load("res://scripts/game.gd")
+	if g.has_method("spells"):
+		n = g.call("spells")
+	if not (n is Node) or not is_instance_valid(n):
+		n = get_tree().root.get_node_or_null("Spells")
+	if n is Node and is_instance_valid(n):
+		return n as Node
+	return null
+
+func _bind_spells(sp: Node) -> void:
+	if sp == _spells:
+		if sp != null and is_instance_valid(sp):
+			hotbar.visible = true
+		return
+	for sig in _spell_conns:
+		var old_cb: Callable = _spell_conns[sig]
+		if _spells != null and is_instance_valid(_spells) and _spells.is_connected(sig, old_cb):
+			_spells.disconnect(sig, old_cb)
+	_spell_conns.clear()
+	_spells = sp
+	hotbar.visible = sp != null
+	if sp == null:
+		hotbar.clear()
+		return
+	for sig in ["slots_changed", "selected_changed"]:
+		if sp.has_signal(sig):
+			var argc := 0
+			for d in sp.get_signal_list():
+				if d.name == sig:
+					argc = d.args.size()
+			var cb: Callable = _on_spells_changed
+			if argc > 0:
+				cb = cb.unbind(argc)
+			sp.connect(sig, cb)
+			_spell_conns[sig] = cb
+	hotbar.refresh(sp, _qi, _has_qi)
+
+func _on_spells_changed(_a: Variant = null) -> void:
+	if _spells != null and is_instance_valid(_spells):
+		hotbar.refresh(_spells, _qi, _has_qi)
 
 func _on_hurt(amount: float, from: Vector3) -> void:
 	hurt_amount = clampf(maxf(hurt_amount, 0.22 + amount / 45.0), 0.0, 0.7)
@@ -411,7 +669,7 @@ func _build_radio() -> void:
 	row.add_theme_constant_override("separation", 10)
 	radio.add_child(row)
 	var tag := UiTheme.label(row, 11, UiTheme.WARM)
-	tag.text = "RADIO"
+	tag.text = "BOWL"
 	tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	radio_line = UiTheme.label(row, 14, Color(0.86, 0.84, 0.78))
 	radio_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -470,6 +728,162 @@ func toast(text: String) -> void:
 	_toast_tween.tween_property(toast_label, "modulate:a", 0.0, 0.4)
 
 
+## The 6-slot technique hotbar: ink plaques in a row, key number, coloured sigil, name,
+## qi cost, selected gold edge, dimmed when qi is short, and a radial cooldown sweep.
+## Reads the spells node duck-typed (hotbar_slots(), selected, slots_changed).
+class Hotbar extends Control:
+	const SLOT := 56.0
+	const GAP := 8.0
+	const COUNT := 6
+	const TOTAL_W := COUNT * SLOT + (COUNT - 1) * GAP
+	const NAME_W := 576.0
+	const DIM_ALPHA := 0.38
+	var slots: Array = []
+	var selected := 0
+	var selected_name := ""
+	var name_label: Label
+	var qi := 0.0
+	var has_qi := false
+	var has_spells := false
+	var _sig := ""
+	var _slot_bg: StyleBoxFlat
+	var _slot_sel: StyleBoxFlat
+	var _slot_empty: StyleBoxFlat
+
+	func _init() -> void:
+		_slot_bg = UiTheme.box(Color(0.075, 0.095, 0.085, 0.82), Color(UiTheme.BORDER, 0.6), 1, 0.0, 4)
+		_slot_sel = UiTheme.box(Color(0.12, 0.145, 0.12, 0.9), UiTheme.WARM, 2, 0.0, 4)
+		_slot_empty = UiTheme.box(Color(0.055, 0.07, 0.065, 0.55), Color(UiTheme.BORDER, 0.28), 1, 0.0, 4)
+
+	func clear() -> void:
+		slots = []
+		selected_name = ""
+		_sig = ""
+		if name_label:
+			name_label.text = ""
+			name_label.visible = false
+		queue_redraw()
+
+	func slot_rect(i: int) -> Rect2:
+		return Rect2(i * (SLOT + GAP), 0.0, SLOT, SLOT)
+
+	## True when the slot has a qi cost the cultivator cannot pay right now.
+	func is_dimmed(i: int) -> bool:
+		if not has_spells or i < 0 or i >= slots.size():
+			return false
+		if not slots[i] is Dictionary or (slots[i] as Dictionary).is_empty():
+			return false
+		var cost := float((slots[i] as Dictionary).get("qi_cost", 0.0))
+		return has_qi and cost > 0.0 and qi < cost
+
+	## Remaining cooldown as a 0..1 sweep width (0 = ready).
+	func cooldown_fraction(i: int) -> float:
+		if i < 0 or i >= slots.size() or not slots[i] is Dictionary:
+			return 0.0
+		var d: Dictionary = slots[i]
+		var cd := float(d.get("cooldown", 0.0))
+		if cd <= 0.0:
+			return 0.0
+		return clampf(float(d.get("cooldown_left", 0.0)) / cd, 0.0, 1.0)
+
+	func refresh(spells_node: Node, qi_v: float, qi_known: bool) -> void:
+		var raw: Variant = spells_node.call("hotbar_slots") if spells_node.has_method("hotbar_slots") else null
+		var arr: Array = []
+		for i in COUNT:
+			if raw is Array and i < (raw as Array).size() and raw[i] is Dictionary:
+				arr.append(raw[i])
+			else:
+				arr.append({})
+		var sel_v: Variant = spells_node.get("selected")
+		var sel_i := int(sel_v) if (sel_v is int or sel_v is float) else 0
+		var sig := _signature(arr, sel_i, qi_v, qi_known)
+		if sig == _sig:
+			return
+		_sig = sig
+		slots = arr
+		selected = sel_i
+		qi = qi_v
+		has_qi = qi_known
+		has_spells = true
+		var nm := ""
+		if sel_i >= 0 and sel_i < arr.size() and arr[sel_i] is Dictionary:
+			nm = str((arr[sel_i] as Dictionary).get("name", ""))
+		selected_name = nm
+		if name_label:
+			name_label.text = nm
+			name_label.visible = nm != ""
+		queue_redraw()
+
+	func _signature(arr: Array, sel_i: int, qi_v: float, qi_known: bool) -> String:
+		var parts := PackedStringArray()
+		parts.append("%d:%s:%.1f" % [sel_i, "1" if qi_known else "0", qi_v])
+		for i in arr.size():
+			var d: Dictionary = arr[i]
+			if d.is_empty():
+				parts.append("-")
+				continue
+			var c: Color = d.get("icon_color", UiTheme.DIM) if d.get("icon_color") is Color else UiTheme.DIM
+			parts.append("%s|%s|%s|%.2f|%.2f|%.1f" % [
+				str(d.get("id", "")), str(d.get("name", "")), c.to_html(false),
+				float(d.get("cooldown_left", 0.0)), float(d.get("cooldown", 0.0)),
+				float(d.get("qi_cost", 0.0))])
+		return ";".join(parts)
+
+	func _draw() -> void:
+		var f := UiTheme.font()
+		for i in COUNT:
+			var r := slot_rect(i)
+			var d: Dictionary = {}
+			if i < slots.size() and slots[i] is Dictionary:
+				d = slots[i]
+			if d.is_empty():
+				draw_style_box(_slot_empty, r)
+				if i == selected and has_spells:
+					draw_style_box(_slot_sel, r)
+				var c := r.get_center()
+				var dr := 6.0
+				var diamond := PackedVector2Array([c + Vector2(0, -dr), c + Vector2(dr, 0), c + Vector2(0, dr), c + Vector2(-dr, 0), c + Vector2(0, -dr)])
+				draw_polyline(diamond, Color(UiTheme.DIM, 0.32), 1.0, true)
+				draw_string(f, r.position + Vector2(5, 13), str(i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(UiTheme.DIM, 0.7))
+				continue
+			var cost := float(d.get("qi_cost", 0.0))
+			var dim := has_qi and cost > 0.0 and qi < cost
+			var a := DIM_ALPHA if dim else 1.0
+			draw_style_box(_slot_bg, r)
+			if i == selected:
+				draw_style_box(_slot_sel, r)
+			var ic: Variant = d.get("icon_color")
+			var col: Color = ic if ic is Color else UiTheme.JADE
+			draw_string(f, r.position + Vector2(5, 13), str(i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(UiTheme.DIM, a))
+			var ir := Rect2(r.position + Vector2(12.0, 9.0), Vector2(32, 32))
+			draw_rect(ir.grow(1.0), Color(0.02, 0.03, 0.03, 0.75 * a))
+			draw_rect(ir, Color(col.darkened(0.2), 0.92 * a))
+			draw_rect(ir.grow(-5.0), Color(col.lightened(0.28), 0.95 * a))
+			if cost > 0.0:
+				var cc := Color(0.86, 0.42, 0.32) if dim else Color(QI_COLOR.lightened(0.12), 0.95 * a)
+				draw_string(f, r.position + Vector2(SLOT - 26.0, 52), str(roundi(cost)), HORIZONTAL_ALIGNMENT_RIGHT, 21.0, 11, cc)
+			var cd := float(d.get("cooldown", 0.0))
+			var left := float(d.get("cooldown_left", 0.0))
+			if cd > 0.0 and left > 0.0:
+				var frac := clampf(left / cd, 0.0, 1.0)
+				var c := r.get_center() + Vector2(0, 0)
+				var rad := SLOT * 0.66
+				var pts := PackedVector2Array([c])
+				var steps := maxi(4, int(ceil(24.0 * frac)))
+				for k in steps + 1:
+					var ang := -PI * 0.5 + TAU * frac * (float(k) / float(steps))
+					pts.append(c + Vector2(cos(ang), sin(ang)) * rad)
+				draw_colored_polygon(pts, Color(0.02, 0.03, 0.03, 0.62))
+				var txt := ("%.1f" % left) if left < 10.0 else str(ceili(left))
+				draw_string(f, Vector2(r.position.x, r.position.y + SLOT * 0.5 + 5.0), txt, HORIZONTAL_ALIGNMENT_CENTER, SLOT, 13, Color(1, 0.96, 0.86))
+
+	func _fit(f: Font, text: String, width: float, fs: int) -> String:
+		if text == "" or f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x <= width:
+			return text
+		var s := text
+		while s.length() > 1 and f.get_string_size(s + "…", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > width:
+			s = s.left(s.length() - 1)
+		return s + "…"
 ## The compass strip: N, E, S, W and the points between, sliding with the camera heading.
 ## Redrawn only when the heading changes.
 class Compass extends Control:
