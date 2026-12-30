@@ -193,6 +193,7 @@ func _run() -> void:
 	var relay_near := 0
 	var relay_rings := {}
 	var relay_detail := ""
+	var relay_names_ok := true
 	for id in enc.relays:
 		var relay: RelayMast = enc.relays[id]
 		var rp := Vector2(relay.global_position.x, relay.global_position.z)
@@ -201,7 +202,10 @@ func _run() -> void:
 			relay_near += 1
 		relay_rings[_ring_index(rings, rp)] = true
 		relay_detail += "%s@%.1f(ring%d) " % [id, dist, _ring_index(rings, rp)]
+		if not relay.display_name.ends_with(" Spirit Beacon"):
+			relay_names_ok = false
 	check(relay_near == 1 and relay_rings.has(1) and relay_rings.has(2) and relay_rings.has(3), "Relays: one within 12 m of start, one per ring 1-3: %s" % relay_detail)
+	check(relay_names_ok, "Respawn point display names end with 'Spirit Beacon'")
 
 	# every expected member exists with the right uid, under World/Enemies, on the ground, outside ruins
 	var by_uid := _enemy_by_uid(main)

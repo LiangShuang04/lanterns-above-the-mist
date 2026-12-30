@@ -3,9 +3,9 @@ extends SceneTree
 ## Uses a fixture in user:// for data/bestiary.json (story team owns the real one) and a
 ## stand-in GameState for killed/seen.
 
-const FIXTURE_PATH := "user://test_bestiary_fixture.json"
-const BROKEN_PATH := "user://test_bestiary_broken.json"
-const MISSING_PATH := "user://test_bestiary_missing.json"
+var fixture_path := ""
+var broken_path := ""
+var missing_path := ""
 const FAKE_STATE := """
 extends Node
 var killed: Array = []
@@ -30,9 +30,15 @@ var fake_state: Node
 func _initialize() -> void:
 	call_deferred("_run")
 	create_timer(60.0).timeout.connect(func():
+		_cleanup()
 		push_error("Bestiary test suite timed out")
 		quit(1)
 	)
+
+func _cleanup() -> void:
+	for p in [fixture_path, broken_path, missing_path]:
+		if str(p) != "":
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(str(p)))
 
 func check(condition: bool, message: String) -> void:
 	print("%s: %s" % ["PASS" if condition else "FAIL", message])
@@ -108,11 +114,15 @@ func _button_texts(bestiary: Bestiary) -> Array:
 	return bestiary.list.get_children().filter(func(c): return c is Button).map(func(b): return (b as Button).text)
 
 func _run() -> void:
-	_write(FIXTURE_PATH, JSON.stringify(FIXTURE))
-	_write(BROKEN_PATH, "{\"not\": \"a list\"}")
+	var run_id := "%d_%d" % [OS.get_process_id(), Time.get_ticks_usec()]
+	fixture_path = "user://test_bestiary_fixture_%s.json" % run_id
+	broken_path = "user://test_bestiary_broken_%s.json" % run_id
+	missing_path = "user://test_bestiary_missing_%s.json" % run_id
+	_write(fixture_path, JSON.stringify(FIXTURE))
+	_write(broken_path, "{\"not\": \"a list\"}")
 	fake_state = _node(FAKE_STATE, "GameState")
 	fake_state.killed = ["rust_hound#3", "not_a_beast#1"]
-	Bestiary.path = FIXTURE_PATH
+	Bestiary.path = fixture_path
 	Bestiary.invalidate()
 	Bestiary.reset_run()
 	Bestiary.met.clear()
@@ -223,12 +233,12 @@ func _run() -> void:
 	await frames(2)
 
 	# missing / broken data file is handled: empty page, no crash
-	Bestiary.path = MISSING_PATH
+	Bestiary.path = missing_path
 	Bestiary.invalidate()
 	check(Bestiary.defs().is_empty(), "Missing bestiary file gives no entries")
 	bestiary.refresh()
 	check(bestiary.empty.visible and bestiary.list.get_child_count() == 0 and not bestiary.title.visible and not bestiary.silhouette.visible, "Missing bestiary file shows the empty page")
-	Bestiary.path = BROKEN_PATH
+	Bestiary.path = broken_path
 	Bestiary.invalidate()
 	check(Bestiary.defs().is_empty(), "Broken bestiary file gives no entries")
 	bestiary.refresh()
@@ -247,8 +257,7 @@ func _run() -> void:
 	else:
 		print("PASS: data/bestiary.json not merged yet (missing file handled)")
 
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(FIXTURE_PATH))
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(BROKEN_PATH))
+	_cleanup()
 	main.queue_free()
 	fake_state.queue_free()
 	await frames(3)
