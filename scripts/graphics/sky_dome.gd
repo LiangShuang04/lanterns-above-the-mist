@@ -1,15 +1,15 @@
 class_name SkyDome
-## Builds and installs the original sci-fi wasteland procedural sky.
+## Builds and installs the original cultivation (xianxia) procedural sky.
 ## gfx-daynight drives the uniforms; this class only provides the material and a CPU tint.
 
-const SHADER_PATH := "res://shaders/sky_wasteland.gdshader"
+const SHADER_PATH := "res://shaders/sky_cultivation.gdshader"
 
-const DAY_HORIZON := Vector3(0.80, 0.62, 0.42)
-const NIGHT_HORIZON := Vector3(0.032, 0.050, 0.090)
-const ROSE_BAND := Vector3(0.95, 0.44, 0.30)
-const STORM_HAZE := Vector3(0.40, 0.30, 0.19)
+const DAY_HORIZON := Vector3(0.86, 0.77, 0.56)
+const NIGHT_HORIZON := Vector3(0.030, 0.060, 0.088)
+const GOLD_BAND := Vector3(0.98, 0.80, 0.46)
+const STORM_HAZE := Vector3(0.10, 0.075, 0.16)
 
-## Builds the sky. Returns a ShaderMaterial using res://shaders/sky_wasteland.gdshader with every uniform at its default.
+## Builds the sky. Returns a ShaderMaterial using res://shaders/sky_cultivation.gdshader with every uniform at its default.
 static func create() -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
 	mat.shader = load(SHADER_PATH)
@@ -33,10 +33,10 @@ static func horizon_color(sun_dir: Vector3, storm: float = 0.0) -> Color:
 	var night := clampf(inverse_lerp(0.12, -0.12, d.y), 0.0, 1.0)
 	var day := 1.0 - night
 	var c := NIGHT_HORIZON * night + DAY_HORIZON * day
-	# long rose-copper twilight band near the horizon
+	# soft gold twilight band low on the horizon
 	var low := exp(-d.y * d.y * 10.0)
-	c += ROSE_BAND * low * 0.5 * (1.0 - 0.95 * night)
-	# storm pulls it into a thick ochre-brown haze
+	c += GOLD_BAND * low * 0.5 * (1.0 - 0.95 * night)
+	# storm pulls it into a violet-black tribulation haze
 	var haze := STORM_HAZE * (0.22 + 0.78 * day) * 0.8
 	c = c.lerp(haze, smoothstep(0.0, 1.0, clampf(storm, 0.0, 1.0)) * 0.94)
 	return Color(maxf(c.x, 0.0), maxf(c.y, 0.0), maxf(c.z, 0.0))
