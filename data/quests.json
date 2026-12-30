@@ -1,0 +1,468 @@
+[
+  {
+    "id": "q_hound_cull",
+    "title": "Hound Cull",
+    "giver": "radio",
+    "start_note": null,
+    "summary": "Rust hounds have been dragging scavengers off the tracks at night. The radio offers caps for every hound you put down.",
+    "steps": [
+      {
+        "type": "kill",
+        "target": "rust_hound",
+        "count": 6,
+        "text": "Kill Rust Hounds on the tracks (6)"
+      }
+    ],
+    "reward": {
+      "items": [
+        {
+          "id": "scrap_knife",
+          "count": 1
+        },
+        {
+          "id": "charred_radroach_jerky",
+          "count": 2
+        }
+      ],
+      "caps": 60
+    },
+    "complete_text": "The howling stops. For one night, the Flats belong to the living. The radio pays up without complaint."
+  },
+  {
+    "id": "q_ghouls_on_the_line",
+    "title": "Ghouls on the Line",
+    "giver": "note",
+    "start_note": "note_foremans_safety_notice",
+    "summary": "The foreman's safety notice begs someone to thin out the Cinder Ghouls still pulling shifts in the depot. He signs off with a dead man's stamp.",
+    "steps": [
+      {
+        "type": "kill",
+        "target": "cinder_ghoul",
+        "count": 8,
+        "text": "Put Cinder Ghouls out of their shift (8)"
+      }
+    ],
+    "reward": {
+      "items": [
+        {
+          "id": "scrap_chestplate",
+          "count": 1
+        },
+        {
+          "id": "expired_iodine_tablets",
+          "count": 2
+        }
+      ],
+      "caps": 80
+    },
+    "complete_text": "The ghouls stop clawing at phantom levers. The foreman's stamp is at rest, and his locker is yours."
+  },
+  {
+    "id": "q_scarecrow_season",
+    "title": "Scarecrow Season",
+    "giver": "radio",
+    "start_note": null,
+    "summary": "The Rail Scarecrows have started throwing spikes at anything that moves. The radio wants the worst nests cleared before the next supply run.",
+    "steps": [
+      {
+        "type": "kill",
+        "target": "rail_scarecrow",
+        "count": 3,
+        "text": "Destroy Rail Scarecrows (3)"
+      }
+    ],
+    "reward": {
+      "items": [
+        {
+          "id": "pipe_wrench_club",
+          "count": 1
+        },
+        {
+          "id": "box_of_screws",
+          "count": 3
+        }
+      ],
+      "caps": 140
+    },
+    "complete_text": "Three scarecrows lie in pieces. The crows return, and so do the caravans, cautiously."
+  },
+  {
+    "id": "q_slinger_silence",
+    "title": "Slinger Silence",
+    "giver": "note",
+    "start_note": "note_raider_toll_tally",
+    "summary": "A raider toll tally lists Scrap Slingers extorting every crossing. The ledger's last line is a bounty written by someone who never collected it.",
+    "steps": [
+      {
+        "type": "kill",
+        "target": "scrap_slinger",
+        "count": 4,
+        "text": "Take out Scrap Slingers (4)"
+      }
+    ],
+    "reward": {
+      "items": [
+        {
+          "id": "kevlar_rag_coat",
+          "count": 1
+        },
+        {
+          "id": "salvaged_saline_pouch",
+          "count": 2
+        }
+      ],
+      "caps": 90
+    },
+    "complete_text": "With the slingers gone, the tolls stop. You collect the whole owed amount, plus interest."
+  },
+  {
+    "id": "q_rainwater_run",
+    "title": "Rainwater Run",
+    "giver": "radio",
+    "start_note": null,
+    "summary": "A parched settlement is radioing for clean water. They will trade good caps for sealed jugs of rust-filtered rainwater.",
+    "steps": [
+      {
+        "type": "collect",
+        "target": "rust_filtered_rainwater",
+        "count": 5,
+        "text": "Collect rust-filtered rainwater (5)"
+      }
+    ],
+    "reward": {
+      "items": [
+        {
+          "id": "canned_mystery_meat",
+          "count": 2
+        },
+        {
+          "id": "radsafe_tablets",
+          "count": 2
+        }
+      ],
+      "caps": 70
+    },
+    "complete_text": "The settlement drinks without coughing. They pay in caps and a suspicious cut of mystery meat."
+  },
+  {
+    "id": "q_copper_for_the_coil",
+    "title": "Copper for the Coil",
+    "giver": "note",
+    "start_note": "note_water_purifier_instructions",
+    "summary": "Purifier instructions are scribbled over with a plea for copper wire. Without it, the whole quarter goes back to drinking rust.",
+    "steps": [
+      {
+        "type": "collect",
+        "target": "copper_wire_spool",
+        "count": 4,
+        "text": "Scavenge copper wire spools (4)"
+      }
+    ],
+    "reward": {
+      "items": [
+        {
+          "id": "salvaged_radio",
+          "count": 1
+        },
+        {
+          "id": "amber_glow_tea",
+          "count": 2
+        }
+      ],
+      "caps": 50
+    },
+    "complete_text": "The coil hums back to life and the tap runs clear. Your reward is a radio that mostly works."
+  },
+  {
+    "id": "q_tires_for_the_wall",
+    "title": "Tires for the Wall",
+    "giver": "note",
+    "start_note": "note_depot_closure_memo",
+    "summary": "The closure memo has a newer note on the back: bring tire rubber and the depot's south wall might hold another season.",
+    "steps": [
+      {
+        "type": "collect",
+        "target": "rubber_tire_strip",
+        "count": 5,
+        "text": "Gather rubber tire strips (5)"
+      }
+    ],
+    "reward": {
+      "items": [
+        {
+          "id": "tire_tread_vest",
+          "count": 1
+        },
+        {
+          "id": "duct_tape_roll",
+          "count": 3
+        }
+      ],
+      "caps": 45
+    },
+    "complete_text": "The wall goes up patched and ugly. It will hold. The quarter now owes you a favor and some tape."
+  },
+  {
+    "id": "q_tea_for_the_dying",
+    "title": "Tea for the Dying",
+    "giver": "note",
+    "start_note": "note_last_will_and_canteen",
+    "summary": "A last will left beside a canteen asks for amber glow tea to ease the writer's neighbors through radiation sickness.",
+    "steps": [
+      {
+        "type": "collect",
+        "target": "amber_glow_tea",
+        "count": 3,
+        "text": "Find amber glow tea (3)"
+      }
+    ],
+    "reward": {
+      "items": [
+        {
+          "id": "murky_tincture",
+          "count": 2
+        },
+        {
+          "id": "chalky_antacid_tin",
+          "count": 3
+        }
+      ],
+      "caps": 40
+    },
+    "complete_text": "The tea goes around the sickroom. Nobody is cured, but the coughing quiets down to a murmur."
+  },
+  {
+    "id": "q_ticket_yard_tour",
+    "title": "Ticket Yard Tour",
+    "giver": "note",
+    "start_note": "note_old_town_sign",
+    "summary": "An old town sign invites travelers to see what became of the ticket yard. Few who accept the invitation leave disappointed.",
+    "steps": [
+      {
+        "type": "visit",
+        "target": "Depot Ticket Yard",
+        "count": 1,
+        "text": "Reach the Depot Ticket Yard"
+      },
+      {
+        "type": "read",
+        "target": "note_childs_drawing_caption",
+        "count": 1,
+        "text": "Read the child's drawing caption"
+      }
+    ],
+    "reward": {
+      "items": [
+        {
+          "id": "scavengers_ticket",
+          "count": 1
+        },
+        {
+          "id": "bottle_cap_brew",
+          "count": 2
+        }
+      ],
+      "caps": 35
+    },
+    "complete_text": "The ticket yard is a grave of bent rails. The drawing and sign make a strange kind of sense together."
+  },
+  {
+    "id": "q_last_train_vigil",
+    "title": "Last Train Vigil",
+    "giver": "note",
+    "start_note": "note_last_train_out",
+    "summary": "A note left on the platform swears the last train is only late, not gone. The writer's family will pay for proof someone checked.",
+    "steps": [
+      {
+        "type": "visit",
+        "target": "Passenger Platform",
+        "count": 1,
+        "text": "Visit the Passenger Platform"
+      },
+      {
+        "type": "read",
+        "target": "note_track_warning_sign",
+        "count": 1,
+        "text": "Read the track warning sign"
+      }
+    ],
+    "reward": {
+      "items": [
+        {
+          "id": "salvaged_spear",
+          "count": 1
+        },
+        {
+          "id": "canned_mystery_meat",
+          "count": 2
+        }
+      ],
+      "caps": 35
+    },
+    "complete_text": "The platform is empty, as always. You leave a mark on the timetable so the family knows someone waited."
+  },
+  {
+    "id": "q_dispatch_errands",
+    "title": "Dispatch Errands",
+    "giver": "note",
+    "start_note": "note_merchants_price_list",
+    "summary": "A merchant's price list has directions scrawled in the margins pointing to the Dispatch Quarter and a hidden cache.",
+    "steps": [
+      {
+        "type": "visit",
+        "target": "Dispatch Quarter",
+        "count": 1,
+        "text": "Reach the Dispatch Quarter"
+      },
+      {
+        "type": "read",
+        "target": "note_map_fragment_hint",
+        "count": 1,
+        "text": "Read the map fragment hint"
+      },
+      {
+        "type": "read",
+        "target": "note_raider_gate_rules",
+        "count": 1,
+        "text": "Read the raider gate rules"
+      }
+    ],
+    "reward": {
+      "items": [
+        {
+          "id": "scrap_helmet",
+          "count": 1
+        },
+        {
+          "id": "duct_tape_roll",
+          "count": 2
+        }
+      ],
+      "caps": 55
+    },
+    "complete_text": "The quarter's alleys still smell of coal smoke. The cache holds gear someone meant to come back for."
+  },
+  {
+    "id": "q_track_clearance",
+    "title": "Track Clearance",
+    "giver": "note",
+    "start_note": "note_graffiti_on_track_sign",
+    "summary": "Graffiti on the track sign reads 'SWITCHYARD BELONGS TO THE DUST.' The scrawler left a price for taking it back, paid on delivery.",
+    "steps": [
+      {
+        "type": "visit",
+        "target": "Freight Switchyard",
+        "count": 1,
+        "text": "Scout the Freight Switchyard"
+      },
+      {
+        "type": "kill",
+        "target": "dust_reaver",
+        "count": 5,
+        "text": "Clear out Dust Reavers (5)"
+      },
+      {
+        "type": "collect",
+        "target": "twisted_scrap_metal",
+        "count": 4,
+        "text": "Recover twisted scrap metal (4)"
+      }
+    ],
+    "reward": {
+      "items": [
+        {
+          "id": "rail_spike_maul",
+          "count": 1
+        },
+        {
+          "id": "scrap_gauntlets",
+          "count": 1
+        }
+      ],
+      "caps": 110
+    },
+    "complete_text": "The switchyard is quiet and the Dust Reavers are scattered. You take their sign down on the way out."
+  },
+  {
+    "id": "q_shelter_stockpile",
+    "title": "Shelter Stockpile",
+    "giver": "note",
+    "start_note": "note_shelter_diary_scrap",
+    "summary": "A shelter diary scrap begs whoever finds it to stock the hideout with food and water before winter. The door code is still good.",
+    "steps": [
+      {
+        "type": "visit",
+        "target": "Northern Loading Docks",
+        "count": 1,
+        "text": "Locate the shelter in the docks"
+      },
+      {
+        "type": "collect",
+        "target": "canned_mystery_meat",
+        "count": 4,
+        "text": "Stock canned mystery meat (4)"
+      },
+      {
+        "type": "collect",
+        "target": "stagnant_water_jug",
+        "count": 3,
+        "text": "Store stagnant water jugs (3)"
+      }
+    ],
+    "reward": {
+      "items": [
+        {
+          "id": "lead_lined_poncho",
+          "count": 1
+        },
+        {
+          "id": "pre_war_trauma_kit",
+          "count": 1
+        }
+      ],
+      "caps": 65
+    },
+    "complete_text": "The shelter shelves are stocked. It is not a home, but it might be a winter, and that is enough."
+  },
+  {
+    "id": "q_ledgers_last_debt",
+    "title": "Ledger's Last Debt",
+    "giver": "note",
+    "start_note": "note_scavengers_pickings_ledger",
+    "summary": "A scavenger's pickings ledger lists debts owed by the dead and a Sump Crawler nest that swallowed the rest. Collect what's due.",
+    "steps": [
+      {
+        "type": "kill",
+        "target": "sump_crawler",
+        "count": 3,
+        "text": "Kill Sump Crawlers (3)"
+      },
+      {
+        "type": "collect",
+        "target": "bottle_cap_collection",
+        "count": 2,
+        "text": "Recover bottle cap collections (2)"
+      },
+      {
+        "type": "visit",
+        "target": "East Freight Platform",
+        "count": 1,
+        "text": "Reach the East Freight Platform"
+      }
+    ],
+    "reward": {
+      "items": [
+        {
+          "id": "bottle_cap_brew",
+          "count": 3
+        },
+        {
+          "id": "rusty_machete",
+          "count": 1
+        }
+      ],
+      "caps": 120
+    },
+    "complete_text": "The sump is quiet and the ledger balances. You pour one bottle cap out for the scavenger who kept the books."
+  }
+]

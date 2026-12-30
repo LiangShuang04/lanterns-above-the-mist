@@ -1,0 +1,157 @@
+class_name UiTheme
+## The one Theme every screen shares (HUD, pack, pause, death, loading): dark translucent
+## panels with warm thin borders, SystemFont weight 600. Sizes are for a 1280×720 design
+## area; UiRoot scales that area up to the real window (4K = ×3).
+## Also the UI text from data/ui_text.json, and the shared colours.
+
+const BG := Color(0.09, 0.08, 0.07, 0.86)
+const BORDER := Color(0.45, 0.38, 0.30, 0.9)
+const WARM := Color(0.86, 0.68, 0.42)
+const TEXT := Color(0.90, 0.87, 0.82)
+const DIM := Color(0.66, 0.62, 0.56)
+const HEALTH := Color(0.80, 0.30, 0.24)
+const WATER := Color(0.36, 0.62, 0.82)
+const FOOD := Color(0.82, 0.62, 0.30)
+const RADS := Color(0.62, 0.80, 0.26)
+const TEXT_PATH := "res://data/ui_text.json"
+
+static var _theme: Theme
+static var _font: SystemFont
+static var _text := {}
+static var _rng := RandomNumberGenerator.new()
+
+static func font() -> SystemFont:
+	if _font == null:
+		_font = SystemFont.new()
+		_font.font_weight = 600
+	return _font
+
+static func box(bg: Color, border: Color, width := 1, margin := 14.0, radius := 3) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = bg
+	s.border_color = border
+	s.set_border_width_all(width)
+	s.set_corner_radius_all(radius)
+	s.set_content_margin_all(margin)
+	return s
+
+static func theme() -> Theme:
+	if _theme:
+		return _theme
+	var t := Theme.new()
+	t.default_font = font()
+	t.default_font_size = 15
+	var panel := box(BG, BORDER)
+	t.set_stylebox("panel", "PanelContainer", panel)
+	t.set_stylebox("panel", "Panel", panel)
+	# Label: warm white with a soft shadow, readable over bright sand
+	t.set_color("font_color", "Label", TEXT)
+	t.set_color("font_shadow_color", "Label", Color(0, 0, 0, 0.55))
+	t.set_constant("shadow_offset_x", "Label", 0)
+	t.set_constant("shadow_offset_y", "Label", 1)
+	# Button
+	var normal := box(Color(0.15, 0.13, 0.11, 0.92), Color(0.45, 0.38, 0.30, 0.75), 1, 6.0)
+	normal.content_margin_left = 12
+	normal.content_margin_right = 12
+	var hover: StyleBoxFlat = normal.duplicate()
+	hover.bg_color = Color(0.21, 0.18, 0.14, 0.95)
+	hover.border_color = WARM
+	var pressed: StyleBoxFlat = normal.duplicate()
+	pressed.bg_color = Color(0.08, 0.07, 0.06, 0.95)
+	pressed.border_color = WARM
+	var disabled: StyleBoxFlat = normal.duplicate()
+	disabled.bg_color = Color(0.12, 0.11, 0.10, 0.6)
+	disabled.border_color = Color(0.35, 0.31, 0.26, 0.4)
+	for kind in ["Button", "OptionButton"]:
+		t.set_stylebox("normal", kind, normal)
+		t.set_stylebox("hover", kind, hover)
+		t.set_stylebox("pressed", kind, pressed)
+		t.set_stylebox("hover_pressed", kind, pressed)
+		t.set_stylebox("disabled", kind, disabled)
+		t.set_stylebox("focus", kind, StyleBoxEmpty.new())
+		t.set_color("font_color", kind, TEXT)
+		t.set_color("font_hover_color", kind, Color(1.0, 0.94, 0.82))
+		t.set_color("font_pressed_color", kind, WARM)
+		t.set_color("font_hover_pressed_color", kind, WARM)
+		t.set_color("font_disabled_color", kind, Color(0.5, 0.47, 0.43))
+	# ProgressBar: a thin dark trough; each bar overrides its own fill colour
+	t.set_stylebox("background", "ProgressBar", box(Color(0.03, 0.03, 0.02, 0.7), Color(0.45, 0.38, 0.30, 0.45), 1, 0.0, 1))
+	t.set_stylebox("fill", "ProgressBar", box(TEXT, Color(0, 0, 0, 0), 0, 0.0, 1))
+	# HSlider
+	t.set_stylebox("slider", "HSlider", box(Color(0.03, 0.03, 0.02, 0.8), Color(0.45, 0.38, 0.30, 0.6), 1, 2.0, 2))
+	t.set_stylebox("grabber_area", "HSlider", box(Color(0.55, 0.43, 0.28), Color(0, 0, 0, 0), 0, 2.0, 2))
+	t.set_stylebox("grabber_area_highlight", "HSlider", box(WARM, Color(0, 0, 0, 0), 0, 2.0, 2))
+	t.set_icon("grabber", "HSlider", _grabber(Color(0.92, 0.80, 0.60)))
+	t.set_icon("grabber_highlight", "HSlider", _grabber(Color(1.0, 0.9, 0.72)))
+	# Tooltips in the same panel style
+	t.set_stylebox("panel", "TooltipPanel", box(Color(0.07, 0.06, 0.05, 0.95), BORDER, 1, 8.0))
+	t.set_color("font_color", "TooltipLabel", TEXT)
+	t.set_font_size("font_size", "TooltipLabel", 14)
+	_theme = t
+	return t
+
+static func _grabber(c: Color) -> Texture2D:
+	var img := Image.create(14, 14, false, Image.FORMAT_RGBA8)
+	for y in 14:
+		for x in 14:
+			var d := Vector2(x - 6.5, y - 6.5).length()
+			img.set_pixel(x, y, Color(c, clampf(6.5 - d, 0.0, 1.0)))
+	return ImageTexture.create_from_image(img)
+
+## A label in the shared font at a design size (px at 1280×720).
+static func label(parent: Node, size := 15, color := TEXT) -> Label:
+	var l := Label.new()
+	l.add_theme_font_size_override("font_size", size)
+	if color != TEXT:
+		l.add_theme_color_override("font_color", color)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(l)
+	return l
+
+static func button(parent: Node, text: String, action: Callable, min_size := Vector2(96, 32)) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = min_size
+	b.focus_mode = Control.FOCUS_NONE
+	b.pressed.connect(func(): Game.sfx("ui_click"))
+	b.pressed.connect(action)
+	parent.add_child(b)
+	return b
+
+## A ProgressBar with its own fill colour.
+static func bar(parent: Node, fill: Color, size := Vector2(150, 8)) -> ProgressBar:
+	var b := ProgressBar.new()
+	b.show_percentage = false
+	b.custom_minimum_size = size
+	b.max_value = 100.0
+	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	b.add_theme_stylebox_override("fill", box(fill, Color(0, 0, 0, 0), 0, 0.0, 1))
+	parent.add_child(b)
+	return b
+
+## Lines from data/ui_text.json (loading_tips, death_messages, pause_quotes, low_health,
+## pack_full) and level_names; a fallback line when the file or key is missing.
+static func lines(key: String) -> Array:
+	if _text.is_empty():
+		var f := FileAccess.open(TEXT_PATH, FileAccess.READ)
+		var parsed = JSON.parse_string(f.get_as_text()) if f else null
+		_text = parsed if parsed is Dictionary else {"_": true}
+	var l = _text.get(key, [])
+	return l if l is Array else []
+
+static func pick(key: String, fallback := "") -> String:
+	var l := lines(key)
+	return fallback if l.is_empty() else str(l[_rng.randi() % l.size()])
+
+static func level_name(id := "wasteland") -> String:
+	lines("_")
+	var names = _text.get("level_names", {})
+	return str(names.get(id, "The Wasteland")) if names is Dictionary else "The Wasteland"
+
+## A line from a nested list in ui_text.json, e.g. pick_in("quest_ui", "done").
+static func pick_in(group: String, key: String, fallback := "") -> String:
+	lines("_")
+	var g = _text.get(group, {})
+	var l = g.get(key, []) if g is Dictionary else []
+	return fallback if not l is Array or l.is_empty() else str(l[_rng.randi() % l.size()])
