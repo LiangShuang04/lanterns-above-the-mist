@@ -26,7 +26,7 @@ func _ready() -> void:
 	col.add_theme_constant_override("separation", 12)
 	root.add_child(col)
 	heading = UiTheme.label(col, 30, UiTheme.WARM)
-	heading.text = UiTheme.level_name()
+	heading.text = UiTheme.game_title()
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var rule := ColorRect.new()
 	rule.color = UiTheme.BORDER
