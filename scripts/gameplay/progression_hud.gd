@@ -4,7 +4,7 @@ extends CanvasLayer
 ## stage ("Mist Gatherer · Stage 2"), the stage-progress bar, a merged "+N" near the bar
 ## on cultivation gains, a pulsing "+N insight point [K]" tag while insight points are
 ## unspent, world-space "+N CULTIVATION" popups over kills, a breakthrough hint
-## ("Hold G to meditate") shown once when a realm gate is ready, and the realm-up banner.
+## ("Hold <key> to meditate", key read live from InputMap) shown once when a realm gate is ready, and the realm-up banner.
 ## Driven by the Progression autoload's signals; _process only runs the tag's slow pulse.
 
 ## Every player-facing string the HUD draws lives here; realm and insight names come from
@@ -25,7 +25,7 @@ const BANNER_TOP := "%s · %s"           # realm-up banner, small line (realm na
 const BANNER_TOP_TIER := "STAGE %d"
 const BANNER_MAIN := "Insight point ready — press K"   # realm-up banner, big line
 const MEDITATE_TOP := "BREAKTHROUGH READY"
-const MEDITATE_HINT := "Hold G to meditate"
+const MEDITATE_HINT := "Hold %s to meditate"
 const BREAKTHROUGH_SHOW := 5.5
 
 var prog: Node
@@ -266,7 +266,21 @@ func _refresh() -> void:
 	points_tag.visible = pts > 0
 	points_tag.text = TAG_TEXT % [pts, TAG_PLURAL if pts > 1 else ""]
 
-## Shows the "Hold G to meditate" breakthrough hint once when the gate is ready.
+## The breakthrough hint, reading the current meditate binding from InputMap.
+static func meditate_hint() -> String:
+	var key_name := "?"
+	if InputMap.has_action("meditate"):
+		for e in InputMap.action_get_events("meditate"):
+			if e is InputEventKey:
+				var k := e as InputEventKey
+				var code := int(k.physical_keycode) if k.physical_keycode != 0 else int(k.keycode)
+				var s := OS.get_keycode_string(code)
+				if s != "":
+					key_name = s
+				break
+	return MEDITATE_HINT % key_name
+
+## Shows the meditate breakthrough hint once when the gate is ready.
 func _maybe_meditate_hint() -> void:
 	if _meditate_hint_shown or prog == null or not prog.has_method("ready_to_break"):
 		return
@@ -278,10 +292,11 @@ func _maybe_meditate_hint() -> void:
 	if hud == null:
 		return
 	_meditate_hint_shown = true
+	var hint := meditate_hint()
 	if hud.has_method("banner_line"):
-		hud.banner_line(MEDITATE_TOP, MEDITATE_HINT)
+		hud.banner_line(MEDITATE_TOP, hint)
 	if hud.has_method("toast"):
-		hud.toast(MEDITATE_HINT)
+		hud.toast(hint)
 
 ## The block stays visible while screens are open, but follows the HUD's own visibility.
 func _sync_hud() -> void:
