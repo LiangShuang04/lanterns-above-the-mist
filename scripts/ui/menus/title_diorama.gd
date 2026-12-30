@@ -58,6 +58,8 @@ func _camera() -> void:
 	camera = Camera3D.new()
 	camera.name = "DioramaCamera"
 	camera.fov = 44.0
+	# moved by _process each frame; physics interpolation would warn and double-interpolate it
+	camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	camera.near = 0.05
 	camera.far = 4000.0
 	camera.position = CAM_BASE
