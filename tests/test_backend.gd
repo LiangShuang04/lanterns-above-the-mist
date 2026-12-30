@@ -104,11 +104,11 @@ func _run() -> void:
 	var terrain := main.get_node("Terrain") as Terrain3D
 	var hands := player.get_node("Interactor")
 
-	# --- stable loot uids ---
+	# --- stable loot uids (herb nodes and dropped items are pickups but not loot) ---
 	var placed: Dictionary = Loot.placed.duplicate(true)
-	var pickups := get_nodes_in_group("pickup")
-	var uid_ok := pickups.all(func(p): return p.has_meta("loot_uid") and placed.has(p.get_meta("loot_uid")) and p.get_meta("loot_uid") == Loot.uid(p.item_id, int(p.get_meta("loot_uid").get_slice("#", 1))))
-	check(gs.world == main and pickups.size() >= 60 and uid_ok, "Loot uids: %d pickups, each '<item id>#<k>', world attached" % pickups.size())
+	var loot := get_nodes_in_group("pickup").filter(func(p): return p.has_meta("loot_uid"))
+	var uid_ok := loot.all(func(p): return placed.has(p.get_meta("loot_uid")) and p.get_meta("loot_uid") == Loot.uid(p.item_id, int(p.get_meta("loot_uid").get_slice("#", 1))))
+	check(gs.world == main and loot.size() >= 60 and uid_ok, "Loot uids: %d loot pickups, each '<item id>#<k>', world attached" % loot.size())
 
 	# --- build a game state worth saving ---
 	inv.clear()
