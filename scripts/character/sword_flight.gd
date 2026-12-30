@@ -34,7 +34,7 @@ const PLUNGE_QI := 12.0
 const PLUNGE_BASE_DAMAGE := 18.0
 const PLUNGE_PER_METER := 2.5
 const PLUNGE_MAX_DAMAGE := 140.0
-const BLADE_HOVER_Y := -0.06
+const BLADE_TOP := 0.012
 
 var player: CharacterBody3D
 var model: Node3D
@@ -59,6 +59,7 @@ var last_burst: GPUParticles3D
 var combat: Node
 var _combat_input := true
 var _hinted := false
+var _dot_tex: GradientTexture2D
 
 func _ready() -> void:
 	player = get_parent() as CharacterBody3D
@@ -79,7 +80,7 @@ func _build_blade() -> void:
 	blade = Node3D.new()
 	blade.name = "FlyingBlade"
 	blade.visible = false
-	blade.position = Vector3(0.0, BLADE_HOVER_Y, -0.12)
+	blade.position = Vector3(0.0, -BLADE_TOP, 0.0)
 	if model:
 		model.add_child(blade)
 	var visual: Node3D
@@ -97,16 +98,23 @@ func _build_blade() -> void:
 	trail.name = "JadeTrail"
 	trail.position = Vector3(0.0, 0.0, 0.46)
 	trail.lifetime = 0.34
-	trail.width = 0.38
+	trail.width = 0.10
 	trail.min_section_length = 0.05
 	trail.limit_mode = Trail3D.LIMIT_MODE_LIFETIME
 	trail.mesh_alignment = 1  # Billboard
 	trail.material_mode = 1  # Additive
 	trail.tiling_mode = 0
 	trail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var width_curve := Curve.new()
+	width_curve.min_value = 0.0
+	width_curve.max_value = 1.0
+	width_curve.add_point(Vector2(0.0, 0.35))
+	width_curve.add_point(Vector2(0.18, 1.0))
+	width_curve.add_point(Vector2(1.0, 0.0))
+	trail.width_curve = width_curve
 	var grad := Gradient.new()
-	grad.offsets = PackedFloat32Array([0.0, 1.0])
-	grad.colors = PackedColorArray([Color(0.42, 1.0, 0.72, 0.62), Color(0.16, 0.70, 0.52, 0.0)])
+	grad.offsets = PackedFloat32Array([0.0, 0.35, 1.0])
+	grad.colors = PackedColorArray([Color(0.42, 1.0, 0.72, 0.34), Color(0.36, 0.92, 0.66, 0.16), Color(0.16, 0.70, 0.52, 0.0)])
 	trail.color_gradient = grad
 	trail.emitting = false
 	blade.add_child(trail)
@@ -215,8 +223,6 @@ func mount() -> void:
 		combat.set_process_input(false)
 	if blade:
 		blade.visible = true
-		blade.scale = Vector3.ONE * 0.3
-		blade.position.y = BLADE_HOVER_Y
 	if trail:
 		trail.clear()
 		trail.emitting = true
@@ -305,9 +311,6 @@ func _tick_fly(delta: float) -> void:
 
 	form = minf(1.0, form + delta * 4.0)
 	hover_clock += delta
-	if blade:
-		blade.scale = Vector3.ONE * lerpf(0.3, 1.0, smoothstep(0.0, 1.0, form))
-		blade.position.y = BLADE_HOVER_Y + sin(hover_clock * 3.0) * 0.015
 	if trail:
 		trail.emitting = true
 	animate_speed = Vector2(player.velocity.x, player.velocity.z).length()
@@ -352,8 +355,6 @@ func _tick_plunge(delta: float) -> void:
 		return
 	if form < 1.0:
 		form = 1.0
-	if blade:
-		blade.position.y = BLADE_HOVER_Y - 0.02
 	animate_speed = Vector2(player.velocity.x, player.velocity.z).length()
 
 func _land_plunge(fall_height: float) -> void:
@@ -386,6 +387,51 @@ func _land_plunge(fall_height: float) -> void:
 	player.landing_compression = 0.12
 	plunge_landed.emit(pos, damage, hits)
 
+func _soft_dot() -> GradientTexture2D:
+	if _dot_tex != null:
+		return _dot_tex
+	var grad := Gradient.new()
+	grad.offsets = PackedFloat32Array([0.0, 0.5, 1.0])
+	grad.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0.55), Color(1, 1, 1, 0)])
+	var tex := GradientTexture2D.new()
+	tex.width = 64
+	tex.height = 64
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(1.0, 0.5)
+	tex.gradient = grad
+	_dot_tex = tex
+	return tex
+
+func _spawn_ring(pos: Vector3, parent: Node) -> void:
+	var ring := MeshInstance3D.new()
+	ring.name = "PlungeRing"
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.93
+	torus.outer_radius = 1.0
+	torus.rings = 64
+	torus.ring_segments = 6
+	ring.mesh = torus
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.albedo_color = Color(0.45, 1.0, 0.72, 0.8)
+	mat.emission_enabled = true
+	mat.emission = Color(0.30, 0.92, 0.62)
+	mat.emission_energy_multiplier = 2.0
+	ring.material_override = mat
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(ring)
+	ring.global_position = pos + Vector3.UP * 0.05
+	ring.scale = Vector3.ONE * 0.45
+	var tween := ring.create_tween()
+	tween.set_parallel(true)
+	tween.tween_property(ring, "scale", Vector3.ONE * 5.0, 0.5).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tween.tween_property(ring, "transparency", 1.0, 0.5)
+	tween.finished.connect(ring.queue_free)
+
 func _burst(pos: Vector3) -> void:
 	var tree := get_tree()
 	if tree == null:
@@ -414,21 +460,26 @@ func _burst(pos: Vector3) -> void:
 	pm.gravity = Vector3(0, -7.0, 0)
 	pm.damping_min = 2.0
 	pm.damping_max = 3.5
-	pm.scale_min = 0.06
-	pm.scale_max = 0.16
-	pm.color = Color(0.45, 1.0, 0.72, 0.9)
+	pm.scale_min = 0.45
+	pm.scale_max = 1.15
+	pm.color = Color(0.55, 1.0, 0.78, 1.0)
+	var fade := Gradient.new()
+	fade.offsets = PackedFloat32Array([0.0, 0.35, 1.0])
+	fade.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0.75), Color(1, 1, 1, 0)])
+	var ramp := GradientTexture1D.new()
+	ramp.gradient = fade
+	pm.color_ramp = ramp
 	burst.process_material = pm
 	var quad := QuadMesh.new()
-	quad.size = Vector2(0.12, 0.12)
+	quad.size = Vector2(0.14, 0.14)
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	mat.billboard_keep_scale = true
 	mat.vertex_color_use_as_albedo = true
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_texture = _soft_dot()
 	mat.albedo_color = Color(0.55, 1.0, 0.78, 1.0)
-	mat.emission_enabled = true
-	mat.emission = Color(0.30, 0.92, 0.62)
-	mat.emission_energy_multiplier = 2.5
 	quad.material = mat
 	burst.draw_pass_1 = quad
 	parent.add_child(burst)
@@ -441,6 +492,7 @@ func _burst(pos: Vector3) -> void:
 		if last_burst == burst:
 			last_burst = null
 	)
+	_spawn_ring(pos, parent)
 
 ## The player's _animate calls this after its own targets are computed.
 func pose(targets: Dictionary, _delta: float) -> void:
@@ -456,13 +508,12 @@ func pose(targets: Dictionary, _delta: float) -> void:
 		targets.arm_r = Vector3(-0.85, 0.0, 0.60)
 		targets.fore_l = Vector3(0.55, 0.0, 0.0)
 		targets.fore_r = Vector3(0.55, 0.0, 0.0)
-		targets.thigh_l = Vector3(0.45, 0.0, -0.25)
-		targets.thigh_r = Vector3(0.45, 0.0, 0.25)
+		targets.thigh_l = Vector3(0.45, 0.0, 0.10)
+		targets.thigh_r = Vector3(0.45, 0.0, -0.10)
 		targets.shin_l = Vector3(-0.95, 0.0, 0.0)
 		targets.shin_r = Vector3(-0.95, 0.0, 0.0)
 		targets.foot_l = Vector3(0.3, 0.0, 0.0)
 		targets.foot_r = Vector3(0.3, 0.0, 0.0)
-		targets.scarf = Vector3(1.25 + sin(t * 22.0) * 0.10, 0.0, 0.0)
 		targets.backpack = Vector3(0.45, 0.0, 0.0)
 		return
 	var sway := sin(t * 2.6) * 0.035
@@ -476,14 +527,57 @@ func pose(targets: Dictionary, _delta: float) -> void:
 	targets.arm_r = Vector3(-0.18, 0.0, 0.98 + bank * 0.30)
 	targets.fore_l = Vector3(0.32, 0.0, 0.0)
 	targets.fore_r = Vector3(0.32, 0.0, 0.0)
-	targets.thigh_l = Vector3(0.34 + sway, 0.0, -0.30)
-	targets.thigh_r = Vector3(-0.24 - sway, 0.0, 0.30)
+	targets.thigh_l = Vector3(0.34 + sway, 0.0, 0.11)
+	targets.thigh_r = Vector3(-0.24 - sway, 0.0, -0.11)
 	targets.shin_l = Vector3(-0.86, 0.0, 0.0)
 	targets.shin_r = Vector3(-0.36, 0.0, 0.0)
 	targets.foot_l = Vector3(0.22, 0.0, 0.0)
 	targets.foot_r = Vector3(0.14, 0.0, 0.0)
-	targets.scarf = Vector3(0.95 + speed01 * 0.35 + sin(t * 9.0) * 0.09, bank * 0.25, bank * 0.55 + sin(t * 6.5) * 0.06)
 	targets.backpack = Vector3(0.22 + speed01 * 0.10, -bank * 0.25, 0.0)
+
+## The centre of the sole of a foot in world space (the lowest face of its mesh).
+func _sole_world(foot: Node3D) -> Vector3:
+	if foot == null:
+		return Vector3.ZERO
+	if foot is MeshInstance3D and (foot as MeshInstance3D).mesh:
+		var box: AABB = (foot as MeshInstance3D).mesh.get_aabb()
+		var sole := Vector3(box.position.x + box.size.x * 0.5, box.position.y, box.position.z + box.size.z * 0.5)
+		return foot.global_transform * sole
+	return foot.global_transform * Vector3(0.0, -0.235, -0.06)
+
+## Rests both soles on the flat of the blade, computed from the feet's global positions.
+## Called at the end of player._animate so it sees this frame's pose, in hover, flight,
+## bank and plunge.
+func fit_blade() -> void:
+	if not active or blade == null or model == null or not is_instance_valid(model):
+		return
+	var parts: Dictionary = player.parts
+	var left: Node3D = parts.get("foot_l") as Node3D
+	var right: Node3D = parts.get("foot_r") as Node3D
+	if left == null or right == null:
+		return
+	var sole_l := _sole_world(left)
+	var sole_r := _sole_world(right)
+	var inv := model.global_transform.affine_inverse()
+	var mid_local: Vector3 = inv * ((sole_l + sole_r) * 0.5)
+	var line: Vector3 = inv.basis * (sole_r - sole_l)
+	var forward := Vector3(0.0, 0.0, -1.0)
+	var normal := line.cross(forward)
+	if normal.length_squared() < 0.000001:
+		normal = Vector3.UP
+	normal = normal.normalized()
+	if normal.y < 0.0:
+		normal = -normal
+	var back := Vector3(0.0, 0.0, 1.0)
+	var z_axis := back - normal * back.dot(normal)
+	if z_axis.length_squared() < 0.000001:
+		z_axis = Vector3(0.0, 0.0, 1.0)
+	z_axis = z_axis.normalized()
+	var x_axis := normal.cross(z_axis).normalized()
+	var s := lerpf(0.3, 1.0, smoothstep(0.0, 1.0, form))
+	var basis := Basis(x_axis, normal, z_axis)
+	var origin := mid_local - normal * (BLADE_TOP * s)
+	blade.transform = Transform3D(basis.scaled(Vector3.ONE * s), origin)
 
 func dismount(reason := "toggle") -> void:
 	if not active:

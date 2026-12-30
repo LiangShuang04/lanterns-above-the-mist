@@ -102,6 +102,27 @@ func _run() -> void:
 	print("Result: %d failure(s)" % failures)
 	quit(0 if failures == 0 else 1)
 
+func scarf_deviation() -> float:
+	var rest: Quaternion = player.rests["scarf"].basis.get_rotation_quaternion()
+	return rad_to_deg((player.parts.scarf.quaternion as Quaternion).angle_to(rest))
+
+func soles_on_blade(label: String) -> void:
+	var blade: Node3D = flight.blade
+	var inv: Transform3D = blade.global_transform.affine_inverse()
+	var worst := 0.0
+	var in_extents := true
+	var detail := ""
+	for side in ["foot_l", "foot_r"]:
+		var sole: Vector3 = flight._sole_world(player.parts[side])
+		var lp: Vector3 = inv * sole
+		worst = maxf(worst, absf(lp.y - 0.012))
+		if lp.y < -0.01 or lp.y > 0.05:
+			in_extents = false
+		if absf(lp.x) > 0.09 or absf(lp.z) > 0.72:
+			in_extents = false
+			detail = " (%s at %.2f,%.2f,%.2f)" % [side, lp.x, lp.y, lp.z]
+	check(blade.visible and in_extents and worst < 0.02, "Both soles rest on the blade in %s (max gap %.3f m)%s" % [label, worst, detail])
+
 func mount_checks(_main: Node3D) -> void:
 	place(0.0, 0.0)
 	await frames(10)
@@ -111,18 +132,21 @@ func mount_checks(_main: Node3D) -> void:
 	check(flight.active and player.state == "fly" and flight.mode == "fly", "Pressing fly mounts: active, state = fly")
 	check(flight.blade.visible and flight.trail != null and flight.trail.emitting, "Blade forms under the feet with a jade trail")
 	check(flight.form <= 0.6, "Blade forms over a short time (form %.2f)" % flight.form)
+	check(flight.trail.width <= 0.14 and flight.trail.width_curve != null and flight.trail.material_mode == 1, "Trail is thin, tapered and additive (width %.2f m)" % flight.trail.width)
+	var trail_grad: Gradient = flight.trail.color_gradient
+	check(trail_grad != null and trail_grad.colors[0].a <= 0.4 and trail_grad.colors[trail_grad.colors.size() - 1].a <= 0.01, "Trail alpha fades to zero")
 	await frames(35)
 	check(player.global_position.y > ground + 0.2, "Flight rises after mounting: %.2f m above ground" % (player.global_position.y - ground))
 	var hover_y: float = player.global_position.y
 	await frames(30)
 	check(absf(player.global_position.y - hover_y) < 0.12 and player.state == "fly", "Flight hovers in place (drift %.3f m)" % absf(player.global_position.y - hover_y))
+	soles_on_blade("hover")
 	var hint: Label = main_hint()
 	check(hint == null or hint.text.length() >= 0, "Control hint path does not error")
 	check(player.play_cast("bolt") == 0.0 and player.play_attack("light") == 0.0, "Casts and normal attacks are disabled while flying")
 	var combat := player.get_node_or_null("PlayerCombat")
 	check(combat == null or not combat.is_processing_input(), "PlayerCombat input is suspended while flying")
-	# scarf/sash flares and stance in flight
-	check(player.parts.scarf.rotation.x > 0.25, "Sash/scarf flares in flight (%.2f rad)" % player.parts.scarf.rotation.x)
+	check(scarf_deviation() < 2.0, "Collar stays at rest in flight (%.2f deg)" % scarf_deviation())
 	check(absf(player.parts.arm_l.rotation.z) > 0.4 and absf(player.parts.arm_r.rotation.z) > 0.4, "Surfing stance spreads the arms")
 	dismount("start")
 
@@ -142,15 +166,16 @@ func move_checks() -> void:
 	rig.yaw = 0.0
 	var start: Vector3 = player.global_position
 	Input.action_press("move_forward")
-	var max_scarf := 0.0
+	var max_collar := 0.0
 	for i in 45:
 		await frames(1)
-		max_scarf = maxf(max_scarf, player.parts.scarf.rotation.x)
+		max_collar = maxf(max_collar, scarf_deviation())
 	Input.action_release("move_forward")
 	var offset: Vector3 = player.global_position - start
 	offset.y = 0.0
 	check(offset.length() > 3.5 and offset.normalized().dot(Vector3(0, 0, -1)) > 0.85, "WASD flies relative to the camera: %.1f m forward, heading %.2f" % [offset.length(), offset.normalized().dot(Vector3(0, 0, -1))])
-	check(max_scarf > 0.6, "Sash flares back while flying forward (%.2f rad)" % max_scarf)
+	check(max_collar < 2.0, "Collar stays at rest while flying forward (max %.2f deg)" % max_collar)
+	soles_on_blade("forward")
 	# camera yaw turns the flight direction with it
 	place(0.0, 0.0)
 	await frames(4)
@@ -181,9 +206,13 @@ func move_checks() -> void:
 	Input.action_release("move_forward")
 	Input.action_press("move_right")
 	var max_bank := 0.0
+	var bank_checked := false
 	for i in 25:
 		await frames(1)
 		max_bank = maxf(max_bank, absf(player.model.rotation.z))
+		if not bank_checked and absf(player.model.rotation.z) > 0.08:
+			bank_checked = true
+			soles_on_blade("bank")
 	Input.action_release("move_right")
 	check(max_bank > 0.08, "Flight banks into turns (max roll %.2f rad)" % max_bank)
 	# vertical controls
@@ -369,6 +398,7 @@ func plunge_checks(main: Node3D) -> void:
 	await frames(2)
 	Input.action_release("attack")
 	check(flight.mode == "plunge" and player.state == "plunge", "Attack at height leaps off into a plunge (mode %s, state %s)" % [flight.mode, player.state])
+	soles_on_blade("plunge")
 	var qi_after_start: float = flight.qi()
 	check(absf((qi_before - qi_after_start) - 12.0) < 0.6, "Plunge costs qi (%.1f -> %.1f)" % [qi_before, qi_after_start])
 	var landed := false
@@ -389,6 +419,11 @@ func plunge_checks(main: Node3D) -> void:
 	check(is_equal_approx(float(signal_info[1]), expected) and int(signal_info[2]) == 1, "Plunge signal reports scaled damage %.1f (expected %.1f) and %d hit" % [float(signal_info[1]), expected, int(signal_info[2])])
 	var burst := main.get_node_or_null("PlungeBurst") as GPUParticles3D
 	check(burst != null and burst.one_shot and burst.amount > 0, "Plunge landing spawns a particle burst")
+	var quad := burst.draw_pass_1 as QuadMesh if burst else null
+	var pmat := quad.material as StandardMaterial3D if quad else null
+	check(pmat != null and pmat.albedo_texture != null and pmat.billboard_mode == BaseMaterial3D.BILLBOARD_ENABLED, "Burst particles are small soft round billboards")
+	var ring := main.get_node_or_null("PlungeRing") as MeshInstance3D
+	check(ring != null and ring.mesh is TorusMesh, "Plunge landing spawns one expanding thin ground ring")
 	check(not flight.blade.visible and not flight.trail.emitting, "Blade is stowed after the plunge")
 	near.queue_free()
 	far.queue_free()
