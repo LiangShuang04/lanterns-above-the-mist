@@ -82,7 +82,9 @@ static func glyph_of(data: MapData, type: String) -> String:
 	return data.types.get(type, {}).get("glyph", "square")
 
 ## Draws a glyph of radius `r` px at `at`. Outline width in px. The fill is a mesh built
-## once per glyph (no triangulation per draw), tinted through draw_mesh's modulate.
+## once per glyph (no triangulation per draw), tinted through draw_mesh's modulate; the
+## brush details of each glyph (eyes, fang gaps, engraved lines) are prebuilt command lists,
+## so drawing still allocates nothing.
 static func draw_glyph(ci: CanvasItem, glyph: String, at: Vector2, r: float, fill: Color, outline := OUTLINE, width := 1.4, angle := 0.0) -> void:
 	if _glyphs.is_empty():
 		_build_glyphs()
@@ -91,19 +93,37 @@ static func draw_glyph(ci: CanvasItem, glyph: String, at: Vector2, r: float, fil
 	if outline.a > 0.0:
 		ci.draw_polyline(g[1], outline, width * 2.0 / r, true)
 	ci.draw_mesh(g[2], null, Transform2D.IDENTITY, fill)
-	if glyph == "skull":
-		ci.draw_circle(Vector2(-0.33, -0.18), 0.22, outline)
-		ci.draw_circle(Vector2(0.33, -0.18), 0.22, outline)
-	elif glyph == "gear":
-		ci.draw_circle(Vector2.ZERO, 0.3, outline)
+	var det: Array = g[3]
+	for i in det.size():
+		var d: Array = det[i]
+		var col := outline if int(d[4]) == 0 else fill
+		match int(d[0]):
+			0: ci.draw_circle(d[1], float(d[2]), col)
+			1: ci.draw_line(d[1], d[2], col, float(d[3]))
+			2: ci.draw_colored_polygon(d[1], col)
 	ci.draw_set_transform(Vector2.ZERO)
 
 ## An arrow on the rim of the minimap, pointing out along `angle` (0 = up).
 static func draw_rim_arrow(ci: CanvasItem, at: Vector2, angle: float, r: float, fill: Color) -> void:
 	draw_glyph(ci, "chevron", at, r, fill, OUTLINE, 1.2, angle)
 
+## Detail commands for draw_glyph: [kind, a, b, width, colour] — kind 0 = circle(a, b),
+## 1 = line(a, b, width), 2 = colored polygon(a); colour 0 = the outline, 1 = the fill.
+## Built once with the glyphs, so drawing never allocates.
+static func _dot(at: Vector2, r: float, col := 0) -> Array:
+	return [0, at, r, 0.0, col]
+
+static func _stroke(a: Vector2, b: Vector2, w: float, col := 0) -> Array:
+	return [1, a, b, w, col]
+
+static func _patch(pts: PackedVector2Array, col := 0) -> Array:
+	return [2, pts, 0.0, 0.0, col]
+
+## The glyphs: bold ink-brush silhouettes in unit space (-y is up), readable at 12-20 px.
+## The old plain shapes stay as fallbacks for unknown types; the cultivation set below is
+## what data/map_markers.json points at, one distinct silhouette per marker type.
 static func _build_glyphs() -> void:
-	var add := func(name: String, pts: PackedVector2Array) -> void:
+	var add := func(name: String, pts: PackedVector2Array, det := []) -> void:
 		var closed := pts.duplicate()
 		closed.append(pts[0])
 		var arrays := []
@@ -112,7 +132,8 @@ static func _build_glyphs() -> void:
 		arrays[Mesh.ARRAY_INDEX] = Geometry2D.triangulate_polygon(pts)
 		var mesh := ArrayMesh.new()
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-		_glyphs[name] = [pts, closed, mesh]
+		_glyphs[name] = [pts, closed, mesh, det]
+	# --- fallbacks
 	add.call("triangle", PackedVector2Array([Vector2(0, -1), Vector2(0.78, 0.75), Vector2(0, 0.42), Vector2(-0.78, 0.75)]))
 	add.call("chevron", PackedVector2Array([Vector2(0, -1), Vector2(0.9, 0.6), Vector2(0, 0.15), Vector2(-0.9, 0.6)]))
 	add.call("square", PackedVector2Array([Vector2(-0.72, -0.72), Vector2(0.72, -0.72), Vector2(0.72, 0.72), Vector2(-0.72, 0.72)]))
@@ -139,13 +160,53 @@ static func _build_glyphs() -> void:
 	for i in 32:
 		var a := i * TAU / 32.0
 		gear.append(Vector2(cos(a), sin(a)) * (1.0 if (i / 2) % 2 == 0 else 0.7))
-	add.call("gear", gear)
+	add.call("gear", gear, [_dot(Vector2.ZERO, 0.3)])
 	var skull := PackedVector2Array()
 	for i in range(150, 391, 15):
 		var a := deg_to_rad(float(i))
 		skull.append(Vector2(0, -0.2) + Vector2(cos(a), sin(a)) * 0.82)
 	skull.append_array(PackedVector2Array([Vector2(0.45, 0.55), Vector2(0.45, 0.95), Vector2(-0.45, 0.95), Vector2(-0.45, 0.55)]))
-	add.call("skull", skull)
+	add.call("skull", skull, [_dot(Vector2(-0.33, -0.18), 0.22), _dot(Vector2(0.33, -0.18), 0.22)])
+	# --- the cultivation set: one distinct silhouette per marker type
+	# Ancient ruin: a collapsed wall, jagged parapet, one crack
+	add.call("ruin", PackedVector2Array([Vector2(-0.85, 0.9), Vector2(-0.85, -0.2), Vector2(-0.55, -0.55), Vector2(-0.35, -0.15), Vector2(-0.1, -0.75), Vector2(0.15, -0.35), Vector2(0.4, -0.9), Vector2(0.6, -0.45), Vector2(0.85, -0.2), Vector2(0.85, 0.9)]), [_stroke(Vector2(-0.25, 0.85), Vector2(-0.08, 0.0), 0.1)])
+	# Wrecked cart: cargo bed, two wheels, a shaft reaching out
+	add.call("cart", PackedVector2Array([Vector2(-0.85, -0.45), Vector2(0.35, -0.45), Vector2(0.95, -0.15), Vector2(0.95, 0.0), Vector2(0.38, 0.05), Vector2(0.38, 0.15), Vector2(-0.85, 0.15)]), [_dot(Vector2(-0.5, 0.42), 0.26), _dot(Vector2(0.1, 0.42), 0.26)])
+	# Supply cache: a lidded jar with two bands
+	add.call("jar", PackedVector2Array([Vector2(-0.34, -0.9), Vector2(0.34, -0.9), Vector2(0.34, -0.72), Vector2(0.3, -0.7), Vector2(0.45, -0.4), Vector2(0.62, 0.15), Vector2(0.42, 0.8), Vector2(-0.42, 0.8), Vector2(-0.62, 0.15), Vector2(-0.45, -0.4), Vector2(-0.3, -0.7), Vector2(-0.34, -0.72)]), [_stroke(Vector2(-0.42, -0.42), Vector2(0.42, -0.42), 0.09), _stroke(Vector2(-0.58, 0.08), Vector2(0.58, 0.08), 0.09)])
+	# Pilgrim road: a road band with three stepping stones
+	add.call("road", PackedVector2Array([Vector2(-0.95, -0.3), Vector2(0.95, -0.3), Vector2(0.95, 0.3), Vector2(-0.95, 0.3)]), [_stroke(Vector2(-0.5, -0.5), Vector2(-0.5, 0.5), 0.12), _stroke(Vector2(0.0, -0.5), Vector2(0.0, 0.5), 0.12), _stroke(Vector2(0.5, -0.5), Vector2(0.5, 0.5), 0.12)])
+	# Spirit herb: a sprout, three leaves on one stem
+	add.call("herb", PackedVector2Array([Vector2(0.06, 0.98), Vector2(0.06, 0.3), Vector2(0.5, 0.1), Vector2(0.85, -0.3), Vector2(0.45, -0.15), Vector2(0.1, 0.05), Vector2(0.25, -0.4), Vector2(0.12, -0.8), Vector2(0.0, -1.0), Vector2(-0.12, -0.8), Vector2(-0.25, -0.4), Vector2(-0.1, 0.05), Vector2(-0.45, -0.15), Vector2(-0.85, -0.3), Vector2(-0.5, 0.1), Vector2(-0.06, 0.3), Vector2(-0.06, 0.98)]))
+	# Spirit stone: a faceted crystal point
+	add.call("crystal", PackedVector2Array([Vector2(0.0, -1.0), Vector2(0.42, -0.4), Vector2(0.3, 0.85), Vector2(-0.3, 0.85), Vector2(-0.42, -0.4)]), [_stroke(Vector2(0.0, -0.92), Vector2(0.0, 0.78), 0.07), _stroke(Vector2(-0.36, -0.28), Vector2(0.36, -0.28), 0.06)])
+	# Note: a letter, scribbled lines, a folded corner
+	add.call("scroll", PackedVector2Array([Vector2(-0.62, -0.85), Vector2(0.62, -0.85), Vector2(0.62, 0.85), Vector2(-0.62, 0.85)]), [_patch(PackedVector2Array([Vector2(0.62, -0.85), Vector2(0.34, -0.85), Vector2(0.62, -0.57)])), _stroke(Vector2(-0.4, -0.3), Vector2(0.4, -0.3), 0.08), _stroke(Vector2(-0.4, 0.0), Vector2(0.4, 0.0), 0.08), _stroke(Vector2(-0.4, 0.3), Vector2(0.22, 0.3), 0.08)])
+	# Spirit beast: a bestial head, two ears, two fangs
+	add.call("beast", PackedVector2Array([Vector2(-0.72, -0.98), Vector2(-0.38, -0.52), Vector2(0.0, -0.62), Vector2(0.38, -0.52), Vector2(0.72, -0.98), Vector2(0.6, -0.22), Vector2(0.42, 0.38), Vector2(0.3, 0.62), Vector2(0.24, 1.0), Vector2(0.08, 0.6), Vector2(0.0, 0.72), Vector2(-0.08, 0.6), Vector2(-0.24, 1.0), Vector2(-0.3, 0.62), Vector2(-0.42, 0.38), Vector2(-0.6, -0.22)]), [_dot(Vector2(-0.26, -0.16), 0.12), _dot(Vector2(0.26, -0.16), 0.12)])
+	# Demonic cultivator: horns, slanted eyes, fangs
+	add.call("demon", PackedVector2Array([Vector2(-0.88, -1.12), Vector2(-0.5, -0.5), Vector2(-0.28, -0.68), Vector2(0.28, -0.68), Vector2(0.5, -0.5), Vector2(0.88, -1.12), Vector2(0.56, -0.3), Vector2(0.5, 0.3), Vector2(0.34, 0.58), Vector2(0.26, 0.98), Vector2(0.1, 0.6), Vector2(0.0, 0.72), Vector2(-0.1, 0.6), Vector2(-0.26, 0.98), Vector2(-0.34, 0.58), Vector2(-0.5, 0.3), Vector2(-0.56, -0.3)]), [_stroke(Vector2(-0.38, -0.24), Vector2(-0.12, -0.1), 0.1), _stroke(Vector2(0.38, -0.24), Vector2(0.12, -0.1), 0.1)])
+	# Quest: a brush exclamation — the dot is an outlined fill circle
+	add.call("exclaim", PackedVector2Array([Vector2(-0.17, -0.95), Vector2(0.17, -0.95), Vector2(0.1, 0.28), Vector2(-0.1, 0.28)]), [_dot(Vector2(0, 0.66), 0.27), _dot(Vector2(0, 0.66), 0.18, 1)])
+	# Alchemy furnace: a domed-lid pill cauldron, two ears, three legs
+	add.call("cauldron", PackedVector2Array([Vector2(-0.98, -0.5), Vector2(-0.98, -0.98), Vector2(-0.74, -0.98), Vector2(-0.74, -0.62), Vector2(-0.4, -0.84), Vector2(0.0, -0.98), Vector2(0.4, -0.84), Vector2(0.74, -0.62), Vector2(0.74, -0.98), Vector2(0.98, -0.98), Vector2(0.98, -0.5), Vector2(0.8, -0.15), Vector2(0.62, 0.4), Vector2(0.55, 0.5), Vector2(0.6, 0.98), Vector2(0.36, 0.98), Vector2(0.32, 0.55), Vector2(0.13, 0.66), Vector2(0.13, 0.98), Vector2(-0.13, 0.98), Vector2(-0.13, 0.66), Vector2(-0.32, 0.55), Vector2(-0.36, 0.98), Vector2(-0.6, 0.98), Vector2(-0.55, 0.5), Vector2(-0.62, 0.4), Vector2(-0.8, -0.15)]))
+	# Meditation spot: a lotus in bloom, five petals
+	add.call("lotus", PackedVector2Array([Vector2(0.0, 0.85), Vector2(-0.3, 0.68), Vector2(-0.75, 0.35), Vector2(-0.92, -0.05), Vector2(-0.6, 0.15), Vector2(-0.42, 0.3), Vector2(-0.55, -0.2), Vector2(-0.52, -0.72), Vector2(-0.3, -0.35), Vector2(-0.16, -0.02), Vector2(-0.15, -0.55), Vector2(0.0, -1.02), Vector2(0.15, -0.55), Vector2(0.16, -0.02), Vector2(0.3, -0.35), Vector2(0.52, -0.72), Vector2(0.55, -0.2), Vector2(0.42, 0.3), Vector2(0.6, 0.15), Vector2(0.92, -0.05), Vector2(0.75, 0.35), Vector2(0.3, 0.68)]))
+	# Fallen: a rounded spirit stele on a base, an engraved medallion
+	var stele := PackedVector2Array([Vector2(-0.58, 0.95), Vector2(-0.58, 0.62), Vector2(-0.42, 0.62), Vector2(-0.42, -0.3)])
+	for i in range(1, 11):
+		var a := deg_to_rad(180.0 + float(i) * 18.0)
+		stele.append(Vector2(0, -0.3) + Vector2(cos(a), sin(a)) * 0.42)
+	stele.append_array(PackedVector2Array([Vector2(0.42, 0.62), Vector2(0.58, 0.62), Vector2(0.58, 0.95)]))
+	add.call("stele", stele, [_dot(Vector2(0, -0.26), 0.13)])
+	# Sect camp: a tent with a pennant, a dark entrance flap
+	add.call("tent", PackedVector2Array([Vector2(-0.95, 0.85), Vector2(0.0, -0.8), Vector2(0.95, 0.85)]), [_patch(PackedVector2Array([Vector2(-0.26, 0.85), Vector2(0.0, 0.12), Vector2(0.26, 0.85)])), _stroke(Vector2(0.0, -0.8), Vector2(0.0, -1.12), 0.07), _patch(PackedVector2Array([Vector2(0.0, -1.12), Vector2(0.38, -0.98), Vector2(0.0, -0.86)]), 1)])
+	# Waypoint: a map pin with a hole, the tip at the marked spot
+	var pin := PackedVector2Array([Vector2(0, 0.92)])
+	for i in 13:
+		var a := deg_to_rad(151.0 + float(i) * 237.0 / 12.0)
+		pin.append(Vector2(0, -0.32) + Vector2(cos(a), sin(a)) * 0.6)
+	add.call("pin", pin, [_dot(Vector2(0, -0.32), 0.2)])
 
 # ---------------------------------------------------------------- fonts
 

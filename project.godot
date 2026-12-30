@@ -100,3 +100,7 @@ perks={
 "events": [Object(InputEventKey,"physical_keycode":75)]
 }
 
+map_expand={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":78)]
+}

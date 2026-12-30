@@ -7,115 +7,127 @@
       "priority": 5
     },
     "ruin": {
-      "label": "Ruin",
-      "glyph": "square",
+      "label": "Ancient Ruin",
+      "glyph": "ruin",
       "color": "#e6d8b5",
       "priority": 2
     },
     "site": {
-      "label": "Site",
-      "glyph": "diamond",
+      "label": "Shrine",
+      "glyph": "pagoda",
       "color": "#e8c16a",
       "priority": 3
     },
     "car": {
-      "label": "Wreck",
-      "glyph": "square",
+      "label": "Wrecked Cart",
+      "glyph": "cart",
       "color": "#cfc4b0",
       "priority": 2
     },
     "barrels": {
-      "label": "Barrels",
-      "glyph": "drop",
+      "label": "Supply Cache",
+      "glyph": "jar",
       "color": "#ffb347",
       "priority": 2
     },
     "track": {
-      "label": "Rail",
-      "glyph": "cross",
+      "label": "Pilgrim Road",
+      "glyph": "road",
       "color": "#d8d2c0",
       "priority": 3
     },
     "loot_common": {
-      "label": "Common Loot",
-      "glyph": "square",
-      "color": "#ffffff",
+      "label": "Spirit Herb",
+      "glyph": "herb",
+      "color": "#7ed957",
       "priority": 2
     },
     "loot_uncommon": {
-      "label": "Uncommon Loot",
-      "glyph": "diamond",
-      "color": "#5ee06a",
+      "label": "Spirit Stone",
+      "glyph": "crystal",
+      "color": "#4f9fe8",
       "priority": 2
     },
     "loot_rare": {
-      "label": "Rare Loot",
+      "label": "Treasure",
       "glyph": "star",
       "color": "#9b7bff",
       "priority": 2
     },
     "note": {
       "label": "Note",
-      "glyph": "diamond",
+      "glyph": "scroll",
       "color": "#ffe9a8",
       "priority": 1
     },
     "enemy": {
-      "label": "Enemy",
-      "glyph": "skull",
+      "label": "Spirit Beast",
+      "glyph": "beast",
       "color": "#ff3b30",
       "priority": 3
     },
     "elite": {
-      "label": "Elite",
-      "glyph": "skull",
+      "label": "Demonic Cultivator",
+      "glyph": "demon",
       "color": "#ff5a1f",
       "priority": 4
     },
     "quest": {
-      "label": "Objective",
-      "glyph": "star",
+      "label": "Quest",
+      "glyph": "exclaim",
       "color": "#ffd23f",
       "priority": 5
     },
     "workbench": {
-      "label": "Workbench",
-      "glyph": "gear",
-      "color": "#c9d6dd",
+      "label": "Alchemy Furnace",
+      "glyph": "cauldron",
+      "color": "#ff9a3c",
       "priority": 1
     },
     "campfire": {
-      "label": "Campfire",
-      "glyph": "flame",
-      "color": "#ff9a3c",
+      "label": "Meditation Spot",
+      "glyph": "lotus",
+      "color": "#f29ac2",
       "priority": 2
     },
     "death": {
-      "label": "Grave",
-      "glyph": "cross",
+      "label": "Fallen",
+      "glyph": "stele",
       "color": "#d0c0b0",
       "priority": 1
+    },
+    "camp": {
+      "label": "Sect Camp",
+      "glyph": "tent",
+      "color": "#ff5470",
+      "priority": 4
+    },
+    "waypoint": {
+      "label": "Waypoint",
+      "glyph": "pin",
+      "color": "#3fe8a8",
+      "priority": 5
     }
   },
-  "legend_title": "Wasteland Legend",
-  "map_title": "The Rust Flats",
-  "fog_hint": "Unexplored ground. Few who wandered here came back.",
+  "legend_title": "Basin Legend",
+  "map_title": "Jadecloud Basin",
+  "fog_hint": "Veiled miasma. Even seasoned cultivators stray here.",
   "region_names": [
-    "Ashfall Ridge",
-    "Cinder Junction",
-    "Bone Orchard",
-    "Slag Hollow",
-    "Rustwater Flats",
-    "Dead Signal Mesa"
+    "Mistveil Ridge",
+    "Jadecloud Hollow",
+    "Spiritpine Slopes",
+    "Moonpetal Terrace",
+    "Silent Bell Mesa",
+    "Cloudroot Flats"
   ],
   "map_notes": [
-    "Track raiders still pay toll in teeth.",
-    "Ghouls nest under the old depot.",
-    "Water here. Tastes like rust.",
-    "Do not trust the flag signals.",
-    "Car graveyard picked clean. Mostly.",
-    "Barrel dump glows at night. Avoid.",
-    "Found a workbench. Left it running.",
+    "The river spirits demand a copper coin at the ford.",
+    "Fox spirits nest under the ruined shrine.",
+    "Spiritwell here. The water hums at night.",
+    "Do not trust the lantern signals after dusk.",
+    "Cart graveyard picked clean. Mostly.",
+    "The herb caches glow at night. Avoid.",
+    "Found a pill furnace. Left it banked.",
     "Whoever reads this: turn back."
   ]
 }
