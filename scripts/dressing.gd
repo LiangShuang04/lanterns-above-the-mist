@@ -9,6 +9,8 @@ const TEX := "res://assets/polyhaven/textures/%s/%s_%s_1k.%s"
 const TRACK_HALF := 1.7
 
 static var rubble: Array[Transform3D] = []
+## where things were put, for the loot: car and barrel-cluster centres (x, z)
+static var spots := {"car": [], "barrels": []}
 
 # ---------------------------------------------------------------- ground
 
@@ -589,6 +591,7 @@ static func scatter(world: Node3D, terrain: Terrain3D, rects: Array[Rect2]) -> A
 		if p == Vector2.INF:
 			continue
 		car_spots.append(p)
+		spots.car.append(p)
 		var box := BoxShape3D.new()
 		box.size = Vector3(1.8, 1.5, 4.4)
 		_place(props, B, "covered_car", P.lie(p, rng.randf() * TAU, 0.22, 1.0, rng.randf_range(-0.04, 0.04)), box, Vector3(0, 0.75, 0))
@@ -602,6 +605,7 @@ static func scatter(world: Node3D, terrain: Terrain3D, rects: Array[Rect2]) -> A
 		if c == Vector2.INF:
 			continue
 		P.solid.pop_back()
+		spots.barrels.append(c)
 		for k in rng.randi_range(2, 4):
 			var p := P.pick_solid(0.35, c, 1.0)
 			if p == Vector2.INF:

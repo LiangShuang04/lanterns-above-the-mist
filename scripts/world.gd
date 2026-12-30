@@ -12,6 +12,7 @@ var ruin_rects: Array[Rect2] = []
 
 func _ready() -> void:
 	Dressing.rubble.clear()
+	Dressing.spots = {"car": [], "barrels": []}
 	var env: Environment = $WorldEnvironment.environment
 	SkyLight.grade(env)
 	SkyLight.setup(env, $Sun, SUN_YAW)
@@ -51,6 +52,14 @@ func _ready() -> void:
 	terrain.data.update_maps(Terrain3DRegion.TYPE_COLOR)
 	Dressing.far_ridges(self)
 	Dressing.dust(player)
+	# things to scavenge, the hand that takes them, and the pack they go in
+	Loot.spawn(self, terrain, ruin_rects)
+	var hands := Interactor.new()
+	hands.name = "Interactor"
+	player.add_child(hands)
+	var pack := InventoryUI.new()
+	pack.interactor = hands
+	add_child(pack)
 	add_child(Ambience.new())
 	add_child(preload("res://scripts/quality.gd").new())
 

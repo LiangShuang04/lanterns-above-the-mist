@@ -45,6 +45,7 @@ Every delegated task must state:
   2. `godot --headless --path . --check-only --script res://scripts/<file>.gd` for each changed script.
   3. `godot --headless --path . --script res://tests/run_tests.gd`: all PASS, exit 0.
   4. Run the game in a window (`godot --path .`) and look at it. `godot --path . --script res://tools/shots.gd -- <dir> <label>` takes five fixed views and prints brightness numbers and fps. Screenshot it for the user when they need to see it.
+- Reach autoloads through `Game.items()`, `Game.inventory()`, `Game.vitals()` (scripts/game.gd), never by their bare names (`ItemDB.x`): a bare name fails to compile under `--check-only` and in tool scripts, which compile before the autoloads exist.
 - Known harmless log noise: an Effekseer `frame_pre_draw` disconnect error on `--check-only`, and "RID allocations ... leaked at exit" on shutdown.
 
 ## 3D models (Sculta)
