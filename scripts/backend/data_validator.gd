@@ -574,7 +574,9 @@ func check_sounds(d: Variant) -> void:
 				_err("%s: not an object" % la)
 				continue
 			_enum(l, "wave", WAVES, la)
-			_vec(l, "freq", 2, la, 1, 20000)
+			# noise layers are shaped by their filter alone; freq is only required on pitched waves
+			if (l as Dictionary).has("freq") or not str((l as Dictionary).get("wave", "")) in ["noise", "brown"]:
+				_vec(l, "freq", 2, la, 1, 20000)
 			_num(l, "attack", la, 0, 5)
 			_num(l, "decay", la, 0.001, 10)
 			_num(l, "gain", la, 0, 1)

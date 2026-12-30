@@ -40,7 +40,8 @@ static func spawn(world: Node3D, terrain: Terrain3D, rects: Array[Rect2]) -> Nod
 					continue
 				occupied.append(location)
 				# Still consume all RNG draws for killed enemies, preserving other spawns.
-				if Game.state() and uid in Game.state().get("killed"):
+				var killed: Variant = Game.state().get("killed") if Game.state() else null
+				if killed is Array and uid in killed:
 					continue
 				var enemy := preload("res://scripts/enemies/enemy.gd").new()
 				enemy.configure(EliteAffixes.roll(data, uid), uid, player, nav)

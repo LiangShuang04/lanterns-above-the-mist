@@ -63,7 +63,13 @@ func rescan() -> void:
 			elite_near.emit(e)
 
 static func is_elite(e: Node) -> bool:
-	return bool(e.get("elite")) if e.get("elite") != null else (bool(e.get("is_elite")) if e.get("is_elite") != null else false)
+	# enemies carry elite as their affix Dictionary ({} = not elite); fakes may use a bool
+	var v: Variant = e.get("elite")
+	if v == null:
+		v = e.get("is_elite")
+	if v is Dictionary:
+		return not (v as Dictionary).is_empty()
+	return v is bool and v
 
 func _new_tag() -> Tag:
 	var w := Tag.new()

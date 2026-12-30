@@ -31,12 +31,23 @@ static func provider() -> Object:
 	var node := Game._root().get_node_or_null("Crafting")
 	if node:
 		return node
+	# the backend keeps its Crafting instance on GameState
+	var state := Game.state()
+	var owned: Variant = state.get("crafting") if state else null
+	if owned is Object:
+		return owned
 	if not _looked:
 		_looked = true
 		if ResourceLoader.exists(SCRIPT):
 			var s := load(SCRIPT) as Script
 			if s:
-				_provider = s.new() if s.can_instantiate() and not s.get_instance_base_type() in ["Node", "Node3D"] else s
+				if s.can_instantiate() and not s.get_instance_base_type() in ["Node", "Node3D"]:
+					var init := s.get_script_method_list().filter(func(m): return m.name == "_init")
+					var argc: int = init[0].args.size() if not init.is_empty() else 0
+					# a Crafting that needs its owner comes from GameState (above), never built here
+					_provider = s.new() if argc == 0 else null
+				else:
+					_provider = s
 	return _provider
 
 static func _has(p: Object, method: String) -> bool:

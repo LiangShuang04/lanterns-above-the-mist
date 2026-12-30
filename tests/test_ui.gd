@@ -45,6 +45,11 @@ func _node(src: String, name: String) -> Node:
 	var n := Node.new()
 	n.set_script(sc)
 	n.name = name
+	# the real autoload (e.g. the backend's GameState) is swapped out so the stand-in gets its name
+	var real := root.get_node_or_null(NodePath(name))
+	if real:
+		root.remove_child(real)
+		real.queue_free()
 	root.add_child(n)
 	return n
 
@@ -213,9 +218,11 @@ func _run() -> void:
 	enemy.health = 0.0
 	await frames(2)
 	check(not tag.visible, "Bar hides when the enemy is dead")
+	var pool_before: int = hud.enemy_bars._pool.size()
 	enemy.queue_free()
 	await seconds(0.1)
-	check(hud.enemy_bars.enemies.is_empty() and hud.enemy_bars._pool.size() == 1, "Freed enemy's widget goes back to the pool")
+	# real enemies from the spawner may be on screen too, so only the fake's bar is checked
+	check(not hud.enemy_bars.enemies.has(enemy) and hud.enemy_bars._pool.size() == pool_before + 1, "Freed enemy's widget goes back to the pool")
 
 	# scaling: the 1280×720 design area fills the window, ×1 at 720p, ×3 at 4K, wider when ultrawide
 	var r: UiRoot = hud.root

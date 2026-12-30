@@ -45,6 +45,10 @@ func frames(count: int) -> void:
 	await process_frame
 
 func _run() -> void:
+	# The backend's survival loop regenerates health over time; these tests compare exact
+	# health before and after blows, so it is paused (it has its own tests in test_backend).
+	if Game.state():
+		Game.state().set_physics_process(false)
 	var main := load("res://scenes/main.tscn").instantiate() as Node3D
 	root.add_child(main)
 	current_scene = main

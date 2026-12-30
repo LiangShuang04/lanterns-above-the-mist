@@ -81,7 +81,7 @@ func _physics_process(delta: float) -> void:
 		intensity_clock = 0.25
 		var engaged := 0
 		for enemy in get_tree().get_nodes_in_group("enemy"):
-			if enemy.health > 0 and enemy.state not in ["idle", "patrol", "dead"] and enemy.global_position.distance_squared_to(player.global_position) < 900:
+			if float(enemy.get("health") if enemy.get("health") != null else 0.0) > 0 and str(enemy.get("state")) not in ["idle", "patrol", "dead", "<null>"] and enemy.global_position.distance_squared_to(player.global_position) < 900:
 				engaged += 1
 		combat_intensity.emit(minf(1, engaged / 4.0))
 

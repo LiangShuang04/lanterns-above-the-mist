@@ -22,8 +22,10 @@ static func spawn(world: Node3D, terrain: Terrain3D, rects: Array[Rect2]) -> Nod
 	world.add_child(root)
 	placed.clear()
 	var state := Game.state()
-	var taken: Array = state.get("taken") if state else []
-	var counts: Dictionary = state.get("loot_counts") if state else {}
+	var taken_v: Variant = state.get("taken") if state else null
+	var counts_v: Variant = state.get("loot_counts") if state else null
+	var taken: Array = taken_v if taken_v is Array else []
+	var counts: Dictionary = counts_v if counts_v is Dictionary else {}
 	var rng := RandomNumberGenerator.new()
 	rng.seed = SEED
 	var items := Game.items().all_items()
