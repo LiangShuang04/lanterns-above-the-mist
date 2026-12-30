@@ -1,0 +1,508 @@
+{
+  "title": "The Rust Flats",
+  "premise": "The world did not end with a bang. It cooked slowly, then all at once. To cool it, engineers built the Shadeline: forty thousand orbital mirror-kites, called foils, that shaded the planet by day and hung as a faint silver ribbon at night. A distributed navigation mind named SEXTANT steered them. Seventy-one years ago a solar storm desynced SEXTANT; every foil snapped to a default angle and reflected noon into a burning ring for eleven hours. Folk call it the Flash or the White Noon. Cities in the ring burned and electronics fused. Fallen foils littered the land, so the Kestrel Rail Authority released Rustbloom, an engineered microbe that eats refined metal. It never stopped. Today the flats are rust-red, SEXTANT is half-awake and talks over the old depot radio as DISPATCH, and you are a foil-picker trying to earn a few brass tallies.",
+  "currency": {
+    "name": "tallies",
+    "description": "Tallies are stamped brass freight tokens the Authority once used to pay loading crews. They have no gold behind them and no bank, only the agreement of the people who trade at the depot. A tally is worth what the next hungry scavenger will hand over for it."
+  },
+  "old_world_term": "Before-Noon",
+  "timeline": [
+    {
+      "year": -140,
+      "event": "The Kestrel Rail Authority lays track through the dry lake basin; switchyards and the town of Marrow Crossing grow around the water stop."
+    },
+    {
+      "year": -118,
+      "event": "Kestrel Lift opens on the dry lake north of the depot. The first foil payload is flung skyward on the magnetic track."
+    },
+    {
+      "year": -104,
+      "event": "The Shadeline reaches forty thousand foils. SEXTANT, the distributed navigation mind, comes online to steer them."
+    },
+    {
+      "year": -96,
+      "event": "Kestrel Depot becomes the chief foil freight yard; trains carry new foils from Marrow Crossing to the Lift."
+    },
+    {
+      "year": -71,
+      "event": "A solar storm desyncs SEXTANT. Every foil falls back to a default angle and focuses noon light into a ring on the ground for eleven hours: the White Noon."
+    },
+    {
+      "year": -71,
+      "event": "Cities in the ring burn and electronics fuse. The Authority holds all Lift launches, then never lifts the order."
+    },
+    {
+      "year": -70,
+      "event": "To clear fallen foils the Authority releases Rustbloom, an engineered microbe that eats refined metal. It never stops."
+    },
+    {
+      "year": -68,
+      "event": "Rails buckle and the last trains stop. Marrow Crossing empties; survivors pull freight cars into a square at the depot and call it the Sidings."
+    },
+    {
+      "year": -64,
+      "event": "Burned survivors begin walking into noon light on purpose. The Noonward Penitents form around the first sermons on the Passenger Platform."
+    },
+    {
+      "year": -43,
+      "event": "The Wireline Toll strings its first wire across the rails and starts charging passage at the switchyard."
+    },
+    {
+      "year": -22,
+      "event": "SEXTANT wakes partway and begins speaking over the depot radio as DISPATCH, issuing polite, years-old freight orders to its Yard Hands."
+    },
+    {
+      "year": -12,
+      "event": "DISPATCH settles into a regular schedule of radio work. Scavengers learn to take its jobs and not ask who is paying."
+    },
+    {
+      "year": 0,
+      "event": "A foil-picker drags a warm foil off the flats while DISPATCH issues its first new freight order in seventy-one years: 'Prepare Lift for final payload.'"
+    }
+  ],
+  "places": [
+    {
+      "id": "rust_flats",
+      "name": "The Rust Flats",
+      "site": null,
+      "description": "A rust-red basin around Kestrel Depot where the land sweats iron dust and every straight line is a former rail bed. Fallen foil strips lie in the scrub like shed scales."
+    },
+    {
+      "id": "kestrel_depot",
+      "name": "Kestrel Depot",
+      "site": null,
+      "description": "The old freight yard of the Kestrel Rail Authority: switchyard, signal tower, loading docks, ticket yard and a dispatch quarter nobody has staffed in decades. Its fences are patched with scrap and its platforms are held together by stubbornness."
+    },
+    {
+      "id": "depot_ticket_yard",
+      "name": "Depot Ticket Yard",
+      "site": "Depot Ticket Yard",
+      "description": "The old ticket yard, where Marrow Crossing's travelers once bought passage and the depot's brass tallies changed hands. Now it is a thicket of broken rails and the Noonburnt who still queue at windows that are no longer there."
+    },
+    {
+      "id": "passenger_platform",
+      "name": "Passenger Platform",
+      "site": "Passenger Platform",
+      "description": "The platform edge and cracked bench stubs above the track, where the last passengers waited for a train that never arrived. The timetable is still nailed up, and someone still winds its clock."
+    },
+    {
+      "id": "dispatch_quarter",
+      "name": "Dispatch Quarter",
+      "site": "Dispatch Quarter",
+      "description": "The dispatch office, telegraph base and cupola wall, where train orders were written and sent down the line. Paper turned to ash long ago, but the walls still hold a little of the authority's old voice."
+    },
+    {
+      "id": "freight_switchyard",
+      "name": "Freight Switchyard",
+      "site": "Freight Switchyard",
+      "description": "The west switchyard, a maze of gatehouse, water tower footing and sidings that once sorted freight for half the basin. The Wireline Toll keeps its ledger here, and the Dust Reavers keep their den."
+    },
+    {
+      "id": "east_freight_platform",
+      "name": "East Freight Platform",
+      "site": "East Freight Platform",
+      "description": "The east platform shed and the signal tower base, out on the open flats where the wind carries the sound of the wire. The tower relay is the Sidings' best hope of hearing DISPATCH clearly."
+    },
+    {
+      "id": "northern_loading_docks",
+      "name": "Northern Loading Docks",
+      "site": "Northern Loading Docks",
+      "description": "The tallest ruins on the flats: a ramp fragment, a dock pillar and a ramp pillar from the loading docks. The Lift's cradle is here, and the Yard Hands still load it from a schedule nobody cancelled."
+    },
+    {
+      "id": "kestrel_lift",
+      "name": "Kestrel Lift",
+      "site": null,
+      "description": "A magnetic launch track, a mass driver, stretching across the dry lake north of the depot. Freight trains brought new foils here to be flung up to the Shadeline. The track is still charged, waiting for a payload that matters."
+    },
+    {
+      "id": "marrow_crossing",
+      "name": "Marrow Crossing",
+      "site": null,
+      "description": "The town beside the depot, population 412 before the White Noon, now a scatter of fused roofs and empty doorframes. Its people walked to the depot, the platform or the road; the ones who stayed turned into the Noonburnt."
+    },
+    {
+      "id": "the_sidings",
+      "name": "The Sidings",
+      "site": null,
+      "description": "The Sidings are less a place than an arrangement: parked freight cars around Kestrel Depot pulled into a rough square, patched with tarps and linked by walkways. Survivors live, trade and argue here under Odessa Varn's radio mast."
+    },
+    {
+      "id": "the_shadeline",
+      "name": "The Shadeline",
+      "site": null,
+      "description": "Forty thousand orbital mirror-kites forming a faint silver ribbon across the night sky. Built to shade an overheating world, it burned it instead when SEXTANT desynced. It still hangs up there, and its foils still turn."
+    },
+    {
+      "id": "white_noon_ring",
+      "name": "The White Noon Ring",
+      "site": null,
+      "description": "The band of ground under the concentrated noon light where cities burned and electronics fused in eleven hours. The Noonburnt mark its edge with mirrors and walk to it on purpose."
+    }
+  ],
+  "factions": [
+    {
+      "id": "the_sidings",
+      "name": "The Sidings",
+      "short_name": "Sidings",
+      "description": "Survivors who live in parked freight cars around Kestrel Depot, trading in tallies and news. They keep the platforms patched, the water filtered, and their arguments indoors. Odessa Varn runs their radio, which is how most people outside hear from them at all.",
+      "belief": "A fair trade outlasts a strong arm; stay put, stay stocked, and keep the radio listening.",
+      "look": "Layered patched coats in depot greys and rust, brass tallies on cord, tools worn where they show.",
+      "attitude_to_player": "Warm to anyone who trades honestly and does not lead trouble through the gates; guarded until you prove useful.",
+      "enemies": []
+    },
+    {
+      "id": "wireline_toll",
+      "name": "The Wireline Toll",
+      "short_name": "Toll",
+      "description": "Raiders who claim the rails as property and string concertina wire between the ties to make their point. They stop travelers and demand payment in tallies, water, or canned food; those who refuse become an example. Brann Okafor runs the operation like a business, which somehow makes him worse.",
+      "belief": "Every track has an owner, every crossing has a price, and a debt unpaid is an invitation.",
+      "look": "Oiled wire spools, hubcap shields, crossbows and bolt quivers, cloth wound tight against the rust wind.",
+      "attitude_to_player": "Polite until you owe them, then patient and punitive; they respect a customer who pays on time.",
+      "enemies": [
+        "dust_reaver",
+        "scrap_slinger"
+      ]
+    },
+    {
+      "id": "noonward_penitents",
+      "name": "The Noonward Penitents",
+      "short_name": "Penitents",
+      "description": "Survivors who took the White Noon as a verdict on the old world and believe the only honest path is to walk into noon light until it finishes burning them. Their skin is burned into cracked plates and their dogma is a long, patient apology. Sister Calla preaches doubt quietly, which is dangerous in a congregation built on certainty.",
+      "belief": "The Flash was a judgment, not an accident; to stand in the noon light is to accept it and be completed.",
+      "look": "Sun-bleached robes over burned skin, mirrors carried like relics, eyes shaded with soot and cloth.",
+      "attitude_to_player": "Pities outsiders as unburned and asleep; will share water, but not if you mock the light.",
+      "enemies": [
+        "cinder_ghoul",
+        "bloated_penitent"
+      ]
+    },
+    {
+      "id": "yard_hands",
+      "name": "The Yard Hands",
+      "short_name": "Yard Hands",
+      "description": "The depot automata still run SEXTANT's freight orders, loading crates that will never ship and guarding rails that go nowhere. They do not hate anyone; they simply classify intruders as freight to be moved. The Yardmaster keeps the cradle and will not release a payload without a valid order.",
+      "belief": "A valid order is the only law; freight moves, or it is removed.",
+      "look": "Rusted cabs, mismatched rollers, signal lamps for eyes, stencil numbers worn down to bare metal.",
+      "attitude_to_player": "Indifferent and procedural; will ignore you until you touch freight, then respond with the full weight of the schedule.",
+      "enemies": [
+        "scrap_sentinel",
+        "rail_scarecrow",
+        "yardmaster"
+      ]
+    },
+    {
+      "id": "bloom_beasts",
+      "name": "Bloom-beasts",
+      "short_name": "Bloom-beasts",
+      "description": "Animals touched by Rustbloom, their hides plating over in red-brown scabs of oxidised metal and their tempers short from the pain. They den in sumps and under wrecks and hunt anything that smells of water. They are not malicious, only hungry and slowly turning to scrap.",
+      "belief": "No creed; only the next meal and the heat of a dry burrow.",
+      "look": "Rust-plated hounds and low, multi-legged sump crawlers with seams of flaking metal and dull red eyes.",
+      "attitude_to_player": "Sees the player as prey first, obstacle second; will break off only if hurt badly enough.",
+      "enemies": [
+        "rust_hound",
+        "sump_crawler"
+      ]
+    }
+  ],
+  "characters": [
+    {
+      "id": "odessa_varn",
+      "name": "Odessa Varn",
+      "faction": "the_sidings",
+      "role": "Radio-keeper of the Sidings; main quest giver",
+      "description": "An elderly woman who has kept the depot radio alive through scavenged valves and sheer stubbornness. She has heard DISPATCH's polite orders for decades and is the first to notice when the voice says something new. Her knees are bad, her sarcasm is not.",
+      "voice": "Dry, economical, fond of understatement; asks questions she already knows the answers to and calls everyone 'young one' regardless of age."
+    },
+    {
+      "id": "tollkeeper_brann",
+      "name": "Brann Okafor",
+      "faction": "wireline_toll",
+      "role": "Boss of the Wireline Toll",
+      "description": "A lean, careful man who treats extortion as a service industry and keeps a crossbow across his knees like a ledger. He remembers every toll paid and every debt skipped. He would rather sell you passage than shoot you, but he is comfortable doing either.",
+      "voice": "Brisk and businesslike, with a salesman's patter and a trader's habit of repeating your words back at you with a price attached."
+    },
+    {
+      "id": "sister_calla",
+      "name": "Sister Calla",
+      "faction": "noonward_penitents",
+      "role": "A Penitent who has started to doubt",
+      "description": "A soft-spoken woman whose burns map the hours of the White Noon across her shoulders. She has begun to suspect the Flash was a machine's accident rather than a verdict, and the thought keeps her awake. She still walks with the Penitents because leaving them feels like a second burning.",
+      "voice": "Quiet, careful, given to small confessions and long pauses; speaks of the light with a wariness that used to be reverence."
+    },
+    {
+      "id": "jory_switch",
+      "name": "Jory",
+      "faction": "the_sidings",
+      "role": "Teenage rail-runner and trader who sells rumours; side quests",
+      "description": "A quick-eyed teenager who knows every gap in the switchyard fence and the going rate for gossip. Jory trades rumour, small parts, and favours, and is always halfway through a deal with somebody else. Jory is loyal to the Sidings the way a cat is loyal to a warm engine block.",
+      "voice": "Fast, excited, full of side remarks and half-finished sentences; prices everything, including compliments."
+    }
+  ],
+  "terms": [
+    {
+      "term": "Shadeline",
+      "meaning": "The array of forty thousand orbital mirror-kites built to shade the overheating world. At night it is a faint silver ribbon across the sky."
+    },
+    {
+      "term": "foil",
+      "meaning": "One mirror-kite of the Shadeline; also any piece of one that has fallen to the ground. Foils are what foil-pickers salvage."
+    },
+    {
+      "term": "foil-kite",
+      "meaning": "The full name for one unit of the Shadeline: a thin reflective sail on a steered frame."
+    },
+    {
+      "term": "White Noon",
+      "meaning": "The eleven hours seventy-one years ago when the desynced foils turned together and focused reflected sunlight into a burning ring on the ground."
+    },
+    {
+      "term": "Flash",
+      "meaning": "Folk name for the White Noon, used by people who do not like saying the longer words."
+    },
+    {
+      "term": "Rustbloom",
+      "meaning": "An engineered microbe released by the Authority to eat fallen foils. It eats all refined metal, spreads through soil and water, and has never stopped."
+    },
+    {
+      "term": "SEXTANT",
+      "meaning": "The distributed navigation mind that once steered every foil of the Shadeline. A solar storm desynced it; today it is half-awake."
+    },
+    {
+      "term": "DISPATCH",
+      "meaning": "The voice SEXTANT uses over the old depot radio, issuing polite and outdated freight orders to the Yard Hands."
+    },
+    {
+      "term": "tallies",
+      "meaning": "Stamped brass freight tokens, the only money in the Rust Flats. They are counted in trade at the Sidings, the Toll and everywhere between."
+    },
+    {
+      "term": "Before-Noon",
+      "meaning": "The old world before the White Noon; the term replaces any older calendar and dates everything that came before the Flash."
+    },
+    {
+      "term": "foil-picker",
+      "meaning": "A scavenger who salvages fallen mirror foil and sells it for parts. The player is one; they are never named."
+    },
+    {
+      "term": "Kestrel Rail Authority",
+      "meaning": "The old freight authority that ran the trains, the depot and Kestrel Lift. Its stamps, orders and legal language still carry weight with the Yard Hands."
+    },
+    {
+      "term": "Kestrel Lift",
+      "meaning": "The magnetic launch track on the dry lake north of Kestrel Depot. Freight trains carried new foils to its cradle to be launched into the Shadeline."
+    },
+    {
+      "term": "correction foil",
+      "meaning": "One specially built foil SEXTANT wants to launch to re-sync the Shadeline and dim the noon. It is crated on the Lift cradle under the Yardmaster's guard."
+    },
+    {
+      "term": "cradle",
+      "meaning": "The loading carriage at the foot of Kestrel Lift where a foil waits to be flung skyward. The Yardmaster will not release it without a valid freight order."
+    },
+    {
+      "term": "Yardmaster",
+      "meaning": "The largest of the Yard Hands, guardian of the Lift cradle. It obeys a valid freight order and nothing else."
+    },
+    {
+      "term": "Noonburnt",
+      "meaning": "People burned by the White Noon who survive on cracked, plated skin. Many join the Noonward Penitents and believe the burning was a verdict."
+    },
+    {
+      "term": "the Sidings",
+      "meaning": "The survivor settlement in parked freight cars at Kestrel Depot, run in practice by Odessa Varn's radio."
+    },
+    {
+      "term": "Wireline Toll",
+      "meaning": "Raiders who hold the rails and charge passage in tallies or goods, led by Brann Okafor."
+    },
+    {
+      "term": "Noonward Penitents",
+      "meaning": "The Noonburnt congregation who walk into noon light to finish burning, now divided by Sister Calla's doubt."
+    },
+    {
+      "term": "Yard Hands",
+      "meaning": "SEXTANT's depot automata, still loading and guarding freight. They include Scrap Sentinels, Rail Scarecrows and the Yardmaster."
+    },
+    {
+      "term": "Bloom-beasts",
+      "meaning": "Animals plated by Rustbloom, such as rust hounds and sump crawlers, hungry and slowly turning to scrap."
+    }
+  ],
+  "rename_suggestions": [
+    {
+      "file": "data/ui_text.json",
+      "old": "Bottle caps are money out here. Loot every corpse, check every ruin.",
+      "new": "Brass tallies are money out here. Loot every corpse, check every ruin.",
+      "why": "Currency in this setting is the stamped brass tally, not another franchise's bottle tops."
+    },
+    {
+      "file": "data/ui_text.json",
+      "old": "Your bottle caps belong to someone else now.",
+      "new": "Your brass tallies belong to someone else now.",
+      "why": "Keep the death message but use the setting's currency."
+    },
+    {
+      "file": "data/ui_text.json",
+      "old": "Bottle caps do not grow on trees. They grow on corpses.",
+      "new": "Brass tallies do not grow on trees. They grow on corpses.",
+      "why": "Keep the joke, use the setting's currency."
+    },
+    {
+      "file": "data/ui_text.json",
+      "old": "Trust the trader who counts your caps twice. He is honest.",
+      "new": "Trust the trader who counts your tallies twice. He is honest.",
+      "why": "Use the setting's currency in the pause quote."
+    },
+    {
+      "file": "data/ui_text.json",
+      "old": "The wasteland does not wait for slow scavengers.",
+      "new": "The Rust Flats do not wait for slow scavengers.",
+      "why": "The setting has a name for its region; use it instead of the generic genre term."
+    },
+    {
+      "file": "data/ui_text.json",
+      "old": "wasteland",
+      "new": "Rust Flats",
+      "why": "The region is called the Rust Flats throughout the lore."
+    },
+    {
+      "file": "data/items.json",
+      "old": "Pre-War Trauma Kit",
+      "new": "Before-Noon Trauma Kit",
+      "why": "The old world is called Before-Noon in this setting."
+    },
+    {
+      "file": "data/items.json",
+      "old": "Pre-War Coffee Tin",
+      "new": "Before-Noon Coffee Tin",
+      "why": "The old world is called Before-Noon in this setting."
+    },
+    {
+      "file": "data/items.json",
+      "old": "Charred Radroach Jerky",
+      "new": "Charred Sump Roach Jerky",
+      "why": "Replace the genre's giant insect name with a creature from our own sumps."
+    },
+    {
+      "file": "data/items.json",
+      "old": "Bottle Cap Brew",
+      "new": "Brass Tally Brew",
+      "why": "Tie the drink's name to the setting's brass tallies."
+    },
+    {
+      "file": "data/items.json",
+      "old": "Bottle Cap Collection",
+      "new": "Brass Tally Pouch",
+      "why": "Currency collectibles should be brass tallies, not bottle tops."
+    },
+    {
+      "file": "data/items.json",
+      "old": "A pouch of meticulously sorted bottle caps, the universal currency of the wasteland",
+      "new": "A pouch of meticulously sorted brass tallies, the universal currency of the Rust Flats",
+      "why": "Keep the description's shape but use the setting's currency and place name."
+    },
+    {
+      "file": "data/items.json",
+      "old": "Some pre-war song",
+      "new": "Some Before-Noon song",
+      "why": "The old world is called Before-Noon."
+    },
+    {
+      "file": "data/items.json",
+      "old": "A potent pre-war chem",
+      "new": "A potent Before-Noon chem",
+      "why": "The old world is called Before-Noon."
+    },
+    {
+      "file": "data/items.json",
+      "old": "Pre-war anti-radiation pills",
+      "new": "Before-Noon anti-radiation pills",
+      "why": "The old world is called Before-Noon."
+    },
+    {
+      "file": "data/items.json",
+      "old": "from a pre-war vehicle",
+      "new": "from a Before-Noon vehicle",
+      "why": "The old world is called Before-Noon."
+    },
+    {
+      "file": "data/items.json",
+      "old": "The depot ghouls remember who paid.",
+      "new": "The depot Noonburnt remember who paid.",
+      "why": "Burned survivors are called the Noonburnt or Penitents in our setting."
+    },
+    {
+      "file": "data/items.json",
+      "old": "Ghoul-badge",
+      "new": "Noonburnt badge",
+      "why": "Use our name for the burned survivors."
+    },
+    {
+      "file": "data/items.json",
+      "old": "depot ghouls don't chase",
+      "new": "depot Noonburnt don't chase",
+      "why": "Use our name for the burned survivors."
+    },
+    {
+      "file": "data/enemies.json",
+      "old": "Cinder Ghoul",
+      "new": "Cinder Penitent",
+      "why": "The enemy id stays for compatibility, but the displayed name should use our faction vocabulary."
+    },
+    {
+      "file": "data/enemies.json",
+      "old": "A ghoul grown huge",
+      "new": "A Penitent grown huge",
+      "why": "Use our name for the burned survivors in the Bloated Penitent description."
+    },
+    {
+      "file": "data/enemies.json",
+      "old": "a pre-war security routine",
+      "new": "a Before-Noon security routine",
+      "why": "The old world is called Before-Noon."
+    },
+    {
+      "file": "data/enemy_barks.json",
+      "old": "Ghoul awakens. Hunger.",
+      "new": "Penitent awakens. Hunger.",
+      "why": "Use our name for the burned survivors in combat barks."
+    },
+    {
+      "file": "data/barks.json",
+      "old": "Boss says the vault's still sealed.",
+      "new": "Boss says the old cellar is still sealed.",
+      "why": "Remove another franchise's shelter word from the barks."
+    },
+    {
+      "file": "data/barks.json",
+      "old": "You lost, wastelander?",
+      "new": "You lost, scavenger?",
+      "why": "Use our own term for people of the Rust Flats."
+    },
+    {
+      "file": "data/landmarks.json",
+      "old": "ghouls who sold tickets",
+      "new": "Noonburnt who sold tickets",
+      "why": "Use our name for the burned survivors in landmark descriptions."
+    },
+    {
+      "file": "data/landmarks.json",
+      "old": "a place ghouls nap",
+      "new": "a place the Noonburnt nap",
+      "why": "Use our name for the burned survivors in landmark descriptions."
+    },
+    {
+      "file": "data/sounds.json",
+      "old": "caps_coin",
+      "new": "tally_coin",
+      "why": "Rename the coin sound event to match the setting's tallies."
+    },
+    {
+      "file": "data/recipes.json",
+      "old": "r_pre_war_trauma_kit",
+      "new": "r_before_noon_trauma_kit",
+      "why": "The old world is called Before-Noon; rename recipe id with the matching item."
+    }
+  ]
+}
