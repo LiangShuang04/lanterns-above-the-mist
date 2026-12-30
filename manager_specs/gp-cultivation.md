@@ -1,0 +1,8 @@
+# gp-cultivation: cultivation progression (replaces XP/perks)
+Theme: ORIGINAL cultivation (xianxia) action RPG; no sci-fi/apocalypse. Copy nothing from any novel or game.
+Goal: evolve scripts/gameplay/progression.gd + data/progression.json: XP becomes cultivation base (spirit energy gathered), tiers become REALMS x STAGES, perks become comprehended "insights". All realm/insight names and texts live in the data file (placeholders are fine; the story team names them later).
+Breakthroughs: a stage advances automatically; a new realm needs a breakthrough done IN THE WORLD: hold a meditate action while safe, then survive a tribulation: telegraphed lightning strikes on the ground around the player that are dodged with the existing dodge (player.invulnerable). Fail = interrupted, small loss, retry soon; never punishing. Higher realms = more strikes, faster.
+Interfaces: keep the autoload name and public API (add_xp, mult, trace/all_traces, buy, signals, to_save/from_save, sidecar) so the HUD/screen agents' code keeps working; add realm_info() -> {realm, stage, name, progress, ready_to_break}, signals breakthrough_started/ended(success). Add stats qi_max and spell_damage to mult() for the spells team. Old saves must not crash.
+Files: scripts/gameplay/progression.gd, scripts/gameplay/breakthrough.gd (new), data/progression.json, tests/test_gameplay.gd; append-only input "meditate" (key G if free) in project.godot. Do not touch player*.gd, vitals.gd, scripts/ui/.
+Use built-ins (GPUParticles3D, ImmediateMesh/Decal, existing ArcDischarge visuals). No camera shake.
+Check: import twice; --check-only clean; every tests/*.gd 0 failures; write REPORT.md.

@@ -1,0 +1,6 @@
+# gp-alchemy: spirit herbs and pill refining
+Theme: ORIGINAL cultivation (xianxia) action RPG. Copy no herb/pill names from any novel or game.
+Goal: explore -> gather spirit herbs -> refine pills at a furnace -> stronger. Herb nodes glow and spawn across the map (more potent ones farther from start and near ruins), regrow over time. A furnace station near the start opens refining with a short heat-control minigame; result quality (3 grades) depends on how well heat stays in the band. Pills: heal, restore/boost cultivation base (Progression.add_xp via /root/Progression if present), temporary damage buff.
+Reuse: scripts/backend/crafting.gd and data/recipes.json (append; keep existing recipes valid), Inventory/ItemDB, Pickup, Interactor. New herbs/pills appended to data/items.json following its schema.
+Files: scripts/gameplay/herbs.gd, scripts/gameplay/alchemy.gd (+ its own minigame CanvasLayer under scripts/gameplay/), data/recipes.json and data/items.json (append only), tests/test_gameplay_alchemy.gd. One install hook: a static install(world) on herbs.gd called from scripts/gameplay/gameplay.gd with an exists-guard. Do not touch scripts/ui/, player*.gd, vitals.gd.
+Check: import twice; --check-only clean; every tests/*.gd 0 failures; write REPORT.md.
