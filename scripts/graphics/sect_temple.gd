@@ -1,0 +1,911 @@
+class_name SectTemple
+extends Node3D
+## Ruined mountain sect compound: a three-tier pavilion/pagoda at the edge of the play
+## area, a paifang mountain gate over the old stone path, warm stone lanterns along the
+## path, broken columns and a circular meditation dais. Everything is procedural
+## (merged per-material ArrayMeshes, 5 draw calls), seeded and deterministic, uses
+## Materials.get_material, and keeps its collision to small box/cylinder shapes placed
+## clear of ruin rects, loot, the spring, the track and the start.
+##
+## Frozen-team interface: static build(world, terrain, rects) -> Node3D (child "SectTemple").
+
+const SEED := 9100
+const STONE_TINT := Color(0.66, 0.64, 0.58)
+const WOOD_TINT := Color(0.45, 0.24, 0.16)
+const ROOF_TINT := Color(0.20, 0.34, 0.36)
+const BRONZE_TINT := Color(0.86, 0.66, 0.32)
+const GLOW_TINT := Color(1.0, 0.72, 0.36)
+
+const DAY_HALO := 0.14
+const NIGHT_HALO := 0.9
+const HALO_COLOR := Color(1.0, 0.62, 0.30)
+
+static var _halo_tex: ImageTexture
+
+const PAGODA_TIERS := 3
+const GATE_HALF := 3.2
+const GATE_PILLAR := 1.05
+const LANTERN_SLOTS := [
+	[-34.0, -1], [-34.0, 1], [-20.0, -1], [-20.0, 1],
+	[0.0, -1], [0.0, 1], [20.0, -1], [20.0, 1],
+	[36.0, -1], [36.0, 1],
+	[-46.0, -1], [-46.0, 1], [46.0, -1], [46.0, 1],
+	[-12.0, -1], [-12.0, 1], [12.0, -1], [12.0, 1],
+]
+const DAIS_SLOTS := [
+	[16.0, 12.0], [-16.0, 10.0], [22.0, -8.0], [-20.0, -2.0],
+	[10.0, 22.0], [-10.0, 24.0], [24.0, 20.0], [-26.0, 16.0],
+	[12.0, -20.0], [-14.0, -22.0],
+]
+
+var terrain: Terrain3D
+var rects: Array[Rect2] = []
+var pagoda_position := Vector3.ZERO
+var gate_position := Vector3.ZERO
+var dais_position := Vector3.ZERO
+var lantern_count := 0
+var column_count := 0
+var build_ms := 0.0
+
+var _tools: Dictionary = {}
+var _collider_body: StaticBody3D
+var halo_material: StandardMaterial3D
+var _halos: Array[MeshInstance3D] = []
+var _clock := 0.0
+var _night := -1.0
+var _loot: Array[Vector2] = []
+var _spring := Vector2.INF
+var _rng := RandomNumberGenerator.new()
+var _gate_xf := Transform3D.IDENTITY
+var _gate_pillars: Array[Vector2] = []
+
+# ---------------------------------------------------------------- entry
+
+static func build(world: Node3D, terrain: Terrain3D, rects: Array[Rect2]) -> Node3D:
+	var t0 := Time.get_ticks_usec()
+	var old := world.get_node_or_null("SectTemple")
+	if old:
+		world.remove_child(old)
+		old.queue_free()
+	var t := SectTemple.new()
+	t.name = "SectTemple"
+	world.add_child(t)
+	t._setup(terrain, rects)
+	t._build_pagoda()
+	t._build_gate()
+	t._build_lanterns()
+	t._build_dais_and_columns()
+	t._commit_meshes()
+	t.build_ms = (Time.get_ticks_usec() - t0) / 1000.0
+	return t
+
+func _setup(terrain_: Terrain3D, rects_: Array[Rect2]) -> void:
+	terrain = terrain_
+	rects = rects_
+	_rng.seed = SEED
+	for rec in Loot.placed.values():
+		var pos: Vector3 = rec.position
+		_loot.append(Vector2(pos.x, pos.z))
+	var sp: Variant = terrain.get_meta("scenery_spring", null)
+	if sp is Array and (sp as Array).size() >= 2:
+		_spring = Vector2(float(sp[0]), float(sp[1]))
+	else:
+		var sc := get_parent().get_node_or_null("Scenery")
+		if sc and "spring_position" in sc:
+			var s: Vector3 = sc.spring_position
+			_spring = Vector2(s.x, s.z)
+	_collider_body = StaticBody3D.new()
+	_collider_body.name = "Collision"
+	add_child(_collider_body)
+
+# ---------------------------------------------------------------- placement
+
+func _ground(x: float, z: float) -> float:
+	return terrain.data.get_height(Vector3(x, 0.0, z))
+
+func _free_spot(p: Vector2, radius: float, opts := {}) -> bool:
+	var bound := 58.8 - radius
+	if absf(p.x) > bound or absf(p.y) > bound:
+		return false
+	var start := float(opts.get("start", 4.0))
+	if p.length() < start + radius:
+		return false
+	if not bool(opts.get("ignore_track", false)):
+		if absf(p.y - Dressing.track_z(p.x)) < Dressing.TRACK_HALF + radius + float(opts.get("track_gap", 0.4)):
+			return false
+	for l in _loot:
+		if l.distance_to(p) < radius + 0.65:
+			return false
+	for r in rects:
+		if Dressing.dist_to_rect(p, r) < radius + 0.45:
+			return false
+	if _spring != Vector2.INF and _spring.distance_to(p) < radius + 5.0:
+		return false
+	if opts.has("extra_rects"):
+		for er in opts["extra_rects"]:
+			if (er as Rect2).grow(radius).has_point(p):
+				return false
+	return true
+
+func _track_frame(x: float) -> Transform3D:
+	var z := Dressing.track_z(x)
+	var slope := Dressing.track_z(x + 0.5) - Dressing.track_z(x - 0.5)
+	var across := Vector2(-slope, 1.0).normalized()
+	var yaw := atan2(-across.y, across.x)
+	var gy := _ground(x, z)
+	return Transform3D(Basis(Vector3.UP, yaw), Vector3(x, gy, z))
+
+func _path_point(x: float, side: float, off: float) -> Vector2:
+	var z := Dressing.track_z(x)
+	var slope := Dressing.track_z(x + 0.5) - Dressing.track_z(x - 0.5)
+	var across := Vector2(-slope, 1.0).normalized()
+	return Vector2(x, z) + across * side * off
+
+func _choose_pagoda() -> bool:
+	var tries: Array[Vector2] = []
+	for dx in [22.0, -22.0, 30.0, -30.0, 14.0, -14.0, 36.0, -36.0, 8.0, -8.0]:
+		for z in [-51.5, -48.0, -44.0]:
+			tries.append(Vector2(dx, z))
+	for p in tries:
+		if _free_spot(p, 6.5, {"start": 20.0}):
+			pagoda_position = Vector3(p.x, _ground(p.x, p.y), p.y)
+			return true
+	pagoda_position = Vector3(22.0, _ground(22.0, -51.5), -51.5)
+	return false
+
+func _choose_gate() -> bool:
+	for x in [-6.0, -10.0, -14.0, -18.0, 10.0, 14.0, 18.0, 22.0, 26.0, 30.0, -26.0, -30.0]:
+		var xf := _track_frame(x)
+		var a := xf * Vector3(-GATE_HALF, 0.0, 0.0)
+		var b := xf * Vector3(GATE_HALF, 0.0, 0.0)
+		var pa := Vector2(a.x, a.z)
+		var pb := Vector2(b.x, b.z)
+		var opts := {"ignore_track": true, "start": 6.0}
+		opts["extra_rects"] = [Rect2(pagoda_position.x - 6.5, pagoda_position.z - 6.5, 13.0, 13.0)]
+		if _free_spot(pa, 1.1, opts) and _free_spot(pb, 1.1, opts):
+			if pa.length() < 7.0 or pb.length() < 7.0:
+				continue
+			_gate_xf = xf
+			_gate_pillars = [pa, pb]
+			gate_position = xf.origin
+			return true
+	_gate_xf = _track_frame(-6.0)
+	gate_position = _gate_xf.origin
+	_gate_pillars = [Vector2(gate_position.x - GATE_HALF, gate_position.z), Vector2(gate_position.x + GATE_HALF, gate_position.z)]
+	return false
+
+# ---------------------------------------------------------------- pagoda
+
+func _build_pagoda() -> void:
+	_choose_pagoda()
+	var p := pagoda_position
+	var gy := p.y
+	var holder := Node3D.new()
+	holder.name = "Pagoda"
+	holder.position = p
+	holder.set_meta("tiers", PAGODA_TIERS)
+	add_child(holder)
+
+	# two-step stone terrace (sunk into the dune)
+	_box("stone", Vector3(p.x, gy + 0.10, p.z), Vector3(10.0, 1.6, 10.0))
+	_box("stone", Vector3(p.x, gy + 0.9 + 0.225, p.z), Vector3(8.4, 0.45, 8.4))
+	# rim blocks around the lower terrace edge
+	for s in 4:
+		var a := float(s) * PI * 0.5
+		var off := Vector3(sin(a), 0.0, cos(a))
+		var tangent := Vector3(cos(a), 0.0, -sin(a))
+		for k in [-1.0, -0.33, 0.33, 1.0]:
+			var kk := float(k)
+			var pos := Vector3(p.x, gy + 0.78, p.z) + off * 4.45 + tangent * (kk * 3.2)
+			var sz := Vector3(1.9, 0.26, 0.55) if absf(kk) > 0.5 else Vector3(1.6, 0.26, 0.55)
+			var yaw := atan2(off.x, off.z)
+			_box("stone", pos, sz, yaw)
+	# front steps facing the start (+Z)
+	for i in 3:
+		var step_w := 4.2 + i * 0.5
+		var top := gy + 1.05 - i * 0.3
+		var zc := p.z + 5.0 + 0.32 + i * 0.42
+		_box("stone", Vector3(p.x, (top + gy - 0.5) * 0.5, zc), Vector3(step_w, top - (gy - 0.5), 0.46))
+	# simple collision: one box for the terrace, plus the steps
+	_add_box_collider("PagodaBase", Vector3(p.x, gy + 0.3, p.z), Vector3(10.0, 2.1, 10.0))
+	for i in 3:
+		var top2 := gy + 1.05 - i * 0.3
+		var zc2 := p.z + 5.0 + 0.32 + i * 0.42
+		_add_box_collider("PagodaStep%d" % i, Vector3(p.x, (top2 + gy - 0.3) * 0.5, zc2), Vector3(4.2 + i * 0.5, top2 - (gy - 0.3), 0.46))
+
+	var y := gy + 1.35
+	# raised stone drum under the hall
+	_box("stone", Vector3(p.x, y + 0.16, p.z), Vector3(6.4, 0.32, 6.4))
+	_cyl("stone", Vector3(p.x, y + 0.32, p.z), Vector3(p.x, y + 0.42, p.z), 2.6, 2.45, 24, true)
+	y += 0.42
+
+	var tiers := [
+		{"half": 2.9, "body": 4.0, "rb": 5.3, "rt": 2.7, "rh": 1.95, "up": 0.8, "door": true},
+		{"half": 2.15, "body": 3.0, "rb": 4.0, "rt": 1.85, "rh": 1.65, "up": 0.65, "door": false},
+		{"half": 1.5, "body": 2.6, "rb": 3.0, "rt": 0.6, "rh": 1.5, "up": 0.55, "door": false},
+	]
+	var tier_holder := Node3D.new()
+	tier_holder.name = "Tiers"
+	holder.add_child(tier_holder)
+	for ti in tiers.size():
+		var td: Dictionary = tiers[ti]
+		var half: float = td["half"]
+		var body: float = td["body"]
+		if ti > 0:
+			# gallery drum between roof and body
+			_box("wood", Vector3(p.x, y + 0.14, p.z), Vector3(half * 2.35, 0.28, half * 2.35))
+			_add_box_collider("PagodaTier%d" % ti, Vector3(p.x, y + 0.14, p.z), Vector3(half * 2.35, 0.28, half * 2.35))
+			y += 0.28
+		var marker := Node3D.new()
+		marker.name = "Tier%d" % ti
+		marker.position = Vector3(0.0, y - p.y, 0.0)
+		tier_holder.add_child(marker)
+		_draw_tier(p.x, y, p.z, half, body, td["rb"], td["rt"], td["rh"], td["up"], bool(td["door"]))
+		y += body + float(td["rh"])
+
+	# bronze finial spire
+	_finial(p.x, y, p.z)
+	holder.set_meta("height", y - p.y + 3.45)
+	# the whole upper tier gets a light collision box so the player cannot clip into the hall
+	_add_box_collider("PagodaHall", Vector3(p.x, gy + 1.35 + 2.0, p.z), Vector3(5.8, 4.0, 5.8))
+
+func _draw_tier(cx: float, y: float, cz: float, half: float, body: float, rb: float, rt: float, rh: float, up: float, door: bool) -> void:
+	var mid := y + body * 0.5
+	# wall core
+	var core := half - 0.16
+	_box("wood", Vector3(cx, mid, cz), Vector3(core * 2.0, body, core * 2.0))
+	# corner and mid columns
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			var cp := Vector3(cx + sx * (half - 0.12), y, cz + sz * (half - 0.12))
+			_cyl("wood", cp, cp + Vector3(0, body + 0.08, 0), 0.24, 0.20, 10, true)
+	for s in 4:
+		var a := float(s) * PI * 0.5
+		var off := Vector3(sin(a), 0.0, cos(a))
+		var tangent := Vector3(cos(a), 0.0, -sin(a))
+		var mp := Vector3(cx, y, cz) + off * (half - 0.12)
+		_cyl("wood", mp, mp + Vector3(0, body + 0.05, 0), 0.18, 0.15, 8, true)
+		# horizontal beams top and bottom
+		var yaw := atan2(off.x, off.z)
+		_box("wood", Vector3(cx, y + 0.18, cz) + off * (half - 0.04), Vector3(core * 2.0 + 0.15, 0.28, 0.24), yaw)
+		_box("wood", Vector3(cx, y + body - 0.16, cz) + off * (half - 0.04), Vector3(core * 2.0 + 0.2, 0.32, 0.28), yaw)
+		# windows: warm glow panels in dark frames
+		if door and s == 0:
+			_draw_panel(Vector3(cx, y + body * 0.45, cz) + off * (core + 0.03), tangent, off, 1.0, 2.05)
+			for w in [-1.0, 1.0]:
+				_draw_panel(Vector3(cx, y + body * 0.58, cz) + off * (core + 0.03) + tangent * (w * half * 0.66), tangent, off, 0.52, 1.3)
+		else:
+			for w in [-1.0, 1.0]:
+				_draw_panel(Vector3(cx, y + body * 0.56, cz) + off * (core + 0.03) + tangent * (w * half * 0.5), tangent, off, 0.62, 1.4)
+		# bracket sets (dougong) under the eave
+		for k in [-0.68, 0.0, 0.68]:
+			var kk := float(k)
+			var bp := Vector3(cx, y + body - 0.02, cz) + off * (half + 0.10) + tangent * (kk * half)
+			_box("wood", bp, Vector3(0.34, 0.22, 0.44), yaw)
+			_box("wood", bp + off * 0.14 + Vector3(0, 0.18, 0), Vector3(0.52, 0.16, 0.36), yaw)
+	# roof
+	var xf := Transform3D(Basis.IDENTITY, Vector3(cx, y + body, cz))
+	_roof("roof_tile", xf, rb, rb, rt, rt, rh, up, 8, 5, "bronze")
+
+func _draw_panel(center: Vector3, tangent: Vector3, off: Vector3, w: float, h: float) -> void:
+	var yaw := atan2(off.x, off.z)
+	_box("wood", center, Vector3(w + 0.18, h + 0.18, 0.07), yaw)
+	_box("spirit_glow", center + off * 0.035, Vector3(w, h, 0.07), yaw)
+	# a slim mullion cross so the glow reads as a lattice window
+	_box("wood", center + off * 0.075, Vector3(0.06, h, 0.05), yaw)
+	_box("wood", center + off * 0.075, Vector3(w, 0.06, 0.05), yaw)
+
+func _finial(cx: float, y: float, cz: float) -> void:
+	_cyl("bronze", Vector3(cx, y, cz), Vector3(cx, y + 0.28, cz), 0.62, 0.5, 16, true)
+	var ring_y := [0.55, 0.95, 1.35, 1.75, 2.15]
+	var radii := [0.44, 0.38, 0.32, 0.26, 0.2]
+	for i in ring_y.size():
+		var ry: float = y + ring_y[i]
+		_cyl("bronze", Vector3(cx, ry, cz), Vector3(cx, ry + 0.14, cz), radii[i], radii[i] * 0.86, 14, true)
+	_cyl("bronze", Vector3(cx, y + 0.2, cz), Vector3(cx, y + 2.95, cz), 0.12, 0.08, 8, false)
+	_cyl("bronze", Vector3(cx, y + 2.9, cz), Vector3(cx, y + 3.45, cz), 0.16, 0.0, 10, false)
+
+# ---------------------------------------------------------------- gate
+
+func _build_gate() -> void:
+	_choose_gate()
+	var xf := _gate_xf
+	var holder := Node3D.new()
+	holder.name = "Gate"
+	holder.position = gate_position
+	holder.rotation.y = xf.basis.get_euler().y
+	holder.set_meta("clearance", 3.34)
+	add_child(holder)
+
+	# stone paving under the gate (visual only)
+	_box_xf("stone", xf * Transform3D(Basis.IDENTITY, Vector3(0, 0.03, 0)), Vector3(6.2, 0.1, 1.5))
+	# pillars, footings and bronze collars
+	for sx in [-1.0, 1.0]:
+		var lx: float = sx * GATE_HALF
+		var foot := xf * Transform3D(Basis.IDENTITY, Vector3(lx, 0.12, 0))
+		_box_xf("stone", foot, Vector3(1.25, 0.8, 1.25))
+		_box_xf("stone", foot * Transform3D(Basis.IDENTITY, Vector3(0, 0.42, 0)), Vector3(1.0, 0.18, 1.0))
+		var p0 := xf * Vector3(lx, 0.45, 0)
+		var p1 := xf * Vector3(lx, 5.55, 0)
+		_cyl("wood", p0, p1, 0.36, 0.29, 12, true)
+		_cyl("bronze", xf * Vector3(lx, 0.62, 0), xf * Vector3(lx, 0.82, 0), 0.39, 0.38, 12, true)
+		_cyl("bronze", xf * Vector3(lx, 5.35, 0), xf * Vector3(lx, 5.55, 0), 0.34, 0.32, 12, true)
+		# small side stone lions/posts flanking each pillar
+		var side := xf * Transform3D(Basis.IDENTITY, Vector3(lx + sx * 0.85, 0.3, 0))
+		_box_xf("stone", side, Vector3(0.42, 1.0, 0.42))
+		_box_xf("stone", side * Transform3D(Basis.IDENTITY, Vector3(0, 0.62, 0)), Vector3(0.5, 0.14, 0.5))
+	# collision: two pillars (with their footings)
+	for i in 2:
+		var lx: float = (-1.0 if i == 0 else 1.0) * GATE_HALF
+		var c := xf * Vector3(lx, 2.45, 0)
+		var basis := Basis(Vector3.UP, xf.basis.get_euler().y)
+		_add_box_collider("GatePillar%d" % i, c, Vector3(GATE_PILLAR, 5.5, GATE_PILLAR), basis)
+		var sc := xf * Vector3(lx + (-1.0 if i == 0 else 1.0) * 0.85, 0.5, 0)
+		_add_box_collider("GatePost%d" % i, sc, Vector3(0.42, 1.0, 0.42), basis)
+
+	# beams
+	_box_xf("wood", xf * Transform3D(Basis.IDENTITY, Vector3(0, 3.55, 0)), Vector3(7.8, 0.42, 0.4))
+	_box_xf("wood", xf * Transform3D(Basis.IDENTITY, Vector3(0, 5.1, 0)), Vector3(8.8, 0.46, 0.44))
+	# upturned beam horns (bronze)
+	for sx in [-1.0, 1.0]:
+		var horn_basis := Basis(Vector3.BACK, sx * 0.55).rotated(Vector3.UP, xf.basis.get_euler().y)
+		var hc := xf * Vector3(sx * 4.55, 5.25, 0)
+		_add_box_xf("bronze", Transform3D(horn_basis, hc), Vector3(0.9, 0.22, 0.36))
+		_cyl("bronze", xf * Vector3(sx * 4.35, 5.1, 0), xf * Vector3(sx * 4.55, 5.05, 0), 0.2, 0.16, 8, true)
+	# side tie beams
+	for sx in [-1.0, 1.0]:
+		_box_xf("wood", xf * Transform3D(Basis.IDENTITY, Vector3(sx * 3.9, 4.25, 0)), Vector3(1.6, 0.28, 0.3))
+		_add_box_xf("bronze", xf * Transform3D(Basis.IDENTITY, Vector3(sx * 4.72, 4.25, 0)), Vector3(0.16, 0.4, 0.4))
+
+	# central plaque (no characters: a bronze medallion with a glowing spirit core)
+	_box_xf("wood", xf * Transform3D(Basis.IDENTITY, Vector3(0, 4.35, 0)), Vector3(2.0, 1.05, 0.2))
+	for sx in [-1.0, 1.0]:
+		_box_xf("bronze", xf * Transform3D(Basis.IDENTITY, Vector3(sx * 1.02, 4.35, 0)), Vector3(0.1, 1.15, 0.24))
+	for sy in [-1.0, 1.0]:
+		_box_xf("bronze", xf * Transform3D(Basis.IDENTITY, Vector3(0, 4.35 + sy * 0.54, 0)), Vector3(2.14, 0.1, 0.24))
+	for sz in [-1.0, 1.0]:
+		var dc := xf * Vector3(0, 4.35, sz * 0.11)
+		_cyl_n("bronze", dc, xf * Vector3(0, 4.35, sz * 0.17), 0.33, 0.33, 16)
+		_cyl_n("spirit_glow", xf * Vector3(0, 4.35, sz * 0.17), xf * Vector3(0, 4.35, sz * 0.21), 0.21, 0.21, 14)
+
+	# brackets under the roof
+	for sx in [-2.4, -1.2, 0.0, 1.2, 2.4]:
+		for sz in [-1.0, 1.0]:
+			_box_xf("wood", xf * Transform3D(Basis.IDENTITY, Vector3(sx, 5.42, sz * 0.42)), Vector3(0.3, 0.22, 0.62))
+			_box_xf("wood", xf * Transform3D(Basis.IDENTITY, Vector3(sx, 5.62, sz * 0.6)), Vector3(0.5, 0.16, 0.36))
+
+	# tiled roof with 4 upturned corners
+	var roof_xf := xf * Transform3D(Basis.IDENTITY, Vector3(0, 5.78, 0))
+	_roof("roof_tile", roof_xf, 5.2, 1.95, 2.55, 0.16, 1.15, 0.55, 8, 4, "bronze")
+	# roof ridge beam + end ornaments
+	_box_xf("bronze", roof_xf * Transform3D(Basis.IDENTITY, Vector3(0, 1.19, 0)), Vector3(5.35, 0.2, 0.22))
+	for sx in [-1.0, 1.0]:
+		var orn_basis := Basis(Vector3.BACK, sx * 0.5).rotated(Vector3.UP, xf.basis.get_euler().y)
+		_cyl("bronze", roof_xf * Vector3(sx * 2.55, 1.22, 0), roof_xf * Vector3(sx * 2.95, 1.62, 0), 0.15, 0.03, 8, true)
+
+	# hanging lanterns under the roof
+	for sx in [-1.0, 1.0]:
+		var lc := Vector3(sx * 2.2, 0.0, 0.0)
+		_cyl("bronze", xf * (lc + Vector3(0, 5.2, 0)), xf * (lc + Vector3(0, 4.92, 0)), 0.04, 0.04, 6, false)
+		_box_xf("wood", xf * Transform3D(Basis.IDENTITY, lc + Vector3(0, 4.84, 0)), Vector3(0.36, 0.1, 0.36))
+		_box_xf("spirit_glow", xf * Transform3D(Basis.IDENTITY, lc + Vector3(0, 4.64, 0)), Vector3(0.28, 0.32, 0.28))
+		_box_xf("wood", xf * Transform3D(Basis.IDENTITY, lc + Vector3(0, 4.45, 0)), Vector3(0.36, 0.1, 0.36))
+
+# ---------------------------------------------------------------- lanterns
+
+func _build_lanterns() -> void:
+	halo_material = _make_halo_material()
+	var holder := Node3D.new()
+	holder.name = "Lanterns"
+	add_child(holder)
+	var placed := 0
+	for slot in LANTERN_SLOTS:
+		if placed >= 10:
+			break
+		var x: float = slot[0]
+		var side: float = slot[1]
+		var spot := Vector2.INF
+		for dx in [0.0, 1.2, -1.2, 2.4, -2.4, 3.6, -3.6, 5.0, -5.0]:
+			var p := _path_point(x + dx, side, Dressing.TRACK_HALF + 1.05)
+			var opts := {"ignore_track": true, "start": 3.2}
+			opts["extra_rects"] = [
+				Rect2(pagoda_position.x - 6.5, pagoda_position.z - 6.5, 13.0, 13.0),
+				Rect2(gate_position.x - 5.8, gate_position.z - 5.8, 11.6, 11.6),
+			]
+			var ok := _free_spot(p, 0.55, opts)
+			if ok:
+				for gp in _gate_pillars:
+					if gp.distance_to(p) < 1.9:
+						ok = false
+						break
+			if ok:
+				spot = p
+				break
+		if spot == Vector2.INF:
+			continue
+		_place_lantern(holder, placed, spot)
+		placed += 1
+	lantern_count = placed
+
+func _place_lantern(holder: Node3D, index: int, spot: Vector2) -> void:
+	var gy := _ground(spot.x, spot.y)
+	var bx := spot.x
+	var bz := spot.y
+	# stone base and subtly tapered post
+	_cyl("stone", Vector3(bx, gy - 0.12, bz), Vector3(bx, gy + 0.16, bz), 0.4, 0.34, 10, true)
+	_box("stone", Vector3(bx, gy + 0.16, bz), Vector3(0.62, 0.14, 0.62))
+	_cyl("stone", Vector3(bx, gy + 0.22, bz), Vector3(bx, gy + 1.08, bz), 0.15, 0.115, 10, true)
+	# shelf
+	_cyl("stone", Vector3(bx, gy + 1.06, bz), Vector3(bx, gy + 1.16, bz), 0.34, 0.3, 10, true)
+	_box("stone", Vector3(bx, gy + 1.16, bz), Vector3(0.66, 0.1, 0.66))
+	# glowing chamber with wooden corner posts
+	var cy := gy + 1.42
+	_box("spirit_glow", Vector3(bx, cy, bz), Vector3(0.34, 0.38, 0.34))
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			_box("wood", Vector3(bx + sx * 0.2, cy, bz + sz * 0.2), Vector3(0.07, 0.46, 0.07))
+	_box("wood", Vector3(bx, cy + 0.24, bz), Vector3(0.5, 0.08, 0.5))
+	_box("wood", Vector3(bx, cy - 0.24, bz), Vector3(0.5, 0.08, 0.5))
+	# little tiled cap and stone finial
+	var xf := Transform3D(Basis.IDENTITY, Vector3(bx, gy + 1.56, bz))
+	_roof("roof_tile", xf, 0.5, 0.5, 0.06, 0.06, 0.36, 0.12, 4, 2, "stone")
+	_cyl("stone", Vector3(bx, gy + 1.92, bz), Vector3(bx, gy + 2.08, bz), 0.08, 0.02, 8, true)
+
+	# collision: thin cylinder around the post
+	var cs := CollisionShape3D.new()
+	cs.name = "Lantern%d" % index
+	var shape := CylinderShape3D.new()
+	shape.radius = 0.42
+	shape.height = 2.0
+	cs.shape = shape
+	cs.position = Vector3(bx, gy + 0.95, bz)
+	_collider_body.add_child(cs)
+
+	# marker node + additive halo that brightens at night (no dynamic lights: cheap)
+	var marker := Node3D.new()
+	marker.name = "Lantern%d" % index
+	marker.position = Vector3(bx, gy, bz)
+	marker.set_meta("glow", true)
+	holder.add_child(marker)
+	var halo := MeshInstance3D.new()
+	halo.name = "Halo"
+	var quad := QuadMesh.new()
+	quad.size = Vector2(1.9, 1.9)
+	halo.mesh = quad
+	halo.material_override = halo_material
+	halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	halo.position = Vector3(0.0, cy - gy, 0.0)
+	halo.visible = false
+	marker.add_child(halo)
+	_halos.append(halo)
+
+# ---------------------------------------------------------------- dais and columns
+
+func _build_dais_and_columns() -> void:
+	var spot := Vector2.INF
+	for c in DAIS_SLOTS:
+		var p := Vector2(float(c[0]), float(c[1]))
+		var opts := {"start": 6.0, "track_gap": 1.2}
+		opts["extra_rects"] = [
+			Rect2(pagoda_position.x - 6.5, pagoda_position.z - 6.5, 13.0, 13.0),
+			Rect2(gate_position.x - 5.8, gate_position.z - 5.8, 11.6, 11.6),
+		]
+		if _free_spot(p, 3.3, opts):
+			spot = p
+			break
+	if spot == Vector2.INF:
+		spot = Vector2(16.0, 12.0)
+	var gy := _ground(spot.x, spot.y)
+	dais_position = Vector3(spot.x, gy, spot.y)
+	var dais := Node3D.new()
+	dais.name = "Dais"
+	dais.position = dais_position
+	add_child(dais)
+
+	# three shallow stone steps, bronze studs and a central censer
+	var radii := [3.0, 2.4, 1.8]
+	for i in radii.size():
+		var r: float = radii[i]
+		var y0 := gy - 0.12 + float(i) * 0.16
+		_cyl("stone", Vector3(spot.x, y0, spot.y), Vector3(spot.x, y0 + 0.16, spot.y), r, r * 0.99, 28, true)
+	for k in 12:
+		var a := TAU * float(k) / 12.0
+		var rp := Vector3(spot.x + cos(a) * 1.32, gy + 0.355, spot.y + sin(a) * 1.32)
+		_cyl("bronze", rp, rp + Vector3(0, 0.025, 0), 0.07, 0.06, 8, true)
+	# ceneter inlay ring + censer
+	_cyl("bronze", Vector3(spot.x, gy + 0.345, spot.y), Vector3(spot.x, gy + 0.375, spot.y), 0.95, 0.95, 24, true)
+	var cbase := gy + 0.36
+	_cyl("stone", Vector3(spot.x, cbase, spot.y), Vector3(spot.x, cbase + 0.1, spot.y), 0.5, 0.44, 12, true)
+	_cyl("bronze", Vector3(spot.x, cbase + 0.1, spot.y), Vector3(spot.x, cbase + 0.46, spot.y), 0.3, 0.38, 14, true)
+	for k in 3:
+		var a := TAU * float(k) / 3.0
+		var lp := Vector3(spot.x + cos(a) * 0.24, cbase + 0.02, spot.y + sin(a) * 0.24)
+		_cyl("bronze", lp, lp + Vector3(0, 0.16, 0), 0.07, 0.05, 6, true)
+	_cyl("spirit_glow", Vector3(spot.x, cbase + 0.46, spot.y), Vector3(spot.x, cbase + 0.50, spot.y), 0.26, 0.2, 14, true)
+
+	# collision: low cylinder for the dais plus the censer
+	var cs := CollisionShape3D.new()
+	cs.name = "Dais"
+	var shape := CylinderShape3D.new()
+	shape.radius = 2.85
+	shape.height = 0.58
+	cs.shape = shape
+	cs.position = Vector3(spot.x, gy + 0.05, spot.y)
+	_collider_body.add_child(cs)
+	var cs2 := CollisionShape3D.new()
+	cs2.name = "Censer"
+	var shape2 := CylinderShape3D.new()
+	shape2.radius = 0.42
+	shape2.height = 0.62
+	cs2.shape = shape2
+	cs2.position = Vector3(spot.x, cbase + 0.3, spot.y)
+	_collider_body.add_child(cs2)
+
+	# broken columns around the dais
+	var cols := Node3D.new()
+	cols.name = "Columns"
+	add_child(cols)
+	var angles := [0.35, 1.95, 3.35, 4.75, 5.75]
+	var heights := [2.7, 1.15, 3.15, 0.85, 1.9]
+	for i in angles.size():
+		var placed := false
+		for rad in [4.7, 5.5, 6.3]:
+			var rr := float(rad)
+			var a: float = angles[i]
+			var p := spot + Vector2(cos(a), sin(a)) * rr
+			var opts := {"start": 5.5, "track_gap": 1.0}
+			opts["extra_rects"] = [
+				Rect2(pagoda_position.x - 6.5, pagoda_position.z - 6.5, 13.0, 13.0),
+				Rect2(gate_position.x - 5.8, gate_position.z - 5.8, 11.6, 11.6),
+			]
+			if not _free_spot(p, 0.65, opts):
+				continue
+			if p.distance_to(spot) < 3.6:
+				continue
+			var h: float = heights[i] * _rng.randf_range(0.85, 1.1)
+			_place_column(cols, i, p, h)
+			placed = true
+			break
+		if placed:
+			column_count += 1
+
+func _place_column(cols: Node3D, index: int, p: Vector2, h: float) -> void:
+	var gy := _ground(p.x, p.y)
+	var marker := Node3D.new()
+	marker.name = "Column%d" % index
+	marker.position = Vector3(p.x, gy, p.y)
+	marker.set_meta("height", h)
+	cols.add_child(marker)
+	# square plinth
+	_box("stone", Vector3(p.x, gy + 0.04, p.y), Vector3(0.95, 0.3, 0.95), _rng.randf_range(-0.12, 0.12))
+	# shaft, leaning a little
+	var lean_a := _rng.randf() * TAU
+	var lean := _rng.randf_range(0.0, 0.08)
+	var dir := Vector3(cos(lean_a), 0.0, sin(lean_a))
+	var base := Vector3(p.x, gy + 0.16, p.y)
+	var top := base + Vector3.UP * cos(lean) * h + dir * sin(lean) * h
+	_cyl("stone", base, top, 0.34, 0.29, 14, true)
+	# carved band rings
+	for frac in [0.22, 0.78]:
+		var c: Vector3 = base.lerp(top, float(frac))
+		var axis := (top - base).normalized()
+		_cyl("stone", c, c + axis * 0.12, 0.37, 0.35, 14, true)
+	# jagged broken top: an offset shard
+	var shard_dir := Vector3(cos(lean_a + 1.9), 0.0, sin(lean_a + 1.9))
+	var shard_top := top + shard_dir * 0.22 + Vector3.UP * 0.18
+	_cyl("stone", top - Vector3(0, 0.04, 0), shard_top, 0.28, 0.12, 10, true)
+	# fallen drum(s) on the ground
+	for k in 2:
+		var da := _rng.randf() * TAU
+		var dp := Vector2(p.x, p.y) + Vector2(cos(da), sin(da)) * _rng.randf_range(0.95, 1.35)
+		var dg := _ground(dp.x, dp.y)
+		var ax := Vector3(cos(da + 1.4), _rng.randf_range(-0.1, 0.1), sin(da + 1.4)).normalized()
+		var mid := Vector3(dp.x, dg + 0.28, dp.y)
+		_cyl("stone", mid - ax * 0.34, mid + ax * 0.34, 0.32, 0.31, 12, true)
+	# simple collision: upright cylinder for the standing shaft
+	var cs := CollisionShape3D.new()
+	cs.name = "Column%d" % index
+	var shape := CylinderShape3D.new()
+	shape.radius = 0.44
+	shape.height = maxf(0.5, h)
+	cs.shape = shape
+	cs.position = Vector3(p.x, gy + 0.2 + h * 0.5, p.y)
+	_collider_body.add_child(cs)
+
+func _make_halo_material() -> StandardMaterial3D:
+	if _halo_tex == null:
+		var size := 64
+		var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
+		for y in size:
+			for x in size:
+				var d := Vector2(float(x) - (size - 1) * 0.5, float(y) - (size - 1) * 0.5).length() / (size * 0.5)
+				var core := clampf(1.0 - d, 0.0, 1.0)
+				var a := pow(core, 2.2)
+				img.set_pixel(x, y, Color(1.0, 0.86, 0.64, a))
+		_halo_tex = ImageTexture.create_from_image(img)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	mat.billboard_keep_scale = true
+	mat.albedo_texture = _halo_tex
+	mat.albedo_color = Color(HALO_COLOR.r, HALO_COLOR.g, HALO_COLOR.b, DAY_HALO)
+	mat.disable_receive_shadows = true
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.no_depth_test = false
+	return mat
+
+# ---------------------------------------------------------------- night glow
+
+func _process(delta: float) -> void:
+	if halo_material == null:
+		return
+	_clock += delta
+	var night := 0.0
+	var p := get_parent()
+	if p:
+		var dn := p.get_node_or_null("DayNight")
+		if dn and dn.has_method("_night_factor"):
+			night = clampf(float(dn.call("_night_factor")), 0.0, 1.0)
+		elif dn and dn.has_method("light_level"):
+			night = 1.0 - clampf(float(dn.call("light_level")), 0.0, 1.0)
+	if absf(night - _night) > 0.01:
+		_night = night
+		var on := _night > 0.05
+		for h in _halos:
+			h.visible = on
+	var flicker := 1.0 + 0.07 * sin(_clock * 6.3) * _night
+	var a := clampf(lerpf(DAY_HALO, NIGHT_HALO, _night) * flicker, 0.0, 1.0)
+	halo_material.albedo_color = Color(HALO_COLOR.r, HALO_COLOR.g, HALO_COLOR.b, a)
+
+# ---------------------------------------------------------------- geometry kit
+
+func _st(kind: String) -> SurfaceTool:
+	if not _tools.has(kind):
+		var s := SurfaceTool.new()
+		s.begin(Mesh.PRIMITIVE_TRIANGLES)
+		_tools[kind] = s
+	return _tools[kind]
+
+func _tri_n(kind: String, a: Vector3, b: Vector3, c: Vector3, n: Vector3) -> void:
+	var face := (c - a).cross(b - a)
+	if face.dot(n) < 0.0:
+		var t := b
+		b = c
+		c = t
+	var st := _st(kind)
+	st.set_normal(n)
+	st.add_vertex(a)
+	st.set_normal(n)
+	st.add_vertex(b)
+	st.set_normal(n)
+	st.add_vertex(c)
+
+func _smooth_tri(kind: String, a: Vector3, na: Vector3, b: Vector3, nb: Vector3, c: Vector3, nc: Vector3, hint: Vector3) -> void:
+	var face := (c - a).cross(b - a)
+	if face.dot(hint) < 0.0:
+		var tp := b
+		b = c
+		c = tp
+		var tn := nb
+		nb = nc
+		nc = tn
+	var st := _st(kind)
+	st.set_normal(na)
+	st.add_vertex(a)
+	st.set_normal(nb)
+	st.add_vertex(b)
+	st.set_normal(nc)
+	st.add_vertex(c)
+
+func _quad(kind: String, a: Vector3, b: Vector3, c: Vector3, d: Vector3, hint: Vector3) -> void:
+	var n := (c - a).cross(b - a)
+	if n.dot(hint) < 0.0:
+		n = -n
+	if n.length_squared() < 1e-12:
+		return
+	n = n.normalized()
+	_tri_n(kind, a, b, c, n)
+	_tri_n(kind, a, c, d, n)
+
+func _box(kind: String, center: Vector3, size: Vector3, yaw := 0.0) -> void:
+	var xf := Transform3D(Basis(Vector3.UP, yaw), center)
+	_box_xf(kind, xf, size)
+
+func _box_xf(kind: String, xf: Transform3D, size: Vector3) -> void:
+	var h := size * 0.5
+	var b := xf.basis
+	var o := xf.origin
+	var faces := [
+		[[Vector3(h.x, -h.y, -h.z), Vector3(h.x, h.y, -h.z), Vector3(h.x, h.y, h.z), Vector3(h.x, -h.y, h.z)], Vector3(1, 0, 0)],
+		[[Vector3(-h.x, -h.y, h.z), Vector3(-h.x, h.y, h.z), Vector3(-h.x, h.y, -h.z), Vector3(-h.x, -h.y, -h.z)], Vector3(-1, 0, 0)],
+		[[Vector3(-h.x, h.y, -h.z), Vector3(h.x, h.y, -h.z), Vector3(h.x, h.y, h.z), Vector3(-h.x, h.y, h.z)], Vector3(0, 1, 0)],
+		[[Vector3(-h.x, -h.y, h.z), Vector3(h.x, -h.y, h.z), Vector3(h.x, -h.y, -h.z), Vector3(-h.x, -h.y, -h.z)], Vector3(0, -1, 0)],
+		[[Vector3(-h.x, -h.y, h.z), Vector3(h.x, -h.y, h.z), Vector3(h.x, h.y, h.z), Vector3(-h.x, h.y, h.z)], Vector3(0, 0, 1)],
+		[[Vector3(h.x, -h.y, -h.z), Vector3(-h.x, -h.y, -h.z), Vector3(-h.x, h.y, -h.z), Vector3(h.x, h.y, -h.z)], Vector3(0, 0, -1)],
+	]
+	for f in faces:
+		var pts: Array = f[0]
+		var hint: Vector3 = b * (f[1] as Vector3)
+		_quad(kind, o + b * (pts[0] as Vector3), o + b * (pts[1] as Vector3), o + b * (pts[2] as Vector3), o + b * (pts[3] as Vector3), hint)
+
+func _add_box_xf(kind: String, xf: Transform3D, size: Vector3) -> void:
+	_box_xf(kind, xf, size)
+
+func _cyl_n(kind: String, p0: Vector3, p1: Vector3, r0: float, r1: float, sides := 10) -> void:
+	_cyl(kind, p0, p1, r0, r1, sides, true)
+
+func _cyl(kind: String, p0: Vector3, p1: Vector3, r0: float, r1: float, sides := 10, caps := true) -> void:
+	var axis := p1 - p0
+	var length := axis.length()
+	if length < 0.0001:
+		return
+	var d := axis / length
+	var helper := Vector3.UP if absf(d.y) < 0.9 else Vector3.RIGHT
+	var u := d.cross(helper).normalized()
+	var v := d.cross(u).normalized()
+	var ring0: Array[Vector3] = []
+	var ring1: Array[Vector3] = []
+	var nrms: Array[Vector3] = []
+	for i in sides:
+		var a := TAU * float(i) / float(sides)
+		var dir := u * cos(a) + v * sin(a)
+		ring0.append(p0 + dir * r0)
+		ring1.append(p1 + dir * r1)
+		nrms.append(dir)
+	for i in sides:
+		var j := (i + 1) % sides
+		var hint := (nrms[i] + nrms[j]).normalized()
+		_smooth_tri(kind, ring0[i], nrms[i], ring0[j], nrms[j], ring1[j], nrms[j], hint)
+		_smooth_tri(kind, ring0[i], nrms[i], ring1[j], nrms[j], ring1[i], nrms[i], hint)
+	if caps:
+		if r0 > 0.001:
+			for i in sides:
+				var j := (i + 1) % sides
+				_tri_n(kind, p0, ring0[i], ring0[j], -d)
+		if r1 > 0.001:
+			for i in sides:
+				var j := (i + 1) % sides
+				_tri_n(kind, p1, ring1[i], ring1[j], d)
+
+## Curved East Asian hip roof with upturned corners, eave fascia, soffit and hip ridges.
+func _roof(kind: String, xf: Transform3D, bx: float, bz: float, tx: float, tz: float, h: float, upturn: float, su := 8, sv := 5, hip_kind := "bronze") -> void:
+	var basis := xf.basis
+	var tangent_axes := [Vector3(1, 0, 0), Vector3(0, 0, -1), Vector3(-1, 0, 0), Vector3(0, 0, 1)]
+	var outward_axes := [Vector3(0, 0, 1), Vector3(1, 0, 0), Vector3(0, 0, -1), Vector3(-1, 0, 0)]
+	for s in 4:
+		var T: Vector3 = tangent_axes[s]
+		var O: Vector3 = outward_axes[s]
+		var tb := bx if absf(T.x) > 0.5 else bz
+		var tt := tx if absf(T.x) > 0.5 else tz
+		var ob := bz if absf(O.z) > 0.5 else bx
+		var ot := tz if absf(O.z) > 0.5 else tx
+		var grid: Array = []
+		for j in sv + 1:
+			var vv := float(j) / float(sv)
+			var th := lerpf(tb, tt, vv)
+			var oh := lerpf(ob, ot, vv)
+			var row: Array = []
+			for i in su + 1:
+				var uu := -1.0 + 2.0 * float(i) / float(su)
+				var flare := 1.0 + 0.06 * pow(absf(uu), 3.0) * (1.0 - vv)
+				var yy := h * pow(vv, 1.35) + upturn * pow(absf(uu), 3.0) * pow(1.0 - vv, 2.0)
+				var p := T * (uu * th * flare) + O * (oh * flare) + Vector3(0, yy, 0)
+				row.append([p, Vector3.ZERO])
+			grid.append(row)
+		# smooth vertex normals from grid neighbours
+		for j in sv + 1:
+			for i in su + 1:
+				var p: Vector3 = grid[j][i][0]
+				var pm: Vector3 = grid[j][maxi(i - 1, 0)][0]
+				var pp: Vector3 = grid[j][mini(i + 1, su)][0]
+				var qm: Vector3 = grid[maxi(j - 1, 0)][i][0]
+				var qp: Vector3 = grid[mini(j + 1, sv)][i][0]
+				var du := pp - pm
+				var dv := qp - qm
+				var n := dv.cross(du)
+				var hint := O + Vector3(0, 0.35, 0)
+				if n.dot(hint) < 0.0:
+					n = -n
+				if n.length_squared() < 1e-12:
+					n = hint
+				grid[j][i][1] = (basis * n.normalized()).normalized()
+		# emit triangles
+		var hint_w := basis * (O + Vector3(0, 0.35, 0))
+		for j in sv:
+			for i in su:
+				var p00: Vector3 = basis * (grid[j][i][0] as Vector3) + xf.origin
+				var p10: Vector3 = basis * (grid[j][i + 1][0] as Vector3) + xf.origin
+				var p11: Vector3 = basis * (grid[j + 1][i + 1][0] as Vector3) + xf.origin
+				var p01: Vector3 = basis * (grid[j + 1][i][0] as Vector3) + xf.origin
+				var n00: Vector3 = grid[j][i][1]
+				var n10: Vector3 = grid[j][i + 1][1]
+				var n11: Vector3 = grid[j + 1][i + 1][1]
+				var n01: Vector3 = grid[j + 1][i][1]
+				_smooth_tri(kind, p00, n00, p10, n10, p11, n11, hint_w)
+				_smooth_tri(kind, p00, n00, p11, n11, p01, n01, hint_w)
+	# top cap
+	var c1 := xf * Vector3(-tx, h, -tz)
+	var c2 := xf * Vector3(tx, h, -tz)
+	var c3 := xf * Vector3(tx, h, tz)
+	var c4 := xf * Vector3(-tx, h, tz)
+	_quad(kind, c1, c2, c3, c4, basis * Vector3.UP)
+	# wooden soffit under the eaves
+	var s0 := xf * Vector3(-(bx - 0.06), -0.08, -(bz - 0.06))
+	var s1 := xf * Vector3(bx - 0.06, -0.08, -(bz - 0.06))
+	var s2 := xf * Vector3(bx - 0.06, -0.08, bz - 0.06)
+	var s3 := xf * Vector3(-(bx - 0.06), -0.08, bz - 0.06)
+	_quad("wood", s0, s1, s2, s3, basis * Vector3.DOWN)
+	# eave fascia (thin wooden box frame)
+	_box_xf("wood", xf * Transform3D(Basis.IDENTITY, Vector3(0, 0.0, bz - 0.03)), Vector3(bx * 2.0, 0.16, 0.16))
+	_box_xf("wood", xf * Transform3D(Basis.IDENTITY, Vector3(0, 0.0, -(bz - 0.03))), Vector3(bx * 2.0, 0.16, 0.16))
+	_box_xf("wood", xf * Transform3D(Basis.IDENTITY, Vector3(bx - 0.03, 0.0, 0)), Vector3(0.16, 0.16, bz * 2.0))
+	_box_xf("wood", xf * Transform3D(Basis.IDENTITY, Vector3(-(bx - 0.03), 0.0, 0)), Vector3(0.16, 0.16, bz * 2.0))
+	# hip ridges and upturned corner horns
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			var ridge: Array[Vector3] = []
+			for k in 5:
+				var vv := float(k) / 4.0
+				var hx := lerpf(bx, tx, vv)
+				var hz := lerpf(bz, tz, vv)
+				var flare := 1.0 + 0.06 * (1.0 - vv)
+				var yy := h * pow(vv, 1.35) + upturn * pow(1.0 - vv, 2.0)
+				var p := Vector3(sx * hx * flare, yy, sz * hz * flare)
+				ridge.append(xf * p)
+			for k in 4:
+				var t := float(k) / 4.0
+				var r0 := lerpf(0.13, 0.085, t)
+				var r1 := lerpf(0.13, 0.085, t + 0.25)
+				_cyl(hip_kind, ridge[k], ridge[k + 1], r0, r1, 6, false)
+			var corner: Vector3 = ridge[0]
+			var horn_len := (0.35 + 0.25 * upturn) * clampf(minf(bx, bz) / 2.0, 0.35, 1.0)
+			var horn := Vector3(sx * 0.55, 0.75, sz * 0.55) * horn_len
+			_cyl("bronze", corner, corner + basis * horn, 0.11 * clampf(minf(bx, bz) / 2.0, 0.4, 1.0), 0.02, 6, false)
+
+# ---------------------------------------------------------------- collision helpers
+
+func _add_box_collider(name_: String, center: Vector3, size: Vector3, basis := Basis.IDENTITY) -> void:
+	var cs := CollisionShape3D.new()
+	cs.name = name_
+	var shape := BoxShape3D.new()
+	shape.size = size
+	cs.shape = shape
+	cs.transform = Transform3D(basis, center)
+	_collider_body.add_child(cs)
+
+# ---------------------------------------------------------------- commit
+
+func _commit_meshes() -> void:
+	var tints := {
+		"stone": STONE_TINT,
+		"wood": WOOD_TINT,
+		"roof_tile": ROOF_TINT,
+		"bronze": BRONZE_TINT,
+		"spirit_glow": GLOW_TINT,
+	}
+	var names := {
+		"stone": "StoneMesh",
+		"wood": "WoodMesh",
+		"roof_tile": "RoofMesh",
+		"bronze": "BronzeMesh",
+		"spirit_glow": "GlowMesh",
+	}
+	var holder := Node3D.new()
+	holder.name = "Meshes"
+	add_child(holder)
+	for kind in tints.keys():
+		if not _tools.has(kind):
+			continue
+		var st: SurfaceTool = _tools[kind]
+		var mesh := st.commit() as ArrayMesh
+		if mesh == null:
+			continue
+		var mi := MeshInstance3D.new()
+		mi.name = names[kind]
+		mi.mesh = mesh
+		var tint: Color = tints[kind]
+		mi.material_override = Materials.get_material(kind, tint, true, 1.0)
+		holder.add_child(mi)
+	_tools.clear()

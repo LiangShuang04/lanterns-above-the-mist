@@ -55,6 +55,7 @@ func _ready() -> void:
 	# things to scavenge, the hand that takes them, and the pack they go in
 	Loot.spawn(self, terrain, ruin_rects)
 	Scenery.build(self, terrain, ruin_rects)
+	SectTemple.build(self, terrain, ruin_rects)
 	AmbientLife.build(self)
 	GraphicsOptions.install(self)
 	Spawner.spawn(self, terrain, ruin_rects)
