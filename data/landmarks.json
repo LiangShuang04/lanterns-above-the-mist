@@ -1,0 +1,137 @@
+{
+  "ruins": {
+    "Ruin00": {
+      "name": "Ticket Window Pillar",
+      "description": "The depot's ticket window post, now a lone cracked column with rusted brackets still clinging to its top."
+    },
+    "Ruin01": {
+      "name": "Ticket Office Stump",
+      "description": "Half the ticket office floor with a collapsed wall; ghouls who sold tickets now scuttle through the debris."
+    },
+    "Ruin02": {
+      "name": "Eastbound Platform Shed",
+      "description": "A long, sagging platform roof on the far east side of the flats, where freight once waited to ship out."
+    },
+    "Ruin03": {
+      "name": "Signal Tower Base",
+      "description": "The base of a rusted signal tower beside the track, its cables snapped and swaying in the wind."
+    },
+    "Ruin04": {
+      "name": "Switchyard Shed",
+      "description": "A collapsed freight shed in the south ruins; its twisted door frames still lean against the walls."
+    },
+    "Ruin05": {
+      "name": "North Ramp Fragment",
+      "description": "A low concrete ramp from the depot's loading ramp, now a dust-caked stub at the site's northern edge."
+    },
+    "Ruin06": {
+      "name": "Loading Dock Pillar",
+      "description": "One of the loading dock's support pillars, still standing while the dock around it has long since caved in."
+    },
+    "Ruin07": {
+      "name": "Depot Platform Edge",
+      "description": "The raised edge of the passenger platform, where travelers once waited; now a place ghouls nap in the shade."
+    },
+    "Ruin08": {
+      "name": "Platform Bench Ruin",
+      "description": "A low concrete platform stub where benches once stood, cracked and buried half in dust."
+    },
+    "Ruin09": {
+      "name": "Turntable Stub",
+      "description": "The broken end of the engine turntable, a short pillar marking where the great wheel used to spin."
+    },
+    "Ruin10": {
+      "name": "West Yard Gate",
+      "description": "The depot's west gatehouse, its gate long gone, its walls now sheltering a den of pale ghouls."
+    },
+    "Ruin11": {
+      "name": "Dispatch Office Wall",
+      "description": "The standing wall of the dispatch office, where train orders were written; the papers are ash now."
+    },
+    "Ruin12": {
+      "name": "Telegraph Pole Base",
+      "description": "A concrete base for the old telegraph pole that linked the depot to the next station, now silent."
+    },
+    "Ruin13": {
+      "name": "Cupola Wall",
+      "description": "A section of wall from the depot's cupola building, where dispatchers once watched the lines."
+    },
+    "Ruin14": {
+      "name": "Water Tower Footing",
+      "description": "The wide concrete footing of the depot's water tower, its steel shell long since rusted away."
+    },
+    "Ruin15": {
+      "name": "Signal Mast",
+      "description": "A lone steel-and-concrete signal mast on the flats, its arm broken and pointing at nothing."
+    },
+    "Ruin16": {
+      "name": "Depot Store Ruin",
+      "description": "The depot's supply store, its shelves rotted out and its back wall caved into the dusty yard."
+    },
+    "Ruin17": {
+      "name": "North Ramp Pillar",
+      "description": "A tall loading-ramp pillar near the depot's northern edge, still holding up a sliver of its old roof."
+    },
+    "Ruin18": {
+      "name": "Water Pump Pillar",
+      "description": "A short pillar from the depot's water pump house, where crews once hosed down the engines."
+    },
+    "Ruin19": {
+      "name": "East Freight Dock",
+      "description": "The east freight dock's concrete floor, where crates once stacked high; now just broken concrete."
+    }
+  },
+  "sites": [
+    {
+      "name": "Depot Ticket Yard",
+      "ruins": [
+        "Ruin00",
+        "Ruin01",
+        "Ruin09"
+      ],
+      "description": "The old ticket yard: office, turntable stub and ticket window pillar, thick with ghouls who once worked the windows."
+    },
+    {
+      "name": "Passenger Platform",
+      "ruins": [
+        "Ruin07",
+        "Ruin08"
+      ],
+      "description": "The passenger platform's edge and bench stubs, half buried in dust, where ghouls nap in the shade of the track."
+    },
+    {
+      "name": "Dispatch Quarter",
+      "ruins": [
+        "Ruin11",
+        "Ruin12",
+        "Ruin13"
+      ],
+      "description": "The dispatch office, telegraph base and cupola wall, where train orders were written and the lines went silent."
+    },
+    {
+      "name": "Freight Switchyard",
+      "ruins": [
+        "Ruin10",
+        "Ruin14"
+      ],
+      "description": "The west switchyard: gatehouse, cupola wall and water tower footing, a cluttered, ghouled-out maze of debris."
+    },
+    {
+      "name": "East Freight Platform",
+      "ruins": [
+        "Ruin02",
+        "Ruin03"
+      ],
+      "description": "The east platform shed and signal tower base, out on the open flats where the track runs through the raiders' zone."
+    },
+    {
+      "name": "Northern Loading Docks",
+      "ruins": [
+        "Ruin05",
+        "Ruin06",
+        "Ruin17"
+      ],
+      "description": "The depot's northern loading docks: ramp fragment, dock pillar and ramp pillar, the tallest ruins on the flats."
+    }
+  ]
+}
