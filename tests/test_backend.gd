@@ -5,14 +5,20 @@ extends SceneTree
 
 var failures := 0
 var gs: Node
-const TEST_SAVES := "user://test_saves"
-const TEST_SETTINGS := "user://test_settings.cfg"
-const TEST_DATA := "user://test_data"
+var run_id := ""
+var TEST_SAVES := ""
+var TEST_SETTINGS := ""
+var TEST_DATA := ""
 
 func _initialize() -> void:
+	run_id = "p%d_t%d" % [OS.get_process_id(), Time.get_ticks_usec()]
+	TEST_SAVES = "user://test_saves_" + run_id
+	TEST_SETTINGS = "user://test_settings_" + run_id + ".cfg"
+	TEST_DATA = "user://test_data_" + run_id
 	call_deferred("_run")
 	create_timer(90.0).timeout.connect(func():
 		push_error("Backend tests timed out")
+		_cleanup()
 		quit(1)
 	)
 
@@ -33,6 +39,17 @@ func _wipe(dir: String) -> void:
 	for f in d.get_files():
 		d.remove(f)
 	DirAccess.remove_absolute(dir)
+
+func _cleanup() -> void:
+	if TEST_SAVES != "":
+		_wipe(TEST_SAVES)
+	if TEST_DATA != "":
+		_wipe(TEST_DATA)
+	if TEST_SETTINGS != "":
+		DirAccess.remove_absolute(TEST_SETTINGS)
+
+func _finalize() -> void:
+	_cleanup()
 
 const FAKE_ENEMY := """extends Node3D
 signal died(enemy)
@@ -75,6 +92,7 @@ func _run() -> void:
 	gs = root.get_node("GameState")
 	_wipe(TEST_SAVES)
 	gs.save_dir = TEST_SAVES
+	gs.settings_path = TEST_SETTINGS
 	check(not gs.autosave_enabled and not gs.continue_on_start, "GameState: no autosave or auto-continue under a test script")
 	var main := load("res://scenes/main.tscn").instantiate() as Node3D
 	root.add_child(main)
@@ -441,6 +459,7 @@ func _run() -> void:
 	vitals.reset()
 	main.queue_free()
 	await frames(3)
+	_cleanup()
 	print("Result: %d failure(s)" % failures)
 	quit(0 if failures == 0 else 1)
 

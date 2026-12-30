@@ -16,14 +16,22 @@ var flinch := Vector3.ZERO
 var stagger := 0.0
 const SPEED := 5.0
 const RUN_SPEED := 8.0
+const RUN_STANCE := 0.065
 const IK = preload("res://scripts/character/limb_ik.gd")
 const ActiveRagdoll = preload("res://scripts/character/active_ragdoll.gd")
+const Gait = preload("res://scripts/character/run_gait.gd")
+const RUN_ANKLE := 0.235
+const RUN_LIFT := 0.028
 @onready var model: Node3D = $Model
 @onready var camera_rig: Node3D = $CameraRig
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)
 var state: String = "idle"
 var body: Node3D
 var parts := {}
+var palms := {}
+var off_hand_target: Node3D
+var off_hand_weight := 0.0
+var off_hand_pose := Transform3D.IDENTITY
 var rests := {}
 var offsets := {}
 var position_offsets := {}
@@ -80,6 +88,15 @@ func _ready() -> void:
 		position_offsets[n] = Vector3.ZERO
 	for side in ["l", "r"]:
 		feet[side] = {"planted": false, "point": Vector3.ZERO, "normal": Vector3.UP, "start": Vector3.ZERO, "was_stance": false}
+	for side in ["l", "r"]:
+		var palm := Node3D.new()
+		palm.name = "PalmGrip"
+		parts["hand_" + side].add_child(palm)
+		# Centre of glove palm, below wrist; +Y runs from little to index finger
+		# along the closed grip. Weapons author their handle along this axis.
+		palm.position = Vector3(0.0, -0.035, -0.008)
+		palm.rotation.z = PI * 0.5 if side == "r" else -PI * 0.5
+		palms[side] = palm
 	_dress(body)
 	steps = Pool.new(func():
 		var a := AudioStreamPlayer3D.new()
@@ -188,7 +205,7 @@ func _animate(delta: float, speed: float) -> void:
 	walk = move_toward(walk, clampf(speed / SPEED, 0.0, 1.0), delta * 5.0)
 	var run_blend := clampf((speed - SPEED) / (RUN_SPEED - SPEED), 0.0, 1.0)
 	# Distance drives the clock; cadence increases with speed, stride grows for running.
-	var cycle_distance := lerpf(1.0, 1.4, run_blend)
+	var cycle_distance := lerpf(1.0, 5.6, run_blend)
 	phase = fmod(phase + speed * delta / cycle_distance * TAU, TAU)
 	var s := sin(phase)
 	landing_compression = move_toward(landing_compression, 0.0, delta * 0.9)
@@ -221,9 +238,14 @@ func _animate(delta: float, speed: float) -> void:
 	var targets := {}
 	for n in parts:
 		targets[n] = Vector3.ZERO
-	targets.pelvis = Vector3(0, s * 0.09 * walk + chain.x, 0)
-	targets.torso = Vector3(lean, -s * 0.17 * walk + chain.y - chain.x, motion_lean.z)
-	targets.head = _spring("head", Vector3(-lean * 0.6, -chain.z * 0.5, 0), delta, 55.0)
+	var pelvis_yaw := s * 0.09 * walk
+	var torso_yaw := -s * 0.17 * walk
+	if run_blend > 0.0:
+		pelvis_yaw = lerpf(pelvis_yaw, -0.04 * s, run_blend)
+		torso_yaw = lerpf(torso_yaw, 0.10 * s, run_blend)
+	targets.pelvis = Vector3(0, pelvis_yaw + chain.x, 0)
+	targets.torso = Vector3(lean, torso_yaw + chain.y - chain.x, motion_lean.z)
+	targets.head = _spring("head", Vector3(-lean * lerpf(0.6, 1.0, run_blend), -(pelvis_yaw + torso_yaw) * lerpf(0.5, 1.0, run_blend) - chain.z * 0.5, 0), delta, 55.0)
 	targets.arm_l = _spring("arm_l", Vector3(-s * 0.65 * walk, chain.z - chain.y, -0.09), delta, 100.0)
 	targets.arm_r = _spring("arm_r", Vector3(s * 0.65 * walk, chain.z - chain.y, 0.09), delta, 100.0)
 	targets.fore_l = Vector3(0.15 + run_blend * 0.65 + maxf(0, s) * walk * 0.25, 0, 0)
@@ -265,7 +287,10 @@ func _animate(delta: float, speed: float) -> void:
 		recovering = false
 	changed_state = false
 	if is_on_floor() and state != "climb" and state != "ragdoll":
-		_feet(delta, speed, cycle_distance)
+		if run_blend > 0.05:
+			_run_pose(speed, run_blend)
+		else:
+			_feet(delta, speed, cycle_distance)
 	else:
 		for side in feet:
 			feet[side].planted = false
@@ -277,6 +302,7 @@ func _animate(delta: float, speed: float) -> void:
 			var release := smoothstep(0.70, 0.92, state_age)
 			_arm_ik(side, grip.lerp(parts["hand_" + side].global_position, release))
 	_reach(delta)
+	_hold_weapon(delta)
 	for n in parts:
 		previous_pose[n] = parts[n].quaternion
 
@@ -623,3 +649,83 @@ func _combat_pose(targets: Dictionary, delta: float) -> void:
 		targets.torso.x -= weight * 0.3
 		targets.arm_l.x -= weight * 0.7
 		targets.arm_r.x -= weight * 0.7
+
+func _run_hip_height(f_global: float) -> float:
+	for offset in [0.0, 0.5]:
+		var f := fposmod(f_global - offset, 1.0)
+		if f < Gait.STANCE:
+			return RUN_ANKLE + Gait.drop(Gait.hip_flex(f), Gait.knee_flex(f))
+	var start := 0.3 if f_global < 0.5 else 0.8
+	var u := clampf((f_global - start) / 0.2, 0.0, 1.0)
+	var h0 := RUN_ANKLE + Gait.drop(Gait.hip_flex(Gait.STANCE), Gait.knee_flex(Gait.STANCE))
+	var h1 := RUN_ANKLE + Gait.drop(Gait.hip_flex(0.0), Gait.knee_flex(0.0))
+	return lerpf(h0, h1, smoothstep(0.0, 1.0, u)) + RUN_LIFT * pow(sin(PI * u), 2.0)
+
+## A full cycle is left contact to left contact: two 2.8 m steps at 8 m/s.
+## Hip and knee angles follow keyed curves; IK only pins the stance boot to the
+## ground. Arms swing opposite the legs by shoulder and elbow angles.
+func _run_pose(speed: float, weight: float) -> void:
+	for side in feet:
+		feet[side].planted = false
+		feet[side].was_stance = false
+	var f_global := phase / TAU
+	body.position.y = lerpf(body.position.y, _run_hip_height(f_global) - 0.93, weight)
+	var forward := -model.global_basis.z
+	for side in ["l", "r"]:
+		var sign_side := -1.0 if side == "l" else 1.0
+		var f := fposmod(f_global + (0.5 if side == "r" else 0.0), 1.0)
+		var prev_f: float = feet[side].get("run_f", f)
+		if weight > 0.5 and f < prev_f and f < 0.1:
+			_footstep(speed)
+		feet[side].run_f = f
+		var hip := Gait.hip_flex(f)
+		var knee := Gait.knee_flex(f)
+		var thigh: Node3D = parts["thigh_" + side]
+		var shin: Node3D = parts["shin_" + side]
+		var foot: Node3D = parts["foot_" + side]
+		thigh.quaternion = (thigh.quaternion as Quaternion).slerp(Quaternion.from_euler(Vector3(hip, 0, 0)), weight)
+		shin.quaternion = (shin.quaternion as Quaternion).slerp(Quaternion.from_euler(Vector3(-knee, 0, 0)), weight)
+		foot.quaternion = Quaternion.IDENTITY
+		var fk := foot.global_position
+		if f < Gait.STANCE:
+			var probe := _ground(Vector3(fk.x, global_position.y, fk.z))
+			var floor_y: float = probe.get("position", Vector3(fk.x, global_position.y, fk.z)).y
+			var ground_point := Vector3(fk.x, floor_y + RUN_ANKLE, fk.z)
+			IK.solve(thigh, shin, foot, fk.lerp(ground_point, weight), forward)
+		foot.global_basis = model.global_basis
+		# Arms: shoulder and elbow angles, same-side arm opposite its leg. The
+		# shoulder rolls inward so the hands swing near the body centre line.
+		var wave := Gait.arm_weight(f)
+		var shoulder := deg_to_rad(lerpf(-46.0, 47.0, wave))
+		shoulder += 0.048 * sin(phase) * (1.0 if side == "l" else -1.0)
+		var elbow := deg_to_rad(lerpf(70.0, 80.0, wave))
+		var inward := deg_to_rad(lerpf(2.0, 30.0, wave))
+		var arm: Node3D = parts["arm_" + side]
+		var fore: Node3D = parts["fore_" + side]
+		arm.quaternion = (arm.quaternion as Quaternion).slerp(Quaternion.from_euler(Vector3(shoulder, -inward if side == "l" else inward, 0.0)), weight)
+		fore.quaternion = (fore.quaternion as Quaternion).slerp(Quaternion.from_euler(Vector3(elbow, 0, 0)), weight)
+
+func get_hand(side: String) -> Node3D:
+	return palms.get({"left": "l", "right": "r", "l": "l", "r": "r"}.get(side, ""))
+
+func set_off_hand_target(node: Node3D) -> void:
+	off_hand_target = node
+
+func _hold_weapon(delta: float) -> void:
+	var active := is_instance_valid(off_hand_target) and state not in ["climb", "ragdoll", "dodge"] and reach_time < 0.0
+	off_hand_weight = move_toward(off_hand_weight, 1.0 if active else 0.0, delta * 8.0)
+	if off_hand_weight <= 0.0 or state in ["climb", "ragdoll", "dodge"]:
+		return
+	# Bring the right arm into a carrying pose before resolving the target, which
+	# may be parented to a weapon on that very hand.
+	var carry := global_position + model.global_basis * Vector3(0.22, 1.20, -0.28)
+	if state != "attack":
+		_arm_ik("r", parts.hand_r.global_position.lerp(carry, off_hand_weight))
+	if active:
+		off_hand_pose = off_hand_target.global_transform
+	var hand: Node3D = parts.hand_l
+	var palm: Node3D = palms.l
+	var orientation := off_hand_pose.basis * palm.basis.inverse()
+	var wrist := off_hand_pose.origin - orientation * palm.position
+	_arm_ik("l", hand.global_position.lerp(wrist, off_hand_weight))
+	hand.global_basis = Basis(hand.global_basis.get_rotation_quaternion().slerp(orientation.get_rotation_quaternion(), off_hand_weight))
