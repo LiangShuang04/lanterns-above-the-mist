@@ -1,8 +1,8 @@
 [
   {
     "id": "rust_hound",
-    "name": "Rust Hound",
-    "description": "A pack of hairless, rust-matted curs that evolved to strip copper from wrecked cars and anything else that bleeds. They circle, nip, and wait for one of them to get lucky.",
+    "name": "Mistgaunt Hound",
+    "description": "A lean grey hound half-drunk on spirit fog; it hunts by scent and lunges out of the mist.",
     "faction": "beast",
     "tier": 1,
     "health": 44,
@@ -23,10 +23,10 @@
       "color": "#6e5b4b",
       "accent": "#9a6b3d",
       "features": [
-        "fur matted with rust flakes",
-        "mismatched yellow eyes",
-        "exposed rib cage",
-        "one chewed-off ear"
+        "grey coat beaded with mist",
+        "pale clouded eyes",
+        "lean ribs under fog-damp fur",
+        "one torn ear"
       ]
     },
     "loot": [
@@ -66,8 +66,8 @@
   },
   {
     "id": "sump_crawler",
-    "name": "Sump Crawler",
-    "description": "A bloated, hairless thing that lives in flooded foundations and drags itself out when it smells damp boots. It plays dead until someone is close enough to regret checking.",
+    "name": "Oil-mire Crawler",
+    "description": "A low, many-legged beast that nests in oily sumps and wells, snapping at anything that moves.",
     "faction": "beast",
     "tier": 2,
     "health": 85,
@@ -88,8 +88,8 @@
       "color": "#4f5a4a",
       "accent": "#8d7a4e",
       "features": [
-        "slick grey hide",
-        "oversized digging claws",
+        "slick oil-dark carapace",
+        "many hooked digging legs",
         "mouth full of needle teeth",
         "torn frill along spine"
       ]
@@ -139,8 +139,8 @@
   },
   {
     "id": "dust_reaver",
-    "name": "Dust Reaver",
-    "description": "A scavenger with a machete, a grudge, and three friends who think flanking is a personality. They take the boots first because a dead man doesn't need them.",
+    "name": "Crag Reaver",
+    "description": "A rogue cultivator who robs travellers on the high passes, blade quick and temper short.",
     "faction": "raider",
     "tier": 1,
     "health": 62,
@@ -161,10 +161,10 @@
       "color": "#6a5c50",
       "accent": "#8c3b2e",
       "features": [
-        "goggle mask of welded washers",
-        "sun-bleached poncho",
-        "machete taped to wrist",
-        "lopsided mohawk"
+        "lacquered travelling hat",
+        "wind-torn grey robes",
+        "short blade bound to wrist",
+        "weathered scowling face"
       ]
     },
     "loot": [
@@ -220,8 +220,8 @@
   },
   {
     "id": "scrap_slinger",
-    "name": "Scrap Slinger",
-    "description": "A raider who gave up on closing the distance and instead hurls sharpened hubcaps from a safe, cowardly range. His aim is poor but his supply of junk is practically infinite.",
+    "name": "Shard Slinger",
+    "description": "A bandit who hurls splinters of mistglass from a sling, keeping their distance.",
     "faction": "raider",
     "tier": 2,
     "health": 58,
@@ -242,10 +242,10 @@
       "color": "#5e5a52",
       "accent": "#9c7c3f",
       "features": [
-        "shoulder bag of scrap",
-        "welding mask pushed up",
-        "bandolier of bolts",
-        "missing two fingers"
+        "pouch of mistglass splinters",
+        "coiled leather sling",
+        "bandolier of pale shards",
+        "bandaged throwing fingers"
       ]
     },
     "loot": [
@@ -301,8 +301,8 @@
   },
   {
     "id": "cinder_ghoul",
-    "name": "Cinder Ghoul",
-    "description": "An irradiated scavenger whose skin has gone the texture of old paper and the smell of a hot engine. It runs faster than it has any right to and screams when it gets close.",
+    "name": "Ember Husk",
+    "description": "A traveller lost in the fog whose body still smoulders from within; it attacks without thought.",
     "faction": "ghoul",
     "tier": 1,
     "health": 72,
@@ -323,8 +323,8 @@
       "color": "#7a6a5a",
       "accent": "#b25a35",
       "features": [
-        "charred peeling skin",
-        "milky cataract eye",
+        "drifting charred rags",
+        "eyes glowing like low embers",
         "fused fingers like claws",
         "ribs glowing faintly"
       ]
@@ -382,8 +382,8 @@
   },
   {
     "id": "bloated_penitent",
-    "name": "Bloated Penitent",
-    "description": "A ghoul grown huge on contaminated water and self-pity, its gut stretched tight around swallowed junk. It swings a road sign like a confession and hits like an indictment.",
+    "name": "Fog-swollen",
+    "description": "A person drowned in the Mistsea and swollen with spirit fog, wandering the shrines in a daze.",
     "faction": "ghoul",
     "tier": 3,
     "health": 250,
@@ -404,10 +404,10 @@
       "color": "#6d7458",
       "accent": "#a6853f",
       "features": [
-        "translucent distended gut",
-        "road sign bolted to wrist",
-        "lumpy tumour shoulders",
-        "one eye swollen shut"
+        "translucent distended belly",
+        "shrine tablet bound to wrist",
+        "pale swollen shoulders",
+        "one eye clouded shut"
       ]
     },
     "loot": [
@@ -462,8 +462,8 @@
   },
   {
     "id": "scrap_sentinel",
-    "name": "Scrap Sentinel",
-    "description": "A walking refuse heap that a pre-war security routine still operates out of a rusted engine block. It patrols the same fifty metres it always has and considers everything an intruder, including birds.",
+    "name": "Pillar Sentinel",
+    "description": "A stone construct left by the Lantern Hall to pace the terrace stairs and turn away intruders.",
     "faction": "construct",
     "tier": 2,
     "health": 145,
@@ -484,10 +484,10 @@
       "color": "#5b5b56",
       "accent": "#b0482d",
       "features": [
-        "barrel shoulder plating",
-        "engine block torso",
+        "carved stone shoulder plates",
+        "pillar-fragment torso",
         "red scanning lens",
-        "rebar legs trailing wires"
+        "stone legs trailing talisman strips"
       ]
     },
     "loot": [
@@ -543,8 +543,8 @@
   },
   {
     "id": "rail_scarecrow",
-    "name": "Rail Scarecrow",
-    "description": "A skeletal construct built from fence posts and rail spikes, still faithfully manning a checkpoint that no longer exists. It telegraphs a magnetic spike launch with a sound like a dying kettle.",
+    "name": "Cliff Scarecrow",
+    "description": "A tall wicker-and-plate ward-crow stuck on poles, flinging stone spines at passers-by.",
     "faction": "construct",
     "tier": 3,
     "health": 175,
@@ -565,10 +565,10 @@
       "color": "#59564e",
       "accent": "#9e6b3b",
       "features": [
-        "rail-spike launcher arm",
-        "tattered tarp coat",
-        "car-battery backpack",
-        "headlamp for a face"
+        "stone-spine launcher arm",
+        "tattered woven tarp coat",
+        "ward-charm pouch at back",
+        "lantern-like headlamp face"
       ]
     },
     "loot": [

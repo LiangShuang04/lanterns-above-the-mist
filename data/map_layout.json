@@ -2,42 +2,42 @@
   "_about": "Map layout: region names placed over the map (x, z in metres), scribbled notes tied to an anchor (a RuinNN, carN / barrelsN from Dressing.spots, 'track' or 'edge'). Names and notes from data/map_markers.json; matching by deepseek, validated.",
   "regions": [
     {
-      "name": "Cinder Junction",
+      "name": "Mistgrange Steps",
       "at": [
         -38,
         -40
       ]
     },
     {
-      "name": "Bone Orchard",
+      "name": "Shrine Ridge",
       "at": [
         32,
         -44
       ]
     },
     {
-      "name": "Ashfall Ridge",
+      "name": "Gloomcap Hollow",
       "at": [
         -40,
         18
       ]
     },
     {
-      "name": "Dead Signal Mesa",
+      "name": "Wardstone Rise",
       "at": [
         36,
         -16
       ]
     },
     {
-      "name": "Slag Hollow",
+      "name": "Old Weir Basin",
       "at": [
         -30,
         48
       ]
     },
     {
-      "name": "Rustwater Flats",
+      "name": "Lanternfoot Flats",
       "at": [
         30,
         44
@@ -46,31 +46,31 @@
   ],
   "notes": [
     {
-      "text": "Track raiders still pay toll in teeth.",
+      "text": "Wayfarers still pay weir fees in herbs.",
       "anchor": "track"
     },
     {
-      "text": "Ghouls nest under the old depot.",
+      "text": "Fog-walkers nest under the old stalls.",
       "anchor": "Ruin01"
     },
     {
-      "text": "Water here. Tastes like rust.",
+      "text": "Water here. Tastes of cold iron.",
       "anchor": "Ruin18"
     },
     {
-      "text": "Do not trust the flag signals.",
+      "text": "Do not trust the ward-bells.",
       "anchor": "Ruin15"
     },
     {
-      "text": "Car graveyard picked clean. Mostly.",
+      "text": "Old cart yard picked clean. Mostly.",
       "anchor": "car0"
     },
     {
-      "text": "Barrel dump glows at night. Avoid.",
+      "text": "Offering jars glow at night. Avoid.",
       "anchor": "barrels0"
     },
     {
-      "text": "Found a workbench. Left it running.",
+      "text": "Found a workbench. Left it stocked.",
       "anchor": "Ruin16"
     },
     {

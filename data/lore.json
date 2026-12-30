@@ -86,37 +86,37 @@
     {
       "id": "shardgate_market",
       "name": "Shardgate Market",
-      "site": "Depot Ticket Yard",
+      "site": "Shardgate Market",
       "description": "The market square at the old ticket terrace, where grower stalls, a pill hut and the shard-changers crowd between cracked pillars. Herbalist Lin's hut stands where tickets were once counted."
     },
     {
       "id": "pilgrims_rest",
       "name": "Pilgrim's Rest",
-      "site": "Passenger Platform",
+      "site": "Pilgrim's Rest",
       "description": "A raised terrace where pilgrims once waited to watch the nine lanterns kindle. A weathered stele stands among the bench stubs, and travellers still leave rill-mint at its foot."
     },
     {
       "id": "tidewatch_terrace",
       "name": "Tidewatch Terrace",
-      "site": "Dispatch Quarter",
+      "site": "Tidewatch Terrace",
       "description": "The Hall's old watch terrace, where lamp-tenders read the fog and kept the tide ledger. Its cupola wall still stands, and the Quiet Tide's last words are carved into the stone table."
     },
     {
       "id": "old_weirs",
       "name": "The Old Weirs",
-      "site": "Freight Switchyard",
+      "site": "The Old Weirs",
       "description": "Stone weirs and sluice gates built to measure the spirit springs. The gates stand open now and the ward-posts around them are thick with Gloomcap Mushrooms and hungry Oil-mire Crawlers."
     },
     {
       "id": "eastwind_shrine",
       "name": "Eastwind Shrine",
-      "site": "East Freight Platform",
+      "site": "Eastwind Shrine",
       "description": "A small wayside shrine on the eastern terrace, built where the first wind off the Mistsea meets the peak. Its little lamp niche is still swept, though the Cliff Scarecrows nest in the rafters above."
     },
     {
       "id": "lantern_stair",
       "name": "The Lantern Stair",
-      "site": "Northern Loading Docks",
+      "site": "The Lantern Stair",
       "description": "The great stone stair climbing to the ninth lantern, its landings carved with the Hall's oaths. Pillar Sentinels pace the lower steps and the air grows thin and cold near the top."
     }
   ],
