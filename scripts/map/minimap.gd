@@ -2,17 +2,21 @@ class_name Minimap
 extends CanvasLayer
 ## The round minimap, top right under the HUD's tracker line: 180 px, RANGE m across its
 ## radius, turned with the camera so straight ahead is up, the player's arrow in the middle.
-## Ground: the baked terrain through a shader (only uniforms change per frame). Markers: drawn
-## at REDRAW_HZ; between redraws the marker layer is turned and slid by what the camera and
-## the player did since, so they stay glued to the ground at any frame rate. A circular clip
-## mask cuts everything at the rim; markers that matter (quests, the grave, elites, enemies on
-## the hunt, the player's pin) clamp to the rim as arrows instead.
+## N grows it to EXPAND_SCALE times its size with a short tween (the tracker slides down with
+## it). Ground: the baked terrain through a shader (only uniforms change per frame). Markers:
+## drawn at REDRAW_HZ; between redraws the marker layer is turned and slid by what the camera
+## and the player did since, so they stay glued to the ground at any frame rate. A circular
+## clip mask cuts everything at the rim; markers that matter (quests, the grave, elites,
+## enemies on the hunt, the player's pin) clamp to the rim as arrows, and the quest and
+## waypoint arrows carry their distance in metres.
 
 const SIZE := 180.0
 const MARGIN := Vector2(22, 18)    # from the top-right corner (design px)
 const RANGE := 40.0                # metres from the centre to the inner rim
 const BEZEL := 6.0
 const REDRAW_HZ := 20.0
+const EXPAND_SCALE := 1.7          # N: the round minimap grows to this size
+const EXPAND_TIME := 0.22
 
 var data: MapData
 var root: UiRoot
@@ -27,9 +31,12 @@ var heading := 0.0       # camera heading, clockwise from north (-Z)
 var player_xz := Vector2.ZERO
 var fog_img: Image
 var fog_tex: ImageTexture
+var expanded := false    # the larger round minimap (N)
+var rim_scale := 1.0     # frame scale: text on the rim is drawn at 1 / rim_scale to keep its size
 var _tick := 0.0
 var _area_tick := 0.0
 var _fog_dirty := false
+var _expand_tween: Tween
 
 ## Pixels from the centre to the inner rim, and per metre.
 var radius_px: float:
@@ -52,6 +59,7 @@ func setup(d: MapData, terrain_tex: Texture2D) -> void:
 	frame.offset_right = -MARGIN.x
 	frame.offset_top = MARGIN.y
 	frame.offset_bottom = MARGIN.y + SIZE
+	frame.pivot_offset = Vector2(SIZE, 0.0)  # grows down-left from the screen corner
 	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(frame)
 	mask = MinimapMask.new()
@@ -125,6 +133,28 @@ func _watch_pack() -> void:
 	var pack := get_tree().get_first_node_in_group("pack_ui")
 	if pack and pack.has_signal("toggled"):
 		pack.connect("toggled", func(open: bool): frame.visible = not open)
+
+## N: the round minimap grows (EXPAND_SCALE) or shrinks back, with a short tween; the HUD's
+## quest tracker slides down with it so the two never collide.
+func set_expanded(on: bool) -> void:
+	if on == expanded:
+		return
+	expanded = on
+	rim_scale = EXPAND_SCALE if on else 1.0
+	if _expand_tween:
+		_expand_tween.kill()
+	_expand_tween = create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_expand_tween.tween_property(frame, "scale", Vector2.ONE if not on else Vector2(rim_scale, rim_scale), EXPAND_TIME)
+	var hud := get_tree().get_first_node_in_group("hud")
+	if hud and hud.get("tracker") is Control:
+		var t: Control = hud.get("tracker")
+		_expand_tween.tween_property(t, "offset_top", MARGIN.y + SIZE * rim_scale + 26.0, EXPAND_TIME)
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.is_action_pressed("map_expand"):
+		if not UiScreen.any_open(get_tree(), self) and not Game.vitals().dead:
+			set_expanded(not expanded)
+		get_viewport().set_input_as_handled()
 
 func _process(delta: float) -> void:
 	_follow()
@@ -246,9 +276,9 @@ class MinimapMarks extends Control:
 		if grave != Vector2.INF:
 			_mark("death", grave, 4.5, true)
 		for m in d.dynamic:
-			_mark(m.type, _live(m), 5.5 if m.type == "quest" else 4.0, m.type == "quest" or d.types.get(m.type, {}).get("priority", 0) >= 4)
+			_mark(m.type, _live(m), 5.5 if m.type == "quest" else 4.0, m.type == "quest" or d.types.get(m.type, {}).get("priority", 0) >= 4, m.id)
 		for m in d.extra:
-			_mark(m.type, _live(m), 5.5 if m.type == "quest" else 4.0, true)
+			_mark(m.type, _live(m), 5.5 if m.type == "quest" else 4.0, true, m.id)
 
 	static func _live(m: MapData.Mark) -> Vector2:
 		if is_instance_valid(m.node) and m.node.is_inside_tree():
@@ -256,24 +286,34 @@ class MinimapMarks extends Control:
 		return m.pos
 
 	## One marker: its glyph, or past the rim an arrow on it (when `clamp`), else nothing.
-	func _mark(type: String, at: Vector2, r: float, clamp: bool) -> void:
+	## The player's own pin (MapData gives it id "waypoint") draws as the waypoint type, so it
+	## stays distinct from a quest objective; past the rim, quest and waypoint arrows carry
+	## their distance in metres.
+	func _mark(type: String, at: Vector2, r: float, clamp: bool, id := "") -> void:
 		var d := map.data
+		var t := "waypoint" if id == "waypoint" else type
 		var s := (at - drawn_at).rotated(-drawn_heading) * map.px_per_m
 		var dist := s.length()
-		var col := MapArt.color_of(d, type)
+		var col := MapArt.color_of(d, t)
 		var c := size * 0.5
 		if dist > map.rim_px:
 			if not clamp:
 				if dist < map.radius_px + r:
-					MapArt.draw_glyph(self, MapArt.glyph_of(d, type), c + s, r, col)
+					MapArt.draw_glyph(self, MapArt.glyph_of(d, t), c + s, r, col)
 				return
 			var dir := s / dist
 			MapArt.draw_rim_arrow(self, c + dir * map.rim_px, atan2(dir.x, -dir.y), 5.0, col)
+			if t == "quest" or t == "waypoint":
+				var f := 10.0 / map.rim_scale
+				var p := c + dir * (map.rim_px - 13.0) + Vector2(0, f * 0.4)
+				var text := "%d m" % int(dist / map.px_per_m + 0.5)
+				draw_string_outline(MapArt.serif(), p, text, HORIZONTAL_ALIGNMENT_CENTER, -1, int(f), 3, Color(0.05, 0.04, 0.03, 0.9))
+				draw_string(MapArt.serif(), p, text, HORIZONTAL_ALIGNMENT_CENTER, -1, int(f), col)
 			return
-		if type == "quest":
+		if t == "quest":
 			# a soft ring pulsing round the objective
 			draw_arc(c + s, r + 2.0 + _pulse * 6.0, 0.0, TAU, 20, Color(col, 0.6 * (1.0 - _pulse)), 1.5, true)
-		MapArt.draw_glyph(self, MapArt.glyph_of(d, type), c + s, r, col)
+		MapArt.draw_glyph(self, MapArt.glyph_of(d, t), c + s, r, col)
 
 
 ## The rim, the ticks, the view cone and the player's arrow: drawn once.
