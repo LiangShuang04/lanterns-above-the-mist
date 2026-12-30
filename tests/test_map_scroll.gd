@@ -52,7 +52,8 @@ func _run() -> void:
 	check(ScrollArt.resolve_title({}) == "Map of the Nine Mists", "a missing lore title falls back to Map of the Nine Mists")
 	check(ScrollArt.resolve_title("not a dict") == "Map of the Nine Mists", "a malformed lore file falls back safely")
 	check(ScrollArt.map_title("res://data/does_not_exist.json") == "Map of the Nine Mists", "map_title falls back when lore.json is absent")
-	check(ScrollArt.vertical_text("Mist Vale") == "M\ni\ns\nt\nV\na\nl\ne", "vertical_text stacks the title letter by letter")
+	check(ScrollArt.vertical_text("Mist Vale") == "Mist\nVale", "vertical_text stacks one whole word per line")
+	check(ScrollArt.vertical_text("Map of the Nine Mists") == "Map\nof\nthe\nNine\nMists", "the title stacks its five words")
 
 	# --- layout data: original cultivation names, same six regions and eight anchors
 	var layout: Dictionary = _json("res://data/map_layout.json")
@@ -109,9 +110,11 @@ func _run() -> void:
 			check(full.title_text == str(lore.title).strip_edges(), "title matches res://data/lore.json")
 	else:
 		check(full.title_text == "Map of the Nine Mists", "no lore.json yet: title is Map of the Nine Mists")
-	check(full.title.text.contains("\n") and full.title.text == ScrollArt.vertical_text(want_title), "the title is lettered vertically")
+	check(full.title.text.contains("\n") and full.title.text == ScrollArt.vertical_text(want_title), "the title is stacked one word per line")
+	check(full.title.text.split("\n").size() == want_title.split(" ", false).size(), "every title word has its own line (%s)" % full.title.text.replace("\n", " / "))
 	check(full.title_panel != null and full.title_rect().size.x > 100.0 and full.title_rect().end.y <= full.sheet.size.y, "title slip is measured and inside the scroll (%s)" % str(full.title_rect()))
 	check(full.seal != null and full.seal_rect.size.x >= 40.0 and full.seal_rect.size.y >= 40.0, "a cinnabar seal is stamped on the title slip (%s)" % str(full.seal_rect))
+	check(full.seal_rect.position.y >= full.title_panel.position.y + full.title.position.y + full.title.size.y - 1.0, "the seal sits below the title")
 	check(Rect2(Vector2.ZERO, full.sheet.size).encloses(full.seal_rect), "the seal stays on the scroll")
 
 	# --- scroll shader: rollers, silk mounting, mist, stone road and ink painting
@@ -120,7 +123,7 @@ func _run() -> void:
 	var code := mat.shader.code if mat != null and mat.shader != null else ""
 	check(code.contains("roller_paint") and code.contains("ROLLER_W"), "the scroll shader paints wooden rollers")
 	check(code.contains("silk_paint"), "the scroll shader paints silk mounting")
-	check(code.contains("mist") and code.contains("fogged"), "the shader paints mist over unexplored ground")
+	check(code.contains("mist") and code.contains("fogged") and code.contains("fbm") and code.contains("fog_at"), "the shader paints soft continuous mist bands over unexplored ground")
 	check(code.contains("stone pilgrim road") and code.contains("track_z"), "the old rail is drawn as a stone pilgrim road")
 	check(code.contains("water") and code.contains("contour"), "ink mountains and water come from the terrain")
 	check(mat.get_shader_parameter("terrain") != null and mat.get_shader_parameter("fog") != null, "terrain and fog textures are bound")
@@ -222,6 +225,35 @@ func _run() -> void:
 		full._clamp_center()
 		full._apply_view()
 		await _frames(2)
+		# a stacked loot cluster near the middle of the waypoint line: the distance label
+		# must clear both its icon and its ×N count (both are hard rects)
+		var midw: Vector2 = (me_xz.call() + site.pos) * 0.5
+		var item_id := str(Game.items().all_items()[0].id)
+		var spawned: Array[Pickup] = []
+		for i in 4:
+			var pk := Pickup.create(item_id, 1)
+			main.add_child(pk)
+			pk.global_position = Vector3(midw.x + 0.05 * i, player.global_position.y, midw.y + 0.05 * (i % 2))
+			spawned.append(pk)
+		await _frames(2)
+		data.refresh()
+		await _frames(1)
+		full.set_waypoint_at_screen(full.world_to_sheet(site.pos) + Vector2(5, 4))
+		await _frames(2)
+		full.ink._ensure_placement()
+		var wrect2: Rect2 = full.ink.waypoint_label_rect()
+		var icon_hits := 0
+		for ic in full.ink._icons:
+			if wrect2.intersects(ic):
+				icon_hits += 1
+		check(full.cluster_count() >= 1, "a stacked loot cluster sits near the waypoint line (%d clusters)" % full.cluster_count())
+		check(wrect2.size.x > 0.0 and icon_hits == 0, "the waypoint distance clears cluster icons and their ×N counts (%d hits)" % icon_hits)
+		for pk in spawned:
+			pk.queue_free()
+		await _frames(2)
+		data.refresh()
+		data.clear_waypoint()
+		await _frames(1)
 
 	# --- 3. performance: the per-frame map path allocates nothing and stays cheap
 	full._set_pointer_sheet(full.sheet.size * 0.4)

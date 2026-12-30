@@ -162,23 +162,30 @@ func _build_title() -> void:
 	title.name = "Title"
 	title.text = ScrollArt.vertical_text(title_text)
 	title.add_theme_font_override("font", MapArt.serif())
-	title.add_theme_font_size_override("font_size", 16)
-	title.add_theme_constant_override("line_spacing", -3)
+	title.add_theme_font_size_override("font_size", 20)
+	title.add_theme_constant_override("line_spacing", 2)
 	title.add_theme_color_override("font_color", Color(MapArt.INK, 0.92))
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	title_panel.add_child(title)
+	var lines := title.text.split("\n")
+	var f := MapArt.serif()
+	var widest := 0.0
+	for line in lines:
+		widest = maxf(widest, f.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x)
 	var min := title.get_minimum_size()
 	if min.y <= 1.0:
-		min = Vector2(16.0, float(title.text.count("\n") + 1) * 19.0)
-	var panel_h := maxf(min.y + 22.0, SEAL_SIZE + 28.0)
+		min = Vector2(widest, float(lines.size()) * 25.0)
+	var title_h := maxf(min.y, float(lines.size()) * 24.0)
+	var seal_y := 12.0 + title_h + 12.0
+	var panel_h := seal_y + SEAL_SIZE + 12.0
 	title_panel.size = Vector2(TITLE_W, panel_h)
-	title.custom_minimum_size = Vector2(30.0, min.y)
-	title.size = Vector2(30.0, min.y)
-	title.position = Vector2(TITLE_W - 42.0, 11.0)
+	title.custom_minimum_size = Vector2(TITLE_W - 20.0, title_h)
+	title.size = Vector2(TITLE_W - 20.0, title_h)
+	title.position = Vector2(10.0, 12.0)
 	seal = SealStamp.new()
 	seal.name = "Seal"
-	seal.position = Vector2(12.0, panel_h - SEAL_SIZE - 12.0)
+	seal.position = Vector2((TITLE_W - SEAL_SIZE) * 0.5, seal_y)
 	seal.size = Vector2(SEAL_SIZE, SEAL_SIZE)
 	seal.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	seal.custom_minimum_size = seal.size
@@ -832,7 +839,13 @@ class WorldMapInk extends Control:
 			_c_col.append(MapArt.color_of(d, rep_type))
 			_c_label.append("×%d" % cnt if cnt > 1 else "")
 			var cr := glyph_r * 0.7
-			_add_icon(at, cr)
+			_add_icon(at, cr + 2.5)
+			if cnt > 1:
+				var ct := "×%d" % cnt
+				var cs := serif.get_string_size(ct, HORIZONTAL_ALIGNMENT_LEFT, -1, 11)
+				var casc := serif.get_ascent(11)
+				var cdesc := serif.get_descent(11)
+				_icons.append(Rect2(at.x + 5.0, at.y + 12.0 - casc, cs.x, casc + cdesc).grow(1.5))
 			var nm := tl if cnt <= 1 else "%s ×%d" % [tl, cnt]
 			_add_hover(nm, "Loot", lw[rep], at, cr + 4.0, 2)
 		# 2) places: wrecks, barrels and sites

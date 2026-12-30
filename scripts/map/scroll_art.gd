@@ -33,19 +33,12 @@ static func resolve_title(lore: Variant) -> String:
 			return (t as String).strip_edges()
 	return TITLE_FALLBACK
 
-## Stacks the letters of a title top to bottom (spaces become a small gap).
+## Stacks a title one whole word per line so it reads at a glance.
 static func vertical_text(text: String) -> String:
-	var out := ""
-	for i in text.length():
-		var ch := text[i]
-		if ch == " " or ch == "\t" or ch == "\n":
-			if out != "" and not out.ends_with("\n\n"):
-				out += "\n"
-			continue
-		if out != "" and not out.ends_with("\n"):
-			out += "\n"
-		out += ch
-	return out.strip_edges()
+	var words := text.replace("\t", " ").replace("\n", " ").strip_edges().split(" ", false)
+	if words.is_empty():
+		return text.strip_edges()
+	return "\n".join(words)
 
 static func scroll_material() -> ShaderMaterial:
 	if _shader == null:
