@@ -54,6 +54,7 @@ func _ready() -> void:
 	Dressing.dust(player)
 	# things to scavenge, the hand that takes them, and the pack they go in
 	Loot.spawn(self, terrain, ruin_rects)
+	Spawner.spawn(self, terrain, ruin_rects)
 	if Game.state(): Game.state().call("attach_world", self)  # saves, survival, respawn
 	var hands := Interactor.new()
 	hands.name = "Interactor"

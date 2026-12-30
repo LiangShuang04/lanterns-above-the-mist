@@ -1,0 +1,166 @@
+class_name PlayerCombat
+extends Node
+
+signal combat_intensity(value: float)
+signal attack_hit(kind: String, count: int)
+
+static var movesets: Dictionary = {}
+
+var player: CharacterBody3D
+var holding := false
+var held_time := 0.0
+var pending := ""
+var impact_in := 0.0
+var recovery := 0.0
+var hitstop_until := 0
+var frozen: Array[Node] = []
+var intensity_clock := 0.0
+var weapon_stats := {}
+var moveset: Dictionary = {}
+var attack_move: Dictionary = {}
+var active_kind := ""
+var active_left := 0.0
+var swing_hits := {}
+var combo_step := 0
+var combo_weapon := ""
+var combo_expires := 0.0
+var attack_forward := Vector3.FORWARD
+
+func _ready() -> void:
+	player = get_parent() as CharacterBody3D
+	# _input runs before CameraRig._unhandled_input: the capture click cannot arm a blow.
+	process_physics_priority = 1
+
+func _input(event: InputEvent) -> void:
+	if event.is_action_pressed("attack") and not event.is_echo():
+		if mouse_captured() and recovery <= 0 and pending.is_empty() and active_kind.is_empty():
+			holding = true
+			held_time = 0
+	elif event.is_action_released("attack") and holding:
+		holding = false
+		if mouse_captured():
+			begin_attack("heavy" if held_time >= 0.4 else "light")
+
+func _physics_process(delta: float) -> void:
+	if hitstop_until > 0:
+		if Time.get_ticks_msec() < hitstop_until:
+			return
+		_release_hitstop()
+	if not mouse_captured() or Game.vitals().dead or player.get("state") in ["dodge", "ragdoll"]:
+		holding = false
+		pending = ""
+		active_kind = ""
+	if holding:
+		held_time += delta
+		if held_time >= 0.4:
+			holding = false
+			begin_attack("heavy")
+	recovery = maxf(0, recovery - delta)
+	combo_expires = maxf(0, combo_expires - delta)
+	var active_delta := delta
+	if not pending.is_empty():
+		if not player.has_method("play_attack") and player.has_method("_pose"):
+			var lift := clampf(impact_in / maxf(float(attack_move.windup), 0.001), 0, 1)
+			var side := -1 if combo_step % 2 == 0 else 1
+			player.call("_pose", "arm_r", Vector3(1.7 * lift - 0.8, 0, 0.2))
+			player.call("_pose", "torso", Vector3(0, -0.35 * lift * side, 0))
+		impact_in -= delta
+		if impact_in <= 0:
+			active_delta = -impact_in
+			active_kind = pending
+			pending = ""
+			active_left = float(attack_move.active)
+	if not active_kind.is_empty():
+		# Query throughout the authored active window; each victim is hit once per swing.
+		land_attack(active_kind)
+		active_left -= active_delta
+		if active_left <= 0:
+			active_kind = ""
+	intensity_clock -= delta
+	if intensity_clock <= 0:
+		intensity_clock = 0.25
+		var engaged := 0
+		for enemy in get_tree().get_nodes_in_group("enemy"):
+			if enemy.health > 0 and enemy.state not in ["idle", "patrol", "dead"] and enemy.global_position.distance_squared_to(player.global_position) < 900:
+				engaged += 1
+		combat_intensity.emit(minf(1, engaged / 4.0))
+
+static func moveset_for(weapon_id: String) -> Dictionary:
+	if movesets.is_empty():
+		movesets = JSON.parse_string(FileAccess.get_file_as_string("res://data/movesets.json"))
+	return movesets.get(weapon_id, movesets["fists"]).duplicate(true)
+
+func begin_attack(kind: String) -> bool:
+	if kind not in ["light", "heavy"] or not mouse_captured() or recovery > 0 or not pending.is_empty() or not active_kind.is_empty() or Game.vitals().dead or player.get("state") in ["dodge", "ragdoll"]:
+		return false
+	var weapon := Game.inventory().equipped_item("weapon")
+	var weapon_id := str(weapon.get("id", "fists"))
+	weapon_stats = weapon.get("stats", {}).duplicate()
+	moveset = moveset_for(weapon_id)
+	attack_move = moveset[kind].duplicate(true)
+	impact_in = float(attack_move.windup)
+	pending = kind
+	swing_hits.clear()
+	recovery = impact_in + float(attack_move.active) + float(attack_move.recover)
+	combo_step = combo_step % maxi(1, int(moveset.combo)) + 1 if combo_weapon == weapon_id and combo_expires > 0 else 1
+	combo_weapon = weapon_id
+	combo_expires = recovery + float(attack_move.recover)
+	# Authored seconds are authoritative, not multiplied by the legacy attackSpeed.
+	# The character integration may use the timing metadata or optional timed API.
+	player.set_meta("combat_attack", {"kind": kind, "timing": attack_move.duplicate(true), "combo": combo_step, "archetype": moveset.archetype, "special": moveset.special})
+	if player.has_method("play_attack_timed"):
+		player.call("play_attack_timed", kind, attack_move.duplicate(true), combo_step)
+	elif player.has_method("play_attack"):
+		player.call("play_attack", kind)
+	var model := player.get_node_or_null("Model") as Node3D
+	attack_forward = -model.global_basis.z if model else -player.global_basis.z
+	attack_forward.y = 0
+	attack_forward = attack_forward.normalized()
+	Game.sfx(str(moveset.swing), player.global_position)
+	return true
+
+func land_attack(kind: String) -> void:
+	var amount := float(weapon_stats.get("damage", 5)) * (1.8 if kind == "heavy" else 1.0)
+	var reach := float(moveset.reach)
+	var arc_cos := cos(deg_to_rad(clampf(float(moveset.arc), 0, 360) * 0.5))
+	var stop := maxf(0, float(attack_move.hitstop))
+	var hits := 0
+	for enemy in get_tree().get_nodes_in_group("enemy"):
+		if enemy.health <= 0 or swing_hits.has(enemy.get_instance_id()):
+			continue
+		var offset: Vector3 = enemy.global_position - player.global_position
+		if absf(offset.y) > 1.8:
+			continue
+		offset.y = 0
+		if offset.length() > reach:
+			continue
+		if attack_forward.dot(offset.normalized()) < arc_cos:
+			continue
+		if not CombatDamage.clear_line(player, enemy.global_position + Vector3.UP * 0.5, enemy):
+			continue
+		swing_hits[enemy.get_instance_id()] = true
+		enemy.take_hit(amount, player.global_position, offset.normalized() * float(attack_move.knockback))
+		enemy.hit_pause = stop
+		Game.sfx(str(moveset.hit_sound), enemy.global_position)
+		hits += 1
+	if hits > 0 and stop > 0:
+		# Authored local freeze; UI/camera/audio keep running.
+		hitstop_until = Time.get_ticks_msec() + roundi(stop * 1000)
+		for node in [player, player.get_node_or_null("Model")]:
+			if node and node.is_physics_processing():
+				node.set_physics_process(false)
+				frozen.append(node)
+	attack_hit.emit(kind, hits)
+
+func _release_hitstop() -> void:
+	for node in frozen:
+		if is_instance_valid(node):
+			node.set_physics_process(true)
+	frozen.clear()
+	hitstop_until = 0
+
+func _exit_tree() -> void:
+	_release_hitstop()
+
+func mouse_captured() -> bool:
+	return Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
