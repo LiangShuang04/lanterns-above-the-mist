@@ -63,6 +63,17 @@ var last_seen_pos := Vector3.ZERO
 var moving := false
 var goal := Vector3.ZERO
 var weak_point_exposed := true
+var fx_script: Script
+var active_telegraph: Node3D
+var last_weak_glow_exposed := false
+var last_hit_spark: Node3D
+var next_attack := ""
+var attack_cursor := 0
+var attack_origin := Vector3.ZERO
+var attack_target_point := Vector3.ZERO
+var attack_resolved := true
+var attack_prev_radius := 0.0
+var attack_dash_speed := 0.0
 
 func configure(entry: Dictionary, uid: String, target: CharacterBody3D, nav: EnemyNavigation) -> void:
 	data = entry.duplicate(true)
@@ -155,10 +166,22 @@ func _ready() -> void:
 		elite_nameplate.name = "EliteName"
 		elite_nameplate.text = display_name.replace(", ", "\n")
 		elite_nameplate.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		elite_nameplate.font_size = 24
+		var name_color := Color(str(elite.tint)).lightened(0.35)
+		var name_size := 24
+		var options_script := _find_script_class("GameOptions")
+		if options_script:
+			if _script_has_method(options_script, "bark_text_size"):
+				var size_value: Variant = options_script.call("bark_text_size")
+				if size_value is int or size_value is float:
+					name_size = maxi(12, roundi(float(size_value) * 24.0 / 14.0))
+			if _script_has_method(options_script, "marker_color"):
+				var tint_value: Variant = options_script.call("marker_color", name_color)
+				if tint_value is Color:
+					name_color = tint_value
+		elite_nameplate.font_size = name_size
 		elite_nameplate.outline_size = 5
 		elite_nameplate.pixel_size = 0.003
-		elite_nameplate.modulate = Color(str(elite.tint)).lightened(0.35)
+		elite_nameplate.modulate = name_color
 		elite_nameplate.visibility_range_end = 25
 		add_child(elite_nameplate)
 		elite_nameplate.position.y = float(data.body.height) + 0.4
@@ -169,6 +192,8 @@ func _ready() -> void:
 	if bark_data.is_empty() and FileAccess.file_exists("res://data/barks.json"):
 		bark_data = JSON.parse_string(FileAccess.get_file_as_string("res://data/barks.json"))
 	last_seen_pos = global_position
+	fx_script = _resolve_fx_script()
+	_refresh_weak_point_fx(true)
 	_build_ai()
 
 func _build_ai() -> void:
@@ -202,6 +227,8 @@ func _on_active_state_changed(current, previous) -> void:
 	var next := String(current.name)
 	state = next
 	state_time = 0
+	if next != "attack":
+		attack_dash_speed = 0.0
 	state_changed.emit(self, state)
 	if previous == null:
 		return
@@ -224,9 +251,12 @@ func _enter_state_effects(next: String) -> void:
 				attack_direction = (player.global_position - global_position).normalized()
 				attack_direction.y = 0
 				attack_direction = attack_direction.normalized()
-			current_attack = choose_attack(distance_to_player())
+				attack_target_point = player.global_position
+			current_attack = next_attack if not next_attack.is_empty() else choose_attack(distance_to_player())
+			next_attack = ""
+			_reset_attack_state()
 			bark("attack")
-			on_windup(current_attack, maxf(float(data.windup), 0.1))
+			on_windup(current_attack, windup_duration())
 
 func transition(next: String) -> void:
 	if not state_nodes.has(next):
@@ -266,14 +296,18 @@ func _on_state_update(state_name: String, _delta: float) -> void:
 			if state_time >= 0.45:
 				transition("chase")
 		"windup":
-			if state_time >= maxf(float(data.windup), 0.1):
+			if state_time >= windup_duration():
 				transition("attack")
 				on_strike(current_attack)
 		"attack":
-			if state_time > 0.15:
+			if not attack_data(current_attack).is_empty():
+				_update_data_attack(state_time)
+				if state_time >= active_duration():
+					transition("recover")
+			elif state_time > 0.15:
 				transition("recover")
 		"recover":
-			if state_time >= maxf(0.25, attack_interval() * 0.45):
+			if state_time >= recover_duration():
 				transition("chase")
 		"flee":
 			if faction == "beast" and health >= max_health * 0.22:
@@ -377,6 +411,8 @@ func _tick(delta: float) -> void:
 			hsm.update(delta)
 			if EnemyProfiler.enabled:
 				EnemyProfiler.add("ai", ai_started)
+		if fx_script:
+			_refresh_weak_point_fx()
 	var direction := Vector3.ZERO
 	path_clock -= delta
 	if moving and navigation.ready_for_paths:
@@ -394,15 +430,18 @@ func _tick(delta: float) -> void:
 			direction.y = 0
 			direction = direction.normalized()
 	var speed := float(data.move_speed) * (0.3 if state == "patrol" else 1.0)
-	velocity.x = direction.x * speed + impulse.x
-	velocity.z = direction.z * speed + impulse.z
+	var dash := Vector3.ZERO
+	if state == "attack" and attack_dash_speed > 0.0:
+		dash = attack_direction * attack_dash_speed
+	velocity.x = direction.x * speed + dash.x + impulse.x
+	velocity.z = direction.z * speed + dash.z + impulse.z
 	impulse = impulse.move_toward(Vector3.ZERO, delta * 14)
 	velocity.y = -1 if is_on_floor() else velocity.y - delta * 9.8
 	var facing := attack_direction if state in ["windup", "attack", "recover"] else direction
 	if facing.length_squared() > 0.1:
 		model.rotation.y = lerp_angle(model.rotation.y, atan2(-facing.x, -facing.z), 1 - exp(-delta * 10))
 	var before := global_position
-	if direction.length_squared() > 0.01 or impulse.length_squared() > 0.01 or not is_on_floor():
+	if direction.length_squared() > 0.01 or dash.length_squared() > 0.01 or impulse.length_squared() > 0.01 or not is_on_floor():
 		var movement_started := Time.get_ticks_usec() if EnemyProfiler.enabled else 0
 		# move_and_slide integrates a fixed physics delta internally. Scale its
 		# swept velocity for elapsed LOD time, then restore metres/second.
@@ -443,16 +482,293 @@ func strike() -> void:
 			EliteAffixes.on_hit(player, elite, global_position)
 
 func attack_names() -> Array[String]:
+	if data.has("attacks") and data.attacks is Array:
+		var names: Array[String] = []
+		for attack in data.attacks:
+			if attack is Dictionary:
+				var attack_name := str(attack.get("name", "attack"))
+				if not attack_name.is_empty():
+					names.append(attack_name)
+		if not names.is_empty():
+			return names
 	return ["attack"]
 
-func choose_attack(_distance: float) -> String:
-	return "attack"
+func attack_data(attack_name: String) -> Dictionary:
+	if not data.has("attacks") or not data.attacks is Array:
+		return {}
+	for attack in data.attacks:
+		if attack is Dictionary and str(attack.get("name", "")) == attack_name:
+			return attack as Dictionary
+	return {}
 
-func on_windup(_attack: String, _duration: float) -> void:
-	pass
+func choose_attack(distance: float) -> String:
+	var names := attack_names()
+	if names.is_empty():
+		return "attack"
+	var eligible: Array[String] = []
+	var longest_name := names[0]
+	var longest_range := -1.0
+	for attack_name in names:
+		var attack := attack_data(attack_name)
+		var reach := float(attack.get("range", data.attack_range))
+		if reach > longest_range:
+			longest_range = reach
+			longest_name = attack_name
+		if distance <= reach + 0.05:
+			eligible.append(attack_name)
+	if eligible.is_empty():
+		return longest_name
+	var pick: String = eligible[attack_cursor % eligible.size()]
+	attack_cursor += 1
+	return pick
 
-func on_strike(_attack: String) -> void:
-	strike()
+func can_attack_now(distance := -1.0) -> bool:
+	if cooldown > 0.0 or not can_see_player:
+		return false
+	var d := distance if distance >= 0.0 else distance_to_player()
+	for attack_name in attack_names():
+		var attack := attack_data(attack_name)
+		var reach := float(attack.get("range", data.attack_range))
+		if d <= reach + 0.05:
+			return true
+	return false
+
+func begin_attack(attack_name: String) -> bool:
+	if attack_data(attack_name).is_empty() and attack_name != "attack":
+		return false
+	next_attack = attack_name
+	transition("windup")
+	return true
+
+func windup_duration() -> float:
+	var attack := attack_data(current_attack)
+	if not attack.is_empty():
+		return maxf(float(attack.get("windup", data.windup)), 0.1)
+	return maxf(float(data.windup), 0.1)
+
+func active_duration() -> float:
+	var attack := attack_data(current_attack)
+	if not attack.is_empty():
+		return maxf(float(attack.get("active", 0.15)), 0.05)
+	return 0.15
+
+func recover_duration() -> float:
+	var attack := attack_data(current_attack)
+	if not attack.is_empty():
+		return maxf(float(attack.get("recover", 0.25)), 0.1)
+	return maxf(0.25, attack_interval() * 0.45)
+
+func phase_number() -> int:
+	return 1
+
+func on_windup(attack: String, duration: float) -> void:
+	if active_telegraph != null and is_instance_valid(active_telegraph):
+		active_telegraph.queue_free()
+	active_telegraph = null
+	var node: Variant = _fx_call("telegraph", [model, attack, duration])
+	if node is Node3D:
+		active_telegraph = node
+
+func on_strike(attack: String) -> void:
+	if attack_data(attack).is_empty():
+		strike()
+	else:
+		_begin_data_attack(attack)
+
+func _reset_attack_state() -> void:
+	attack_origin = global_position
+	attack_resolved = true
+	attack_prev_radius = 0.0
+	attack_dash_speed = 0.0
+
+func _begin_data_attack(attack_name: String) -> void:
+	var attack := attack_data(attack_name)
+	var config: Dictionary = preload("res://scripts/enemies/attack_shapes.gd").config(enemy_id, attack_name, attack)
+	var shape := str(config.get("shape", "arc"))
+	var reach := float(attack.get("range", data.attack_range))
+	cooldown = attack_interval()
+	attack_origin = global_position
+	attack_resolved = false
+	attack_prev_radius = float(config.get("start_radius", 0.4))
+	attack_dash_speed = 0.0
+	Game.sfx("enemy_attack", global_position)
+	if shape == "leap" or (shape == "line" and bool(config.get("moving", false))):
+		var target := attack_target_point if shape == "leap" else attack_origin + attack_direction * reach
+		var dir := Vector3(target.x - global_position.x, 0, target.z - global_position.z)
+		if dir.length_squared() > 0.01:
+			attack_direction = dir.normalized()
+		var distance_to_target := dir.length()
+		var move_distance := distance_to_target if shape == "leap" else reach
+		attack_dash_speed = move_distance / maxf(active_duration(), 0.05)
+		if attack_target_point != attack_origin and is_instance_valid(player) and shape == "leap":
+			attack_target_point = Vector3(attack_target_point.x, global_position.y, attack_target_point.z)
+	match shape:
+		"arc", "line", "leap":
+			_resolve_immediate_attack(attack, config, shape, reach)
+		"projectile":
+			_spawn_attack_projectiles(attack, config, reach)
+		"ring":
+			pass
+
+func _resolve_immediate_attack(attack: Dictionary, config: Dictionary, shape: String, reach: float) -> void:
+	attack_resolved = true
+	if not is_instance_valid(player):
+		return
+	var hit := false
+	match shape:
+		"arc":
+			hit = _arc_hits(attack_origin, attack_direction, reach, float(config.get("arc", 90.0)))
+		"line":
+			hit = _line_hits(attack_origin, attack_direction, reach, float(config.get("width", 1.5)))
+		"leap":
+			hit = _leap_hits(attack_target_point, float(config.get("radius", 2.4)))
+	if hit:
+		_hurt_from_attack(attack, float(config.get("strength", 2.0)))
+
+func _update_data_attack(state_time_value: float) -> void:
+	var attack := attack_data(current_attack)
+	if attack.is_empty() or attack_resolved:
+		return
+	var config: Dictionary = preload("res://scripts/enemies/attack_shapes.gd").config(enemy_id, current_attack, attack)
+	var shape := str(config.get("shape", "arc"))
+	var reach := float(attack.get("range", data.attack_range))
+	var active := active_duration()
+	var progress := clampf(state_time_value / active, 0.0, 1.0)
+	if shape == "ring":
+		var radius := lerpf(float(config.get("start_radius", 0.4)), reach, progress)
+		var offset := player.global_position - attack_origin if is_instance_valid(player) else Vector3.ZERO
+		offset.y = 0.0
+		if offset.length() <= radius:
+			attack_resolved = true
+			attack_prev_radius = radius
+			var jump_height := float(config.get("jump_height", 0.35))
+			if is_instance_valid(player) and player.global_position.y - attack_origin.y <= jump_height:
+				_hurt_from_attack(attack, float(config.get("strength", 2.0)))
+	elif shape == "projectile" and progress >= 1.0:
+		attack_resolved = true
+		if _projectile_hits(attack, config, attack_origin, attack_direction, attack_target_point, reach):
+			_hurt_from_attack(attack, float(config.get("strength", 2.0)))
+
+func _hurt_from_attack(attack: Dictionary, strength := 2.0) -> bool:
+	if not is_instance_valid(player):
+		return false
+	var damage := float(attack.get("damage", data.damage))
+	if CombatDamage.hurt_player(player, damage, global_position, strength):
+		EliteAffixes.on_hit(player, elite, global_position)
+		return true
+	return false
+
+func _arc_hits(origin: Vector3, direction: Vector3, reach: float, arc_degrees: float) -> bool:
+	if not is_instance_valid(player) or not sight_line():
+		return false
+	var offset := player.global_position - origin
+	offset.y = 0.0
+	if offset.length() > reach + 0.05 or offset.length_squared() < 0.0001:
+		return false
+	if absf(player.global_position.y - origin.y) > 2.5:
+		return false
+	var half_arc := deg_to_rad(clampf(arc_degrees, 5.0, 360.0) * 0.5)
+	return direction.dot(offset.normalized()) >= cos(half_arc)
+
+func _line_hits(origin: Vector3, direction: Vector3, reach: float, width: float) -> bool:
+	if not is_instance_valid(player) or not sight_line():
+		return false
+	var offset := player.global_position - origin
+	offset.y = 0.0
+	if absf(player.global_position.y - origin.y) > 2.5:
+		return false
+	var along := offset.dot(direction)
+	if along < -0.1 or along > reach + 0.05:
+		return false
+	var lateral := absf(offset.x * direction.z - offset.z * direction.x)
+	return lateral <= width * 0.5
+
+func _leap_hits(target_point: Vector3, radius: float) -> bool:
+	if not is_instance_valid(player):
+		return false
+	var offset := player.global_position - target_point
+	offset.y = 0.0
+	return offset.length() <= radius
+
+func _projectile_hits(attack: Dictionary, config: Dictionary, origin: Vector3, direction: Vector3, target_point: Vector3, reach: float) -> bool:
+	if not is_instance_valid(player):
+		return false
+	if bool(config.get("targeted", false)):
+		var offset := player.global_position - target_point
+		offset.y = 0.0
+		return offset.length() <= float(config.get("radius", 1.8))
+	var count := maxi(1, int(config.get("fan", 1)))
+	var spread := float(config.get("spread", 0.0))
+	var width := float(config.get("width", 0.55))
+	if sight_line() == false:
+		return false
+	for index in count:
+		var angle := (index - (count - 1) * 0.5) * spread
+		var fan_dir := direction.rotated(Vector3.UP, angle)
+		var offset := player.global_position - origin
+		offset.y = 0.0
+		var along := offset.dot(fan_dir)
+		if along < -0.1 or along > reach + 0.05:
+			continue
+		var lateral := absf(offset.x * fan_dir.z - offset.z * fan_dir.x)
+		if lateral <= width * 0.5:
+			return true
+	return false
+
+func _spawn_attack_projectiles(attack: Dictionary, config: Dictionary, reach: float) -> void:
+	if not is_instance_valid(player):
+		return
+	var parent_node := get_parent() as Node3D
+	if parent_node == null:
+		parent_node = self
+	var tint := Color(str(data.body.accent)) if data.body.has("accent") else Color(1.0, 0.72, 0.25)
+	var height := float(data.body.height)
+	var start := global_position + Vector3.UP * minf(height * 0.6, 2.2)
+	var travel := active_duration()
+	if bool(config.get("targeted", false)):
+		var target := Vector3(attack_target_point.x, attack_target_point.y + 0.1, attack_target_point.z)
+		var bolt := EnemyBolt.new()
+		bolt.from = start
+		bolt.to = target
+		bolt.travel = travel
+		bolt.arc_height = float(config.get("arc_height", 1.2))
+		bolt.tint = tint
+		parent_node.add_child(bolt)
+		return
+	var count := maxi(1, int(config.get("fan", 1)))
+	var spread := float(config.get("spread", 0.0))
+	for index in count:
+		var angle := (index - (count - 1) * 0.5) * spread
+		var fan_dir := attack_direction.rotated(Vector3.UP, angle)
+		var bolt := EnemyBolt.new()
+		bolt.from = start
+		bolt.to = global_position + fan_dir * reach + Vector3.UP * minf(height * 0.5, 1.8)
+		bolt.travel = travel
+		bolt.arc_height = float(config.get("arc_height", 0.2))
+		bolt.tint = tint
+		parent_node.add_child(bolt)
+
+func _weak_exposed_spec() -> String:
+	var spec: Variant = data.get("weak_point", {})
+	if spec is Dictionary:
+		var exposed_value: Variant = (spec as Dictionary).get("exposed", "always")
+		if exposed_value is bool:
+			return "always" if exposed_value else "never"
+		return str(exposed_value)
+	return "always"
+
+func _weak_point_exposed_now() -> bool:
+	var exposed := _weak_exposed_spec()
+	if exposed == "always":
+		return true
+	if exposed == "never":
+		return false
+	if exposed.begins_with("after:"):
+		var attack_name := exposed.substr(6)
+		return current_attack == attack_name and state in ["windup", "attack", "recover"]
+	if exposed.begins_with("phase:"):
+		return phase_number() >= int(exposed.substr(6))
+	return false
 
 func weak_point_multiplier(point: Vector3) -> float:
 	if point == Vector3.INF or not data.has("weak_point") or model == null:
@@ -460,24 +776,52 @@ func weak_point_multiplier(point: Vector3) -> float:
 	var weak := model.find_child("weak_point", true, false) as Node3D
 	if weak == null or not weak.is_visible_in_tree():
 		return 1.0
+	if not _weak_point_exposed_now():
+		return 1.0
 	var spec: Variant = data.weak_point
 	var multiplier := 1.0
 	if spec is Dictionary:
-		var exposed_value: Variant = spec.get("exposed", true)
-		if exposed_value is bool:
-			if not exposed_value:
-				return 1.0
-		elif exposed_value is String:
-			if exposed_value == "never":
-				return 1.0
-			if exposed_value != "always" and not weak_point_exposed:
-				return 1.0
-		multiplier = float(spec.get("multiplier", 1.0))
+		multiplier = float((spec as Dictionary).get("multiplier", 1.0))
 	elif spec is float or spec is int:
 		multiplier = float(spec)
 	if point.distance_to(weak.global_position) <= 0.45:
 		return multiplier
 	return 1.0
+
+func _resolve_fx_script() -> Script:
+	var names: Array[String] = []
+	var requested := str(data.get("death_fx", ""))
+	if not requested.is_empty():
+		names.append(requested)
+	var id_class := str(enemy_id).to_pascal_case().replace(" ", "") + "Fx"
+	if not id_class in names:
+		names.append(id_class)
+	if not requested.is_empty() and not requested.ends_with("Fx"):
+		var cap_class := requested.to_pascal_case().replace(" ", "") + "Fx"
+		if not cap_class in names:
+			names.append(cap_class)
+	for class_name_value in names:
+		var script := _find_script_class(class_name_value)
+		if script != null:
+			return script
+	return null
+
+func _fx_call(method_name_value: String, args: Array) -> Variant:
+	if fx_script == null:
+		return null
+	if not _script_has_method(fx_script, method_name_value):
+		return null
+	return fx_script.callv(method_name_value, args)
+
+func _refresh_weak_point_fx(force := false) -> void:
+	if fx_script == null:
+		return
+	var exposed := _weak_point_exposed_now()
+	if not force and exposed == weak_point_exposed and last_weak_glow_exposed == exposed:
+		return
+	weak_point_exposed = exposed
+	last_weak_glow_exposed = exposed
+	_fx_call("weak_point_glow", [model, exposed])
 
 func on_death_fx() -> void:
 	var requested := str(data.get("death_fx", ""))
@@ -532,11 +876,39 @@ func _invoke_death_fx(script: Script) -> void:
 	else:
 		script.call("death", get_parent(), Transform3D(Basis(), global_position), data)
 
-func take_hit(damage: float, from: Vector3, force := Vector3.ZERO, point := Vector3.INF) -> void:
+func _incoming_element() -> String:
+	if not is_instance_valid(player):
+		return ""
+	var holder := player.get_node_or_null("PlayerCombat")
+	if holder:
+		for key in ["element", "attack_element", "damage_element"]:
+			var value: Variant = holder.get(key)
+			if value != null and str(value) != "":
+				return str(value)
+	for key in ["element", "attack_element", "damage_element"]:
+		var value: Variant = player.get(key)
+		if value != null and str(value) != "":
+			return str(value)
+	return ""
+
+func take_hit(damage: float, from: Vector3, force := Vector3.ZERO, point: Variant = Vector3.INF, element := "") -> void:
 	if health <= 0 or damage <= 0:
 		return
-	if point != Vector3.INF:
-		damage *= weak_point_multiplier(point)
+	if point is String:
+		element = str(point)
+		point = Vector3.INF
+	if element == "":
+		element = _incoming_element()
+	if element != "" and element == str(data.get("weakness", "")):
+		damage *= 1.5
+	var weak_hit := false
+	var contact_point := global_position + Vector3.UP * minf(float(data.body.height), 1.8) * 0.55
+	if point is Vector3 and point != Vector3.INF:
+		contact_point = point as Vector3
+		var weak_multiplier := weak_point_multiplier(contact_point)
+		if weak_multiplier > 1.0:
+			weak_hit = true
+			damage *= weak_multiplier
 	since_hit = 0
 	if shield > 0:
 		var blocked := minf(shield, damage)
@@ -560,6 +932,11 @@ func take_hit(damage: float, from: Vector3, force := Vector3.ZERO, point := Vect
 		material.set_shader_parameter("hit_flash", 1.0)
 	damaged.emit(self, taken)
 	Game.sfx("enemy_hurt", global_position)
+	var spark_parent := get_parent() as Node3D
+	if spark_parent == null:
+		spark_parent = self
+	var spark_node: Variant = _fx_call("hit_spark", [spark_parent, contact_point, weak_hit])
+	last_hit_spark = spark_node as Node3D if spark_node is Node3D else null
 	if health <= 0:
 		transition("dead")
 		if elite_nameplate:
@@ -605,8 +982,8 @@ func animate(delta: float, distance: float) -> void:
 		var to_player := model.global_transform.basis.inverse() * (player.global_position - global_position)
 		if Vector2(to_player.x, to_player.z).length_squared() > 0.01:
 			head_yaw = clampf(atan2(-to_player.x, -to_player.z), -0.75, 0.75) * calm
-	var charge := clampf(state_time / maxf(float(data.windup), 0.1), 0, 1) if state == "windup" else 0.0
-	var swing := 1.0 - clampf(state_time / 0.25, 0, 1) if state == "attack" else 0.0
+	var charge := clampf(state_time / windup_duration(), 0, 1) if state == "windup" else 0.0
+	var swing := 1.0 - clampf(state_time / maxf(active_duration(), 0.15), 0, 1) if state == "attack" else 0.0
 	pose("torso", Vector3(-gait * 0.14 + charge * 0.25 - swing * 0.45 + reaction + breath * 0.012 * calm, s * gait * 0.08, 0))
 	pose("neck", Vector3(charge * 0.08 + breath * 0.008 * calm, head_yaw * 0.45, 0))
 	pose("head", Vector3(-charge * 0.25 - reaction * 0.5 + breath * 0.015 * calm, -s * gait * 0.06 + head_yaw, 0))

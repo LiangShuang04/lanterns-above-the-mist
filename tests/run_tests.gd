@@ -409,7 +409,7 @@ func combat_checks(player: CharacterBody3D) -> void:
 	var valid: bool = not player.invulnerable
 	var active_frames := 0
 	for i in 40:
-		await frames(1)
+		await physics_frame
 		if player.invulnerable:
 			active_frames += 1
 			valid = valid and player.dodge_clock >= 0.1 and player.dodge_clock < 0.4

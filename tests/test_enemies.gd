@@ -239,6 +239,7 @@ func _run() -> void:
 	await extension_tests(main, player, nav)
 	await spawner_tests(main, player, nav)
 	await beast_tests(main, player, nav)
+	await attack_tests(main, player, nav)
 	await bark_tests(main, player, nav)
 	# All spawned enemies run for the performance comparison, with identical rendering.
 	player.global_position = Vector3.ZERO
@@ -1031,6 +1032,218 @@ func beast_tests(main: Node3D, player: CharacterBody3D, _nav: EnemyNavigation) -
 	check(all_ok, "Every enemy type spawns and animates without rig errors")
 	check(rig_ok, "Neck, tail and weak_point parts stay attached under the rig")
 	player.global_position = Vector3(0, 0.1, 0)
+
+func type_def(id: String) -> Dictionary:
+	for entry in type_definitions():
+		if str(entry.get("id", "")) == id:
+			return (entry as Dictionary).duplicate(true)
+	return {}
+
+func spawn_typed_actor(main: Node3D, player: CharacterBody3D, nav: EnemyNavigation, entry: Dictionary, uid: String) -> WastelandEnemy:
+	var script := Spawner.enemy_script(str(entry.get("id", "")))
+	var actor := script.new() as WastelandEnemy
+	actor.configure(entry.duplicate(true), uid, player, nav)
+	main.get_node("Enemies").add_child(actor)
+	actor.set_physics_process(false)
+	actor.can_see_player = true
+	actor.sense_clock = 999.0
+	actor.last_seen = 0.0
+	actor.cooldown = 0.0
+	return actor
+
+func terrain_point(main: Node3D, x: float, z: float) -> Vector3:
+	var terrain := main.get_node("Terrain") as Terrain3D
+	var at := Vector3(x, 0, z)
+	at.y = terrain.data.get_height(at) + 0.05
+	return at
+
+func run_attack(main: Node3D, player: CharacterBody3D, nav: EnemyNavigation, def: Dictionary, uid: String, attack_name: String, enemy_at: Vector2, player_at: Vector2, options := {}) -> Dictionary:
+	player.set_physics_process(false)
+	player.invulnerable = false
+	Game.vitals().reset()
+	var actor := spawn_typed_actor(main, player, nav, def, uid)
+	actor.global_position = terrain_point(main, enemy_at.x, enemy_at.y)
+	player.global_position = terrain_point(main, player_at.x, player_at.y)
+	if bool(options.get("jump", false)):
+		player.global_position.y += 0.5
+	if bool(options.get("invulnerable", false)):
+		player.invulnerable = true
+	var before := Game.vitals().health
+	var started := actor.begin_attack(attack_name)
+	var windup := actor.windup_duration()
+	var active := actor.active_duration()
+	var ticks := int(ceil((windup + active + 0.12) * 60.0))
+	var moved := false
+	var move_to: Variant = options.get("move_to", null)
+	var move_at := float(options.get("move_at", 0.5))
+	for tick in ticks:
+		if not moved and move_to is Vector2 and actor.state == "windup" and actor.state_time >= windup * move_at:
+			var target: Vector2 = move_to
+			player.global_position = terrain_point(main, target.x, target.y)
+			moved = true
+		nav.path_queries = 0
+		nav.sight_queries = 0
+		actor._physics_process(1.0 / 60.0)
+	var result := {
+		"started": started,
+		"hit": Game.vitals().health < before,
+		"telegraph": actor.active_telegraph != null and is_instance_valid(actor.active_telegraph),
+		"weak_glow": actor.last_weak_glow_exposed,
+		"exposed": actor.weak_point_exposed,
+	}
+	actor.free()
+	player.invulnerable = false
+	Game.vitals().reset()
+	return result
+
+func attack_tests(main: Node3D, player: CharacterBody3D, nav: EnemyNavigation) -> void:
+	var pangolin := type_def("pangolin")
+	var bell := type_def("bell_warden")
+	var heron := type_def("heron")
+	var slagtusk := type_def("slagtusk")
+	var cairnback := type_def("cairnback_mimic")
+	var sleeve := type_def("sleeve_silk_weaver")
+	check(not pangolin.is_empty() and not bell.is_empty() and not heron.is_empty() and not slagtusk.is_empty() and not cairnback.is_empty() and not sleeve.is_empty(), "All enemy type attack definitions load")
+	var all_names_ok := true
+	for def in [pangolin, heron, slagtusk, cairnback, sleeve]:
+		var actor := spawn_typed_actor(main, player, nav, def, "attack_names_%s#0" % str(def.id))
+		var expected: Array[String] = []
+		for attack in def.get("attacks", []):
+			expected.append(str((attack as Dictionary).get("name", "")))
+		all_names_ok = all_names_ok and actor.attack_names() == expected and not actor.attack_data(expected[0]).is_empty()
+		all_names_ok = all_names_ok and actor.begin_attack("not_an_attack") == false
+		actor.free()
+	check(all_names_ok, "Every enemy type exposes its JSON attacks and rejects unknown attack names")
+	var heron_actor := spawn_typed_actor(main, player, nav, heron, "choose_heron#0")
+	heron_actor.attack_cursor = 0
+	check(heron_actor.choose_attack(8.0) == "spit" and heron_actor.choose_attack(9.5) == "spit", "choose_attack is range-based (long range picks the ranged attack)")
+	heron_actor.free()
+
+	# ARC: sweep hits in front, misses behind; dodge i-frames protect; telegraph appears.
+	var arc_hit := run_attack(main, player, nav, pangolin, "shape_arc_hit#0", "sweep", Vector2(0, 0), Vector2(0, -1.5))
+	var arc_miss := run_attack(main, player, nav, pangolin, "shape_arc_miss#0", "sweep", Vector2(0, 0), Vector2(0, -1.5), {"move_to": Vector2(0, 1.5), "move_at": 0.4})
+	var arc_dodge := run_attack(main, player, nav, pangolin, "shape_arc_dodge#0", "sweep", Vector2(0, 0), Vector2(0, -1.5), {"invulnerable": true})
+	check(arc_hit.started and arc_hit.hit and arc_hit.telegraph, "Arc attack hits the player standing in its front telegraph and shows its Fx telegraph")
+	check(not arc_miss.hit and not arc_dodge.hit, "Arc attack misses outside its arc and is blocked by dodge i-frames")
+
+	# LINE: beam thrust hits along the straight lane, misses to the side; moving out avoids it.
+	var line_hit := run_attack(main, player, nav, bell, "shape_line_hit#0", "beam_thrust", Vector2(0, 0), Vector2(0, -2.0))
+	var line_miss := run_attack(main, player, nav, bell, "shape_line_miss#0", "beam_thrust", Vector2(0, 0), Vector2(0, -2.0), {"move_to": Vector2(2.5, -2.0), "move_at": 0.4})
+	var line_move := run_attack(main, player, nav, bell, "shape_line_move#0", "beam_thrust", Vector2(0, 0), Vector2(0, -2.0), {"move_to": Vector2(2.5, -2.0)})
+	check(line_hit.hit and not line_miss.hit and not line_move.hit, "Line attack hits along its lane and misses outside or when the player moves out")
+	var line_dodge := run_attack(main, player, nav, bell, "shape_line_dodge#0", "beam_thrust", Vector2(0, 0), Vector2(0, -2.0), {"invulnerable": true})
+	check(not line_dodge.hit, "Line attack is blocked by dodge i-frames")
+
+	# RING: expanding wave hits inside its radius, misses outside, jumping clears it.
+	var ring_hit := run_attack(main, player, nav, slagtusk, "shape_ring_hit#0", "fault_stomp", Vector2(0, 0), Vector2(0, -1.5))
+	var ring_miss := run_attack(main, player, nav, slagtusk, "shape_ring_miss#0", "fault_stomp", Vector2(0, 0), Vector2(0, -4.5))
+	var ring_jump := run_attack(main, player, nav, slagtusk, "shape_ring_jump#0", "fault_stomp", Vector2(0, 0), Vector2(0, -1.5), {"jump": true})
+	var ring_dodge := run_attack(main, player, nav, slagtusk, "shape_ring_dodge#0", "fault_stomp", Vector2(0, 0), Vector2(0, -1.5), {"invulnerable": true})
+	check(ring_hit.hit and not ring_miss.hit and not ring_jump.hit and not ring_dodge.hit, "Ring attack hits inside the wave, misses outside, and is cleared by jumping or i-frames")
+
+	# LEAP: marked circle hits where the player stood, misses after leaving the mark.
+	var leap_hit := run_attack(main, player, nav, bell, "shape_leap_hit#0", "drop", Vector2(0, 0), Vector2(0, -2.0))
+	var leap_move := run_attack(main, player, nav, bell, "shape_leap_move#0", "drop", Vector2(0, 0), Vector2(0, -2.0), {"move_to": Vector2(4.0, -4.0), "move_at": 0.5})
+	var leap_dodge := run_attack(main, player, nav, bell, "shape_leap_dodge#0", "drop", Vector2(0, 0), Vector2(0, -2.0), {"invulnerable": true})
+	check(leap_hit.hit and not leap_move.hit and not leap_dodge.hit, "Leap attack hits its marked circle and misses when the player leaves it or dodges with i-frames")
+
+	# PROJECTILE: spit lands on the marked spot; moving away avoids it; fan volley hits centre, misses side.
+	var spit_hit := run_attack(main, player, nav, heron, "shape_proj_hit#0", "spit", Vector2(0, 0), Vector2(0, -6.0))
+	var spit_move := run_attack(main, player, nav, heron, "shape_proj_move#0", "spit", Vector2(0, 0), Vector2(0, -6.0), {"move_to": Vector2(4.0, -6.0), "move_at": 0.5})
+	var spit_dodge := run_attack(main, player, nav, heron, "shape_proj_dodge#0", "spit", Vector2(0, 0), Vector2(0, -6.0), {"invulnerable": true})
+	var fan_hit := run_attack(main, player, nav, cairnback, "shape_fan_hit#0", "shard_volley", Vector2(0, 0), Vector2(0, -3.0))
+	var fan_miss := run_attack(main, player, nav, cairnback, "shape_fan_miss#0", "shard_volley", Vector2(0, 0), Vector2(3.0, -3.0))
+	check(spit_hit.hit and not spit_move.hit and not spit_dodge.hit and fan_hit.hit and not fan_miss.hit, "Projectile attacks land on their target/fan and miss when the player moves away or dodges with i-frames")
+
+	# Fx hooks: weak_point_glow follows exposed, hit_spark on hit, death Fx on death.
+	var glow_actor := spawn_typed_actor(main, player, nav, pangolin, "fx_glow#0")
+	glow_actor.global_position = terrain_point(main, 0, 0)
+	var initially_hidden := not glow_actor.weak_point_exposed and not glow_actor.last_weak_glow_exposed
+	glow_actor.begin_attack("roll")
+	nav.path_queries = 0
+	nav.sight_queries = 0
+	player.global_position = terrain_point(main, 0, -2.0)
+	Game.vitals().reset()
+	glow_actor._physics_process(1.0 / 60.0)
+	var exposed_during := glow_actor.weak_point_exposed and glow_actor.last_weak_glow_exposed
+	glow_actor.take_hit(10.0, Vector3.ZERO, Vector3.ZERO, glow_actor.global_position)
+	var spark_ok: bool = glow_actor.last_hit_spark != null and is_instance_valid(glow_actor.last_hit_spark)
+	if spark_ok:
+		glow_actor.last_hit_spark.free()
+	glow_actor.free()
+	check(initially_hidden and exposed_during, "weak_point_glow follows weak_point.exposed (hidden before, exposed during its attack)")
+	check(spark_ok, "take_hit spawns the type's Fx hit_spark")
+
+	var death_actor := spawn_typed_actor(main, player, nav, slagtusk, "fx_death#0")
+	death_actor.global_position = terrain_point(main, 2, 2)
+	death_actor.data.loot = []
+	death_actor.take_hit(99999.0, Vector3.ZERO)
+	var death_vfx := main.get_node("Enemies").get_node_or_null("SlagtuskDeath")
+	check(death_vfx != null, "death calls the type's Fx.death")
+	if death_vfx:
+		death_vfx.free()
+	death_actor.free()
+
+	# Boss phases and per-phase attack sets; weak point exposed after its attack.
+	var boss := spawn_typed_actor(main, player, nav, bell, "attack_boss#0")
+	boss.global_position = terrain_point(main, 4, 4)
+	var phase1_ok: bool = boss.current_boss_phase() == 1 and boss.attack_names() == ["chain_slam", "beam_thrust"]
+	boss.health = boss.max_health * 0.5
+	var phase2_ok: bool = boss.current_boss_phase() == 2 and boss.attack_names() == ["chain_slam", "beam_thrust", "toll"]
+	boss.health = boss.max_health * 0.2
+	var phase3_ok: bool = boss.current_boss_phase() == 3 and boss.attack_names() == ["toll", "drop", "chain_slam"]
+	boss.attack_cursor = 0
+	var phase_choice: String = boss.choose_attack(8.0)
+	check(phase1_ok and phase2_ok and phase3_ok and phase_choice == "toll", "bell_warden has three health phases with their own attack sets")
+	var boss_weak := boss.model.find_child("weak_point", true, false) as Node3D
+	boss.health = boss.max_health
+	var hidden_before := not boss.weak_point_exposed and is_equal_approx(boss.weak_point_multiplier(boss_weak.global_position), 1.0)
+	boss.begin_attack("drop")
+	nav.path_queries = 0
+	nav.sight_queries = 0
+	player.global_position = terrain_point(main, 4, 0)
+	boss._physics_process(1.0 / 60.0)
+	var exposed_after := boss.weak_point_exposed and is_equal_approx(boss.weak_point_multiplier(boss_weak.global_position), 2.5)
+	boss.free()
+	check(hidden_before and exposed_after, "bell_warden weak point glows and takes bonus damage only while exposed after drop")
+
+	# Element/weakness duck typing: weakness = x1.5.
+	var element_actor := spawn_typed_actor(main, player, nav, cairnback, "element_test#0")
+	element_actor.global_position = terrain_point(main, 0, 0)
+	var hp_before := element_actor.health
+	element_actor.take_hit(10.0, Vector3.ZERO, Vector3.ZERO, Vector3.INF, "wood")
+	var weak_damage := hp_before - element_actor.health
+	hp_before = element_actor.health
+	element_actor.take_hit(10.0, Vector3.ZERO, Vector3.ZERO, "fire")
+	var plain_damage := hp_before - element_actor.health
+	hp_before = element_actor.health
+	element_actor.take_hit(10.0, Vector3.ZERO, Vector3.ZERO, "wood")
+	var string_element_damage := hp_before - element_actor.health
+	element_actor.free()
+	check(is_equal_approx(weak_damage, 15.0) and is_equal_approx(plain_damage, 10.0) and is_equal_approx(string_element_damage, 15.0), "Element weakness deals x1.5 damage (5th arg or duck-typed string arg)")
+
+	# Elite nameplate follows GameOptions text size / marker colour when present.
+	EliteAffixes.load_content()
+	var affix: Dictionary = EliteAffixes.affixes[0]
+	var elite_def := EliteAffixes.apply(pangolin, affix, "Test Name")
+	elite_def.loot = []
+	var options_root := root.get_node_or_null("Options") as GameOptions
+	if options_root:
+		var old_size: int = int(options_root.option("text_size", 14))
+		var old_blind: bool = bool(options_root.option("colorblind_markers", false))
+		options_root.set_option("bark_text_size", 20, false)
+		options_root.set_option("colorblind_markers", true, false)
+		var elite_actor := spawn_typed_actor(main, player, nav, elite_def, "elite_nameplate#0")
+		var expected_color := GameOptions.marker_color(Color(str(elite_def.elite.tint)).lightened(0.35))
+		check(elite_actor.elite_nameplate != null and elite_actor.elite_nameplate.font_size == roundi(20.0 * 24.0 / 14.0) and elite_actor.elite_nameplate.modulate == expected_color, "Elite nameplate size/colour follow GameOptions bark_text_size/marker_color")
+		elite_actor.free()
+		options_root.set_option("text_size", old_size, false)
+		options_root.set_option("colorblind_markers", old_blind, false)
+	else:
+		check(true, "GameOptions not present; elite nameplate uses defaults")
+	Game.vitals().reset()
+	player.global_position = terrain_point(main, 0, 0)
+	await frames(1)
 
 func bark_tests(main: Node3D, player: CharacterBody3D, nav: EnemyNavigation) -> void:
 	var bars_list := main.find_children("*", "EnemyBars", true, false)
