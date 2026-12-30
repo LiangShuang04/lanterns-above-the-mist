@@ -1,9 +1,11 @@
 # Browser RPG — Working Rules
 
 ## Roles
-- **Claude (lead):** plans, writes task specs, reviews, integrates and merges. Claude does not hand off judgment: every merge decision is Claude's.
-- **Codex (Astra):** builds self-contained features, delegated through the Codex plugin (`codex:rescue` / codex-rescue agent).
-- **opencode (content models):** generates game content only (items, enemies, dialogue, quests, names, flavor text). It never edits code.
+- **Command hub:** the Claude session in cmux surface:1000020000. It plans, starts teams, reviews READY work (full diff, every check, a windowed run) and merges it into `main`. Its persistent memory is `~/dev/rpg-hub` (AGENTS.md + memory/; the team format is memory/briefs/MANAGER_FORMAT.md).
+- **Teams:** one **Claude manager** per team, managing **SoCLaaS coding agents** (opencode, free) who write ALL the code and content. Managers write no code: they spec, search for existing solutions, review, send amendments until the work is production quality, then report READY to the hub. Managers may spawn SoCLaaS agents (`~/dev/rpg-hub/bin/soclaas_spawn.sh`); the hub may start more managers.
+- **Every agent** gets its own git worktree (with `graphify update .` run in it) and its own cmux pane, which is closed when it is done.
+- **Codex (Astra and others):** only sparingly, when the user's Codex limit allows; token-heavy work stays on SoCLaaS.
+- **Before anything is built:** search online for an existing library, addon or Godot built-in; before any content or design, search for existing ideas so ours is original.
 
 ## Generating game content with opencode
 Run from the repo with:
@@ -32,8 +34,9 @@ Every delegated task must state:
 - Commit and merge only after the user has seen the result when they have asked to.
 
 ## Game design
-- **Theme:** post-apocalyptic (ruins, wasteland, scavenging, mutants). All generated content must fit this tone.
-- **Combat:** real-time action in the world (hit and dodge, no separate battle screen). Free movement, not grid-stepped.
+- **Theme:** an original cultivation (xianxia) world: cultivators rise through realms by gathering spirit energy, refining pills and comprehending techniques; misty mountains, sects, spirit beasts. All generated content must fit this tone. (Post-apocalyptic and sci-fi were dropped on 2026-12-31.)
+- **Originality:** everything is original: no names, characters, factions, designs, lore, music or layouts from existing games, films or books. Web-check existing ideas first and make ours clearly different.
+- **Combat:** real-time action in the world (hit and dodge, no separate battle screen). Spells (techniques cast from spirit energy) are the main attacks, with sword arts as melee; no guns. Free movement, not grid-stepped.
 - **View:** 3D, third-person camera following behind the player.
 
 ## Stack

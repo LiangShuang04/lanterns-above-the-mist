@@ -90,4 +90,7 @@ journal={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,"physical_keycode":74)]
 }
-
+map={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":77)]
+}
