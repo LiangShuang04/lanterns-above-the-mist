@@ -22,6 +22,7 @@
       "choices": [
         {"text": "I'll find the lamps.", "do": [{"start_quest": "q_side_trader_lamps"}], "next": "lamps_accept"},
         {"text": "What's this about a letter at Eastwind Shrine?", "if": {"quest_not_started": "q_side_shrine_letter"}, "next": "offer_shrine"},
+        {"text": "Trade with the Shardscale Guild.", "do": [{"shop": "trader_an"}], "next": null},
         {"text": "Not today.", "next": null}
       ]
     },
@@ -31,6 +32,7 @@
         {"speaker": "npc", "text": "Two Tarnished Brass Lamps! Bring them here and I will make it worth the climb. Not too much, mind; I do have margins."}
       ],
       "choices": [
+        {"text": "Trade with the Shardscale Guild.", "do": [{"shop": "trader_an"}], "next": null},
         {"text": "I'll be back.", "next": null}
       ]
     },
@@ -41,6 +43,7 @@
       "choices": [
         {"text": "What about the shrine letter?", "if": {"quest_active": "q_side_shrine_letter"}, "next": "shrine_watch"},
         {"text": "About that letter at Eastwind Shrine?", "if": {"quest_not_started": "q_side_shrine_letter"}, "next": "offer_shrine"},
+        {"text": "Trade with the Shardscale Guild.", "do": [{"shop": "trader_an"}], "next": null},
         {"text": "Still looking.", "next": null}
       ]
     },
@@ -50,6 +53,7 @@
       ],
       "choices": [
         {"text": "About that letter at Eastwind Shrine?", "if": {"quest_not_started": "q_side_shrine_letter"}, "next": "offer_shrine"},
+        {"text": "Trade with the Shardscale Guild.", "do": [{"shop": "trader_an"}], "next": null},
         {"text": "Pleasure doing business.", "next": null}
       ]
     },
@@ -60,6 +64,7 @@
       ],
       "choices": [
         {"text": "I'll read it and go.", "do": [{"start_quest": "q_side_shrine_letter"}], "next": "shrine_accept"},
+        {"text": "Trade with the Shardscale Guild.", "do": [{"shop": "trader_an"}], "next": null},
         {"text": "Later.", "next": null}
       ]
     },
@@ -68,6 +73,7 @@
         {"speaker": "npc", "text": "Eastwind Shrine is out on the east terrace. Read the letter, visit the shrine, come back. Three steps, one price: your time."}
       ],
       "choices": [
+        {"text": "Trade with the Shardscale Guild.", "do": [{"shop": "trader_an"}], "next": null},
         {"text": "I'll go.", "next": null}
       ]
     },
@@ -77,6 +83,7 @@
       ],
       "choices": [
         {"text": "About the brass lamps?", "if": {"quest_not_started": "q_side_trader_lamps"}, "next": "offer_lamps"},
+        {"text": "Trade with the Shardscale Guild.", "do": [{"shop": "trader_an"}], "next": null},
         {"text": "On my way.", "next": null}
       ]
     },
@@ -85,6 +92,7 @@
         {"speaker": "npc", "text": "So the letter is read and the shrine has a visitor. Good. I priced that favour low; do not tell my aunt."}
       ],
       "choices": [
+        {"text": "Trade with the Shardscale Guild.", "do": [{"shop": "trader_an"}], "next": null},
         {"text": "I'll keep quiet.", "next": null}
       ]
     },
@@ -93,6 +101,7 @@
         {"speaker": "npc", "text": "Every stall in Shardgate Market owes me a favour, and I owe half of them one back. If you need work, ask; if you need gossip, that costs extra."}
       ],
       "choices": [
+        {"text": "Trade with the Shardscale Guild.", "do": [{"shop": "trader_an"}], "next": null},
         {"text": "I'll come back.", "next": null}
       ]
     }
