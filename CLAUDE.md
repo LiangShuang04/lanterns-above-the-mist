@@ -1,9 +1,10 @@
 # Browser RPG — Working Rules
 
 ## Roles
-- **Claude (lead):** plans, writes task specs, reviews, integrates and merges. Claude does not hand off judgment: every merge decision is Claude's.
-- **Codex (Astra):** builds self-contained features, delegated through the Codex plugin (`codex:rescue` / codex-rescue agent).
-- **opencode (content models):** generates game content only (items, enemies, dialogue, quests, names, flavor text). It never edits code.
+- **Astra (Codex), the command hub:** the user commands the project through it. It plans, writes task specs, dispatches workers, and makes every merge decision. Its persistent memory is `~/dev/rpg-hub` (AGENTS.md + memory/). It does not write game code; Codex tokens are scarce, so new coding goes to Claude workers.
+- **Claude workers:** build features, each in its own worktree and cmux pane. The **integrator** (the former lead session) reads the full diff, runs every check and the game in a window before any merge, does the merges, and runs and validates all SoCLaaS jobs. Workers take orders from the hub through `cmux agent message`.
+- **Codex builders (Astra #1-#3):** finish their current tasks; no new tasks unless the user asks.
+- **opencode / SoCLaaS (content models):** used as much as possible: game content (items, enemies, dialogue, quests, names, flavor text, data tables, design specs) and code drafts as text, which a Claude worker reviews, tests and applies. It never edits files itself.
 
 ## Generating game content with opencode
 Run from the repo with:
