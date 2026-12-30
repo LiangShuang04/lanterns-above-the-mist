@@ -19,19 +19,19 @@
       "priority": 3
     },
     "car": {
-      "label": "Wrecked Cart",
+      "label": "Ruined Cart",
       "glyph": "cart",
       "color": "#cfc4b0",
       "priority": 2
     },
     "barrels": {
-      "label": "Supply Cache",
+      "label": "Offering Jars",
       "glyph": "jar",
       "color": "#ffb347",
       "priority": 2
     },
     "track": {
-      "label": "Pilgrim Road",
+      "label": "Stair Path",
       "glyph": "road",
       "color": "#d8d2c0",
       "priority": 3
@@ -109,25 +109,25 @@
       "priority": 5
     }
   },
-  "legend_title": "Basin Legend",
-  "map_title": "Jadecloud Basin",
-  "fog_hint": "Veiled miasma. Even seasoned cultivators stray here.",
+  "legend_title": "Mistsea Legend",
+  "map_title": "The Mistsea Terraces",
+  "fog_hint": "Unexplored path. Few who wandered here came back.",
   "region_names": [
-    "Mistveil Ridge",
-    "Jadecloud Hollow",
-    "Spiritpine Slopes",
-    "Moonpetal Terrace",
-    "Silent Bell Mesa",
-    "Cloudroot Flats"
+    "Cloudrift Terrace",
+    "Bamboo Hush Hollow",
+    "Pine-Lantern Ridge",
+    "Bellwater Plateau",
+    "Cranesleep Basin",
+    "Frostreed Marsh"
   ],
   "map_notes": [
-    "The river spirits demand a copper coin at the ford.",
-    "Fox spirits nest under the ruined shrine.",
-    "Spiritwell here. The water hums at night.",
-    "Do not trust the lantern signals after dusk.",
-    "Cart graveyard picked clean. Mostly.",
-    "The herb caches glow at night. Avoid.",
-    "Found a pill furnace. Left it banked.",
-    "Whoever reads this: turn back."
+    "Pilgrims still leave spirit-stones along the old stone road.",
+    "A sealed scripture vault sleeps beneath this shrine.",
+    "Sweet spring water here. Let it settle before drinking.",
+    "Do not follow the spirit lights after dusk.",
+    "An abandoned offering cart, picked clean by wanderers.",
+    "Cinnabar jars buried here. Breathe lightly.",
+    "An old mortar still holds warmth. A pill furnace, perhaps.",
+    "Turn back, wanderer. The mist thickens beyond."
   ]
 }

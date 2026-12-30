@@ -2,6 +2,7 @@ extends CharacterBody3D
 ## Procedural rigid-part character. All targets are metres in world space.
 signal reached
 signal attack_landed(kind: String)
+signal cast_released(kind: String)
 var invulnerable := false
 var move_hold := 0.0
 var run_weight := 0.0
@@ -17,9 +18,21 @@ var stagger := 0.0
 const SPEED := 5.0
 const RUN_SPEED := 8.0
 const RUN_STANCE := 0.065
+const COYOTE_TIME := 0.12
+const INPUT_BUFFER := 0.15
+const RUN_LEAN := 0.227
+const LEAP_VELOCITY := 4.1
+const LEAP_FLOAT_TIME := 0.42
+const AIR_DASH_TIME := 0.22
+const AIR_DASH_SPEED := 13.0
+const GROUND_ACCEL := 320.0
+const GROUND_DECEL := 320.0
+const AIR_ACCEL := 18.0
+const TURN_RATE := 16.0
 const IK = preload("res://scripts/character/limb_ik.gd")
 const ActiveRagdoll = preload("res://scripts/character/active_ragdoll.gd")
 const Gait = preload("res://scripts/character/run_gait.gd")
+const MoveKit = preload("res://scripts/character/move_kit.gd")
 const RUN_ANKLE := 0.235
 const RUN_LIFT := 0.028
 @onready var model: Node3D = $Model
@@ -71,6 +84,25 @@ var mantle_forward := Vector3.FORWARD
 var mantle_approach := Vector3.ZERO
 var ragdoll: Node3D
 var ragdoll_time := 0.0
+var coyote_clock := 0.0
+var jump_buffer := 0.0
+var attack_buffer := ""
+var attack_buffer_clock := 0.0
+var dodge_buffer := Vector3.ZERO
+var dodge_buffer_clock := 0.0
+var air_leap_available := true
+var air_leap_clock := -1.0
+var leap_weight := 0.0
+var leap_float_clock := 0.0
+var air_dash_available := true
+var air_dashing := false
+var air_dash_clock := 0.0
+var cast_kind := ""
+var cast_clock := -1.0
+var cast_release := 0.0
+var cast_sent := false
+var meditating := false
+var meditate_weight := 0.0
 
 func _ready() -> void:
 	body = model.get_child(0)
@@ -111,6 +143,8 @@ func _set_state(next: String) -> void:
 	state = next
 	state_age = 0.0
 	changed_state = true
+	if next != "dodge":
+		invulnerable = false
 
 func _physics_process(delta: float) -> void:
 	time += delta
@@ -131,28 +165,58 @@ func _physics_process(delta: float) -> void:
 		_mantle(delta)
 		_animate(delta, 0.0)
 		return
-	if Input.is_action_just_pressed("jump") and is_on_floor() and not jump_pending and state not in ["attack", "dodge"]:
-		if not _try_mantle(direction if direction.length() > 0.1 else -model.global_basis.z):
-			jump_pending = true
-			anticipation = 0.13
+	if state == "meditate":
+		if input.length() > 0.1 or Input.is_action_just_pressed("jump") or Input.is_action_just_pressed("dodge"):
+			set_meditating(false)
+		else:
+			velocity = Vector3.ZERO
+			_meditate_ground(delta)
+			_animate(delta, 0.0)
+			return
+	if Input.is_action_just_pressed("jump"):
+		jump_buffer = INPUT_BUFFER
+		if state not in ["attack", "dodge", "cast", "climb", "ragdoll", "meditate"]:
+			if _can_ground_jump():
+				_start_ground_jump(direction)
+			elif state in ["jump", "fall"] and _can_air_leap():
+				_try_air_leap(direction)
+	if jump_buffer > 0.0 and not jump_pending and state not in ["attack", "dodge", "cast", "climb", "ragdoll", "meditate"] and _can_ground_jump():
+		_start_ground_jump(direction)
+	jump_buffer = maxf(0.0, jump_buffer - delta)
 	if state == "climb":
 		return
+	_update_buffers(delta)
 	if Input.is_action_just_pressed("dodge"):
 		dodge(direction if direction.length_squared() > 0.01 else -model.global_basis.z)
-	if state in ["attack", "dodge"]:
+	if state not in ["attack", "dodge", "cast", "climb", "ragdoll", "meditate"]:
+		if attack_buffer_clock > 0.0 and is_on_floor():
+			var queued_attack := attack_buffer
+			attack_buffer = ""
+			attack_buffer_clock = 0.0
+			play_attack(queued_attack)
+		elif dodge_buffer_clock > 0.0 and is_on_floor():
+			var queued_dodge := dodge_buffer
+			dodge_buffer = Vector3.ZERO
+			dodge_buffer_clock = 0.0
+			dodge(queued_dodge)
+	if state in ["attack", "dodge", "cast"]:
 		_combat_step(delta)
 		_animate(delta, 0.0)
 		return
 	move_hold = move_hold + delta if input.length() > 0.95 and not Input.is_action_pressed("sprint") else 0.0
 	run_weight = move_toward(run_weight, 1.0 if move_hold > 0.6 else 0.0, delta * 3.0)
 	stagger = move_toward(stagger, 0.0, delta)
-	landing_penalty = move_toward(landing_penalty, 0.0, delta)
+	landing_penalty = move_toward(landing_penalty, 0.0, delta * 3.0)
 	var desired_speed := lerpf(SPEED, RUN_SPEED, run_weight)
 	if stagger > 0.0:
 		desired_speed *= 0.25
 	var penalty := 0.55 if landing_penalty > 0.0 else 1.0
-	velocity.x = direction.x * desired_speed * penalty
-	velocity.z = direction.z * desired_speed * penalty
+	var target_velocity := Vector3(direction.x, 0.0, direction.z) * desired_speed * penalty
+	var response := GROUND_DECEL if target_velocity.length_squared() < 0.01 else GROUND_ACCEL
+	if not is_on_floor():
+		response = AIR_ACCEL
+	velocity.x = move_toward(velocity.x, target_velocity.x, response * delta)
+	velocity.z = move_toward(velocity.z, target_velocity.z, response * delta)
 	if jump_pending:
 		anticipation -= delta
 		velocity.x *= 0.3
@@ -160,14 +224,16 @@ func _physics_process(delta: float) -> void:
 		if anticipation <= 0.0:
 			jump_pending = false
 			velocity.y = 3.1
+			coyote_clock = 0.0
+			jump_buffer = 0.0
 			_set_state("jump")
 	elif not is_on_floor():
-		velocity.y -= gravity * delta * (0.42 if absf(velocity.y) < 0.4 else 1.0)
+		velocity.y -= gravity * delta * _air_gravity(delta)
 	else:
 		velocity.y = 0.0
 	var old_yaw := model.rotation.y
 	if direction.length_squared() > 0.0001:
-		model.rotation.y = lerp_angle(old_yaw, atan2(-direction.x, -direction.z), 1.0 - exp(-12.0 * delta))
+		model.rotation.y = lerp_angle(old_yaw, atan2(-direction.x, -direction.z), 1.0 - exp(-TURN_RATE * delta))
 	turn_rate = wrapf(model.rotation.y - old_yaw, -PI, PI) / delta
 	var before := global_position
 	var impact_speed := -velocity.y
@@ -178,19 +244,90 @@ func _physics_process(delta: float) -> void:
 	last_velocity = actual
 	var speed := Vector2(actual.x, actual.z).length()
 	if is_on_floor():
+		coyote_clock = COYOTE_TIME
+		air_leap_available = true
+		air_dash_available = true
+		if air_leap_clock >= 0.0:
+			air_leap_clock = -1.0
 		if not was_floor and impact_speed > 2.0:
-			landing_compression = clampf(impact_speed / 35.0, 0.04, 0.30)
-			landing_penalty = 0.55 if impact_speed > 8.0 else 0.0
+			landing_compression = clampf(impact_speed / 22.0, 0.04, 0.34)
+			landing_penalty = 0.55 if impact_speed > 8.5 else 0.0
 			_set_state("land")
 		fall_peak = global_position.y
 		if state != "land" or state_age > 0.26:
 			_set_state("idle" if speed < 0.1 else ("run" if speed > SPEED + 0.5 else "walk"))
 	else:
+		coyote_clock = maxf(0.0, coyote_clock - delta)
 		fall_peak = maxf(fall_peak, global_position.y)
 		_set_state("jump" if velocity.y > 0.0 else "fall")
 		if fall_peak - global_position.y > 4.0:
 			set_ragdoll(true)
 	_animate(delta, speed)
+
+func _update_buffers(delta: float) -> void:
+	if attack_buffer_clock > 0.0:
+		attack_buffer_clock -= delta
+		if attack_buffer_clock <= 0.0:
+			attack_buffer = ""
+	if dodge_buffer_clock > 0.0:
+		dodge_buffer_clock -= delta
+		if dodge_buffer_clock <= 0.0:
+			dodge_buffer = Vector3.ZERO
+
+func _can_ground_jump() -> bool:
+	return (is_on_floor() or coyote_clock > 0.0) and not jump_pending
+
+func _start_ground_jump(direction: Vector3) -> void:
+	if _try_mantle(direction if direction.length() > 0.1 else -model.global_basis.z):
+		jump_buffer = 0.0
+		return
+	jump_pending = true
+	anticipation = 0.13
+	coyote_clock = 0.0
+	jump_buffer = 0.0
+
+func _near_ground() -> bool:
+	var hit := _ground(global_position)
+	return not hit.is_empty() and global_position.y - hit.position.y < 0.35
+
+func _can_air_leap() -> bool:
+	if not air_leap_available or jump_pending:
+		return false
+	return not (velocity.y < 0.0 and _near_ground())
+
+func _try_air_leap(direction: Vector3) -> void:
+	air_leap_available = false
+	air_leap_clock = 0.0
+	leap_float_clock = LEAP_FLOAT_TIME
+	velocity.y = LEAP_VELOCITY
+	if direction.length_squared() > 0.01:
+		var target := direction * SPEED
+		velocity.x = lerpf(velocity.x, target.x, 0.5)
+		velocity.z = lerpf(velocity.z, target.z, 0.5)
+	_spend_qi(MoveKit.QI_LEAP)
+	Game.sfx("jump", global_position)
+	_set_state("jump")
+
+func _air_gravity(delta: float) -> float:
+	var scale := 0.42 if absf(velocity.y) < 0.4 else 1.0
+	if leap_float_clock > 0.0:
+		leap_float_clock = maxf(0.0, leap_float_clock - delta)
+		if velocity.y > -0.3:
+			scale = 0.5
+	return scale
+
+func _spend_qi(amount: float) -> void:
+	var v := Game.vitals()
+	if v != null and v.has_method("spend_qi"):
+		v.call("spend_qi", amount)
+
+func _meditate_ground(delta: float) -> void:
+	if is_on_floor():
+		coyote_clock = COYOTE_TIME
+		fall_peak = global_position.y
+	else:
+		velocity.y -= gravity * delta
+		move_and_slide()
 
 func _ray(from: Vector3, to: Vector3) -> Dictionary:
 	var query := PhysicsRayQueryParameters3D.create(from, to, 1, [get_rid()])
@@ -204,11 +341,13 @@ func _animate(delta: float, speed: float) -> void:
 		return
 	walk = move_toward(walk, clampf(speed / SPEED, 0.0, 1.0), delta * 5.0)
 	var run_blend := clampf((speed - SPEED) / (RUN_SPEED - SPEED), 0.0, 1.0)
+	meditate_weight = move_toward(meditate_weight, 1.0 if state == "meditate" else 0.0, delta * 6.0)
+	leap_weight = move_toward(leap_weight, 1.0 if air_leap_clock >= 0.0 else 0.0, delta * 7.0)
 	# Distance drives the clock; cadence increases with speed, stride grows for running.
 	var cycle_distance := lerpf(1.0, 5.6, run_blend)
 	phase = fmod(phase + speed * delta / cycle_distance * TAU, TAU)
 	var s := sin(phase)
-	landing_compression = move_toward(landing_compression, 0.0, delta * 0.9)
+	landing_compression = move_toward(landing_compression, 0.0, delta * 1.6)
 	var crouch := sin(clampf((0.13 - anticipation) / 0.13, 0.0, 1.0) * PI * 0.5) * 0.15 if jump_pending else 0.0
 	if state == "climb":
 		crouch = 0.16 * sin(clampf(state_age / 0.18, 0.0, 1.0) * PI * 0.5) * (1.0 - smoothstep(0.18, 0.5, state_age))
@@ -217,12 +356,15 @@ func _animate(delta: float, speed: float) -> void:
 		var reach_weight := smoothstep(0.0, 0.38, reach_u) * (1.0 - smoothstep(0.7, 1.0, reach_u))
 		crouch = maxf(crouch, clampf(global_position.y + 1.12 - reach_point.y, 0.0, 0.86) * reach_weight)
 	body.position.y = -0.035 - landing_compression - crouch - absf(s) * 0.018 * walk
+	body.rotation.x = 0.0
+	if meditate_weight > 0.001:
+		body.position.y -= float(MoveKit.meditate_pose(time).get("drop", 0.0)) * meditate_weight
 	if state == "climb":
 		# Keep the shoulders within reach of the lip while the capsule lifts over it.
 		var hang_drop := minf(0.0, ledge.y + 0.29 - (global_position.y + 1.44))
 		body.position.y += hang_drop * (1.0 - smoothstep(0.70, 1.08, state_age))
 	var local_accel := model.global_basis.inverse() * acceleration
-	var lean := clampf(local_accel.z * 0.006, -0.16, 0.16) - walk * lerpf(0.0, deg_to_rad(12.0), run_blend)
+	var lean := clampf(local_accel.z * 0.006, -0.16, 0.16) - walk * lerpf(0.0, RUN_LEAN, run_blend)
 	motion_lean = motion_lean.lerp(Vector3(lean, 0, clampf(-turn_rate * speed * 0.008, -0.22, 0.22)), 1.0 - exp(-8.0 * delta))
 	lean = motion_lean.x
 	var pull_twist := sin(state_age * 5.0) * 0.18 if state == "climb" else 0.0
@@ -241,8 +383,8 @@ func _animate(delta: float, speed: float) -> void:
 	var pelvis_yaw := s * 0.09 * walk
 	var torso_yaw := -s * 0.17 * walk
 	if run_blend > 0.0:
-		pelvis_yaw = lerpf(pelvis_yaw, -0.04 * s, run_blend)
-		torso_yaw = lerpf(torso_yaw, 0.10 * s, run_blend)
+		pelvis_yaw = lerpf(pelvis_yaw, -0.12 * s, run_blend)
+		torso_yaw = lerpf(torso_yaw, 0.18 * s, run_blend)
 	targets.pelvis = Vector3(0, pelvis_yaw + chain.x, 0)
 	targets.torso = Vector3(lean, torso_yaw + chain.y - chain.x, motion_lean.z)
 	targets.head = _spring("head", Vector3(-lean * lerpf(0.6, 1.0, run_blend), -(pelvis_yaw + torso_yaw) * lerpf(0.5, 1.0, run_blend) - chain.z * 0.5, 0), delta, 55.0)
@@ -264,6 +406,10 @@ func _animate(delta: float, speed: float) -> void:
 		targets.torso.x = -0.25 * sin(clampf((state_age - 0.18) / 0.9, 0, 1) * PI)
 		targets.thigh_l.x = -0.9
 		targets.shin_l.x = 1.4
+	if leap_weight > 0.001:
+		MoveKit.blend(targets, MoveKit.leap_pose(), leap_weight)
+	if meditate_weight > 0.001:
+		MoveKit.blend(targets, MoveKit.meditate_pose(time).get("pose", {}), meditate_weight)
 	_combat_pose(targets, delta)
 	for n in parts:
 		var p: Node3D = parts[n]
@@ -286,7 +432,7 @@ func _animate(delta: float, speed: float) -> void:
 	if recovering and state_age > 0.65:
 		recovering = false
 	changed_state = false
-	if is_on_floor() and state != "climb" and state != "ragdoll":
+	if is_on_floor() and state not in ["climb", "ragdoll", "meditate"]:
 		if run_blend > 0.05:
 			_run_pose(speed, run_blend)
 		else:
@@ -424,7 +570,7 @@ func reach_for(point: Vector3, duration: float = 0.6) -> void:
 	reach_start = parts["hand_r"].global_position
 
 func _reach(delta: float) -> void:
-	if reach_time < 0.0 or state in ["ragdoll", "climb"]:
+	if reach_time < 0.0 or state in ["ragdoll", "climb", "meditate"]:
 		return
 	reach_time += delta
 	var u := reach_time / reach_duration
@@ -491,6 +637,8 @@ func _mantle(_delta: float) -> void:
 
 ## External combat code can pass an impulse; hard impacts activate the joint rig.
 func apply_hit(impulse: Vector3) -> void:
+	if state == "meditate":
+		set_meditating(false)
 	if impulse.length() >= 8.0:
 		set_ragdoll(true)
 		if ragdoll:
@@ -504,10 +652,20 @@ func set_ragdoll(on: bool) -> void:
 	if on:
 		attack_clock = -1.0
 		dodge_clock = -1.0
+		cast_clock = -1.0
+		meditating = false
+		air_dashing = false
+		air_leap_clock = -1.0
+		leap_float_clock = 0.0
 		invulnerable = false
+		jump_pending = false
+		jump_buffer = 0.0
+		attack_buffer = ""
+		attack_buffer_clock = 0.0
+		dodge_buffer = Vector3.ZERO
+		dodge_buffer_clock = 0.0
 		_set_state("ragdoll")
 		ragdoll_time = 0.0
-		jump_pending = false
 		ragdoll = ActiveRagdoll.new()
 		get_parent().add_child(ragdoll)
 		ragdoll.build(parts, velocity, get_rid())
@@ -564,10 +722,18 @@ func _dress(root: Node) -> void:
 			mi.set_surface_override_material(i, d)
 
 ## Returns zero when busy; accepted attacks emit exactly once at the contact time.
+## A request made while busy is buffered for INPUT_BUFFER seconds.
 func play_attack(kind: String) -> float:
-	if kind not in ["light", "heavy"] or state in ["attack", "dodge", "climb", "ragdoll"] or not is_on_floor():
+	if kind not in ["light", "heavy"]:
+		return 0.0
+	if state in ["attack", "dodge", "cast"] and is_on_floor():
+		attack_buffer = kind
+		attack_buffer_clock = INPUT_BUFFER
+		return 0.0
+	if state in ["attack", "dodge", "climb", "ragdoll", "meditate"] or not is_on_floor():
 		return 0.0
 	jump_pending = false
+	cast_clock = -1.0
 	attack_kind = kind
 	attack_contact = 0.28 if kind == "light" else 0.52
 	attack_clock = 0.0
@@ -575,14 +741,85 @@ func play_attack(kind: String) -> float:
 	_set_state("attack")
 	return attack_contact
 
-func dodge(direction: Vector3) -> void:
-	if state in ["dodge", "climb", "ragdoll"] or not is_on_floor():
-		return
-	attack_clock = -1.0
-	dodge_vector = Vector3(direction.x, 0, direction.z).normalized()
-	if dodge_vector.length_squared() < 0.1:
-		dodge_vector = -model.global_basis.z
+## Casting: returns seconds until the release, emits cast_released once at that time.
+func play_cast(kind: String) -> float:
+	if not MoveKit.CAST_TIMES.has(kind) or state in ["attack", "dodge", "climb", "ragdoll", "cast", "meditate"]:
+		return 0.0
 	jump_pending = false
+	jump_buffer = 0.0
+	dodge_buffer = Vector3.ZERO
+	dodge_buffer_clock = 0.0
+	attack_buffer = ""
+	attack_buffer_clock = 0.0
+	attack_clock = -1.0
+	cast_kind = kind
+	cast_release = MoveKit.cast_time(kind)
+	cast_clock = 0.0
+	cast_sent = false
+	_set_state("cast")
+	return cast_release
+
+## Seated cross-legged cultivation pose with a slight hover and breathing.
+func set_meditating(on: bool) -> void:
+	if on:
+		if state in ["ragdoll", "climb"]:
+			return
+		meditating = true
+		jump_pending = false
+		jump_buffer = 0.0
+		attack_clock = -1.0
+		cast_clock = -1.0
+		dodge_clock = -1.0
+		air_dashing = false
+		invulnerable = false
+		attack_buffer = ""
+		attack_buffer_clock = 0.0
+		dodge_buffer = Vector3.ZERO
+		dodge_buffer_clock = 0.0
+		velocity = Vector3.ZERO
+		_set_state("meditate")
+	else:
+		meditating = false
+		if state == "meditate":
+			_set_state("idle")
+
+func dodge(direction: Vector3) -> void:
+	if state in ["climb", "ragdoll"]:
+		return
+	var dir := Vector3(direction.x, 0.0, direction.z)
+	if dir.length_squared() < 0.1:
+		dir = -model.global_basis.z
+	dir = dir.normalized()
+	if not is_on_floor():
+		if not air_dash_available or state == "dodge":
+			dodge_buffer = dir
+			dodge_buffer_clock = INPUT_BUFFER
+			return
+		air_dash_available = false
+		air_dashing = true
+		air_dash_clock = 0.0
+		attack_clock = -1.0
+		cast_clock = -1.0
+		jump_pending = false
+		jump_buffer = 0.0
+		dodge_vector = dir
+		dodge_clock = 0.0
+		invulnerable = false
+		velocity.y = maxf(velocity.y, 0.0) + 0.35
+		_spend_qi(MoveKit.QI_AIR_DASH)
+		Game.sfx("swing_light", global_position)
+		_set_state("dodge")
+		return
+	if state == "dodge":
+		dodge_buffer = dir
+		dodge_buffer_clock = INPUT_BUFFER
+		return
+	air_dashing = false
+	attack_clock = -1.0
+	cast_clock = -1.0
+	dodge_vector = dir
+	jump_pending = false
+	jump_buffer = 0.0
 	dodge_clock = 0.0
 	invulnerable = false
 	_set_state("dodge")
@@ -590,6 +827,8 @@ func dodge(direction: Vector3) -> void:
 func hit_react(from: Vector3, strength: float) -> void:
 	if invulnerable or strength <= 0.0:
 		return
+	if state == "meditate":
+		set_meditating(false)
 	var away := global_position - from
 	away.y = 0.0
 	if away.length_squared() < 0.01:
@@ -598,13 +837,30 @@ func hit_react(from: Vector3, strength: float) -> void:
 		apply_hit(away.normalized() * strength)
 		return
 	var local := model.global_basis.inverse() * away.normalized()
-	flinch = Vector3(local.z, 0, -local.x) * minf(strength * 0.065, 0.4)
+	flinch = Vector3(local.z, 0, -local.x) * minf(strength * 0.085, 0.55)
 	stagger = 0.45 if strength >= 4.0 else 0.0
-	if stagger > 0.0 and state == "attack":
+	if stagger > 0.0 and state in ["attack", "cast"]:
 		attack_clock = -1.0
+		cast_clock = -1.0
 		_set_state("idle")
 
 func _combat_step(delta: float) -> void:
+	if state == "cast":
+		velocity.x = move_toward(velocity.x, 0.0, GROUND_DECEL * delta)
+		velocity.z = move_toward(velocity.z, 0.0, GROUND_DECEL * delta)
+		velocity.y = -0.5 if is_on_floor() else velocity.y - gravity * delta
+		cast_clock += delta
+		if not cast_sent and cast_clock >= cast_release:
+			cast_sent = true
+			cast_released.emit(cast_kind)
+		if state != "cast":
+			return
+		if cast_clock >= cast_release + MoveKit.CAST_RECOVER:
+			cast_clock = -1.0
+			cast_kind = ""
+			_set_state("idle")
+		move_and_slide()
+		return
 	velocity.x = 0.0
 	velocity.z = 0.0
 	velocity.y = -0.5 if is_on_floor() else velocity.y - gravity * delta
@@ -618,6 +874,19 @@ func _combat_step(delta: float) -> void:
 		if attack_clock >= attack_contact + 0.36:
 			attack_clock = -1.0
 			_set_state("idle")
+	elif air_dashing:
+		dodge_clock += delta
+		air_dash_clock = dodge_clock
+		invulnerable = false
+		velocity.y = maxf(velocity.y - gravity * 0.3 * delta, -1.2)
+		var u := clampf(dodge_clock / AIR_DASH_TIME, 0.0, 1.0)
+		var burst := AIR_DASH_SPEED * (1.0 - u * u)
+		velocity.x = dodge_vector.x * burst
+		velocity.z = dodge_vector.z * burst
+		if dodge_clock >= AIR_DASH_TIME:
+			dodge_clock = -1.0
+			air_dashing = false
+			_set_state("jump" if velocity.y > 0.0 else "fall")
 	else:
 		dodge_clock += delta
 		invulnerable = dodge_clock >= 0.10 and dodge_clock < 0.40
@@ -633,6 +902,9 @@ func _combat_step(delta: float) -> void:
 func _combat_pose(targets: Dictionary, delta: float) -> void:
 	flinch = flinch.lerp(Vector3.ZERO, 1.0 - exp(-7.0 * delta))
 	targets.torso += flinch
+	targets.head += flinch * 0.55
+	targets.arm_l += flinch * 0.35
+	targets.arm_r += flinch * 0.35
 	if state == "attack":
 		# Proximal joints lead; distal joints arrive at the blow's contact time.
 		var names := ["pelvis", "torso", "arm_r", "fore_r"]
@@ -643,12 +915,35 @@ func _combat_pose(targets: Dictionary, delta: float) -> void:
 			var settle := 1.0 - smoothstep(attack_contact, attack_contact + 0.25, t)
 			var angle := (wind * -0.45 + swing * 1.3) * settle
 			targets[names[i]] += Vector3(-absf(angle) * 0.4 if i > 1 else 0.0, angle * (0.55 if i < 2 else 1.0), 0)
+	if state == "cast" and cast_clock >= 0.0:
+		var cp := MoveKit.cast_pose(cast_kind, cast_clock, cast_release)
+		var weight := smoothstep(0.0, 0.10, cast_clock) * (1.0 - smoothstep(cast_release + 0.05, cast_release + MoveKit.CAST_RECOVER * 0.8, cast_clock))
+		MoveKit.blend(targets, cp.get("pose", {}), weight)
+		body.position.y -= float(cp.get("crouch", 0.0)) * weight
 	if state == "dodge":
-		var weight := sin(clampf(dodge_clock / 0.55, 0, 1) * PI)
-		body.position.y -= weight * 0.18
-		targets.torso.x -= weight * 0.3
-		targets.arm_l.x -= weight * 0.7
-		targets.arm_r.x -= weight * 0.7
+		if air_dashing:
+			var u := clampf(dodge_clock / AIR_DASH_TIME, 0.0, 1.0)
+			var weight := sin(u * PI)
+			body.rotation.x = -0.55 * weight
+			body.position.y -= weight * 0.05
+			targets.torso.x -= weight * 0.15
+			targets.arm_l.x -= weight * 0.9
+			targets.arm_r.x -= weight * 0.9
+			targets.thigh_l.x -= weight * 0.35
+			targets.thigh_r.x -= weight * 0.25
+			targets.shin_l.x -= weight * 0.4
+			targets.shin_r.x -= weight * 0.3
+			targets.scarf.x += weight * 0.55
+		else:
+			var weight := sin(clampf(dodge_clock / 0.55, 0, 1) * PI)
+			body.position.y -= weight * 0.18
+			body.rotation.x = -weight * 0.85
+			targets.torso.x -= weight * 0.35
+			targets.arm_l.x -= weight * 0.7
+			targets.arm_r.x -= weight * 0.7
+			targets.thigh_l.x += weight * 0.55
+			targets.shin_l.x -= weight * 0.75
+			targets.scarf.x += weight * 0.4
 
 func _run_hip_height(f_global: float) -> float:
 	for offset in [0.0, 0.5]:
@@ -712,14 +1007,14 @@ func set_off_hand_target(node: Node3D) -> void:
 	off_hand_target = node
 
 func _hold_weapon(delta: float) -> void:
-	var active := is_instance_valid(off_hand_target) and state not in ["climb", "ragdoll", "dodge"] and reach_time < 0.0
+	var active := is_instance_valid(off_hand_target) and state not in ["climb", "ragdoll", "dodge", "cast", "meditate"] and reach_time < 0.0
 	off_hand_weight = move_toward(off_hand_weight, 1.0 if active else 0.0, delta * 8.0)
-	if off_hand_weight <= 0.0 or state in ["climb", "ragdoll", "dodge"]:
+	if off_hand_weight <= 0.0 or state in ["climb", "ragdoll", "dodge", "cast", "meditate"]:
 		return
 	# Bring the right arm into a carrying pose before resolving the target, which
 	# may be parented to a weapon on that very hand.
 	var carry := global_position + model.global_basis * Vector3(0.22, 1.20, -0.28)
-	if state != "attack":
+	if state not in ["attack", "cast", "meditate"]:
 		_arm_ik("r", parts.hand_r.global_position.lerp(carry, off_hand_weight))
 	if active:
 		off_hand_pose = off_hand_target.global_transform

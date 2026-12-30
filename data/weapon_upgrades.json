@@ -1,8 +1,8 @@
 [
   {
     "id": "u_barbed_wire_binding",
-    "name": "Barbed Wire Binding",
-    "description": "Twisted wire wrapped around the weapon tears flesh on every swing.",
+    "name": "Thorn-vine Binding",
+    "description": "Twisted spirit-thorn wrapped around the weapon tears flesh on every swing.",
     "applies_to": "any",
     "cost": [
       {
@@ -21,13 +21,13 @@
       "knockback": 0.5
     },
     "special": "bleed",
-    "visual": "barbed wire coiled around grip and head",
+    "visual": "thorn-vine coiled around grip and head",
     "max_per_weapon": 1
   },
   {
     "id": "u_serrated_saw_edge",
-    "name": "Serrated Saw Edge",
-    "description": "Scrap saw teeth welded to the blade leave ragged, bleeding wounds.",
+    "name": "Serrated Iron Edge",
+    "description": "Jagged spirit-iron teeth bound to the blade leave ragged, bleeding wounds.",
     "applies_to": "blade",
     "cost": [
       {
@@ -46,13 +46,13 @@
       "knockback": 0.5
     },
     "special": "bleed",
-    "visual": "saw teeth welded along the cutting edge",
+    "visual": "iron teeth bound along the cutting edge",
     "max_per_weapon": 1
   },
   {
     "id": "u_riveted_scrap_plating",
-    "name": "Riveted Scrap Plating",
-    "description": "Bolt-on scrap plates add heft and make every hit stagger.",
+    "name": "Riveted Stone Plating",
+    "description": "Bolt-on stone plates add heft and make every hit stagger.",
     "applies_to": "any",
     "cost": [
       {
@@ -76,8 +76,8 @@
   },
   {
     "id": "u_torch_fuel_reservoir",
-    "name": "Torch Fuel Reservoir",
-    "description": "A taped coffee tin feeds the flame, setting enemies alight on hit.",
+    "name": "Ember-oil Reservoir",
+    "description": "A sealed tin feeds the ember-wick, setting enemies alight on hit.",
     "applies_to": "torch",
     "cost": [
       {
@@ -100,13 +100,13 @@
       "knockback": 0.5
     },
     "special": "burn",
-    "visual": "coffee tin fuel tank strapped to the shaft",
+    "visual": "oil tin fuel tank strapped to the shaft",
     "max_per_weapon": 1
   },
   {
     "id": "u_hooked_pry_bar",
-    "name": "Hooked Pry Bar",
-    "description": "A bent crowbar lashed across the head catches and flips targets.",
+    "name": "Hooked Iron Bar",
+    "description": "A bent iron lever lashed across the head catches and flips targets.",
     "applies_to": "heavy",
     "cost": [
       {
@@ -125,13 +125,13 @@
       "knockback": 2
     },
     "special": "stagger",
-    "visual": "crowbar hooked across the striking head",
+    "visual": "lever bar hooked across the striking head",
     "max_per_weapon": 1
   },
   {
     "id": "u_radio_shock_core",
-    "name": "Radio Shock Core",
-    "description": "An exposed radio coil discharges a jolt through the weapon on impact.",
+    "name": "Resonance Shock Core",
+    "description": "An exposed resonance bowl coil discharges a jolt through the weapon on impact.",
     "applies_to": "blunt",
     "cost": [
       {
@@ -154,13 +154,13 @@
       "knockback": 1
     },
     "special": "shock",
-    "visual": "exposed radio coil wired to the head",
+    "visual": "exposed resonance coil wired to the head",
     "max_per_weapon": 1
   },
   {
     "id": "u_glass_shard_point",
-    "name": "Glass Shard Point",
-    "description": "Taped bottle glass forms a wicked point that punches through armor.",
+    "name": "Mistglass Point",
+    "description": "Bound mistglass forms a wicked point that punches through armor.",
     "applies_to": "spear",
     "cost": [
       {
@@ -179,13 +179,13 @@
       "knockback": 0.5
     },
     "special": "pierce",
-    "visual": "glass shards taped into a sharp point",
+    "visual": "mistglass shards bound into a sharp point",
     "max_per_weapon": 1
   },
   {
     "id": "u_counterweight_caps",
-    "name": "Counterweight Caps",
-    "description": "Candlestick weights and bottle caps balance the swing for crushing blows.",
+    "name": "Counterweight Shards",
+    "description": "Brass weights and spirit shards balance the swing for crushing blows.",
     "applies_to": "heavy",
     "cost": [
       {
@@ -204,13 +204,13 @@
       "knockback": 2.5
     },
     "special": "stagger",
-    "visual": "candlestick weights and bottle caps on the pommel",
+    "visual": "brass weights and spirit shards on the pommel",
     "max_per_weapon": 1
   },
   {
     "id": "u_quick_taped_grip",
-    "name": "Quick Taped Grip",
-    "description": "Cloth wrap and duct tape speed up recovery between swings.",
+    "name": "Quick Resin Grip",
+    "description": "Cloth wrap and spirit-resin speed up recovery between swings.",
     "applies_to": "any",
     "cost": [
       {
@@ -229,13 +229,13 @@
       "knockback": 0
     },
     "special": "none",
-    "visual": "cloth grip wrapped in crisscrossed duct tape",
+    "visual": "cloth grip wrapped in crisscrossed resin band",
     "max_per_weapon": 1
   },
   {
     "id": "u_glass_sliver_edge",
-    "name": "Glass Sliver Edge",
-    "description": "Glass slivers lashed to the blade make quick cuts that bleed.",
+    "name": "Mistglass Edge",
+    "description": "Mistglass slivers lashed to the blade make quick cuts that bleed.",
     "applies_to": "knife",
     "cost": [
       {
@@ -258,13 +258,13 @@
       "knockback": 0.5
     },
     "special": "bleed",
-    "visual": "glass slivers lashed along the blade",
+    "visual": "mistglass slivers lashed along the blade",
     "max_per_weapon": 1
   },
   {
     "id": "u_pipe_reach_extension",
-    "name": "Pipe Reach Extension",
-    "description": "A scavenged pipe extension lengthens the shaft for safer thrusts.",
+    "name": "Bronze Reach Extension",
+    "description": "A bound bronze extension lengthens the shaft for safer thrusts.",
     "applies_to": "spear",
     "cost": [
       {
@@ -287,13 +287,13 @@
       "knockback": 0.5
     },
     "special": "pierce",
-    "visual": "pipe extension lashed to the shaft",
+    "visual": "bronze extension lashed to the shaft",
     "max_per_weapon": 1
   },
   {
     "id": "u_sweeping_crowbar_guard",
-    "name": "Sweeping Crowbar Guard",
-    "description": "A tire-strip and crowbar guard widens each swing into a sweeping arc.",
+    "name": "Sweeping Lever Guard",
+    "description": "A resin-strip and iron-lever guard widens each swing into a sweeping arc.",
     "applies_to": "blade",
     "cost": [
       {
@@ -316,7 +316,7 @@
       "knockback": 2
     },
     "special": "sweep",
-    "visual": "crooked crowbar guard bolted across the hilt",
+    "visual": "crooked lever guard bolted across the hilt",
     "max_per_weapon": 1
   }
 ]

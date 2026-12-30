@@ -252,7 +252,7 @@ func refresh() -> void:
 		note.close()
 	craft.refresh()
 	header.text = "Pack    %.1f / %.0f kg" % [inv.weight(), Game.Pack.MAX_WEIGHT]
-	vitals.text = "Health %d    Water %d    Food %d    Rads %d" % [Game.vitals().health, Game.vitals().water, Game.vitals().food, Game.vitals().radiation]
+	vitals.text = "Health %d    Water %d    Food %d    Fog %d" % [Game.vitals().health, Game.vitals().water, Game.vitals().food, Game.vitals().radiation]
 	var worn_marked := {}
 	for i in Game.Pack.SLOTS:
 		var b := grid.get_child(i) as Button
@@ -287,7 +287,7 @@ func refresh() -> void:
 	var item := Game.items().get_item(inv.slots[selected].id)
 	title.text = item.name
 	title.modulate = RARITY.get(item.rarity, Color.WHITE)
-	body.text = "%s · %s · %d caps · %.2f kg\n%s\n%s" % [item.category, item.rarity, item.value, item.weight, _stats(item), item.description]
+	body.text = "%s · %s · %d spirit shards · %.2f kg\n%s\n%s" % [item.category, item.rarity, item.value, item.weight, _stats(item), item.description]
 	use_button.disabled = item.category != "consumable"
 	read_button.disabled = not item.get("readable", false)
 	var gear: bool = item.category in ["weapon", "armor"]
@@ -300,14 +300,15 @@ static func _stats(item: Dictionary) -> String:
 	for k in item.stats:
 		if float(item.stats[k]) != 0.0:
 			var v := float(item.stats[k])
-			stats.append("%s %s" % [k, str(roundi(v)) if is_equal_approx(v, roundf(v)) else str(v)])
+			var label: String = "fog" if k == "radiation" else str(k)
+			stats.append("%s %s" % [label, str(roundi(v)) if is_equal_approx(v, roundf(v)) else str(v)])
 	return "  ".join(stats)
 
 static func tooltip_for(item: Dictionary, count: int) -> String:
 	var n: String = item.name if count <= 1 else "%s  ×%d" % [item.name, count]
 	if item.get("readable", false):
 		n += "   (readable)"
-	return "%s\n%s · %s · %.2f kg · %d caps\n%s" % [n, item.category, item.rarity, float(item.weight) * count, item.value, _stats(item)]
+	return "%s\n%s · %s · %.2f kg · %d spirit shards\n%s" % [n, item.category, item.rarity, float(item.weight) * count, item.value, _stats(item)]
 
 static var _swatches := {}
 

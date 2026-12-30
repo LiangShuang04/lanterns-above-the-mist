@@ -108,15 +108,13 @@ func _run() -> void:
 	var sites_mapped := true
 	var sites_expected := {}
 	if landmarks is Dictionary and site_map is Dictionary:
-		for s in landmarks.get("sites", []):
-			var old_nm := str(s.get("name", ""))
-			if site_map.has(old_nm):
-				sites_expected[str(site_map[old_nm])] = true
+		for k in site_map:
+			sites_expected[str(site_map[k])] = true
 	var site_marks: Array = data.places.filter(func(m): return m.type == "site")
 	for m in site_marks:
 		if site_map.has(str(m.label)) or not sites_expected.has(str(m.label)):
 			sites_mapped = false
-	check(site_marks.size() == 6 and sites_mapped and sites_expected.size() == 6, "every site name on the map goes through name_map.json sites (%s)" % str(site_marks.map(func(m): return m.label)))
+	check(site_marks.size() == 6 and sites_mapped and sites_expected.size() == 6, "every site name on the map is a name_map.json site target (%s)" % str(site_marks.map(func(m): return m.label)))
 	var ruins_mapped := true
 	if landmarks is Dictionary and landmarks.get("ruins") is Dictionary:
 		for i in data.ruins.size():
