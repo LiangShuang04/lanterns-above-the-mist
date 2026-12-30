@@ -19,9 +19,9 @@
     "start_note": null,
     "steps": [
       {
-        "count": 6,
+        "count": 4,
         "target": "rust_hound",
-        "text": "Put down Mistgaunt Hounds on the paths (6)",
+        "text": "Put down Mistgaunt Hounds on the paths (4)",
         "type": "kill"
       }
     ],
@@ -48,9 +48,9 @@
     "start_note": "note_foremans_safety_notice",
     "steps": [
       {
-        "count": 8,
+        "count": 2,
         "target": "cinder_ghoul",
-        "text": "Put Ember Husks to rest (8)",
+        "text": "Put Ember Husks to rest (2)",
         "type": "kill"
       }
     ],
@@ -58,7 +58,7 @@
     "title": "Husks on the Stair"
   },
   {
-    "complete_text": "Three scarecrows lie in pieces. The crows return, and so do the caravans, cautiously.",
+    "complete_text": "The scarecrow lies in pieces. The crows return, and so do the caravans, cautiously.",
     "giver": "radio",
     "id": "q_scarecrow_season",
     "reward": {
@@ -77,13 +77,13 @@
     "start_note": null,
     "steps": [
       {
-        "count": 3,
+        "count": 1,
         "target": "rail_scarecrow",
-        "text": "Tear down the Cliff Scarecrows (3)",
+        "text": "Tear down the Cliff Scarecrow (1)",
         "type": "kill"
       }
     ],
-    "summary": "The Cliff Scarecrows have started flinging stone spines at anything that moves. The voice on the bowl wants the worst posts cleared before the next herb caravan climbs.",
+    "summary": "The Cliff Scarecrow has started flinging stone spines at anything that moves. The voice on the bowl wants it cleared before the next herb caravan climbs.",
     "title": "Scarecrow Season"
   },
   {
@@ -135,9 +135,9 @@
     "start_note": null,
     "steps": [
       {
-        "count": 5,
+        "count": 3,
         "target": "rust_filtered_rainwater",
-        "text": "Collect Mist-filtered Springwater (5)",
+        "text": "Collect Mist-filtered Springwater (3)",
         "type": "collect"
       }
     ],
@@ -222,9 +222,9 @@
     "start_note": "note_last_will_and_canteen",
     "steps": [
       {
-        "count": 3,
+        "count": 1,
         "target": "amber_glow_tea",
-        "text": "Find Emberleaf Tea (3)",
+        "text": "Find Emberleaf Tea (1)",
         "type": "collect"
       }
     ],
@@ -653,9 +653,9 @@
         "type": "kill"
       },
       {
-        "count": 2,
+        "count": 1,
         "target": "rail_scarecrow",
-        "text": "Tear down the Cliff Scarecrows (2)",
+        "text": "Tear down the Cliff Scarecrow (1)",
         "type": "kill"
       },
       {
@@ -665,7 +665,7 @@
         "type": "visit"
       }
     ],
-    "summary": "To reach the Lantern Stair you must cross the Old Weirs and Eastwind Shrine, where the Hall's Pillar Sentinels and Cliff Scarecrows still keep a vigil no one relieved.",
+    "summary": "To reach the Lantern Stair you must cross the Old Weirs and Eastwind Shrine, where the Hall's Pillar Sentinels and a Cliff Scarecrow still keep a vigil no one relieved.",
     "title": "The Old Weirs"
   },
   {
