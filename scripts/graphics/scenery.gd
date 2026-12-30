@@ -1,24 +1,36 @@
 class_name Scenery
 extends Node3D
-## The mountain biome around the play area: bamboo groves, distant karst peaks (with a few
-## floating ones), mossy boulders, ferns, grass and a spirit spring. Everything is built
-## procedurally from fixed seeds (same world every run), batched into multimeshes per 16 m
-## cell with visibility ranges, and nothing inside the play area ever sits inside a ruin
-## rect, on the old track, in the start view corridor or round the spring.
+## The mountain biome around the play area: bamboo groves, distant karst cliffs (with a few
+## floating mountains), mossy boulders, ferns, grass and a spirit spring sunk in a rock basin.
+## Everything is built from fixed seeds (same world every run), batched into multimeshes per
+## 24 m cell with visibility ranges and LODs, and nothing inside the play area ever sits inside
+## a ruin rect, on the old track, in the start view corridor, round the spring or on the cars.
+## Scanned Poly Haven models (rock_moss_set_01, fern_02, grass_medium_01) are used when
+## present with procedural fallbacks when they are missing.
 ##
 ## Frozen-team interface: static build(world, terrain, rects) -> Node3D (child "Scenery").
 
 const SEED := 7100
 const ROCK_TEX := "res://assets/polyhaven/textures/rocky_terrain_02/rocky_terrain_02_diff_1k.jpg"
 const MOSS_TEX := "res://assets/polyhaven/textures/dry_ground_rocks/dry_ground_rocks_diff_1k.jpg"
-const SPRING_RADIUS := 2.6
+const SPRING_RADIUS := 2.4
 const PLAY_LIMIT := 55.0
 const GROVE_MIN_DIST := 18.0
 const VIEW_CORRIDOR_HALF := 9.0
+const SCAN_PATHS := ["res://assets/polyhaven/models/%s/%s_lite.gltf", "res://assets/polyhaven/models/%s/%s_1k.gltf"]
 
 var spring_position := Vector3.ZERO
+var spring_water_mat: ShaderMaterial = null
+var spring_light: OmniLight3D = null
+var spring_mote_mat: StandardMaterial3D = null
 var _floaters: Array = []  # [node, base_y, phase, amp, speed]
 var _clock := 0.0
+var _night := -1.0
+
+static var _scan_cache := {}
+static var _rock_variants := []
+static var _fern_variants := []
+static var _grass_variants := []
 
 static func build(world: Node3D, terrain: Terrain3D, rects: Array[Rect2]) -> Node3D:
 	var old := world.get_node_or_null("Scenery")
@@ -42,6 +54,20 @@ func _process(delta: float) -> void:
 		var node: Node3D = f[0]
 		if is_instance_valid(node):
 			node.position.y = float(f[1]) + sin(_clock * float(f[4]) + float(f[2])) * float(f[3])
+	var night := 0.0
+	var parent := get_parent()
+	if parent:
+		var dn := parent.get_node_or_null("DayNight")
+		if dn and dn.has_method("_night_factor"):
+			night = clampf(float(dn.call("_night_factor")), 0.0, 1.0)
+	if absf(night - _night) > 0.01:
+		_night = night
+		if spring_water_mat:
+			spring_water_mat.set_shader_parameter("night", night)
+		if spring_light:
+			spring_light.light_energy = lerpf(0.25, 2.6, night)
+		if spring_mote_mat:
+			spring_mote_mat.albedo_color = Color(lerpf(0.55, 0.9, night), 1.0, lerpf(0.8, 0.95, night), 0.9)
 
 # ------------------------------------------------------------------ helpers
 
@@ -54,8 +80,18 @@ static func _clear_of_ruins(p: Vector2, rects: Array[Rect2], margin: float) -> b
 			return false
 	return true
 
+## Keep off the cars and barrel clusters Dressing placed (Dressing.spots holds their x, z).
+static func _clear_of_spots(p: Vector2, radius: float) -> bool:
+	for key in ["car", "barrels"]:
+		var gap: float = radius + (3.4 if key == "car" else 2.2)
+		for s in Dressing.spots.get(key, []):
+			var sp: Vector2 = s
+			if p.distance_to(sp) < gap:
+				return false
+	return true
+
 ## Play-area scatter rule: inside the walls, away from the start, the old track, the ruins,
-## the spring and (optionally) the corridor the opening camera looks down.
+## the spring, the cars and (optionally) the corridor the opening camera looks down.
 static func _open_ground(p: Vector2, rects: Array[Rect2], radius: float, spring: Vector3, start_dist: float, track_gap: float, ruin_gap: float, corridor: bool) -> bool:
 	if absf(p.x) > PLAY_LIMIT or absf(p.y) > PLAY_LIMIT:
 		return false
@@ -64,6 +100,8 @@ static func _open_ground(p: Vector2, rects: Array[Rect2], radius: float, spring:
 	if absf(p.y - Dressing.track_z(p.x)) < Dressing.TRACK_HALF + track_gap + radius:
 		return false
 	if not _clear_of_ruins(p, rects, ruin_gap + radius):
+		return false
+	if not _clear_of_spots(p, radius):
 		return false
 	if spring != Vector3.ZERO and p.distance_to(Vector2(spring.x, spring.z)) < SPRING_RADIUS + 1.2 + radius:
 		return false
@@ -104,25 +142,38 @@ static func _foliage_material(sway: float, flutter: float, backlight_tint: Color
 	m.set_shader_parameter("backlight_amount", backlight)
 	return m
 
+static func _textured_foliage_material(source: Material, sway: float, flutter: float, backlight_tint: Color, backlight: float) -> ShaderMaterial:
+	var m := _foliage_material(sway, flutter, backlight_tint, backlight)
+	m.set_shader_parameter("use_texture", 1.0)
+	m.set_shader_parameter("alpha_cut", 0.45)
+	if source is StandardMaterial3D:
+		var sm := source as StandardMaterial3D
+		if sm.albedo_texture:
+			m.set_shader_parameter("albedo_tex", sm.albedo_texture)
+		if sm.normal_texture:
+			m.set_shader_parameter("normal_tex", sm.normal_texture)
+	return m
+
 static func _boulder_material() -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_texture = _stone_texture()
 	m.uv1_triplanar = true
 	m.uv1_scale = Vector3(0.55, 0.55, 0.55)
 	m.vertex_color_use_as_albedo = true
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	m.roughness = 0.95
 	m.metallic_specular = 0.3
 	return m
 
-## Batches copies of a few meshes into one MultiMesh per 16 m cell (one draw call per cell,
+## Batches copies of a few meshes into one MultiMesh per 24 m cell (one draw call per cell,
 ## frustum culling per cell, instance colours and custom data for the foliage wind shader).
 class Batch:
 	const CELL := 24.0
 	var groups := {}
 
-	func add(key: String, xf: Transform3D, color: Color, custom: Color) -> void:
+	func add(key: String, xf: Transform3D, color: Color, custom: Color, local := Transform3D.IDENTITY) -> void:
 		if not groups.has(key):
-			groups[key] = {"xf": [], "color": [], "custom": []}
+			groups[key] = {"local": local, "xf": [], "color": [], "custom": []}
 		var g: Dictionary = groups[key]
 		g.xf.append(xf)
 		g.color.append(color)
@@ -144,14 +195,16 @@ class Batch:
 			mm.use_custom_data = true
 			mm.mesh = mesh
 			mm.instance_count = g.xf.size()
+			var local: Transform3D = g.local
 			for i in g.xf.size():
-				mm.set_instance_transform(i, g.xf[i])
+				mm.set_instance_transform(i, (g.xf[i] as Transform3D) * local)
 				mm.set_instance_color(i, g.color[i])
 				mm.set_instance_custom_data(i, g.custom[i])
 			var mmi := MultiMeshInstance3D.new()
 			mmi.name = "%s_%s_%d_%d" % [prefix, parts[0], cx, cz]
 			mmi.multimesh = mm
-			mmi.material_override = material
+			if material != null:
+				mmi.material_override = material
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			mmi.visibility_range_end = range_end
 			mmi.visibility_range_end_margin = margin
@@ -160,6 +213,128 @@ class Batch:
 			total += g.xf.size()
 		return total
 
+# ------------------------------------------------------------------ scanned models
+
+static func _scan_raw(slug: String) -> Array:
+	if _scan_cache.has(slug):
+		return _scan_cache[slug]
+	var out := []
+	for p in SCAN_PATHS:
+		var path: String = p % [slug, slug]
+		if ResourceLoader.exists(path):
+			var scene: PackedScene = load(path)
+			if scene:
+				var root: Node3D = scene.instantiate() as Node3D
+				for m in root.find_children("*", "MeshInstance3D", true, false):
+					var x := Transform3D.IDENTITY
+					var node: Node = m
+					while node != root:
+						x = (node as Node3D).transform * x
+						node = node.get_parent()
+					var mesh: Mesh = (m as MeshInstance3D).mesh
+					if mesh:
+						out.append({"mesh": mesh, "local": x})
+				root.free()
+			break
+	_scan_cache[slug] = out
+	return out
+
+static func _surface_arrays(mesh: Mesh, s: int) -> Array:
+	var arr := mesh.surface_get_arrays(s)
+	if arr[Mesh.ARRAY_INDEX] == null or arr[Mesh.ARRAY_NORMAL] == null or arr[Mesh.ARRAY_TANGENT] == null:
+		var st := SurfaceTool.new()
+		st.create_from(mesh, s)
+		st.index()
+		if arr[Mesh.ARRAY_NORMAL] == null:
+			st.generate_normals()
+		if arr[Mesh.ARRAY_TANGENT] == null:
+			st.generate_tangents()
+		arr = st.commit_to_arrays()
+	return arr
+
+static func _mesh_with_lods(mesh: Mesh, materials: Array) -> ArrayMesh:
+	var im := ImporterMesh.new()
+	for s in mesh.get_surface_count():
+		var arrays := _surface_arrays(mesh, s)
+		var mat: Material = materials[s] if s < materials.size() else mesh.surface_get_material(s)
+		im.add_surface(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, mat)
+	im.generate_lods(25.0, 60.0, [])
+	return im.get_mesh()
+
+static func _tinted_material(mat: Material) -> Material:
+	if mat is StandardMaterial3D:
+		var m: StandardMaterial3D = (mat as StandardMaterial3D).duplicate()
+		m.vertex_color_use_as_albedo = true
+		return m
+	return mat
+
+## Centred transform: bottom of the scan at y=0, footprint centre at x=z=0.
+static func _centred(local: Transform3D, mesh: Mesh) -> Array:
+	var aabb: AABB = local * mesh.get_aabb()
+	var centre := aabb.get_center()
+	var local_c := Transform3D(Basis(), Vector3(-centre.x, -aabb.position.y, -centre.z)) * local
+	var aabb_c := AABB(Vector3(-aabb.size.x * 0.5, 0.0, -aabb.size.z * 0.5), aabb.size)
+	return [local_c, aabb_c]
+
+static func _rock_scan_variants(slug: String) -> Array:
+	if slug == "rock_moss_set_01" and not _rock_variants.is_empty():
+		return _rock_variants
+	var out := []
+	for raw in _scan_raw(slug):
+		var mesh: Mesh = raw["mesh"]
+		var local: Transform3D = raw["local"]
+		if mesh.get_surface_count() == 0:
+			continue
+		var c := _centred(local, mesh)
+		var mats := []
+		for s in mesh.get_surface_count():
+			mats.append(_tinted_material(mesh.surface_get_material(s)))
+		var lod := _mesh_with_lods(mesh, mats)
+		var aabb: AABB = c[1]
+		var max_d := maxf(aabb.size.x, aabb.size.z)
+		if max_d < 0.05:
+			continue
+		out.append({"mesh": lod, "local": c[0], "size": aabb.size, "diameter": max_d, "tris": _mesh_tris(lod)})
+	if slug == "rock_moss_set_01":
+		_rock_variants = out
+	return out
+
+static func _mesh_tris(mesh: Mesh) -> int:
+	var n := 0
+	for s in mesh.get_surface_count():
+		var arr := mesh.surface_get_arrays(s)
+		var idx: Variant = arr[Mesh.ARRAY_INDEX]
+		if idx != null:
+			n += (idx as PackedInt32Array).size() / 3
+		else:
+			n += (arr[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() / 3
+	return n
+
+## Scanned fern / grass variants: foliage wind shader with the scan's textures, LODs.
+static func _foliage_scan_variants(slug: String, cache: Array, sway: float, flutter: float, backlight_tint: Color, backlight: float, pick: Array, max_tris: int) -> Array:
+	if not cache.is_empty():
+		return cache
+	var raw := _scan_raw(slug)
+	var all := []
+	for ri in raw.size():
+		if not pick.is_empty() and not pick.has(ri):
+			continue
+		var mesh: Mesh = raw[ri]["mesh"]
+		var local: Transform3D = raw[ri]["local"]
+		if mesh.get_surface_count() == 0:
+			continue
+		var mats := []
+		for s in mesh.get_surface_count():
+			mats.append(_textured_foliage_material(mesh.surface_get_material(s), sway, flutter, backlight_tint, backlight))
+		var lod := _mesh_with_lods(mesh, mats)
+		if max_tris > 0 and _mesh_tris(lod) > max_tris:
+			continue
+		var c := _centred(local, mesh)
+		var aabb: AABB = c[1]
+		all.append({"mesh": lod, "local": c[0], "size": aabb.size, "diameter": maxf(aabb.size.x, aabb.size.z), "height": maxf(aabb.size.y, 0.05)})
+	cache.assign(all)
+	return cache
+
 # ------------------------------------------------------------------ spirit spring
 
 func _build_spring(terrain: Terrain3D, rects: Array[Rect2]) -> Vector3:
@@ -167,31 +342,54 @@ func _build_spring(terrain: Terrain3D, rects: Array[Rect2]) -> Vector3:
 	rng.seed = SEED + 1
 	var best := Vector2(26.0, 10.0)
 	var best_flat := INF
-	var best_h := 0.0
-	for attempt in 500:
-		var p := Vector2(rng.randf_range(-46.0, 46.0), rng.randf_range(-46.0, 46.0))
-		if p.length() < 20.0:
-			continue
-		if absf(p.y - Dressing.track_z(p.x)) < Dressing.TRACK_HALF + SPRING_RADIUS + 2.0:
-			continue
-		if not _clear_of_ruins(p, rects, SPRING_RADIUS + 4.0):
-			continue
-		if absf(p.x) < VIEW_CORRIDOR_HALF + 2.0 and p.y < 4.0:
-			continue
-		var hmin := INF
-		var hmax := -INF
-		for s in 17:
-			var a := TAU * float(s) / 16.0
-			var rr := 3.0 if s > 0 else 0.0
-			var h := terrain.data.get_height(Vector3(p.x + cos(a) * rr, 0.0, p.y + sin(a) * rr))
-			hmin = minf(hmin, h)
-			hmax = maxf(hmax, h)
-		var flat := hmax - hmin
-		if flat < best_flat:
-			best_flat = flat
-			best = p
-			best_h = hmax
-	var water_y := best_h + 0.04
+	var best_rim := 0.0
+	if terrain.has_meta("scenery_spring"):
+		var saved: Array = terrain.get_meta("scenery_spring")
+		best = Vector2(saved[0], saved[1])
+		best_rim = float(saved[2])
+	else:
+		for attempt in 500:
+			var p := Vector2(rng.randf_range(-46.0, 46.0), rng.randf_range(-46.0, 46.0))
+			if p.length() < 20.0:
+				continue
+			if absf(p.y - Dressing.track_z(p.x)) < Dressing.TRACK_HALF + SPRING_RADIUS + 2.5:
+				continue
+			if not _clear_of_ruins(p, rects, SPRING_RADIUS + 4.0):
+				continue
+			if not _clear_of_spots(p, SPRING_RADIUS + 3.0):
+				continue
+			if absf(p.x) < VIEW_CORRIDOR_HALF + 2.0 and p.y < 4.0:
+				continue
+			var hmin := INF
+			var hmax := -INF
+			for s in 24:
+				var a := TAU * float(s) / 24.0
+				var rr := 4.6
+				var h := terrain.data.get_height(Vector3(p.x + cos(a) * rr, 0.0, p.y + sin(a) * rr))
+				hmin = minf(hmin, h)
+				hmax = maxf(hmax, h)
+			var flat := hmax - hmin
+			if flat < best_flat:
+				best_flat = flat
+				best = p
+				best_rim = hmin
+		# dig a basin: the pool floor sits below the lowest surrounding ground, the bank rises
+		# back to the original terrain over a short rocky slope between 2.2 and 3.4 m
+		var basin_water := best_rim - 0.22
+		for x in range(floori(best.x - 4.2), ceili(best.x + 4.2) + 1):
+			for z in range(floori(best.y - 4.2), ceili(best.y + 4.2) + 1):
+				var d := Vector2(x, z).distance_to(best)
+				if d > 4.0:
+					continue
+				var p3 := Vector3(x, 0.0, z)
+				var h_orig := terrain.data.get_height(p3)
+				var floor_y := basin_water - 0.14 - 0.48 * maxf(0.0, 1.0 - smoothstep(1.2, 2.6, d))
+				var cut := lerpf(floor_y, h_orig, smoothstep(2.2, 3.4, d))
+				if cut < h_orig - 0.002:
+					terrain.data.set_height(p3, cut)
+		terrain.data.update_maps()
+		terrain.set_meta("scenery_spring", [best.x, best.y, best_rim])
+	var water_y := best_rim - 0.22
 	spring_position = Vector3(best.x, water_y, best.y)
 
 	var spring := Node3D.new()
@@ -203,88 +401,151 @@ func _build_spring(terrain: Terrain3D, rects: Array[Rect2]) -> Vector3:
 	plane.size = Vector2(SPRING_RADIUS * 2.0, SPRING_RADIUS * 2.0)
 	var wmat := ShaderMaterial.new()
 	wmat.shader = load("res://shaders/spring_water.gdshader")
+	wmat.set_shader_parameter("centre", Vector2(spring_position.x, spring_position.z))
+	wmat.set_shader_parameter("night", 0.0)
 	plane.material = wmat
+	spring_water_mat = wmat
 	var water := MeshInstance3D.new()
 	water.name = "Water"
 	water.mesh = plane
 	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	spring.add_child(water)
 
-	# mossy stone rim round the pool, in two variants, no collision
-	var rock_meshes := {}
-	var rock_sizes := [0.46, 0.34]
-	for v in rock_sizes.size():
-		rock_meshes[str(v)] = _rock_mesh(SEED + 30 + v, float(rock_sizes[v]), 0.55)
+	# pebble bed under the water (always above the dug terrain, below the water surface)
+	var bed := MeshInstance3D.new()
+	bed.name = "Bed"
+	bed.mesh = _pool_bed_mesh(SEED + 33, SPRING_RADIUS + 0.05)
+	bed.material_override = _boulder_material()
+	bed.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	spring.add_child(bed)
+
+	# rim of real mossy rocks, half sunk, ringed round the basin
+	var rocks := _rock_scan_variants("rock_moss_set_01")
 	var rim := Node3D.new()
 	rim.name = "Rim"
 	spring.add_child(rim)
 	var rb := Batch.new()
 	var rng_rim := RandomNumberGenerator.new()
 	rng_rim.seed = SEED + 5
-	for i in 18:
-		var a := TAU * float(i) / 18.0 + rng_rim.randf_range(-0.08, 0.08)
-		var rr := rng_rim.randf_range(SPRING_RADIUS + 0.05, SPRING_RADIUS + 0.38)
-		var wp := Vector2(best.x + cos(a) * rr, best.y + sin(a) * rr)
-		var gy := terrain.data.get_height(Vector3(wp.x, 0.0, wp.y))
-		var sc := rng_rim.randf_range(0.75, 1.35)
-		var xf := Transform3D(Basis.from_euler(Vector3(rng_rim.randf_range(-0.2, 0.2), rng_rim.randf() * TAU, rng_rim.randf_range(-0.2, 0.2))).scaled(Vector3.ONE * sc), Vector3(wp.x, gy - water_y + 0.02, wp.y))
-		var v := rng_rim.randi() % rock_sizes.size()
-		rb.add("%d|%d|%d" % [v, floori(wp.x / Batch.CELL), floori(wp.y / Batch.CELL)], xf, Color(1, 1, 1), Color(0, 0, 0, 1))
-	rb.build(rim, "Rim", rock_meshes, _boulder_material(), 70.0, true)
-
-	# rising jade motes
+	var rock_meshes := {}
+	if not rocks.is_empty():
+		var pick := []
+		for wanted in [2, 0, 1, 3]:
+			if wanted < rocks.size():
+				pick.append(wanted)
+		for vi in pick:
+			rock_meshes[str(vi)] = rocks[vi]["mesh"]
+		for i in 12:
+			var a := TAU * float(i) / 12.0 + rng_rim.randf_range(-0.1, 0.1)
+			var rr := rng_rim.randf_range(SPRING_RADIUS + 0.05, SPRING_RADIUS + 0.55)
+			var wp := Vector2(best.x + cos(a) * rr, best.y + sin(a) * rr)
+			var gy := terrain.data.get_height(Vector3(wp.x, 0.0, wp.y))
+			var vi: int = pick[rng_rim.randi() % pick.size()]
+			var rock: Dictionary = rocks[vi]
+			var sc: float = rng_rim.randf_range(0.55, 0.95) * 2.1 / maxf(rock["diameter"], 0.1)
+			var h: float = rock["size"].y
+			var ink := rng_rim.randf_range(0.2, 0.35)
+			var yaw := rng_rim.randf() * TAU
+			var xf := Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(sc, sc, sc)), Vector3(wp.x, gy - water_y - ink * h * sc, wp.y))
+			rb.add("%d|%d|%d" % [vi, floori(wp.x / Batch.CELL), floori(wp.y / Batch.CELL)], xf, Color(0.95, 0.98, 0.94), Color(0, 0, 0, 1), rock["local"])
+		rb.build(rim, "Rim", rock_meshes, null, 75.0, true)
+	# ferns tucked round the rocks are placed by _build_ferns; motes + glow here
 	var motes := GPUParticles3D.new()
 	motes.name = "Motes"
-	motes.amount = 56
-	motes.lifetime = 6.0
-	motes.preprocess = 6.0
+	motes.amount = 90
+	motes.lifetime = 7.0
+	motes.preprocess = 7.0
 	motes.local_coords = false
-	motes.visibility_aabb = AABB(Vector3(-3.5, -0.5, -3.5), Vector3(7.0, 9.0, 7.0))
-	motes.visibility_range_end = 85.0
+	motes.visibility_aabb = AABB(Vector3(-3.6, -0.5, -3.6), Vector3(7.2, 10.0, 7.2))
+	motes.visibility_range_end = 90.0
 	var pm := ParticleProcessMaterial.new()
 	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
 	pm.emission_ring_axis = Vector3.UP
-	pm.emission_ring_radius = SPRING_RADIUS * 0.75
+	pm.emission_ring_radius = SPRING_RADIUS * 0.72
 	pm.emission_ring_inner_radius = 0.15
-	pm.emission_ring_height = 0.1
+	pm.emission_ring_height = 0.12
 	pm.direction = Vector3(0.05, 1.0, 0.03)
-	pm.spread = 18.0
-	pm.initial_velocity_min = 0.15
-	pm.initial_velocity_max = 0.55
-	pm.gravity = Vector3(0.0, 0.12, 0.0)
+	pm.spread = 16.0
+	pm.initial_velocity_min = 0.18
+	pm.initial_velocity_max = 0.62
+	pm.gravity = Vector3(0.0, 0.10, 0.0)
 	pm.turbulence_enabled = true
-	pm.turbulence_noise_strength = 0.5
+	pm.turbulence_noise_strength = 0.55
 	pm.turbulence_noise_scale = 2.5
-	pm.scale_min = 0.5
-	pm.scale_max = 1.6
-	pm.color = Color(0.65, 1.0, 0.85, 1.0)
+	pm.scale_min = 0.55
+	pm.scale_max = 1.8
+	pm.color = Color(0.62, 1.0, 0.86, 1.0)
 	var alpha := Curve.new()
 	alpha.add_point(Vector2(0.0, 0.0))
-	alpha.add_point(Vector2(0.2, 1.0))
-	alpha.add_point(Vector2(0.75, 1.0))
+	alpha.add_point(Vector2(0.18, 1.0))
+	alpha.add_point(Vector2(0.78, 1.0))
 	alpha.add_point(Vector2(1.0, 0.0))
 	var at := CurveTexture.new()
 	at.curve = alpha
 	pm.alpha_curve = at
 	motes.process_material = pm
 	var quad := QuadMesh.new()
-	quad.size = Vector2(0.075, 0.075)
+	quad.size = Vector2(0.10, 0.10)
 	var mm := StandardMaterial3D.new()
 	mm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	mm.vertex_color_use_as_albedo = true
-	mm.albedo_color = Color(0.65, 1.0, 0.85, 0.9)
+	mm.albedo_color = Color(0.55, 1.0, 0.80, 0.9)
 	mm.albedo_texture = Dressing._soft_dot()
 	mm.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
-	mm.distance_fade_min_distance = 1.0
-	mm.distance_fade_max_distance = 4.0
+	mm.distance_fade_min_distance = 1.2
+	mm.distance_fade_max_distance = 5.0
 	quad.material = mm
 	motes.draw_pass_1 = quad
-	motes.position = Vector3(0.0, 0.06, 0.0)
+	motes.position = Vector3(0.0, 0.08, 0.0)
 	spring.add_child(motes)
+	spring_mote_mat = mm
+	var light := OmniLight3D.new()
+	light.name = "Glow"
+	light.light_color = Color(0.45, 1.0, 0.78)
+	light.light_energy = 0.25
+	light.omni_range = 8.5
+	light.omni_attenuation = 1.7
+	light.shadow_enabled = false
+	light.position = Vector3(0.0, 0.7, 0.0)
+	spring.add_child(light)
+	spring_light = light
 	return spring_position
+
+static func _pool_bed_mesh(seed_value: int, radius: float) -> ArrayMesh:
+	var noise := FastNoiseLite.new()
+	noise.seed = seed_value
+	noise.frequency = 0.9
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rings := 4
+	var segs := 18
+	var prev := []
+	for j in rings + 1:
+		var f := float(j) / float(rings)
+		var row := []
+		for i in segs + 1:
+			var a := TAU * float(i % segs) / float(segs)
+			var rr := radius * f
+			var n := noise.get_noise_2d(cos(a) * rr * 1.3, sin(a) * rr * 1.3) * 0.5 + 0.5
+			var y := -0.50 + 0.20 * f * f + (n - 0.5) * 0.07
+			var stone := Color(0.20, 0.22, 0.19).lerp(Color(0.32, 0.34, 0.28), n)
+			var mossy := Color(0.12, 0.22, 0.14).lerp(Color(0.22, 0.34, 0.18), n)
+			var col := stone.lerp(mossy, clampf(n * 0.9, 0.0, 1.0))
+			row.append([Vector3(cos(a) * rr, y, sin(a) * rr), col, Vector3.UP])
+		if j > 0:
+			for i in segs:
+				for q in [prev[i], row[i], row[i + 1], prev[i], row[i + 1], prev[i + 1]]:
+					st.set_color(q[1])
+					st.set_normal((q[2] as Vector3).normalized())
+					st.set_uv(Vector2(0.5, 0.5))
+					st.set_uv2(Vector2(0.0, 0.0))
+					st.add_vertex(q[0])
+		prev = row
+	st.index()
+	return st.commit()
 
 # ------------------------------------------------------------------ bamboo
 
@@ -352,7 +613,6 @@ static func _bamboo_mesh(seed_value: int, height: float, lean: Vector2) -> Mesh:
 				st.set_uv(Vector2(0.5, 0.5))
 				st.set_uv2(Vector2(0.0, 0.0))
 				st.add_vertex(q[0])
-	# branches with leaf sprays on the upper half
 	for j in range(2, rings.size(), 2):
 		var node: Array = rings[j]
 		var ny: float = node[0]
@@ -403,7 +663,7 @@ func _build_groves(terrain: Terrain3D, rects: Array[Rect2], spring: Vector3) -> 
 	var centers: Array[Vector2] = []
 	var target_clusters := 16
 	var clusters := 0
-	for attempt in 1200:
+	for attempt in 1400:
 		if clusters >= target_clusters:
 			break
 		var p := Vector2(rng.randf_range(-52.0, 52.0), rng.randf_range(-52.0, 52.0))
@@ -451,7 +711,9 @@ func _build_groves(terrain: Terrain3D, rects: Array[Rect2], spring: Vector3) -> 
 
 # ------------------------------------------------------------------ rocks
 
-static func _rock_mesh(seed_value: int, radius: float, flatten_bottom: float) -> ArrayMesh:
+## Procedural fallback rock (closed, lit with explicit outward normals; the material disables
+## culling so a wrong winding can never show as black shards).
+static func _fallback_rock_mesh(seed_value: int, radius: float, flatten_bottom: float) -> ArrayMesh:
 	var noise := FastNoiseLite.new()
 	noise.seed = seed_value
 	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
@@ -477,7 +739,7 @@ static func _rock_mesh(seed_value: int, radius: float, flatten_bottom: float) ->
 			var m := smoothstep(0.22, 0.72, up)
 			var stone := Color(0.56 + (n - 0.5) * 0.12, 0.54 + (n - 0.5) * 0.10, 0.49 + (n - 0.5) * 0.08)
 			var moss := Color(0.30 + (n - 0.5) * 0.10, 0.46 + (n - 0.5) * 0.12, 0.20 + (n - 0.5) * 0.06)
-			row.append([p, stone.lerp(moss, m)])
+			row.append([p, stone.lerp(moss, m), dir])
 		grid.append(row)
 	for j in lat_n:
 		for i in lon_n:
@@ -485,13 +747,13 @@ static func _rock_mesh(seed_value: int, radius: float, flatten_bottom: float) ->
 			var b: Array = grid[j][i + 1]
 			var c: Array = grid[j + 1][i + 1]
 			var d: Array = grid[j + 1][i]
-			for q in [a, c, b, a, d, c]:
+			for q in [a, b, c, a, c, d]:
 				st.set_color(q[1])
+				st.set_normal(q[2])
 				st.set_uv(Vector2(0.5, 0.5))
 				st.set_uv2(Vector2(0.0, 0.0))
 				st.add_vertex(q[0])
 	st.index()
-	st.generate_normals()
 	return st.commit()
 
 func _build_boulders(terrain: Terrain3D, rects: Array[Rect2], spring: Vector3) -> void:
@@ -501,119 +763,127 @@ func _build_boulders(terrain: Terrain3D, rects: Array[Rect2], spring: Vector3) -
 	var rng := RandomNumberGenerator.new()
 	rng.seed = SEED + 3
 	var meshes := {}
-	var radii := [0.72, 0.5, 0.36]
-	for v in radii.size():
-		meshes[str(v)] = _rock_mesh(SEED + 40 + v, float(radii[v]), 0.5)
+	var variants: Array = []
+	var scanned := _rock_scan_variants("rock_moss_set_01")
+	if not scanned.is_empty():
+		for vi in scanned.size():
+			var rock: Dictionary = scanned[vi]
+			if _mesh_tris(rock["mesh"]) > 14000:
+				continue
+			variants.append(rock)
+			meshes[str(variants.size() - 1)] = rock["mesh"]
+	if variants.is_empty():
+		for v in 3:
+			var m := _fallback_rock_mesh(SEED + 40 + v, [0.72, 0.5, 0.36][v], 0.5)
+			meshes[str(v)] = m
+			variants.append({"mesh": m, "local": Transform3D.IDENTITY, "size": Vector3(1.0, 0.7, 1.0), "diameter": 1.0})
 	var batch := Batch.new()
 	var placed := 0
+	var target := 34 if not scanned.is_empty() else 60
 	for attempt in 900:
-		if placed >= 78:
+		if placed >= target:
 			break
 		var p := Vector2(rng.randf_range(-54.0, 54.0), rng.randf_range(-54.0, 54.0))
 		var roll := rng.randf()
-		if roll < 0.25 and rects.size() > 0:
+		if roll < 0.28 and rects.size() > 0:
 			var r: Rect2 = rects[rng.randi() % rects.size()]
 			var side := rng.randi_range(0, 3)
 			var s := rng.randf()
-			var o := rng.randf_range(0.7, 3.0)
+			var o := rng.randf_range(1.2, 3.6)
 			match side:
 				0: p = Vector2(r.position.x - o, r.position.y + s * r.size.y)
 				1: p = Vector2(r.end.x + o, r.position.y + s * r.size.y)
 				2: p = Vector2(r.position.x + s * r.size.x, r.position.y - o)
 				_: p = Vector2(r.position.x + s * r.size.x, r.end.y + o)
-		elif roll < 0.4 and spring != Vector3.ZERO:
+		elif roll < 0.42 and spring != Vector3.ZERO:
 			var a := rng.randf() * TAU
-			var rr := rng.randf_range(SPRING_RADIUS + 0.9, SPRING_RADIUS + 4.5)
+			var rr := rng.randf_range(SPRING_RADIUS + 2.2, SPRING_RADIUS + 6.5)
 			p = Vector2(spring.x + cos(a) * rr, spring.z + sin(a) * rr)
-		var v := rng.randi() % 3
-		var sc := rng.randf_range(0.55, 1.55) if v < 2 else rng.randf_range(0.7, 1.7)
-		var rr2 := float(radii[v]) * sc
+		var vi := rng.randi() % variants.size()
+		var rock: Dictionary = variants[vi]
+		var target_w := rng.randf_range(1.1, 2.6) * (1.0 if rng.randf() < 0.85 else 1.35)
+		var sc := target_w / maxf(rock["diameter"], 0.1)
+		var h: float = rock["size"].y * sc
+		var rad := target_w * 0.5
 		if absf(p.x) > PLAY_LIMIT or absf(p.y) > PLAY_LIMIT:
 			continue
 		if p.length() < 7.0:
 			continue
-		if absf(p.y - Dressing.track_z(p.x)) < Dressing.TRACK_HALF + rr2 + 0.3:
+		if absf(p.y - Dressing.track_z(p.x)) < Dressing.TRACK_HALF + rad + 0.3:
 			continue
-		if not _clear_of_ruins(p, rects, rr2 + 0.1):
+		if not _clear_of_ruins(p, rects, rad + 0.2):
 			continue
-		if spring != Vector3.ZERO and p.distance_to(Vector2(spring.x, spring.z)) < SPRING_RADIUS + 0.4 + rr2:
+		if not _clear_of_spots(p, rad + 0.6):
 			continue
-		if absf(p.x) < 6.0 and p.y < 4.0 and rr2 > 0.6:
+		if spring != Vector3.ZERO and p.distance_to(Vector2(spring.x, spring.z)) < SPRING_RADIUS + 0.9 + rad:
+			continue
+		if absf(p.x) < 7.0 and p.y < 4.0 and rad > 0.7:
 			continue
 		var gy := _ground(terrain, p)
-		var basis := Basis.from_euler(Vector3(rng.randf_range(-0.18, 0.18), rng.randf() * TAU, rng.randf_range(-0.18, 0.18))).scaled(Vector3(sc, sc * rng.randf_range(0.75, 1.05), sc))
-		var xf := Transform3D(basis, Vector3(p.x, gy - rr2 * 0.22, p.y))
-		var tint := Color(rng.randf_range(0.88, 1.08), rng.randf_range(0.9, 1.08), rng.randf_range(0.86, 1.05))
-		batch.add("%d|%d|%d" % [v, floori(p.x / Batch.CELL), floori(p.y / Batch.CELL)], xf, tint, Color(0, 0, 0, 1))
+		var yaw := rng.randf() * TAU
+		var ink := rng.randf_range(0.18, 0.32)
+		var xf := Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(sc, sc, sc)), Vector3(p.x, gy - ink * h, p.y))
+		var tint := Color(rng.randf_range(0.88, 1.05), rng.randf_range(0.92, 1.06), rng.randf_range(0.86, 1.02))
+		batch.add("%d|%d|%d" % [vi, floori(p.x / Batch.CELL), floori(p.y / Batch.CELL)], xf, tint, Color(0, 0, 0, 1), rock.get("local", Transform3D.IDENTITY))
 		placed += 1
-	batch.build(holder, "Rocks", meshes, _boulder_material(), 68.0, true)
+	batch.build(holder, "Rocks", meshes, null if not scanned.is_empty() else _boulder_material(), 72.0, true)
 
 # ------------------------------------------------------------------ ferns and grass
 
-static func _fern_mesh(seed_value: int, height: float, fronds: int) -> Mesh:
+## Procedural fallback fern: small (<= 0.7 m), dark saturated green, many thin curved fronds.
+static func _fallback_fern_mesh(seed_value: int, height: float, fronds: int) -> Mesh:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for f in fronds:
-		var ang := TAU * float(f) / float(fronds) + rng.randf_range(-0.22, 0.22)
+		var ang := TAU * float(f) / float(fronds) + rng.randf_range(-0.25, 0.25)
 		var out := Vector3(cos(ang), 0.0, sin(ang))
 		var side := Vector3(-sin(ang), 0.0, cos(ang))
-		var flen := height * rng.randf_range(1.25, 1.75)
-		var wmax := height * rng.randf_range(0.16, 0.24)
-		var segs := 6
+		var flen := height * rng.randf_range(1.05, 1.45)
+		var wmax := height * rng.randf_range(0.085, 0.12)
+		var segs := 7
+		var arch := rng.randf_range(1.2, 1.8)
 		var rows := []
 		for j in segs + 1:
 			var t := float(j) / float(segs)
-			var radial := flen * t * 0.95
-			var yy := height * (0.88 * sin(t * PI * 0.6) * (1.0 - 0.62 * t) + 0.04)
-			var w := wmax * (pow(sin(maxf(t, 0.02) * PI), 0.6) * 0.85 + 0.12)
-			var droop := w * 0.35
+			var radial := flen * (t * 0.92 + 0.06 * t * t)
+			var yy := height * (sin(t * PI * 0.62) * (0.95 - 0.72 * t * arch))
+			var w := wmax * (pow(sin(maxf(t, 0.03) * PI), 0.7) * 0.8 + 0.1)
 			var c := Vector3(0.0, yy, 0.0) + out * radial
-			var l := c - side * w + Vector3(0.0, -droop, 0.0)
-			var r := c + side * w + Vector3(0.0, -droop, 0.0)
-			var m := c + Vector3(0.0, w * 0.35, 0.0)
-			var col_mid := Color(0.20, 0.36, 0.14).lerp(Color(0.30, 0.46, 0.18), t)
-			var col_edge := Color(0.24, 0.42, 0.16).lerp(Color(0.38, 0.58, 0.24), t)
-			col_mid = col_mid * Color(rng.randf_range(0.92, 1.08), rng.randf_range(0.94, 1.08), 0.96)
-			col_edge = col_edge * Color(rng.randf_range(0.92, 1.08), rng.randf_range(0.94, 1.08), 0.96)
+			var l := c - side * w + Vector3(0.0, -w * 0.4, 0.0)
+			var r := c + side * w + Vector3(0.0, -w * 0.4, 0.0)
+			var m := c + Vector3(0.0, w * 0.4, 0.0)
+			var tone := rng.randf_range(0.88, 1.08)
+			var col_mid := Color(0.10, 0.26, 0.08).lerp(Color(0.16, 0.34, 0.11), t) * tone
+			var col_edge := Color(0.12, 0.30, 0.09).lerp(Color(0.22, 0.42, 0.14), t) * tone
 			rows.append([[l, col_edge, t], [m, col_mid, t], [r, col_edge, t]])
 		for j in segs:
 			var ra: Array = rows[j]
 			var rb: Array = rows[j + 1]
-			# left half and right half of the folded frond
 			_quad(st, [ra[0], ra[1], rb[1], rb[0]])
 			_quad(st, [ra[1], ra[2], rb[2], rb[1]])
 	st.index()
 	st.generate_normals()
 	return Dressing._lod_mesh(st)
 
-static func _quad(st: SurfaceTool, pts: Array) -> void:
-	# pts: [left/bottom, right/bottom, right/top, left/top] each [pos, color, flutter]
-	var order := [0, 2, 1, 0, 3, 2]
-	for idx in order:
-		var q: Array = pts[idx]
-		st.set_color(q[1])
-		st.set_uv2(Vector2(float(q[2]), 0.0))
-		st.set_uv(Vector2(0.5, float(q[2])))
-		st.add_vertex(q[0])
-
-static func _grass_mesh(seed_value: int, blades: int, height: float) -> Mesh:
+## Procedural fallback grass: darker, dense clump of many thin curving blades.
+static func _fallback_grass_mesh(seed_value: int, blades: int, height: float) -> Mesh:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for bl in blades:
 		var ang := rng.randf() * TAU
-		var rr := sqrt(rng.randf()) * 0.2
+		var rr := sqrt(rng.randf()) * 0.22
 		var base := Vector3(cos(ang) * rr, 0.0, sin(ang) * rr)
 		var out := Vector3(cos(ang + rng.randf_range(-0.7, 0.7)), 0.0, sin(ang + rng.randf_range(-0.7, 0.7)))
 		var side := Vector3(-out.z, 0.0, out.x)
-		var h := height * rng.randf_range(0.65, 1.2)
-		var lean_amt := rng.randf_range(0.12, 0.42)
-		var w := rng.randf_range(0.022, 0.042)
-		var col_base := Color(0.17, 0.29, 0.10) * rng.randf_range(0.9, 1.1)
-		var col_tip := Color(0.42, 0.56, 0.24) * rng.randf_range(0.88, 1.12)
+		var h := height * rng.randf_range(0.6, 1.2)
+		var lean_amt := rng.randf_range(0.15, 0.5)
+		var w := rng.randf_range(0.016, 0.03)
+		var col_base := Color(0.08, 0.17, 0.05) * rng.randf_range(0.88, 1.1)
+		var col_tip := Color(0.22, 0.36, 0.11) * rng.randf_range(0.85, 1.12)
 		var segs := 2
 		var rows := []
 		for j in segs + 1:
@@ -633,7 +903,6 @@ static func _grass_mesh(seed_value: int, blades: int, height: float) -> Mesh:
 			if rb.size() == 2:
 				_quad(st, [ra[0], ra[1], rb[1], rb[0]])
 			else:
-				# tip triangle
 				for q in [ra[0], rb[0], ra[1]]:
 					st.set_color(q[1])
 					st.set_uv2(Vector2(float(q[2]), 0.0))
@@ -643,6 +912,15 @@ static func _grass_mesh(seed_value: int, blades: int, height: float) -> Mesh:
 	st.generate_normals()
 	return Dressing._lod_mesh(st)
 
+static func _quad(st: SurfaceTool, pts: Array) -> void:
+	var order := [0, 2, 1, 0, 3, 2]
+	for idx in order:
+		var q: Array = pts[idx]
+		st.set_color(q[1])
+		st.set_uv2(Vector2(float(q[2]), 0.0))
+		st.set_uv(Vector2(0.5, float(q[2])))
+		st.add_vertex(q[0])
+
 func _build_ferns(terrain: Terrain3D, rects: Array[Rect2], spring: Vector3) -> void:
 	var holder := Node3D.new()
 	holder.name = "Ferns"
@@ -650,18 +928,27 @@ func _build_ferns(terrain: Terrain3D, rects: Array[Rect2], spring: Vector3) -> v
 	var rng := RandomNumberGenerator.new()
 	rng.seed = SEED + 4
 	var meshes := {}
-	var heights := [0.62, 0.78, 0.52]
-	for v in 3:
-		meshes[str(v)] = _fern_mesh(SEED + 50 + v, heights[v], 7)
-	var mat := _foliage_material(0.10, 0.025, Color(0.40, 0.58, 0.22), 0.6)
+	var variants: Array = []
+	var scanned := _foliage_scan_variants("fern_02", _fern_variants, 0.07, 0.02, Color(0.32, 0.5, 0.2), 0.5, [], 0)
+	if not scanned.is_empty():
+		for vi in scanned.size():
+			variants.append(scanned[vi])
+			meshes[str(vi)] = scanned[vi]["mesh"]
+	else:
+		var fh := [0.42, 0.56, 0.36]
+		for v in 3:
+			var m := _fallback_fern_mesh(SEED + 50 + v, fh[v], 9)
+			meshes[str(v)] = m
+			variants.append({"mesh": m, "local": Transform3D.IDENTITY, "size": Vector3(0.7, fh[v], 0.7), "diameter": 0.7, "height": fh[v]})
+	var mat := null if not scanned.is_empty() else _foliage_material(0.10, 0.025, Color(0.40, 0.58, 0.22), 0.6)
 	var batch := Batch.new()
 	var placed := 0
-	for attempt in 900:
-		if placed >= 110:
+	for attempt in 1100:
+		if placed >= 86:
 			break
 		var p := Vector2.ZERO
 		var roll := rng.randf()
-		if roll < 0.35 and rects.size() > 0:
+		if roll < 0.36 and rects.size() > 0:
 			var r: Rect2 = rects[rng.randi() % rects.size()]
 			var side := rng.randi_range(0, 3)
 			var s := rng.randf()
@@ -671,9 +958,9 @@ func _build_ferns(terrain: Terrain3D, rects: Array[Rect2], spring: Vector3) -> v
 				1: p = Vector2(r.end.x + o, r.position.y + s * r.size.y)
 				2: p = Vector2(r.position.x + s * r.size.x, r.position.y - o)
 				_: p = Vector2(r.position.x + s * r.size.x, r.end.y + o)
-		elif roll < 0.5 and spring != Vector3.ZERO:
+		elif roll < 0.62 and spring != Vector3.ZERO:
 			var a := rng.randf() * TAU
-			var rr := rng.randf_range(SPRING_RADIUS + 0.8, SPRING_RADIUS + 5.0)
+			var rr := rng.randf_range(SPRING_RADIUS + 0.35, SPRING_RADIUS + 2.6)
 			p = Vector2(spring.x + cos(a) * rr, spring.z + sin(a) * rr)
 		else:
 			p = Vector2(rng.randf_range(-54.0, 54.0), rng.randf_range(-54.0, 54.0))
@@ -685,17 +972,24 @@ func _build_ferns(terrain: Terrain3D, rects: Array[Rect2], spring: Vector3) -> v
 			continue
 		if not _clear_of_ruins(p, rects, 0.25):
 			continue
+		if not _clear_of_spots(p, 1.2):
+			continue
 		if spring != Vector3.ZERO and p.distance_to(Vector2(spring.x, spring.z)) < SPRING_RADIUS + 0.3:
 			continue
-		var v := rng.randi() % 3
-		var sc := rng.randf_range(0.75, 1.3)
+		var vi := rng.randi() % variants.size()
+		var fern: Dictionary = variants[vi]
+		var base_h: float = fern["height"]
+		# ferns stay small: 0.32 .. 0.68 m tall
+		var sc := rng.randf_range(0.32, 0.68) / maxf(base_h, 0.05)
+		sc = clampf(sc, 0.35, 2.2)
 		var gy := _ground(terrain, p)
-		var basis := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * sc)
+		var basis := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(sc, sc, sc))
 		var xf := Transform3D(basis, Vector3(p.x, gy - 0.02, p.y))
-		var tint := Color(rng.randf_range(0.85, 1.1), rng.randf_range(0.88, 1.08), rng.randf_range(0.82, 1.05))
-		batch.add("%d|%d|%d" % [v, floori(p.x / Batch.CELL), floori(p.y / Batch.CELL)], xf, tint, Color(p.x, gy, p.y, float(heights[v]) * sc))
+		# darker, more saturated green than the scan
+		var tint := Color(rng.randf_range(0.66, 0.82), rng.randf_range(0.92, 1.08), rng.randf_range(0.60, 0.78))
+		batch.add("%d|%d|%d" % [vi, floori(p.x / Batch.CELL), floori(p.y / Batch.CELL)], xf, tint, Color(p.x, gy, p.y, base_h * sc), fern.get("local", Transform3D.IDENTITY))
 		placed += 1
-	batch.build(holder, "Fronds", meshes, mat, 42.0, false)
+	batch.build(holder, "Fronds", meshes, mat, 45.0, false)
 
 func _build_grass(terrain: Terrain3D, rects: Array[Rect2], spring: Vector3) -> void:
 	var holder := Node3D.new()
@@ -704,18 +998,28 @@ func _build_grass(terrain: Terrain3D, rects: Array[Rect2], spring: Vector3) -> v
 	var rng := RandomNumberGenerator.new()
 	rng.seed = SEED + 5
 	var meshes := {}
-	var heights := [0.44, 0.34, 0.52]
-	for v in 3:
-		meshes[str(v)] = _grass_mesh(SEED + 60 + v, 10, heights[v])
-	var mat := _foliage_material(0.16, 0.03, Color(0.45, 0.55, 0.22), 0.55)
+	var variants: Array = []
+	# pick the cheapest scanned grass plants (tall/mid/small); LODs handle the distance
+	var scanned := _foliage_scan_variants("grass_medium_01", _grass_variants, 0.14, 0.03, Color(0.38, 0.5, 0.2), 0.5, [3, 4, 5, 2, 0, 6], 1700)
+	if not scanned.is_empty():
+		for vi in scanned.size():
+			variants.append(scanned[vi])
+			meshes[str(vi)] = scanned[vi]["mesh"]
+	else:
+		var gh := [0.42, 0.34, 0.50]
+		for v in 3:
+			var m := _fallback_grass_mesh(SEED + 60 + v, 14, gh[v])
+			meshes[str(v)] = m
+			variants.append({"mesh": m, "local": Transform3D.IDENTITY, "size": Vector3(0.4, gh[v], 0.4), "diameter": 0.4, "height": gh[v]})
+	var mat := null if not scanned.is_empty() else _foliage_material(0.16, 0.03, Color(0.45, 0.55, 0.22), 0.55)
 	var batch := Batch.new()
 	var placed := 0
-	for attempt in 1400:
-		if placed >= 480:
+	for attempt in 1600:
+		if placed >= 420:
 			break
 		var p := Vector2.ZERO
 		var roll := rng.randf()
-		if roll < 0.25 and rects.size() > 0:
+		if roll < 0.24 and rects.size() > 0:
 			var r: Rect2 = rects[rng.randi() % rects.size()]
 			var side := rng.randi_range(0, 3)
 			var s := rng.randf()
@@ -728,10 +1032,10 @@ func _build_grass(terrain: Terrain3D, rects: Array[Rect2], spring: Vector3) -> v
 		elif roll < 0.42:
 			var x := rng.randf_range(-54.0, 54.0)
 			var side_sign := 1.0 if rng.randf() < 0.5 else -1.0
-			p = Vector2(x, Dressing.track_z(x) + side_sign * rng.randf_range(Dressing.TRACK_HALF + 0.25, Dressing.TRACK_HALF + 1.8))
-		elif roll < 0.52 and spring != Vector3.ZERO:
+			p = Vector2(x, Dressing.track_z(x) + side_sign * rng.randf_range(Dressing.TRACK_HALF + 0.25, Dressing.TRACK_HALF + 2.0))
+		elif roll < 0.56 and spring != Vector3.ZERO:
 			var a := rng.randf() * TAU
-			var rr := rng.randf_range(SPRING_RADIUS + 0.5, SPRING_RADIUS + 5.5)
+			var rr := rng.randf_range(SPRING_RADIUS + 0.5, SPRING_RADIUS + 6.5)
 			p = Vector2(spring.x + cos(a) * rr, spring.z + sin(a) * rr)
 		else:
 			p = Vector2(rng.randf_range(-55.0, 55.0), rng.randf_range(-55.0, 55.0))
@@ -743,82 +1047,220 @@ func _build_grass(terrain: Terrain3D, rects: Array[Rect2], spring: Vector3) -> v
 			continue
 		if not _clear_of_ruins(p, rects, 0.2):
 			continue
-		if spring != Vector3.ZERO and p.distance_to(Vector2(spring.x, spring.z)) < SPRING_RADIUS + 0.2:
+		if not _clear_of_spots(p, 0.9):
 			continue
-		var v := rng.randi() % 3
-		var sc := rng.randf_range(0.7, 1.35)
+		if spring != Vector3.ZERO and p.distance_to(Vector2(spring.x, spring.z)) < SPRING_RADIUS + 0.25:
+			continue
+		var vi := rng.randi() % variants.size()
+		var grass: Dictionary = variants[vi]
+		var base_h: float = grass["height"]
+		# scanned plants are 0.24..0.32 m tall; scale them to 0.28 .. 0.55 m clumps
+		var sc := rng.randf_range(0.30, 0.58) / maxf(base_h, 0.05)
+		sc = clampf(sc, 0.9, 3.2)
 		var gy := _ground(terrain, p)
-		var basis := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(sc, rng.randf_range(0.8, 1.25) * sc, sc))
+		var basis := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(sc, sc * rng.randf_range(0.85, 1.2), sc))
 		var xf := Transform3D(basis, Vector3(p.x, gy - 0.02, p.y))
-		var tint := Color(rng.randf_range(0.85, 1.12), rng.randf_range(0.9, 1.1), rng.randf_range(0.8, 1.05))
-		batch.add("%d|%d|%d" % [v, floori(p.x / Batch.CELL), floori(p.y / Batch.CELL)], xf, tint, Color(p.x, gy, p.y, float(heights[v]) * sc))
+		# darker dense green
+		var tint := Color(rng.randf_range(0.62, 0.8), rng.randf_range(0.86, 1.02), rng.randf_range(0.54, 0.72))
+		batch.add("%d|%d|%d" % [vi, floori(p.x / Batch.CELL), floori(p.y / Batch.CELL)], xf, tint, Color(p.x, gy, p.y, base_h * sc), grass.get("local", Transform3D.IDENTITY))
 		placed += 1
-	batch.build(holder, "Tufts", meshes, mat, 32.0, false, 6.0)
+	batch.build(holder, "Tufts", meshes, mat, 34.0, false, 6.0)
 
-# ------------------------------------------------------------------ karst peaks
+# ------------------------------------------------------------------ karst cliffs and floating mountains
 
-static func _add_pinnacle(st: SurfaceTool, noise: FastNoiseLite, x: float, z: float, base_radius: float, height: float, sides: int, segs: int, col: Color, phase: float, lean_x: float, lean_z: float, floating: bool, under_depth: float) -> void:
-	if floating:
-		# inverted-cone underside: rings from the tip up to the widest belt
-		var u_segs := maxi(4, segs / 2)
-		var prev := []
-		for j in u_segs + 1:
-			var t := float(j) / float(u_segs)
-			var y := -under_depth + under_depth * t
-			var row := []
-			for i in sides + 1:
-				var a := TAU * float(i) / float(sides)
-				var n := noise.get_noise_3d(cos(a) * 1.3 + phase, y * 0.07, sin(a) * 1.3 + phase * 0.7) * 0.5 + 0.5
-				var spur := 1.0 + 0.45 * n + 0.18 * sin(a * 5.0 + phase + y * 0.2)
-				var r := base_radius * pow(t, 0.72) * spur
-				row.append(Vector3(x + cos(a) * r + lean_x * t, y, z + sin(a) * r + lean_z * t))
-			if j > 0:
-				for i in sides:
-					_pinnacle_quad(st, prev[i], prev[i + 1], row[i + 1], row[i], col)
-			prev = row
-	# upper pinnacle: steep tower narrowing with height, noise-displaced
-	var prev_top := []
+static func _karst_vert(st: SurfaceTool, p: Vector3, veg: float, n: Vector3, rgb: Color) -> void:
+	st.set_color(Color(rgb.r, rgb.g, rgb.b, veg))
+	st.set_normal(n.normalized())
+	st.set_uv(Vector2(p.x + p.z, p.y) * 0.01)
+	st.set_uv2(Vector2(0.0, 0.0))
+	st.add_vertex(p)
+
+static func _karst_quad(st: SurfaceTool, a: Array, b: Array, c: Array, d: Array, rgb: Color) -> void:
+	for q in [a, b, c, a, c, d]:
+		_karst_vert(st, q[0], q[1], q[2], rgb)
+
+static func _karst_tri(st: SurfaceTool, a: Array, b: Array, c: Array, rgb: Color) -> void:
+	for q in [a, b, c]:
+		_karst_vert(st, q[0], q[1], q[2], rgb)
+
+## One fluted karst tower: near-vertical cliffs with vertical flutes, ledge bands, a wide
+## foot and a rounded/broken crown. Vertex tuples are [position, vegetation, normal].
+static func _add_karst(st: SurfaceTool, noise: FastNoiseLite, cx: float, cz: float, base_radius: float, height: float, sides: int, segs: int, tint: Color, phase: float, lean_x: float, lean_z: float) -> void:
+	var flutes := 6.0 + fmod(absf(phase * 7.0), 5.0)
+	var rgb := Color(tint.r, tint.g, tint.b * 0.97)
+	var prev := []
 	for j in segs:
 		var t := float(j) / float(segs)
 		var y := -8.0 + (height + 8.0) * t
+		var foot := 0.74 + 0.26 * exp(-t * 5.0)
+		var crown := 1.0 - pow(smoothstep(0.70, 1.0, t), 1.55)
+		var base_prof := foot * crown * (1.0 - 0.10 * t)
 		var row := []
 		for i in sides + 1:
-			var a := TAU * float(i) / float(sides)
-			var n := noise.get_noise_3d(cos(a) * 1.6 + phase, y * 0.06 + phase * 2.0, sin(a) * 1.6) * 0.5 + 0.5
-			var ridge := 1.0 + 0.30 * n + 0.14 * sin(a * 4.0 + phase + y * 0.12)
-			var profile := pow(1.0 - t, 0.62) * (1.0 - 0.15 * t) + 0.03
-			var r := base_radius * profile * ridge
-			row.append(Vector3(x + cos(a) * r + lean_x * t * t, y, z + sin(a) * r + lean_z * t * t))
+			var a := TAU * float(i % sides) / float(sides)
+			var n := noise.get_noise_3d(cos(a) * 1.4 + phase, y * 0.055 + phase * 2.0, sin(a) * 1.4) * 0.5 + 0.5
+			var flute := 1.0 + 0.19 * sin(a * flutes + phase + 0.6 * sin(a * 2.0 + y * 0.06)) + 0.10 * sin(a * (flutes * 2.0) + y * 0.09 + phase)
+			var ledge_n := noise.get_noise_2d(phase * 3.0 + y * 0.11, a * 0.6 + phase)
+			var ledge := 0.13 * smoothstep(0.3, 0.72, ledge_n)
+			var r := base_radius * base_prof * (flute + ledge) * (0.86 + 0.28 * n)
+			var pp := Vector3(cx + cos(a) * r + lean_x * t * t, y, cz + sin(a) * r + lean_z * t * t)
+			# ragged ledge steps in height (only in the upper two thirds)
+			pp.y += 1.5 * smoothstep(0.4, 0.8, noise.get_noise_2d(cos(a) * 2.0 + phase, y * 0.2)) * t * (1.0 - t) * 2.0
+			var band := noise.get_noise_2d(cos(a) * 1.1 + phase * 2.0, y * 0.16 + phase)
+			var veg := clampf(smoothstep(0.84, 0.97, t) + 0.9 * smoothstep(0.16, 0.46, band) * smoothstep(0.15, 0.5, t) + 0.3 * smoothstep(0.3, 0.6, n), 0.0, 1.0)
+			var rad := Vector3(pp.x - cx, 0.0, pp.z - cz)
+			if rad.length() < 0.01:
+				rad = Vector3(cos(a), 0.0, sin(a))
+			var nrm := (rad.normalized() + Vector3.UP * (0.2 + 0.5 * t)).normalized()
+			row.append([pp, veg, nrm])
 		if j > 0:
 			for i in sides:
-				_pinnacle_quad(st, prev_top[i], prev_top[i + 1], row[i + 1], row[i], col)
-		prev_top = row
-	var top := Vector3(x + lean_x, height, z + lean_z)
+				_karst_quad(st, prev[i], prev[i + 1], row[i + 1], row[i], rgb)
+		prev = row
+	# rounded / broken crown with a slightly offset top
+	var top_off := Vector3(cx + lean_x + 0.35 * base_radius * noise.get_noise_2d(phase, 3.0), height - 0.4, cz + lean_z + 0.35 * base_radius * noise.get_noise_2d(phase, 9.0))
+	var top := [top_off, 1.0, (Vector3.UP + Vector3(tint.r - 1.0, 0.0, tint.g - 1.0)).normalized()]
 	for i in sides:
-		_pinnacle_tri(st, prev_top[i], prev_top[i + 1], top, col)
+		_karst_tri(st, prev[i], prev[i + 1], top, rgb)
 
-static func _pinnacle_quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, col: Color) -> void:
-	for p in [a, b, c, a, c, d]:
-		st.set_color(col)
-		st.set_uv(Vector2(p.x + p.z, p.y) * 0.01)
-		st.set_uv2(Vector2(0.0, 0.0))
-		st.add_vertex(p)
+## Tiny conifer for floating mountain tops: trunk + three ragged foliage cones.
+static func _add_tree(st: SurfaceTool, x: float, y: float, z: float, height: float, rng: RandomNumberGenerator) -> void:
+	var trunk_h := height * 0.32
+	var trunk_col := Color(0.30, 0.24, 0.17)
+	var green_col := Color(0.30 + rng.randf_range(-0.05, 0.08), 0.48 + rng.randf_range(-0.06, 0.08), 0.19 + rng.randf_range(-0.03, 0.04))
+	var r := height * 0.045
+	for i in 5:
+		var a0 := TAU * float(i) / 5.0
+		var a1 := TAU * float(i + 1) / 5.0
+		var p0 := Vector3(x + cos(a0) * r, y, z + sin(a0) * r)
+		var p1 := Vector3(x + cos(a1) * r, y, z + sin(a1) * r)
+		var p2 := Vector3(x + cos(a0) * r * 0.7, y + trunk_h, z + sin(a0) * r * 0.7)
+		var p3 := Vector3(x + cos(a1) * r * 0.7, y + trunk_h, z + sin(a1) * r * 0.7)
+		var nrm := Vector3(cos(a0), 0.15, sin(a0))
+		for q in [p0, p1, p3, p0, p3, p2]:
+			st.set_color(Color(trunk_col.r, trunk_col.g, trunk_col.b, 0.12))
+			st.set_normal(nrm)
+			st.set_uv(Vector2(0.5, 0.5))
+			st.set_uv2(Vector2(0.0, 0.0))
+			st.add_vertex(q)
+	for tier in 3:
+		var t := float(tier) / 2.0
+		var base_y := y + trunk_h * 0.55 + height * 0.58 * t
+		var ch := height * (0.38 - 0.06 * t)
+		var cr := height * (0.36 - 0.11 * t)
+		_cone(st, x, base_y, z, cr, ch, 7, green_col, 1.0)
 
-static func _pinnacle_tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, col: Color) -> void:
-	for p in [a, b, c]:
-		st.set_color(col)
-		st.set_uv(Vector2(p.x + p.z, p.y) * 0.01)
-		st.set_uv2(Vector2(0.0, 0.0))
-		st.add_vertex(p)
+static func _cone(st: SurfaceTool, x: float, base_y: float, z: float, radius: float, h: float, sides: int, col: Color, veg: float) -> void:
+	var apex := Vector3(x, base_y + h, z)
+	for i in sides:
+		var a0 := TAU * float(i) / float(sides)
+		var a1 := TAU * float(i + 1) / float(sides)
+		var p0 := Vector3(x + cos(a0) * radius, base_y, z + sin(a0) * radius)
+		var p1 := Vector3(x + cos(a1) * radius, base_y, z + sin(a1) * radius)
+		var n0 := Vector3(cos(a0) * h, radius, sin(a0) * h).normalized()
+		var n1 := Vector3(cos(a1) * h, radius, sin(a1) * h).normalized()
+		var na := Vector3.UP
+		for q in [[p0, n0], [apex, na], [p1, n1]]:
+			st.set_color(Color(col.r, col.g, col.b, veg))
+			st.set_normal(q[1])
+			st.set_uv(Vector2(0.5, 0.5))
+			st.set_uv2(Vector2(0.0, 0.0))
+			st.add_vertex(q[0])
+
+## Floating mountain: a mossy green plateau with tiny conifers on top, a rocky rim cliff and
+## a ragged inverted-cone rock root underneath.
+static func _add_floating_mountain(st: SurfaceTool, noise: FastNoiseLite, rng: RandomNumberGenerator, plateau_r: float, rise: float, under: float, tint: Color, phase: float) -> void:
+	var sides := 14
+	var rim := []
+	for i in sides + 1:
+		var a := TAU * float(i % sides) / float(sides)
+		var n := noise.get_noise_2d(cos(a) * 1.7 + phase, sin(a) * 1.7 + phase * 0.6) * 0.5 + 0.5
+		var rr := plateau_r * (0.78 + 0.42 * n)
+		var yy := 0.3 * noise.get_noise_2d(cos(a) * 3.0 + phase, sin(a) * 3.0) - 0.1
+		rim.append([Vector3(cos(a) * rr, yy, sin(a) * rr), 1.0, Vector3.UP])
+	var top_rgb := Color(tint.r * 0.92, tint.g, tint.b * 0.88)
+	# plateau top (green)
+	var top_rings := 4
+	var prev := rim
+	for j in top_rings:
+		var f := 1.0 - float(j + 1) / float(top_rings)
+		var row := []
+		if j == top_rings - 1:
+			var c := Vector3(0.0, rise + 0.25 * noise.get_noise_2d(phase, phase), 0.0)
+			row.append([c, 1.0, Vector3.UP])
+			for i in sides:
+				_karst_tri(st, prev[i], prev[i + 1], row[0], top_rgb)
+		else:
+			for i in sides + 1:
+				var a := TAU * float(i % sides) / float(sides)
+				var base: Vector3 = prev[i][0]
+				var c := Vector3(base.x * f, base.y * f + rise * (1.0 - f * f) + 0.4 * noise.get_noise_2d(base.x * 0.3 + phase, base.z * 0.3) * (1.0 - f), base.z * f)
+				row.append([c, 1.0, Vector3.UP])
+			for i in sides:
+				_karst_quad(st, prev[i], prev[i + 1], row[i + 1], row[i], top_rgb)
+		prev = row
+	# rocky rim cliff flaring out below the green rim
+	var cliff_rgb := Color(tint.r, tint.g, tint.b * 0.98)
+	for k in 3:
+		var f := float(k + 1) / 3.0
+		var row := []
+		for i in sides + 1:
+			var base: Vector3 = rim[i][0]
+			var n := noise.get_noise_3d(base.x * 0.25 + phase, -f * 3.0, base.z * 0.25) * 0.5 + 0.5
+			var rr := 1.0 + 0.16 * f + 0.12 * n * f
+			var pp := Vector3(base.x * rr, base.y - f * 4.6, base.z * rr)
+			var rad := Vector3(pp.x, 0.0, pp.z)
+			var nrm := (rad.normalized() + Vector3.UP * 0.15).normalized() if rad.length() > 0.01 else Vector3.UP
+			row.append([pp, (0.42 * (1.0 - f) + 0.16), nrm])
+		if k == 0:
+			for i in sides:
+				_karst_quad(st, rim[i], rim[i + 1], row[i + 1], row[i], cliff_rgb)
+		else:
+			for i in sides:
+				_karst_quad(st, prev[i], prev[i + 1], row[i + 1], row[i], cliff_rgb)
+		prev = row
+	# ragged inverted-cone rock root
+	var root_rgb := Color(tint.r * 0.95, tint.g * 0.95, tint.b * 0.92)
+	var root_rings := 9
+	for k in root_rings:
+		var t := float(k + 1) / float(root_rings)
+		var row := []
+		var y := -4.6 - under * t
+		for i in sides + 1:
+			var base: Vector3 = rim[i][0]
+			var a := atan2(base.z, base.x)
+			var n := noise.get_noise_3d(cos(a) * 2.2 + phase, y * 0.12, sin(a) * 2.2) * 0.5 + 0.5
+			var spur := 0.55 + 0.65 * n + 0.30 * absf(sin(a * 3.5 + phase + t * 2.5))
+			var rr := pow(1.0 - t, 0.62) * spur
+			var pp := Vector3(base.x * 1.16 * rr, y - 1.3 * n * t, base.z * 1.16 * rr)
+			var rad := Vector3(pp.x, 0.0, pp.z)
+			var nrm := (rad.normalized() + Vector3.DOWN * (0.35 + 0.4 * t)).normalized() if rad.length() > 0.01 else Vector3.DOWN
+			row.append([pp, 0.22 + 0.22 * n * (1.0 - t), nrm])
+		for i in sides:
+			_karst_quad(st, prev[i], prev[i + 1], row[i + 1], row[i], root_rgb)
+		prev = row
+	var tip := Vector3(1.5 * noise.get_noise_2d(phase * 2.0, 1.0), -4.6 - under - 2.2, 1.5 * noise.get_noise_2d(phase * 2.0, 5.0))
+	var tip_v := [tip, 0.2, Vector3.DOWN]
+	for i in sides:
+		_karst_tri(st, prev[i], prev[i + 1], tip_v, root_rgb)
+	# tiny trees on the green top
+	var tree_count := 11 + rng.randi_range(0, 6)
+	for k in tree_count:
+		var a := rng.randf() * TAU
+		var rr := sqrt(rng.randf()) * plateau_r * 0.66
+		var tx := cos(a) * rr
+		var tz := sin(a) * rr
+		var ty := rise * (1.0 - pow(rr / maxf(plateau_r, 0.1), 2.0)) + 0.35
+		_add_tree(st, tx, ty, tz, rng.randf_range(2.4, 4.2), rng)
 
 static func _peak_material() -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/karst_stone.gdshader")
 	m.set_shader_parameter("stone_tex", _stone_texture())
 	m.set_shader_parameter("moss_tex", _moss_texture())
-	m.set_shader_parameter("stone_scale", 0.045)
-	m.set_shader_parameter("moss_scale", 0.10)
-	m.set_shader_parameter("moss_amount", 0.62)
+	m.set_shader_parameter("stone_scale", 0.035)
+	m.set_shader_parameter("moss_scale", 0.11)
+	m.set_shader_parameter("moss_amount", 0.9)
 	return m
 
 func _build_peaks() -> void:
@@ -829,11 +1271,13 @@ func _build_peaks() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = SEED + 6
 	var rings := [
-		{"name": "KarstNear", "count": 17, "rmin": 98.0, "rmax": 134.0, "hmin": 26.0, "hmax": 46.0, "bmin": 9.0, "bmax": 15.0, "sides": 12, "segs": 12},
-		{"name": "KarstMid", "count": 15, "rmin": 190.0, "rmax": 284.0, "hmin": 52.0, "hmax": 92.0, "bmin": 18.0, "bmax": 30.0, "sides": 12, "segs": 11},
-		{"name": "KarstFar", "count": 14, "rmin": 336.0, "rmax": 476.0, "hmin": 90.0, "hmax": 165.0, "bmin": 30.0, "bmax": 52.0, "sides": 12, "segs": 10},
-		{"name": "KarstHorizon", "count": 12, "rmin": 540.0, "rmax": 720.0, "hmin": 120.0, "hmax": 225.0, "bmin": 46.0, "bmax": 78.0, "sides": 10, "segs": 9},
+		{"name": "KarstNear", "count": 11, "rmin": 126.0, "rmax": 158.0, "hmin": 28.0, "hmax": 48.0, "bmin": 9.0, "bmax": 15.0, "sides": 12, "segs": 12, "sats": [1, 2], "sky_gap": true},
+		{"name": "KarstMid", "count": 10, "rmin": 190.0, "rmax": 284.0, "hmin": 54.0, "hmax": 94.0, "bmin": 18.0, "bmax": 30.0, "sides": 12, "segs": 11, "sats": [1, 2], "sky_gap": true},
+		{"name": "KarstFar", "count": 10, "rmin": 336.0, "rmax": 476.0, "hmin": 92.0, "hmax": 168.0, "bmin": 30.0, "bmax": 54.0, "sides": 12, "segs": 10, "sats": [0, 2], "sky_gap": false},
+		{"name": "KarstHorizon", "count": 9, "rmin": 540.0, "rmax": 720.0, "hmin": 120.0, "hmax": 225.0, "bmin": 46.0, "bmax": 78.0, "sides": 10, "segs": 9, "sats": [0, 1], "sky_gap": false},
 	]
+	# azimuth of the start view's forward direction (camera yaw 0 looks down -Z)
+	var forward := -PI * 0.5
 	for ri in rings.size():
 		var spec: Dictionary = rings[ri]
 		var noise := FastNoiseLite.new()
@@ -846,17 +1290,30 @@ func _build_peaks() -> void:
 		var count: int = spec["count"]
 		var offset := rng.randf() * TAU
 		for i in count:
-			var a := offset + TAU * float(i) / float(count) + rng.randf_range(-0.14, 0.14)
+			var a := offset + TAU * float(i) / float(count) + rng.randf_range(-0.12, 0.12)
+			if bool(spec["sky_gap"]):
+				var da := wrapf(a - forward, -PI, PI)
+				if absf(da) < 0.45:
+					a = forward + (0.45 if da >= 0.0 else -0.45)
 			var radius := rng.randf_range(spec["rmin"], spec["rmax"])
 			var h := rng.randf_range(spec["hmin"], spec["hmax"])
 			var br := rng.randf_range(spec["bmin"], spec["bmax"])
 			var x := cos(a) * radius
 			var z := sin(a) * radius
-			var tone := rng.randf_range(0.82, 1.05)
-			var col := Color(tone, tone * rng.randf_range(0.95, 1.03), tone * rng.randf_range(0.9, 1.0))
-			_add_pinnacle(st, noise, x, z, br, h, int(spec["sides"]), int(spec["segs"]), col, rng.randf() * 50.0, rng.randf_range(-br * 0.25, br * 0.25), rng.randf_range(-br * 0.25, br * 0.25), false, 0.0)
+			var tone := rng.randf_range(0.86, 1.02)
+			var col := Color(tone, tone * rng.randf_range(0.96, 1.03), tone * rng.randf_range(0.92, 1.0))
+			var phase := rng.randf() * 60.0
+			_add_karst(st, noise, x, z, br, h, int(spec["sides"]), int(spec["segs"]), col, phase, rng.randf_range(-br * 0.22, br * 0.22), rng.randf_range(-br * 0.22, br * 0.22))
+			# satellite towers make clusters / massifs of varied width
+			var sats := rng.randi_range(int(spec["sats"][0]), int(spec["sats"][1]))
+			for k in sats:
+				var sa := rng.randf() * TAU
+				var sd := br * rng.randf_range(0.5, 0.95)
+				var sh := h * rng.randf_range(0.38, 0.76)
+				var sb := br * rng.randf_range(0.4, 0.68)
+				var st_tone := tone * rng.randf_range(0.9, 1.05)
+				_add_karst(st, noise, x + cos(sa) * sd, z + sin(sa) * sd, sb, sh, maxi(8, int(spec["sides"]) - 2), maxi(7, int(spec["segs"]) - 2), Color(st_tone, st_tone, st_tone * 0.96), phase + (k + 1) * 7.3, rng.randf_range(-sb * 0.2, sb * 0.2), rng.randf_range(-sb * 0.2, sb * 0.2))
 		st.index()
-		st.generate_normals()
 		var mi := MeshInstance3D.new()
 		mi.name = String(spec["name"])
 		mi.mesh = st.commit()
@@ -864,15 +1321,16 @@ func _build_peaks() -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		holder.add_child(mi)
 
-	# floating peaks: a few tall massifs high over the valley, slow gentle bob
+	# floating mountains: low enough to peek into the top of the opening view down -Z,
+	# with a green plateau, tiny trees and a ragged rock root bobbing slowly above the valley
 	var float_holder := Node3D.new()
 	float_holder.name = "FloatingPeaks"
 	add_child(float_holder)
 	var float_specs := [
-		{"a": -1.48, "r": 122.0, "y": 84.0, "br": 11.0, "h": 30.0, "under": 22.0, "seed": 1},
-		{"a": -1.02, "r": 176.0, "y": 112.0, "br": 14.0, "h": 38.0, "under": 26.0, "seed": 2},
-		{"a": 0.62, "r": 152.0, "y": 96.0, "br": 12.0, "h": 32.0, "under": 24.0, "seed": 3},
-		{"a": 2.42, "r": 194.0, "y": 124.0, "br": 15.0, "h": 40.0, "under": 28.0, "seed": 4},
+		{"a": -1.62, "r": 185.0, "y": 13.0, "R": 14.0, "rise": 2.0, "under": 10.0, "seed": 1},
+		{"a": -1.38, "r": 235.0, "y": 17.5, "R": 17.0, "rise": 2.4, "under": 12.0, "seed": 2},
+		{"a": -1.88, "r": 210.0, "y": 15.0, "R": 15.0, "rise": 2.2, "under": 11.0, "seed": 3},
+		{"a": 0.85, "r": 190.0, "y": 24.0, "R": 14.0, "rise": 2.2, "under": 18.0, "seed": 4},
 	]
 	for fi in float_specs.size():
 		var spec: Dictionary = float_specs[fi]
@@ -883,10 +1341,11 @@ func _build_peaks() -> void:
 		noise.fractal_octaves = 3
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var tone := 0.86 + 0.04 * fi
-		_add_pinnacle(st, noise, 0.0, 0.0, float(spec["br"]), float(spec["h"]), 14, 12, Color(tone, tone, tone * 0.94), fi * 13.0 + 3.0, 2.0 - fi, fi * 0.8 - 1.0, true, float(spec["under"]))
+		var rng_f := RandomNumberGenerator.new()
+		rng_f.seed = SEED + 130 + int(spec["seed"])
+		var tone := 0.9 + 0.03 * fi
+		_add_floating_mountain(st, noise, rng_f, float(spec["R"]), float(spec["rise"]), float(spec["under"]), Color(tone, tone, tone * 0.95), fi * 13.0 + 3.0)
 		st.index()
-		st.generate_normals()
 		var mi := MeshInstance3D.new()
 		mi.name = "FloatingPeak%d" % fi
 		mi.mesh = st.commit()
@@ -899,4 +1358,4 @@ func _build_peaks() -> void:
 		mi.rotation.y = fi * 0.9
 		mi.set_meta("base_position", mi.position)
 		float_holder.add_child(mi)
-		_floaters.append([mi, base_y, fi * 1.7 + 0.4, 1.6 + fi * 0.35, 0.22 + fi * 0.05])
+		_floaters.append([mi, base_y, fi * 1.7 + 0.4, 0.75 + fi * 0.18, 0.24 + fi * 0.05])

@@ -1,12 +1,17 @@
-// Wind sway for all instanced foliage (bamboo stalks and leaf cards, ferns, grass):
-// - the whole plant bends from its base, more the higher the vertex, each copy with its
-//   own phase from its world position so the grove moves as a wave
-// - leaf cards and blade tips flutter on top of the bend (UV2.x carries the weight)
-// - vertex COLOR.rgb is the albedo, light comes through the leaves (backlight)
+// Wind sway for all instanced foliage (bamboo, scanned ferns and grass, procedural fallback):
+// - the plant bends from its base, more the higher the vertex, each copy with its own phase
+// - leaf tips flutter on top of the bend (UV2.x carries the weight for procedural meshes)
+// - procedural meshes use vertex COLOR.rgb as albedo; scanned meshes (use_texture = 1) use
+//   their own albedo/normal scan textures with alpha cutout, tinted per instance by COLOR
+// - light comes through the leaves (backlight)
 // INSTANCE_CUSTOM = (base world x, base world y, base world z, height in metres).
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley, specular_schlick_ggx, world_vertex_coords;
 
+uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform float use_texture = 0.0;
+uniform float alpha_cut = 0.45;
 uniform vec2 wind = vec2(1.0, 0.35);
 uniform float sway = 0.55;
 uniform float flutter = 0.035;
@@ -14,6 +19,7 @@ uniform vec3 backlight_tint : source_color = vec3(0.45, 0.62, 0.22);
 uniform float backlight_amount = 0.65;
 uniform float roughness = 0.82;
 uniform float normal_up = 0.25;
+uniform vec3 proc_tint : source_color = vec3(1.0, 1.0, 1.0);
 
 void vertex() {
 	vec3 base = INSTANCE_CUSTOM.xyz;
@@ -33,8 +39,20 @@ void vertex() {
 }
 
 void fragment() {
-	ALBEDO = COLOR.rgb;
+	vec3 albedo = COLOR.rgb * proc_tint;
+	vec3 back = COLOR.rgb * proc_tint;
+	if (use_texture > 0.5) {
+		vec4 tex = texture(albedo_tex, UV);
+		if (tex.a < alpha_cut) {
+			discard;
+		}
+		albedo = tex.rgb * COLOR.rgb;
+		back = tex.rgb * COLOR.rgb;
+		NORMAL_MAP = texture(normal_tex, UV).rgb;
+		NORMAL_MAP_DEPTH = 0.7;
+	}
+	ALBEDO = albedo;
 	ROUGHNESS = roughness;
 	SPECULAR = 0.25;
-	BACKLIGHT = backlight_tint * COLOR.rgb * backlight_amount;
+	BACKLIGHT = backlight_tint * back * backlight_amount;
 }
