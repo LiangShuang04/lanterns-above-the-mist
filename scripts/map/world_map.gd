@@ -47,6 +47,7 @@ var paper: ColorRect
 var ink: WorldMapInk
 var legend: PanelContainer
 var legend_tab: Label
+var discoveries_label: Label
 var title_panel: Panel
 var title: Label
 var title_text := ""
@@ -125,6 +126,8 @@ func setup(d: MapData, terrain_tex: Texture2D) -> void:
 	sheet.add_child(ink)
 	data.markers_changed.connect(_invalidate)
 	data.revealed.connect(_invalidate)
+	if data.discoveries:
+		data.discoveries.poi_discovered.connect(_on_poi_discovered)
 	_build_title()
 	_build_legend()
 	_build_tooltip()
@@ -280,6 +283,12 @@ func _build_legend() -> void:
 			row_text = "Pilgrim Road"
 		_legend_row(col, t, row_text)
 	_legend_row(col, "_fog", "Mist")
+	discoveries_label = Label.new()
+	discoveries_label.add_theme_font_override("font", MapArt.serif())
+	discoveries_label.add_theme_font_size_override("font_size", 13)
+	discoveries_label.add_theme_color_override("font_color", Color(MapArt.INK, 0.92))
+	col.add_child(discoveries_label)
+	update_discoveries_label()
 	legend_tab = Label.new()
 	legend_tab.text = LEGEND_HEAD + "  ·  L"
 	legend_tab.add_theme_font_override("font", MapArt.serif())
@@ -338,6 +347,18 @@ func _invalidate() -> void:
 	if ink != null:
 		ink.invalidate_labels()
 	_hover_idx = -2
+
+## The "Discoveries n/total" line in the scroll legend.
+func update_discoveries_label() -> void:
+	if discoveries_label == null:
+		return
+	var d: Discoveries = data.discoveries if data else null
+	var n := d.discovery_count() if d else 0
+	var total := d.total_count() if d else 0
+	discoveries_label.text = "Discoveries %d/%d" % [n, total]
+
+func _on_poi_discovered(_id: String, _display_name: String, _kind: String) -> void:
+	update_discoveries_label()
 
 ## Rectangles (sheet px) the labels must stay clear of.
 func title_rect() -> Rect2:
@@ -428,6 +449,7 @@ func open() -> void:
 		center = Vector2(data.player.global_position.x, data.player.global_position.z)
 	_clamp_center()
 	data.refresh()
+	update_discoveries_label()
 	visible = true
 	get_tree().paused = true
 	_refresh_fog()
@@ -862,6 +884,14 @@ static func extra_scale(type: String) -> float:
 			return 1.18
 		"sense_array":
 			return 0.92
+		"poi_spring":
+			return 1.05
+		"poi_cave":
+			return 1.05
+		"poi_sect":
+			return 1.18
+		"poi_hint":
+			return 0.85
 	return 1.2
 
 
@@ -1509,6 +1539,12 @@ class WorldMapInk extends Control:
 		var d := map.data
 		var at := map.world_to_sheet(w)
 		var col := MapArt.color_of(d, type)
+		if type == "poi_hint":
+			# a faint "?" left by Spirit Sense over a place not yet found
+			col.a *= 0.72
+			draw_circle(at, r + 2.0, Color(0.86, 0.82, 0.68, 0.07))
+			MapArt.draw_glyph(self, MapArt.glyph_of(d, type), at, r, col, Color(MapArt.OUTLINE, 0.32), 1.0)
+			return
 		if MapData.is_sense_type(type):
 			# a soft brushed jade stain under the temporary sense mark (small herbs stay quiet)
 			if type == "sense_herb":
