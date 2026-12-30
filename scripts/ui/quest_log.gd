@@ -5,7 +5,8 @@ class_name QuestLog
 ##
 ## Consumed from Game.state(), whichever exists (first match wins):
 ##   quest_status(id) -> {state: "active"|"done"|"failed", step: int, progress: int}
-##   or a `quests` Dictionary: id -> the same shape ("status" accepted for "state")
+##   a `quests` Dictionary: id -> the same shape ("status" accepted for "state")
+##   a `quests` object like scripts/backend/quests.gd: active {id: {step, progress}}, done []
 ##   or active_quests() / done_quests() -> Array of ids, quest_step(id), quest_progress(id)
 ## Signals (any argument list; the first argument, if any, is the quest id):
 ##   quest_started, quest_updated, quest_done, quest_failed (optional)
@@ -42,9 +43,28 @@ static func status(id: String) -> Dictionary:
 	var raw: Variant = null
 	if st.has_method("quest_status"):
 		raw = st.call("quest_status", id)
-	elif "quests" in st and st.get("quests") is Dictionary:
-		raw = st.get("quests").get(id)
-	elif st.has_method("active_quests"):
+		_read_raw(raw, out)
+		return out
+	var q: Variant = st.get("quests") if "quests" in st else null
+	if q is Dictionary:
+		_read_raw(q.get(id), out)
+		return out
+	if q is Object and "active" in q and "done" in q:
+		var active: Dictionary = q.get("active")
+		var done: Array = q.get("done")
+		if active.has(id):
+			out.state = "active"
+			var a: Variant = active[id]
+			if a is Dictionary:
+				out.step = int(a.get("step", 0))
+				out.progress = int(a.get("progress", 0))
+		elif id in done:
+			out.state = "done"
+			out.step = defs().get(id, {}).get("steps", []).size()
+		elif "failed" in q and q.get("failed") is Array and id in q.get("failed"):
+			out.state = "failed"
+		return out
+	if st.has_method("active_quests"):
 		if id in st.call("active_quests"):
 			out.state = "active"
 		elif st.has_method("done_quests") and id in st.call("done_quests"):
@@ -54,13 +74,16 @@ static func status(id: String) -> Dictionary:
 		if st.has_method("quest_progress"):
 			out.progress = int(st.call("quest_progress", id))
 		return out
+	_read_raw(raw, out)
+	return out
+
+static func _read_raw(raw: Variant, out: Dictionary) -> void:
 	if raw is Dictionary:
 		out.state = str(raw.get("state", raw.get("status", "")))
 		out.step = int(raw.get("step", 0))
 		out.progress = int(raw.get("progress", 0))
 	elif raw is String:
 		out.state = raw
-	return out
 
 ## Quest ids by state, in the data file's order.
 static func by_state(state: String) -> Array[String]:
@@ -127,6 +150,15 @@ static func step_line(id: String) -> String:
 		var re := RegEx.create_from_string("\\s*\\(\\d+\\)\\s*$")
 		text = re.sub(text, "") + "   %d/%d" % [mini(s.progress, count), count]
 	return text
+
+## The "who gave it" line in the journal: radio, a note, or a person out in the world.
+static func giver_line(id: String) -> String:
+	var q := get_def(id)
+	var g := str(q.get("giver", ""))
+	if g == "npc":
+		var who := str(q.get("giver_name", "")).strip_edges()
+		return ("FROM " + who if who != "" else "FROM A SURVIVOR").to_upper()
+	return {"radio": "OVER THE RADIO", "note": "FROM A NOTE"}.get(g, g.to_upper())
 
 static func reward_line(id: String) -> String:
 	var r: Dictionary = get_def(id).get("reward", {})
