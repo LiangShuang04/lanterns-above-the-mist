@@ -1,0 +1,81 @@
+{
+  "_about": "Map layout: region names placed over the map (x, z in metres), scribbled notes tied to an anchor (a RuinNN, carN / barrelsN from Dressing.spots, 'track' or 'edge'). Names and notes from data/map_markers.json; matching by deepseek, validated.",
+  "regions": [
+    {
+      "name": "Cinder Junction",
+      "at": [
+        -38,
+        -40
+      ]
+    },
+    {
+      "name": "Bone Orchard",
+      "at": [
+        32,
+        -44
+      ]
+    },
+    {
+      "name": "Ashfall Ridge",
+      "at": [
+        -40,
+        18
+      ]
+    },
+    {
+      "name": "Dead Signal Mesa",
+      "at": [
+        36,
+        -16
+      ]
+    },
+    {
+      "name": "Slag Hollow",
+      "at": [
+        -30,
+        48
+      ]
+    },
+    {
+      "name": "Rustwater Flats",
+      "at": [
+        30,
+        44
+      ]
+    }
+  ],
+  "notes": [
+    {
+      "text": "Track raiders still pay toll in teeth.",
+      "anchor": "track"
+    },
+    {
+      "text": "Ghouls nest under the old depot.",
+      "anchor": "Ruin01"
+    },
+    {
+      "text": "Water here. Tastes like rust.",
+      "anchor": "Ruin18"
+    },
+    {
+      "text": "Do not trust the flag signals.",
+      "anchor": "Ruin15"
+    },
+    {
+      "text": "Car graveyard picked clean. Mostly.",
+      "anchor": "car0"
+    },
+    {
+      "text": "Barrel dump glows at night. Avoid.",
+      "anchor": "barrels0"
+    },
+    {
+      "text": "Found a workbench. Left it running.",
+      "anchor": "Ruin16"
+    },
+    {
+      "text": "Whoever reads this: turn back.",
+      "anchor": "edge"
+    }
+  ]
+}

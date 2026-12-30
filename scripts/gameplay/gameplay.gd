@@ -1,0 +1,37 @@
+class_name Gameplay
+## Static entry points for the progression core (autoload "Progression").
+## Other systems reach the multipliers through Gameplay.mult(stat), which always works
+## even when the autoload is missing (returns 1.0).
+
+static func progression() -> Node:
+	var loop := Engine.get_main_loop()
+	if loop == null or not (loop is SceneTree):
+		return null
+	return (loop as SceneTree).root.get_node_or_null("Progression")
+
+static func mult(stat: String) -> float:
+	var p := progression()
+	if p == null:
+		return 1.0
+	return float(p.call("mult", stat))
+
+## World hook (called from world.gd right after the Spawner): hands the world to
+## Progression and adds the HUD / trace screen scripts when they exist.
+static func install(world: Node3D) -> void:
+	var p := progression()
+	if p and world:
+		p.call("attach_world", world)
+	if world == null:
+		return
+	var encounters_path := "res://scripts/gameplay/encounters.gd"
+	if ResourceLoader.exists(encounters_path):
+		var encounters: Script = load(encounters_path)
+		if encounters:
+			encounters.call("spawn", world)
+	for path in ["res://scripts/gameplay/progression_hud.gd", "res://scripts/gameplay/trace_screen.gd"]:
+		if ResourceLoader.exists(path):
+			var script: Script = load(path)
+			if script:
+				var node: Node = script.new()
+				if node:
+					world.add_child(node)

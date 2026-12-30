@@ -277,7 +277,8 @@ func _gameplay_checks(main: Node3D) -> void:
 	toward.y = 0.0
 	var expected_point := dummy.global_position + Vector3.UP * 0.8 + toward.normalized() * 0.25
 	var point_error: float = (contact.point as Vector3).distance_to(expected_point) if contact.point != null else INF
-	check(contact.kind == "light" and point_error < 0.01, "hit_landed carries the attack kind and enemy-side contact point (error %.4f m)" % point_error)
+	var expected_kind := str(PlayerCombat.moveset_for("rusty_machete").hit_sound)
+	check(contact.kind == expected_kind and point_error < 0.01, "hit_landed carries the authored sound kind and enemy-side contact point (error %.4f m)" % point_error)
 	check(hit_spawned and effect_kind == "blood", "A hit spawned blood particles from the pool (kind=%s)" % effect_kind)
 	check(impacts.active_count() == 0 and impacts.pool.size() == WeaponImpacts.POOL_SIZE and impacts.pool.all(func(p): return not p.emitting), "Impact pool returns all particles after their lifetime")
 	var sub_counts_ok: bool = impacts.sub_pools.has("sparks") and impacts.sub_pools.has("blood") and impacts.sub_pools.has("dust") and impacts.sub_pools["sparks"].size() == 5 and impacts.sub_pools["blood"].size() == 4 and impacts.sub_pools["dust"].size() == 3
@@ -350,17 +351,51 @@ func _gameplay_checks(main: Node3D) -> void:
 	var decals_before_fade := impacts.active_decal_count()
 	impacts._process(10.0)
 	check(decals_before_fade > 0 and impacts.active_decal_count() == 0 and impacts.decals.all(func(d): return not d.visible and d.modulate.a == 0.0), "Impact decals fade out and return to the pool")
-	# camera kick stays tiny (<= 0.5 deg) and only heavy hits trigger it
+	# camera kick stays tiny (<= 0.5 deg) and only heavy hits trigger it.
+	# kind is the authored hit_sound, so heavy comes from PlayerCombat's active attack kind.
 	var camera := player.get_node_or_null("CameraRig/SpringArm3D/Camera3D") as Camera3D
+	var light_kind := str(PlayerCombat.moveset_for("rusty_machete").hit_sound)
+	check(visuals.kick_left == 0.0 and WeaponVisuals.MAX_KICK <= deg_to_rad(0.5) + 0.0001, "Light hits leave the camera still; max kick <= 0.5 degrees")
+	combat._release_hitstop()
+	combat.pending = ""
+	combat.active_kind = ""
+	combat.recovery = 0.0
+	dummy.faction = "construct"
+	check(combat.begin_attack("light"), "Construct light attack starts for the impact-kind check")
+	var construct_effect := ""
+	for i in 60:
+		await frames(1)
+		for p in impacts.pool:
+			if p.emitting and p.has_meta("effect_kind"):
+				construct_effect = str(p.get_meta("effect_kind"))
+		if not construct_effect.is_empty():
+			break
+	check(construct_effect == "sparks" and str(PlayerCombat.moveset_for("rusty_machete").hit_sound) != "heavy", "hit_landed with a hit_sound kind still picks sparks on a construct (%s)" % construct_effect)
+	combat._release_hitstop()
+	combat.pending = ""
+	combat.active_kind = ""
+	combat.recovery = 0.0
+	await frames(50)
+	dummy.faction = "raider"
 	if camera:
 		var base_x := camera.rotation.x
-		check(visuals.kick_left == 0.0 and WeaponVisuals.MAX_KICK <= deg_to_rad(0.5) + 0.0001, "Light hits leave the camera still; max kick <= 0.5 degrees")
-		combat.hit_landed.emit(dummy, dummy.global_position, "heavy")
+		visuals.kick_left = 0.0
+		check(combat.begin_attack("heavy"), "Heavy attack starts for the camera kick check")
+		var peak := 0.0
+		var kicked := false
+		var health_before_heavy: float = dummy.health
+		for i in 80:
+			await frames(1)
+			peak = maxf(peak, absf(camera.rotation.x - base_x))
+			if dummy.health < health_before_heavy or visuals.kick_left > 0.0:
+				kicked = true
+				combat._release_hitstop()
+				break
 		await frames(1)
-		var peak := absf(camera.rotation.x - base_x)
-		check(peak > 0.0 and peak <= deg_to_rad(0.5) + 0.0005, "Heavy hit camera kick %.3f degrees (<= 0.5)" % rad_to_deg(peak))
+		peak = maxf(peak, absf(camera.rotation.x - base_x))
+		check(kicked and peak > 0.0 and peak <= deg_to_rad(0.5) + 0.0005, "Heavy hit camera kick %.3f degrees (<= 0.5)" % rad_to_deg(peak))
 		await frames(25)
-		check(absf(camera.rotation.x - base_x) < 0.0005, "Camera kick decays back to the base view")
+		check(absf(camera.rotation.x - base_x) < 0.0005 and light_kind != "heavy", "Camera kick decays back to the base view")
 	# weapon pickups use the model
 	var pickup := Pickup.create("rusty_machete", 1)
 	main.add_child(pickup)

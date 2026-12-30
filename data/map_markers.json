@@ -1,0 +1,121 @@
+{
+  "marker_types": {
+    "player": {
+      "label": "You",
+      "glyph": "triangle",
+      "color": "#4fd2ff",
+      "priority": 5
+    },
+    "ruin": {
+      "label": "Ruin",
+      "glyph": "square",
+      "color": "#e6d8b5",
+      "priority": 2
+    },
+    "site": {
+      "label": "Site",
+      "glyph": "diamond",
+      "color": "#e8c16a",
+      "priority": 3
+    },
+    "car": {
+      "label": "Wreck",
+      "glyph": "square",
+      "color": "#cfc4b0",
+      "priority": 2
+    },
+    "barrels": {
+      "label": "Barrels",
+      "glyph": "drop",
+      "color": "#ffb347",
+      "priority": 2
+    },
+    "track": {
+      "label": "Rail",
+      "glyph": "cross",
+      "color": "#d8d2c0",
+      "priority": 3
+    },
+    "loot_common": {
+      "label": "Common Loot",
+      "glyph": "square",
+      "color": "#ffffff",
+      "priority": 2
+    },
+    "loot_uncommon": {
+      "label": "Uncommon Loot",
+      "glyph": "diamond",
+      "color": "#5ee06a",
+      "priority": 2
+    },
+    "loot_rare": {
+      "label": "Rare Loot",
+      "glyph": "star",
+      "color": "#9b7bff",
+      "priority": 2
+    },
+    "note": {
+      "label": "Note",
+      "glyph": "diamond",
+      "color": "#ffe9a8",
+      "priority": 1
+    },
+    "enemy": {
+      "label": "Enemy",
+      "glyph": "skull",
+      "color": "#ff3b30",
+      "priority": 3
+    },
+    "elite": {
+      "label": "Elite",
+      "glyph": "skull",
+      "color": "#ff5a1f",
+      "priority": 4
+    },
+    "quest": {
+      "label": "Objective",
+      "glyph": "star",
+      "color": "#ffd23f",
+      "priority": 5
+    },
+    "workbench": {
+      "label": "Workbench",
+      "glyph": "gear",
+      "color": "#c9d6dd",
+      "priority": 1
+    },
+    "campfire": {
+      "label": "Campfire",
+      "glyph": "flame",
+      "color": "#ff9a3c",
+      "priority": 2
+    },
+    "death": {
+      "label": "Grave",
+      "glyph": "cross",
+      "color": "#d0c0b0",
+      "priority": 1
+    }
+  },
+  "legend_title": "Wasteland Legend",
+  "map_title": "The Rust Flats",
+  "fog_hint": "Unexplored ground. Few who wandered here came back.",
+  "region_names": [
+    "Ashfall Ridge",
+    "Cinder Junction",
+    "Bone Orchard",
+    "Slag Hollow",
+    "Rustwater Flats",
+    "Dead Signal Mesa"
+  ],
+  "map_notes": [
+    "Track raiders still pay toll in teeth.",
+    "Ghouls nest under the old depot.",
+    "Water here. Tastes like rust.",
+    "Do not trust the flag signals.",
+    "Car graveyard picked clean. Mostly.",
+    "Barrel dump glows at night. Avoid.",
+    "Found a workbench. Left it running.",
+    "Whoever reads this: turn back."
+  ]
+}

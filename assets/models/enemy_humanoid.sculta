@@ -1,41 +1,119 @@
-# Segmented wasteland anatomy, metres, Z-up, facing +Y. Explicit joint pivots.
+# Wasteland scavenger v3: separate parts with joint pivots, Z-up, metres, faces +y, ~1.78 m.
+# Right side of the body = +x. Joints: hip (+-0.10,0,0.93) knee (+-0.105,0.01,0.50) waist (0,0,1.00)
+# neck (0,-0.01,1.50) shoulder (+-0.19,-0.01,1.44) elbow (+-0.25,-0.02,1.16)
 smooth(65)
-def _ring(rx,ry,cx,cy,z) = [(cx+(rx+0.004*sin(i*2*pi/16*5+z*19))*cos(i*2*pi/16),cy+(ry+0.003*sin(i*2*pi/16*7+z*11))*sin(i*2*pi/16)) for i in range(16)]
-def _limb(rows) = loft([(z,_ring(rx,ry,cx,cy,z)) for (z,rx,ry,cx,cy) in rows])
-torso = _limb([(0.87, 0.16, 0.12, 0.0, 0.0), (1.0, 0.17, 0.125, 0.0, 0.0), (1.1, 0.19, 0.15, 0.0, 0.01), (1.25, 0.22, 0.14, 0.0, 0.0), (1.4, 0.24, 0.13, 0.0, -0.015), (1.48, 0.19, 0.11, 0.0, -0.02), (1.52, 0.075, 0.07, 0.0, 0.0)]) | deform("noise",amount=0.005,scale=0.08,seed=7) | mat("hide",color=(0.43,0.40,0.34),roughness=0.97) | pivot((0.0, 0.0, 1.0))
-_plate = loft([(z,_ring(rx,0.025,0,cy,z)) for (z,rx,cy) in [(1.1, 0.14, 0.13), (1.18, 0.19, 0.14), (1.36, 0.205, 0.13), (1.42, 0.14, 0.12)]]) | mat("accent",color=(0.40,0.27,0.16),metallic=0.3,roughness=0.92)
-torso = torso | add(_plate)
-head = union([ellipsoid(0.085,0.095,0.12,at=(0.0, 0.0, 1.65)) | decimate(ratio=0.16), box(0.14,0.055,0.08,at=(0.0, 0.082, 1.62)) | bevel(all,0.01), cyl(0.054,0.12,at=(0.0, 0.0, 1.52),segs=12)]) | mat("hide",color=(0.43,0.40,0.34),roughness=0.97) | pivot((0.0, 0.0, 1.5))
-_eyes = union([cyl(0.023,0.025,axis=y,segs=12,at=(sx*0.038,0.1,1.665)) for sx in (-1,1)]) | mat("accent_lens",color=(0.18,0.09,0.025),metallic=0.6,roughness=0.35)
-head = head | add(_eyes)
-thigh_l = _limb([(0.48, 0.065, 0.07, -0.12, 0.0), (0.6, 0.075, 0.08, -0.12, 0.0), (0.8, 0.09, 0.09, -0.11, 0.0), (0.97, 0.08, 0.08, -0.11, 0.0)]) | mat("hide",color=(0.43,0.40,0.34),roughness=0.97) | pivot((-0.11, 0.0, 0.94))
-shin_l = union([_limb([(0.1, 0.052, 0.065, -0.12, 0.0), (0.23, 0.06, 0.065, -0.12, 0.0), (0.38, 0.064, 0.07, -0.12, -0.015), (0.51, 0.063, 0.065, -0.12, 0.0)]), box(0.135,0.26,0.12,at=(-0.12, 0.055, 0.06)) | bevel(all,0.025)]) | mat("accent",color=(0.40,0.27,0.16),metallic=0.3,roughness=0.92) | pivot((-0.12, 0.0, 0.5))
-arm_l = _limb([(1.12, 0.055, 0.06, -0.29, 0.0), (1.22, 0.07, 0.07, -0.27, 0.0), (1.35, 0.08, 0.08, -0.25, 0.0), (1.46, 0.075, 0.075, -0.22, 0.0)]) | mat("hide",color=(0.43,0.40,0.34),roughness=0.97) | pivot((-0.22, 0.0, 1.44))
-fore_l = union([_limb([(0.88, 0.035, 0.045, -0.32, 0.025), (0.96, 0.055, 0.055, -0.31, 0.02), (1.08, 0.062, 0.065, -0.3, 0.0), (1.16, 0.055, 0.06, -0.29, 0.0)]), ellipsoid(0.045,0.055,0.08,at=(-0.32, 0.03, 0.85)) | decimate(ratio=0.13)]) | mat("accent",color=(0.40,0.27,0.16),metallic=0.3,roughness=0.92) | pivot((-0.29, 0.0, 1.16))
-thigh_r = _limb([(0.48, 0.065, 0.07, 0.12, 0.0), (0.6, 0.075, 0.08, 0.12, 0.0), (0.8, 0.09, 0.09, 0.11, 0.0), (0.97, 0.08, 0.08, 0.11, 0.0)]) | mat("hide",color=(0.43,0.40,0.34),roughness=0.97) | pivot((0.11, 0.0, 0.94))
-shin_r = union([_limb([(0.1, 0.052, 0.065, 0.12, 0.0), (0.23, 0.06, 0.065, 0.12, 0.0), (0.38, 0.064, 0.07, 0.12, -0.015), (0.51, 0.063, 0.065, 0.12, 0.0)]), box(0.135,0.26,0.12,at=(0.12, 0.055, 0.06)) | bevel(all,0.025)]) | mat("accent",color=(0.40,0.27,0.16),metallic=0.3,roughness=0.92) | pivot((0.12, 0.0, 0.5))
-arm_r = _limb([(1.12, 0.055, 0.06, 0.29, 0.0), (1.22, 0.07, 0.07, 0.27, 0.0), (1.35, 0.08, 0.08, 0.25, 0.0), (1.46, 0.075, 0.075, 0.22, 0.0)]) | mat("hide",color=(0.43,0.40,0.34),roughness=0.97) | pivot((0.22, 0.0, 1.44))
-fore_r = union([_limb([(0.88, 0.035, 0.045, 0.32, 0.025), (0.96, 0.055, 0.055, 0.31, 0.02), (1.08, 0.062, 0.065, 0.3, 0.0), (1.16, 0.055, 0.06, 0.29, 0.0)]), ellipsoid(0.045,0.055,0.08,at=(0.32, 0.03, 0.85)) | decimate(ratio=0.13)]) | mat("accent",color=(0.40,0.27,0.16),metallic=0.3,roughness=0.92) | pivot((0.29, 0.0, 1.16))
-_weapon = box(0.07,0.025,0.48,at=(0.33, 0.06, 0.66)) | bevel(all,0.008) | deform("noise",amount=0.003,scale=0.03,seed=31) | mat("accent",color=(0.40,0.27,0.16),metallic=0.3,roughness=0.92)
-fore_r = fore_r | add(_weapon)
 
-# Reclaimed armor, cloth collar, strapped plates and oxidized fasteners.
-_collar = torus(0.078,0.025,segs=16,rings=6,at=(0,0,1.50)) | scale(1,1,1) | mat("accent_cloth",color=(0.22,0.18,0.14),roughness=1)
-_straps = union([tube([(sx*.11,-.1,1.42),(sx*.14,.08,1.46),(sx*.13,.16,1.23),(sx*.12,.14,1.02)],r=.014) for sx in (-1,1)]) | scale(1,1,1) | mat("strap",color=(.13,.10,.07),roughness=.95)
-_belt = torus(.17,.018,segs=20,rings=6,at=(0,0,1.01)) | scale(1,.76,1) | scale(1,1,1) | mat("accent_belt",color=(.18,.13,.08),roughness=.96)
-_pouches = union([box(.09,.065,.13,at=(sx*.13,.11,.98)) | bevel(all,.013) for sx in (-1,1)]) | scale(1,1,1) | mat("pouches",color=(.24,.20,.14),roughness=.98)
-_rivets = union([icosphere(.008,subdiv=1,at=(sx*.17,.164,1.23+i*.07)) for sx in (-1,1) for i in range(3)]) | scale(1,1,1) | mat("accent_rivets",color=(.32,.27,.20),metallic=.8,roughness=.72)
-torso = torso | add(_collar) | add(_straps) | add(_belt) | add(_pouches) | add(_rivets)
-_goggle_rims = union([torus(.028,.007,segs=12,rings=6) | rot(90,0,0) | move(sx*.038,.109,1.665) for sx in (-1,1)]) | scale(1,1,1) | mat("rim",color=(.12,.105,.08),metallic=.75,roughness=.6)
-_mask_vent = union([box(.008,.005,.042,at=(sx*.022,.113,1.62)) for sx in (-1,0,1)]) | scale(1,1,1) | mat("vent",color=(.055,.05,.04),roughness=.9)
-head = head | add(_goggle_rims) | add(_mask_vent)
-_shoulder = box(.16,.21,.10,at=(.235,0,1.455)) | bevel(all,.025) | deform("noise",amount=.006,scale=.04,seed=22) | scale(1,1,1) | mat("accent_plate",color=(.29,.22,.14),metallic=.7,roughness=.85)
-arm_r = arm_r | add(_shoulder)
-_knee_l = box(.10,.035,.14,at=(-.12,.063,.48)) | bevel(all,.02) | scale(1,1,1) | mat("accent_knee",color=(.27,.24,.19),metallic=.5,roughness=.9)
-shin_l = shin_l | add(_knee_l)
+def _ring(rx, ry, n=14) = [(rx * cos(2 * pi * i / n), ry * sin(2 * pi * i / n)) for i in range(n)]
 
-# Ragged poncho hem and creased scarf, stitched repair patch.
-_poncho = loft([(z,_ring(rx,ry,0,0,z)) for (z,rx,ry) in [(1.13,.24,.155),(1.20,.22,.15),(1.36,.23,.14),(1.46,.18,.11)]]) | cut(box(.04,.08,.22,at=(.08,.15,1.13))) | mat("canvas",color=(.40,.365,.29),roughness=1)
-torso = torso | add(_poncho)
-_patch = box(.065,.012,.085,at=(-.10,.153,1.24)) | bevel(all,.005) | mat("accent_patch",color=(.26,.22,.16),roughness=1)
-torso = torso | add(_patch)
+# Cloth cross-sections carry broad drape and compressed folds, not separate rings.
+def _cloth(rx, ry, cx, cy, z, phase=0, amp=0.004, n=16) = [(cx + (rx + amp * sin(i * 2 * pi / n * 5 + z * 20 + phase) + amp * 0.25 * sin(i * 2 * pi / n * 9 - z * 18)) * cos(i * 2 * pi / n), cy + (ry + amp * sin(i * 2 * pi / n * 5 + z * 20 + phase)) * sin(i * 2 * pi / n)) for i in range(n)]
+# ---- legs: trousers + boots
+def _thigh(s=1) = union([loft([(z, _cloth(rx, ry, s * cx, cy, z, s, a)) for (z,rx,ry,cx,cy,a) in [(0.48,0.057,0.060,0.105,0.01,0.002),(0.53,0.062,0.064,0.105,0.014,0.006),(0.57,0.067,0.068,0.104,0.01,0.004),(0.61,0.069,0.070,0.102,0.006,0.007),(0.68,0.077,0.081,0.10,0,0.003),(0.78,0.082,0.088,0.10,-0.005,0.004),(0.88,0.083,0.086,0.10,0,0.003),(0.97,0.075,0.077,0.10,0,0.002)]]) , ellipsoid(0.070,0.074,0.07,at=(s*0.10,0,0.93))]) | mat("trousers", color=(0.25,0.245,0.205), roughness=0.96) | vcolor(ramp=[(0.48,(0.65,0.62,0.55)),(0.67,(0.9,0.87,0.78)),(0.9,(0.74,0.72,0.65))],axis=z)
+def _shin(s=1) = union([union([loft([(z, _cloth(rx,ry,s*cx,cy,z,s,0.0035)) for (z,rx,ry,cx,cy) in [(0.18,0.047,0.052,0.11,-0.005),(0.23,0.057,0.058,0.11,-0.006),(0.27,0.052,0.057,0.11,-0.008),(0.30,0.061,0.064,0.108,-0.012),(0.36,0.063,0.072,0.106,-0.018),(0.43,0.058,0.065,0.105,-0.005),(0.50,0.056,0.060,0.105,0.01)]]) , ellipsoid(0.058,0.062,0.062,at=(s*0.105,0.01,0.50))]) | mat("trousers",color=(0.25,0.245,0.205),roughness=0.96) | vcolor(ramp=[(0.18,(0.58,0.55,0.48)),(0.30,(0.82,0.79,0.70)),(0.52,(0.90,0.87,0.78))],axis=z), union([loft([(z, _cloth(rx,ry,s*0.11,cy,z,0,0.0015)) for (z,rx,ry,cy) in [(0.027,0.058,0.135,0.047),(0.045,0.061,0.136,0.05),(0.078,0.058,0.128,0.047),(0.10,0.053,0.105,0.03),(0.13,0.048,0.076,0.005),(0.18,0.050,0.057,-0.01),(0.235,0.054,0.057,-0.01)]]), torus(0.049,0.007,at=(s*0.11,-0.01,0.229),segs=24,rings=6)]) | mat("boot",color=(0.105,0.082,0.065),roughness=0.78), loft([(0,_cloth(0.062,0.14,s*0.11,0.05,0,0,0.001)),(0.024,_cloth(0.064,0.142,s*0.11,0.05,0,0,0.001)),(0.032,_cloth(0.06,0.138,s*0.11,0.05,0,0,0.001))]) | mat("sole",color=(0.035,0.032,0.028),roughness=0.94)])
+# Dark leather tongues, crossed dusty laces, inset welt and worn tread cuts.
+def _boot_detail(s=1) = union([sheet([[(s*0.11-0.020,0.052,0.224),(s*0.11+0.020,0.052,0.224)],[(s*0.11-0.024,0.060,0.16),(s*0.11+0.024,0.060,0.16)],[(s*0.11-0.026,0.104,0.114),(s*0.11+0.026,0.104,0.114)]],t=0.007) | mat("boot_tongue",color=(0.075,0.061,0.048),roughness=0.88), union([tube([(s*0.11-0.022,0.057+0.008*i,0.21-0.018*i),(s*0.11+0.021,0.061+0.008*i,0.199-0.018*i)],r=0.0026) for i in range(5)] + [tube([(s*0.11+0.022,0.057+0.008*i,0.21-0.018*i),(s*0.11-0.021,0.061+0.008*i,0.199-0.018*i)],r=0.0026) for i in range(5)]) | mat("lace",color=(0.24,0.21,0.163),roughness=1), tube([(s*0.11+0.061*cos(i*2*pi/32),0.05+0.139*sin(i*2*pi/32),0.032) for i in range(33)],r=0.0023) | mat("welt",color=(0.20,0.17,0.125),roughness=0.9)])
+def _tread(s=1) = union([box(0.16,0.009,0.012,at=(s*0.11,y,0.003)) for y in (-0.055,-0.025,0.075,0.105,0.14,0.17)])
+thigh_r = _thigh(1) | pivot((0.10, 0, 0.93))
+thigh_l = _thigh(-1) | pivot((-0.10, 0, 0.93))
+# Independent boots retain the ankle pivot for sole locking and slope alignment.
+shin_r = _shin(1) | cut(box(2,2,1,at=(0,0,-0.265))) | pivot((0.105,0.01,0.50))
+shin_l = _shin(-1) | cut(box(2,2,1,at=(0,0,-0.265))) | pivot((-0.105,0.01,0.50))
+foot_r = union([_shin(1) | cut(box(2,2,2,at=(0,0,1.235))) | cut(_tread(1)), _boot_detail(1)]) | pivot((0.11,-0.01,0.235))
+foot_l = union([_shin(-1) | cut(box(2,2,2,at=(0,0,1.235))) | cut(_tread(-1)), _boot_detail(-1)]) | pivot((-0.11,-0.01,0.235))
+
+# ---- torso: long duster coat, belt with pouches, hood bunched at the neck, backpack with bedroll
+_coat_body = loft([(z,_cloth(rx,ry,0.006*(1.5-z),cy,z,0,amp)) for (z,rx,ry,cy,amp) in [(0.77,0.224,0.245,-0.006,0.009),(0.82,0.212,0.205,-0.006,0.008),(0.92,0.194,0.16,-0.006,0.006),(1.02,0.169,0.125,-0.006,0.005),(1.08,0.174,0.128,-0.006,0.009),(1.18,0.18,0.13,-0.006,0.005),(1.30,0.19,0.135,-0.006,0.004),(1.39,0.18,0.126,-0.006,0.003),(1.44,0.17,0.12,-0.006,0.002),(1.50,0.075,0.07,-0.006,0.002)]])  | cut(box(0.045,0.18,0.30,at=(0.008,0.22,0.82)))
+
+_shoulders = union([ellipsoid(0.085, 0.08, 0.07, at=(0.15, -0.01, 1.42)), ellipsoid(0.085, 0.08, 0.07, at=(-0.15, -0.01, 1.42))])
+_collar = torus(0.085, 0.028, at=(0, -0.012, 1.49))
+_hood = ellipsoid(0.15, 0.09, 0.075, at=(0, -0.10, 1.47))
+_pockets = [box(0.11, 0.025, 0.12, at=(sx * 0.10, 0.125, 1.30)) | bevel(all, 0.008) for sx in (-1, 1)]
+_coat = union([_coat_body, _shoulders, _collar, _hood] + _pockets) | mat("coat", color=(0.42, 0.39, 0.31), roughness=0.97) | vcolor(ramp=[(0.77,(0.57,0.54,0.46)),(0.90,(0.8,0.77,0.68)),(1.08,(0.86,0.83,0.75)),(1.40,(1,0.96,0.87)),(1.55,(0.85,0.82,0.74))],axis=z)
+_belt = union([torus(0.178, 0.018, at=(0, 0, 1.02)) | scale(1, 0.74, 1), box(0.08, 0.05, 0.09, at=(0.13, 0.09, 1.0)) | bevel(all, 0.01), box(0.07, 0.05, 0.08, at=(-0.15, 0.06, 1.0)) | bevel(all, 0.01)]) | mat("leather", color=(0.20, 0.15, 0.11), roughness=0.6)
+# Stuffed pack: rounded bulging panels, dipped lid, stitched edge and compression webbing.
+_pack = union([box(0.31,0.16,0.38,at=(0.008,-0.228,1.22)) | bevel(all,0.055,segs=3) | deform("noise",amount=0.005,scale=0.08,seed=27), box(0.235,0.07,0.155,at=(-0.008,-0.314,1.12)) | bevel(all,0.025,segs=3), sheet([[(-0.145,-0.23,1.405),(0,-0.25,1.423),(0.154,-0.24,1.4)],[(-0.14,-0.32,1.37),(0,-0.333,1.38),(0.15,-0.32,1.36)],[(-0.125,-0.32,1.31),(0.008,-0.331,1.294),(0.137,-0.32,1.318)]],t=0.014)]) | mat("canvas",color=(0.29,0.285,0.225),roughness=0.98) | vcolor(ramp=[(1.02,(0.56,0.54,0.47)),(1.19,(0.8,0.78,0.70)),(1.42,(1,0.96,0.85))],axis=z)
+_bedroll = loft([(z,_cloth(rx,ry,0,0,z,0,0.003,24)) for (z,rx,ry) in [(-0.216,0.055,0.062),(-0.20,0.074,0.078),(-0.15,0.073,0.076),(-0.12,0.062,0.066),(-0.08,0.073,0.08),(0.03,0.077,0.083),(0.12,0.061,0.064),(0.15,0.073,0.076),(0.212,0.066,0.068)]]) | rot(0,90,0) | move(0,-0.24,1.49) | mat("bedroll",color=(0.325,0.28,0.215),roughness=0.98)
+_pack_webbing = union([sheet([[(x-0.013,-0.29,1.43),(x+0.013,-0.29,1.43)],[(x-0.013,-0.337,1.31),(x+0.013,-0.337,1.31)],[(x-0.013,-0.322,1.23),(x+0.013,-0.322,1.23)],[(x-0.013,-0.303,1.04),(x+0.013,-0.303,1.04)]],t=0.008) for x in (-0.09,0.095)] + [torus(0.066,0.008,segs=24,rings=6) | scale(1,1,1.7) | rot(0,90,0) | move(x,-0.24,1.49) for x in (-0.12,0.12)]) | mat("leather",color=(0.15,0.12,0.09),roughness=0.85)
+_buckles = union([box(0.038,0.009,0.044,at=(x,-0.343,1.272)) | bevel(all,0.004) | cut(box(0.023,0.025,0.028,at=(x,-0.343,1.272))) for x in (-0.09,0.095)] + [box(0.055,0.014,0.037,at=(0.015,0.139,1.02)) | bevel(all,0.004) | cut(box(0.035,0.03,0.021,at=(0.015,0.139,1.02)))]) | mat("metal",color=(0.24,0.22,0.18),metallic=0.8,roughness=0.48)
+_roll_seams = union([tube([(side*0.215,-0.24+(0.006+0.048*i/48)*cos(i*4*pi/48),1.49+(0.006+0.048*i/48)*sin(i*4*pi/48)) for i in range(49)],r=0.0025) for side in (-1,1)]) | mat("canvas_seam",color=(0.19,0.17,0.125),roughness=1)
+
+_straps = union([tube([(sx * 0.11, -0.16, 1.40), (sx * 0.12, -0.02, 1.47), (sx * 0.12, 0.14, 1.36), (sx * 0.12, 0.15, 1.12)], r=0.013) for sx in (-1, 1)]) | mat("strap", color=(0.16, 0.13, 0.10), roughness=0.7)
+# Unequal lapels, inset opening and a wind-creased rear vent belong to the torso.
+_lapels = union([sheet([[(-0.068,0.064,1.49),(-0.139,0.086,1.42)],[(-0.028,0.137,1.36),(-0.109,0.139,1.39)],[(-0.013,0.143,1.26),(-0.063,0.145,1.34)]],t=0.012), sheet([[(0.064,0.066,1.48),(0.138,0.087,1.42)],[(0.023,0.14,1.35),(0.105,0.135,1.38)],[(0.018,0.142,1.25),(0.062,0.145,1.32)]],t=0.012)]) | mat("coat_lapel",color=(0.37,0.345,0.27),roughness=0.96)
+_opening = sheet([[(-0.007,0.130,1.37),(0.007,0.130,1.37)],[(-0.005,0.134,1.20),(0.009,0.134,1.20)],[(-0.003,0.133,1.03),(0.010,0.133,1.03)]],t=0.006) | mat("coat_shadow",color=(0.12,0.105,0.08),roughness=1)
+# Flared rear skirts clear a 35-degree hip swing; unequal hems and a split riding vent.
+_tails = union([sheet([[(sx*0.020,-0.145,0.95),(sx*0.09,-0.143,0.95),(sx*0.16,-0.10,0.95)],[(sx*0.024,-0.252,0.79),(sx*0.102,-0.239,0.79),(sx*0.195,-0.145,0.79)],[(sx*0.036,-0.325,0.68+sx*0.014),(sx*0.114,-0.306,0.69+sx*0.01),(sx*0.208,-0.205,0.71+sx*0.01)]],t=0.015) for sx in (-1,1)]) | mat("coat",color=(0.42,0.39,0.31),roughness=0.96) | vcolor(ramp=[(0.67,(0.51,0.48,0.40)),(0.80,(0.78,0.74,0.65)),(0.95,(0.95,0.92,0.85))],axis=z)
+
+_pocket_flaps = union([sheet([[(sx*0.1-0.052,0.144,1.36),(sx*0.1+0.052,0.144,1.36)],[(sx*0.1-0.047,0.147,1.329),(sx*0.1+0.045,0.148,1.325)]],t=0.009) for sx in (-1,1)]) | mat("coat_flap",color=(0.37,0.34,0.265),roughness=0.98)
+_repair_patch = sheet([[(-0.163,0.09,0.965),(-0.092,0.143,0.974)],[(-0.172,0.09,0.908),(-0.095,0.153,0.918)]],t=0.005) | mat("repair_canvas",color=(0.295,0.28,0.224),roughness=1)
+_patch_stitches = union([tube([(-0.163+0.062*i/5,0.097+0.048*i/5,0.961),(-0.161+0.062*i/5,0.10+0.048*i/5,0.950)],r=0.0014) for i in range(6)]) | mat("thread",color=(0.48,0.44,0.34),roughness=1)
+torso = union([_coat, _belt, _straps, _buckles, _lapels, _opening, _tails, _pocket_flaps, _repair_patch, _patch_stitches]) | decimate(ratio=0.43) | pivot((0, 0, 1.00))
+
+# ---- head: face, desert scarf over mouth and nose, goggles on a strap, cloth wrap
+_skin = union([ellipsoid(0.078, 0.092, 0.105, at=(0, 0.005, 1.64)), cyl(0.05, 0.12, at=(0, -0.01, 1.52))]) | mat("skin", color=(0.56, 0.42, 0.33), roughness=0.55)
+_scarf = union([loft([(z,_cloth(rx,ry,cx,cy,z,0,a)) for (z,rx,ry,cx,cy,a) in [(1.505,0.060,0.066,0,-0.005,0.002),(1.53,0.073,0.073,-0.004,0,0.003),(1.55,0.080,0.081,-0.004,0.004,0.004),(1.57,0.083,0.093,0,0.014,0.004),(1.59,0.080,0.099,0.002,0.014,0.003),(1.61,0.073,0.095,0.002,0.013,0.003),(1.63,0.067,0.088,0,0.011,0.002)]]), sheet([[(-0.055,0.076,1.625),(0.002,0.116,1.64),(0.066,0.071,1.615)],[(-0.073,0.065,1.588),(0.002,0.117,1.592),(0.074,0.063,1.58)],[(-0.052,0.067,1.554),(0.015,0.098,1.55),(0.055,0.066,1.556)]],t=0.012)]) | mat("scarf",color=(0.36,0.30,0.235),roughness=0.98)
+_wrap = loft([(z,_cloth(rx,ry,cx,cy,z,2,a)) for (z,rx,ry,cx,cy,a) in [(1.672,0.079,0.088,0,-0.009,0.002),(1.69,0.086,0.096,-0.002,-0.01,0.003),(1.72,0.087,0.095,-0.004,-0.013,0.003),(1.748,0.078,0.086,-0.006,-0.014,0.002),(1.768,0.056,0.063,-0.008,-0.015,0.002),(1.78,0.017,0.023,-0.01,-0.014,0.001)]])  | mat("wrap",color=(0.38,0.35,0.285),roughness=0.97)
+_wrap_folds = union([tube([(-0.003+0.084*cos(i*pi/24),-0.012+0.093*sin(i*pi/24),1.69+k*0.014+0.007*cos(i*pi/24)) for i in range(25)],r=0.003) for k in range(3)]) | mat("wrap_edge",color=(0.40,0.366,0.294),roughness=1)
+
+_scarf_folds = union([tube([(-0.073,0.055,1.59-i*0.017),(-0.035,0.100,1.583-i*0.017),(0.015,0.110,1.592-i*0.019),(0.065,0.075,1.605-i*0.021)],r=0.003) for i in range(3)]) | mat("scarf_edge",color=(0.40,0.335,0.265),roughness=1)
+_goggles = union([cyl(0.028,0.027,axis=y,at=(sx*0.036,0.088,1.656),segs=24) | scale(1,1,0.82) | move(0,0,0.29808) for sx in (-1,1)] + [tube([(-0.013,0.105,1.658),(0,0.109,1.665),(0.013,0.105,1.658)],r=0.005), torus(0.084,0.007,at=(0,-0.004,1.655),segs=32,rings=6) | scale(1,1.08,1)]) | mat("goggle_frame",color=(0.09,0.083,0.068),metallic=0.65,roughness=0.46)
+_lenses = union([cyl(0.022,0.004,axis=y,segs=24) | scale(1,1,0.82) | move(sx*0.036,0.103,1.656) for sx in (-1,1)]) | mat("lens",color=(0.035,0.052,0.052),roughness=0.18)
+
+head = union([_skin, _scarf, _wrap, _goggles, _lenses, _wrap_folds, _scarf_folds]) | decimate(ratio=0.62) | move(0,0.01,-1.50) | rot(0,0,-6) | move(0,-0.01,1.50) | pivot((0, -0.01, 1.50))
+
+# ---- arms: sleeves, gloved hands
+def _upper(s=1) = union([loft([(z,_cloth(rx,ry,s*cx,-0.015,z,s,amp)) for (z,rx,ry,cx,amp) in [(1.14,0.048,0.052,0.25,0.003),(1.19,0.052,0.054,0.244,0.007),(1.23,0.056,0.059,0.237,0.004),(1.29,0.062,0.064,0.225,0.004),(1.36,0.064,0.067,0.21,0.003),(1.43,0.06,0.063,0.19,0.002)]]) , ellipsoid(0.062,0.065,0.062,at=(s*0.19,-0.01,1.44))]) | mat("coat",color=(0.42,0.39,0.31),roughness=0.96) | vcolor(ramp=[(1.14,(0.70,0.67,0.60)),(1.27,(0.91,0.87,0.79)),(1.50,(0.98,0.94,0.86))],axis=z)
+def _fore(s=1) = union([union([loft([(z,_cloth(rx,ry,s*cx,cy,z,s,amp)) for (z,rx,ry,cx,cy,amp) in [(0.935,0.039,0.043,0.286,0.008,0.002),(0.96,0.044,0.046,0.283,0.006,0.005),(0.99,0.040,0.044,0.28,0.003,0.003),(1.04,0.049,0.052,0.272,0,0.004),(1.10,0.048,0.052,0.26,-0.012,0.005),(1.16,0.047,0.050,0.25,-0.02,0.002)]]) , ellipsoid(0.047,0.052,0.050,at=(s*0.25,-0.02,1.16))]) | mat("coat",color=(0.42,0.39,0.31),roughness=0.96) | vcolor(ramp=[(0.935,(0.60,0.57,0.50)),(1.03,(0.91,0.87,0.79)),(1.16,(0.76,0.72,0.64))],axis=z), union([ellipsoid(0.026,0.042,0.057,at=(s*0.29,0.014,0.899)), ellipsoid(0.026,0.040,0.032,at=(s*0.29,0.022,0.851)), tube([(s*0.28,0.047,0.905),(s*0.268,0.057,0.875),(s*0.274,0.063,0.857)],r=0.012)]) | mat("glove",color=(0.12,0.10,0.08),roughness=0.86)])
+# Compression wrinkles at the elbows and glove finger divisions are shallow cuts.
+def _elbow_cuts(s=1) = union([tube([(s*0.224,0.029,1.172+i*0.023),(s*0.248,0.033,1.164+i*0.023),(s*0.273,0.025,1.17+i*0.023)],r=0.003) for i in range(2)])
+def _glove_cuts(s=1) = union([box(0.018,0.0025,0.029,at=(s*0.312,0.0+i*0.019,0.846)) for i in range(3)])
+arm_r = _upper(1) | cut(_elbow_cuts(1)) | pivot((0.19, -0.01, 1.44))
+arm_l = _upper(-1) | cut(_elbow_cuts(-1)) | pivot((-0.19, -0.01, 1.44))
+
+# Articulated travel gear. The rope and canteen move with the pack.
+_canteen = union([ellipsoid(0.047,0.034,0.070,at=(0.19,-0.23,1.12)),cyl(0.017,0.025,at=(0.19,-0.23,1.195))]) | mat("canteen",color=(0.22,0.26,0.23),metallic=0.5,roughness=0.72)
+_rope = union([torus(0.070,0.004,segs=24,rings=6) | scale(0.72,1,1.5) | rot(90,0,0) | move(-0.18,-0.25-i*0.009,1.16) for i in range(4)]) | mat("rope",color=(0.40,0.35,0.25),roughness=1)
+backpack = union([_pack,_bedroll,_pack_webbing,_roll_seams,_canteen,_rope]) | decimate(ratio=0.6) | move(0,0.045,0) | pivot((0,-0.115,1.40))
+scarf = sheet([[(-0.05,-0.05,1.52),(-0.095,-0.05,1.52)],[(-0.07,-0.16,1.40),(-0.13,-0.16,1.40)],[(-0.09,-0.18,1.27),(-0.15,-0.18,1.29)]],t=0.009) | mat("scarf",color=(0.31,0.265,0.20),roughness=1) | pivot((-0.07,-0.05,1.52))
+pelvis = ellipsoid(0.14,0.09,0.09,at=(0,0,0.94)) | mat("trousers",color=(0.22,0.22,0.18),roughness=0.96) | pivot((0,0,0.93))
+# Separate gloves with four individually blocked fingers and opposed thumbs.
+def _hand(s=1) = union([box(0.047,0.063,0.059,at=(s*0.29,0.01,0.906)) | bevel(all,0.012), union([capsule(0.009,0.050,at=(s*(0.275+0.010*i),0.012+i*0.006,0.856+0.004*abs(i-1))) for i in range(4)]), tube([(s*0.27,0.035,0.915),(s*0.254,0.052,0.887),(s*0.265,0.060,0.875)],r=0.011)]) | mat("glove",color=(0.13,0.11,0.085),roughness=0.88)
+fore_r = _fore(1) | cut(box(2,2,2,at=(0,0,-0.065))) | pivot((0.25,-0.02,1.16))
+fore_l = _fore(-1) | cut(box(2,2,2,at=(0,0,-0.065))) | pivot((-0.25,-0.02,1.16))
+hand_r = _hand(1) | decimate(ratio=0.8) | pivot((0.286,0.008,0.935))
+hand_l = _hand(-1) | decimate(ratio=0.8) | pivot((-0.286,0.008,0.935))
+# Twin replaceable respirator cartridges below the existing goggles.
+_filter = union([cyl(0.025,0.035,axis=y,at=(s*0.055,0.104,1.575),segs=16) for s in (-1,1)]) | mat("respirator",color=(0.15,0.17,0.145),roughness=0.67)
+_grille = union([box(0.032,0.004,0.003,at=(s*0.055,0.123,1.563+i*0.008)) for s in (-1,1) for i in range(4)]) | mat("filter_grille",color=(0.045,0.05,0.04),metallic=0.4,roughness=0.8)
+head = union([_skin,_scarf,_wrap,_goggles,_lenses,_wrap_folds,_scarf_folds,_filter,_grille]) | decimate(ratio=0.62) | pivot((0,-0.01,1.50))
+
+# Raider: abbreviated, torn duster, stitched canvas, one curved road-sign pauldron.
+_plate = sheet([[(.08,.12,1.43),(.21,.08,1.44),(.28,-.02,1.42)],[(.09,.17,1.36),(.23,.12,1.34),(.31,-.01,1.32)],[(.11,.16,1.23),(.24,.10,1.22),(.30,-.03,1.24)]],t=.018) | deform("noise",amount=.004,scale=.04,seed=11) | mat("accent_metal",color=(.24,.12,.07),metallic=.75,roughness=.77)
+_webbing = union([sheet([[(-.14,.10,1.43),(-.11,.12,1.43)],[(-.04,.16,1.27),(-.01,.16,1.27)],[(.11,.12,1.04),(.14,.10,1.04)]],t=.012), sheet([[(-.17,-.08,1.41),(-.14,-.10,1.41)],[(-.02,-.15,1.25),(.01,-.15,1.25)],[(.12,-.10,1.04),(.15,-.08,1.04)]],t=.012)]) | mat("leather",color=(.10,.065,.035),roughness=.85)
+_seams = union([box(.008,.006,.016,at=(-.10+i*.012,.153,1.23)) for i in range(7)]) | mat("thread",color=(.44,.34,.22),roughness=1)
+_waist_rags = union([sheet([[(s*.025,-.14,.97),(s*.16,-.09,.97)],[(s*.04,-.19,.84),(s*.20,-.10,.83)],[(s*.06,-.21,.71),(s*.19,-.12,.76)]],t=.008) for s in (-1,1)]) | mat("coat",color=(.20,.19,.14),roughness=1)
+_raider_cloth = _coat_body | mat("cloth",color=(.24,.22,.16),roughness=.98)
+_raider_buckle = box(.055,.014,.037,at=(.015,.139,1.02)) | bevel(all,.004) | mat("accent_metal",color=(.22,.18,.11),metallic=.8,roughness=.8)
+torso = union([_raider_cloth,_belt,_raider_buckle,_lapels,_opening,_pocket_flaps,_repair_patch,_seams,_waist_rags,_webbing]) | decimate(ratio=.36) | pivot((0,0,1.00))
+arm_r = union([_upper(1), _plate]) | decimate(ratio=.35) | pivot((.19,-.01,1.44))
+arm_l = _upper(-1) | decimate(ratio=.32) | pivot((-.19,-.01,1.44))
+# Wrapped, tarnished respirator; eyes sit behind dark glass, never flesh-coloured lenses.
+_mohawk = union([cone(.021,.006,.08,segs=6,at=(0,-.07+i*.026,1.75)) for i in range(5)]) | mat("hair",color=(.07,.055,.035),roughness=1)
+head = union([_skin,_scarf,_goggles,_lenses,_filter,_grille,_scarf_folds,_mohawk]) | decimate(ratio=.33) | pivot((0,-.01,1.50))
+thigh_l = _thigh(-1) | decimate(ratio=.25) | pivot((-.10,0,.93))
+thigh_r = _thigh(1) | decimate(ratio=.25) | pivot((.10,0,.93))
+shin_l = union([_shin(-1),_boot_detail(-1)]) | decimate(ratio=.30) | pivot((-.105,.01,.50))
+shin_r = union([_shin(1),_boot_detail(1)]) | decimate(ratio=.30) | pivot((.105,.01,.50))
+_blade = sheet([[(.27,.05,.90),(.32,.05,.90)],[(.27,.05,.66),(.35,.05,.66)],[(.29,.05,.43),(.35,.05,.50)]],t=.008) | mat("accent_metal",color=(.22,.20,.15),metallic=.8,roughness=.73)
+fore_l = _fore(-1) | decimate(ratio=.30) | pivot((-.25,-.02,1.16))
+fore_r = union([_fore(1),_blade]) | decimate(ratio=.30) | pivot((.25,-.02,1.16))
+# These growth meshes are revealed only on ghoul variants by the enemy renderer.
+mutation = union([icosphere(.042,subdiv=1,at=(-.19,-.03,1.47)),icosphere(.03,subdiv=1,at=(-.23,.01,1.43)),tube([(-.18,.10,1.41),(-.21,.13,1.34),(-.16,.15,1.27)],r=.014)]) | mat("sinew",color=(.32,.10,.065),roughness=.48) | pivot((0,0,1.0))
+mutation_head = union([icosphere(.029,subdiv=1,at=(-.075,.03,1.68)),icosphere(.025,subdiv=1,at=(-.06,.06,1.71))]) | mat("skin",color=(.33,.27,.15),roughness=.63) | pivot((0,-.01,1.5))
+del("foot_l")
+del("foot_r")
+del("hand_l")
+del("hand_r")
+del("backpack")
+del("scarf")
+del("pelvis")

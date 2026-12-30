@@ -158,7 +158,8 @@ func land_attack(kind: String) -> void:
 		enemy.hit_pause = maxf(float(enemy.hit_pause), hit_stop)
 		swing_stop = maxf(swing_stop, hit_stop)
 		Game.sfx(str(moveset.hit_sound), enemy.global_position)
-		hit_landed.emit(enemy, enemy.global_position + Vector3.UP * 0.8 - offset.normalized() * 0.25, kind)
+		var contact: Vector3 = enemy.global_position + Vector3.UP * 0.8 - offset.normalized() * 0.25
+		hit_landed.emit(enemy, contact, str(moveset.hit_sound))
 		hits += 1
 	if hits > 0 and swing_stop > 0:
 		# Authored local freeze; UI/camera/audio keep running.
