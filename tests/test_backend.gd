@@ -318,6 +318,13 @@ func _run() -> void:
 	var broken := {}
 	for f in DataValidator.FILES:
 		broken[f] = JSON.parse_string(FileAccess.get_file_as_string("res://data/%s.json" % f))
+	# story files the validator also reads (not in FILES): copy them beside the temp data
+	for extra in ["notes_story", "bestiary"]:
+		var src_path := "res://data/%s.json" % extra
+		if FileAccess.file_exists(src_path):
+			var xf := FileAccess.open(TEST_DATA + "/%s.json" % extra, FileAccess.WRITE)
+			xf.store_string(FileAccess.get_file_as_string(src_path))
+			xf.close()
 	broken.items.append(broken.items[0].duplicate(true))  # duplicate id
 	broken.items[1].weight = -3  # out of range
 	broken.enemies[0].loot[0].id = "no_such_item"  # loot that does not exist
@@ -346,6 +353,84 @@ func _run() -> void:
 	var expect := ["duplicate id", "'weight'", "unknown item 'no_such_item'", "'windup' must be a number", "missing event 'gust'", "'alert' must be a non-empty", "'loading_tips' must be", "'drain_per_min' = 50", "'text' is 10 characters", "'effect' = sparkles", "is in both", "missing Ruin19", "is already in", "unknown enemy 'space_wolf'", "unknown landmarks site 'Moon Base'", "unknown item 'unobtainium'", "'rusty_machete' has no moveset", "heavy windup is shorter", "no barks for enemy 'rust_hound'"]
 	var missing := expect.filter(func(x): return not bad.any(func(e): return x in e))
 	check(missing.is_empty() and bad.size() == expect.size(), "validate_data: broken sample fails with %d errors (missed: %s)" % [bad.size(), str(missing)])
+	_wipe(TEST_DATA)
+
+	# --- story quest validation: giver "npc", read targets (notes_story ids / talk_ flags), kill targets ---
+	DirAccess.make_dir_recursive_absolute(TEST_DATA)
+	var story_data := {}
+	for f in DataValidator.FILES:
+		story_data[f] = JSON.parse_string(FileAccess.get_file_as_string("res://data/%s.json" % f))
+	var bfa := FileAccess.open(TEST_DATA + "/bestiary.json", FileAccess.WRITE)
+	bfa.store_string(FileAccess.get_file_as_string("res://data/bestiary.json"))
+	bfa.close()
+	# keep only non-npc quests as the base, so the repo's own story note ids do not need
+	# to resolve here; the test quest supplies the note id it checks
+	story_data.quests = story_data.quests.filter(func(q): return q is Dictionary and q.get("giver") != "npc")
+	var npc_quest := {
+		"id": "q_main_test", "title": "Test Story Quest", "giver": "npc", "start_note": null,
+		"summary": "A test.", "complete_text": "Done.",
+		"steps": [
+			{"type": "read", "target": "note_story_test", "count": 1, "text": "Read the story note"},
+			{"type": "read", "target": "talk_odessa_dead_air", "count": 1, "text": "Hear Odessa out"},
+		],
+		"reward": {"items": [], "caps": 40},
+	}
+	story_data.quests.append(npc_quest)
+	var story_notes: Array = []
+	var repo_notes: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/notes_story.json"))
+	if repo_notes is Array:
+		story_notes = repo_notes.duplicate(true)
+	story_notes.append({"id": "note_story_test", "title": "Story Note", "site": "Passenger Platform", "text": "A note."})
+	var write_story := func(notes: Variant):
+		for f in story_data:
+			var sfa := FileAccess.open(TEST_DATA + "/%s.json" % f, FileAccess.WRITE)
+			sfa.store_string(JSON.stringify(story_data[f]))
+			sfa.close()
+		var np := TEST_DATA + "/notes_story.json"
+		if notes == null:
+			if FileAccess.file_exists(np):
+				DirAccess.remove_absolute(np)
+		else:
+			var nf := FileAccess.open(np, FileAccess.WRITE)
+			nf.store_string(JSON.stringify(notes))
+			nf.close()
+	write_story.call(story_notes)
+	var story_ok: Array[String] = DataValidator.validate_dir(TEST_DATA)
+	check(story_ok.is_empty(), "validate_data: story quest with giver npc, notes_story id and talk_ flag passes (%d errors%s)" % [story_ok.size(), (": " + story_ok[0]) if story_ok.size() > 0 else ""])
+	var best_quest := {
+		"id": "q_side_bestiary_test", "title": "Bestiary Kill Test", "giver": "radio", "start_note": null,
+		"summary": "A test.", "complete_text": "Done.",
+		"steps": [{"type": "kill", "target": "bell_warden", "count": 1, "text": "Defeat The Unstruck Bell"}],
+		"reward": {"items": [], "caps": 40},
+	}
+	var quests_before: Array = story_data.quests.duplicate(true)
+	story_data.quests.append(best_quest)
+	write_story.call(story_notes)
+	var bestiary_ok: Array[String] = DataValidator.validate_dir(TEST_DATA)
+	check(bestiary_ok.is_empty(), "validate_data: kill target declared in bestiary.json (bell_warden) accepted (%d errors%s)" % [bestiary_ok.size(), (": " + bestiary_ok[0]) if bestiary_ok.size() > 0 else ""])
+	story_data.quests = quests_before
+	write_story.call(null)
+	var no_notes: Array[String] = DataValidator.validate_dir(TEST_DATA)
+	check(no_notes.size() == 1 and "note_story_test" in no_notes[0], "validate_data: read step needs a notes_story id or talk_ flag when notes_story.json is missing (%s)" % str(no_notes))
+	write_story.call(story_notes)
+	var bad_quest := npc_quest.duplicate(true)
+	bad_quest.id = "q_main_bad"
+	bad_quest.title = "Bad Story Quest"
+	bad_quest.start_note = "note_story_test"
+	bad_quest.steps = [
+		{"type": "read", "target": "talk_BadCase", "count": 1, "text": "Bad flag"},
+		{"type": "read", "target": "note_missing", "count": 1, "text": "Missing note"},
+		{"type": "kill", "target": "space_wolf", "count": 1, "text": "Kill a thing that does not exist"},
+	]
+	var want_story := ["start_note null", "'talk_BadCase'", "'note_missing'", "unknown enemy 'space_wolf'"]
+	if not story_data.enemies.any(func(e): return e is Dictionary and e.get("id") == "yardmaster"):
+		bad_quest.steps.append({"type": "kill", "target": "yardmaster", "count": 1, "text": "Kill a yardmaster that is not in enemies.json"})
+		want_story.append("unknown enemy 'yardmaster'")
+	story_data.quests = story_data.quests.slice(0, story_data.quests.size() - 1) + [npc_quest, bad_quest]
+	write_story.call(story_notes)
+	var bad_story: Array[String] = DataValidator.validate_dir(TEST_DATA)
+	var missed_story := want_story.filter(func(x): return not bad_story.any(func(e): return x in e))
+	check(missed_story.is_empty() and bad_story.size() == want_story.size(), "validate_data: bad story read targets, npc start_note and unknown kill target rejected (%d errors, missed: %s)" % [bad_story.size(), str(missed_story)])
 	_wipe(TEST_DATA)
 
 	await _quest_tests(main)
