@@ -2,75 +2,75 @@
   "game_title": "Lanterns Above the Mist",
   "game_subtitle": "Nine lanterns. One last disciple.",
   "loading_tips": [
-    "Hold Shift to run. The wasteland does not wait for slow scavengers.",
+    "Hold Shift to run. The fog does not wait for slow climbers.",
     "Press Space to jump. You can also scramble up low ledges that way.",
     "Press E to take items. If it is not nailed down, it is yours.",
     "Press Tab to open your pack and see what you are hauling.",
     "Press F or left click to attack. Keep swinging, keep breathing.",
     "Armor soaks damage before it reaches your ribs. Wear some.",
-    "Radiation does not hurt at first. Then it does. Watch the meter.",
-    "Drink water and eat food. Starving is a slow, boring way to die.",
+    "The fog's chill does not hurt at first. Then it does. Watch the meter.",
+    "Drink water and eat food. Starving is a slow, boring way to fall.",
     "A heavier pack slows you down. Decide what you can live without.",
     "Enemies telegraph attacks before they land. Learn the windup.",
     "Dodge by moving away during the windup. Do not trade blows.",
-    "Bottle caps are money out here. Loot every corpse, check every ruin.",
-    "Mutants hit harder than they look. So do you, if you are prepared.",
+    "Spirit shards are money on the peaks. Loot every corpse, check every ruin.",
+    "Spirit beasts hit harder than they look. So do you, if you are prepared.",
     "Healing items take a moment to use. Find cover before you patch up.",
     "Ledges and rubble can be climbed. Walls cannot. Look for the way up.",
     "Ruins hold the best loot and the worst surprises. Go in armed.",
-    "Dead things attract live ones. Clear out fast after a fight.",
+    "Trouble draws more trouble. Clear out fast after a fight.",
     "Check your gear before a fight, not after. After is too late.",
-    "The wasteland is dry and grim. So is your humor. Keep it anyway.",
-    "Running away is a valid tactic. The wasteland respects survivors.",
-    "Press C or Left Alt to dodge. Standing still is a donation to the wasteland.",
+    "The peaks are cold and grim. So is your humor. Keep it anyway.",
+    "Running away is a valid tactic. The mountain respects the living.",
+    "Press C or Left Alt to dodge. Standing still is a gift to the fog.",
     "Hold attack for a heavy swing. Slower, but it argues louder.",
     "Stamina drains with every swing and sprint. Empty lungs lose fights.",
     "Craft at workbenches. Campfires handle the rest. Neither takes payment.",
-    "A campfire cooks and mends. Also the only warm thing left out here.",
-    "Workbenches turn scrap into gear. Bring parts, not optimism.",
-    "The radio posts jobs. Some pay. All are dangerous.",
+    "A campfire cooks and mends. Also the only warm thing up here.",
+    "Workbenches turn spirit-iron and wire into gear. Bring parts, not hope.",
+    "The resonance bowl carries jobs across the valley. Some pay. All are dangerous.",
     "Notes you find contain quests. The authors rarely kept theirs.",
     "Read every note. Last words double as directions.",
-    "Elite mutants wear a name prefix. It is not a compliment.",
+    "Elite beasts wear a name prefix. It is not a compliment.",
     "Elites glow a different tint. If it shines, it can kill you twice.",
     "Some elites burst when they die. Win from further away.",
     "Elite prefixes tell you what went wrong with them. Guess before engaging.",
     "Heavy attacks cost stamina. So does missing with them.",
-    "Craft before you need it. The wasteland has no store open late.",
+    "Craft before you need it. The mountain has no stall open late.",
     "Stamina regenerates when you stop. Stop before it matters.",
-    "The radio operator repeats himself. So does the danger.",
+    "The bowl's keeper repeats himself. So does the danger.",
     "Some jobs only exist on paper. Literacy is a survival skill.",
-    "If it explodes on death, do not stand in the memo.",
+    "If it explodes on death, do not stand in the dust.",
     "Dodging is cheaper than dying. Cheap is good out here."
   ],
   "death_messages": [
-    "You died as you lived: scavenging the wrong ruin.",
-    "The wasteland did not even slow down.",
-    "Radiation got you in the end. It always does.",
-    "Another sun-bleached skeleton with good intentions.",
-    "You are now loot for whoever finds you first.",
-    "Mutants 1, Scavenger 0. They are keeping score.",
-    "Your bottle caps belong to someone else now.",
+    "You died as you lived: searching the wrong ruin.",
+    "The mist did not even slow down.",
+    "The fog's chill got you in the end. It always does.",
+    "Another pale wanderer with good intentions.",
+    "You are now a warning for whoever finds you first.",
+    "Spirit beasts 1, disciple 0. They are keeping score.",
+    "Your spirit shards belong to someone else now.",
     "You should have dodged. Everyone says that.",
-    "Starved, thirsty, and now very still.",
-    "The ruins claimed another optimist.",
-    "At least you died with your pack on.",
+    "Thirsty, starved, and now very still.",
+    "The mountains claimed another optimist.",
+    "At least you fell with your pack on.",
     "Should have packed more armor. Hindsight is free.",
-    "The dust settles. You do not.",
-    "You ran out of health before you ran out of wasteland.",
+    "The mist settles. You do not.",
+    "You ran out of breath before you ran out of mountain.",
     "Your legend was short and lightly attended."
   ],
   "pause_quotes": [
-    "A full canteen is worth more than a full clip. The clip runs out.",
-    "Trust the trader who counts your caps twice. He is honest.",
-    "Never drink from a puddle near a glowing wall. Trust me.",
+    "A full gourd is worth more than a full purse. The purse runs out.",
+    "Trust the trader who counts your shards twice. He is honest.",
+    "Never drink from a spring near a glowing stone. Trust me.",
     "Armor is heavy. So is a grave. Choose accordingly.",
-    "The mutants are not evil. They are just very enthusiastic.",
+    "The spirit beasts are not evil. They are just very hungry.",
     "If it looks like loot, it is probably bait. Bait is still loot.",
-    "Old-world ruins are tombs with snacks. Take the snacks.",
+    "Old shrine ruins are tombs with offerings. Take the offerings.",
     "Run from anything that glows. You can loot it once it stops.",
-    "Bottle caps do not grow on trees. They grow on corpses.",
-    "The wasteland is patient. You should be too, but also armed."
+    "Spirit shards do not grow on trees. They grow on corpses.",
+    "The fog is patient. You should be too, but also armed."
   ],
   "low_health": [
     "You are bleeding out. Move!",
@@ -88,7 +88,7 @@
     "Pack's stuffed. Choose what to drop."
   ],
   "level_names": {
-    "wasteland": "The Rust Flats"
+    "wasteland": "The Mistsea Terraces"
   },
   "quest_ui": {
     "new": [
@@ -117,7 +117,7 @@
   },
   "craft_ui": {
     "missing": [
-      "Not enough parts. Scavenge more.",
+      "Not enough parts. Gather more.",
       "Missing: everything worth having.",
       "Your pack lacks the ingredients.",
       "Come back with the rest of it."
@@ -125,7 +125,7 @@
     "crafted": [
       "Made. Try not to break it.",
       "Crafted. It will do.",
-      "Another relic for the pack.",
+      "Another charm for the pack.",
       "Done. Hope it holds."
     ],
     "station_needed": [
@@ -142,21 +142,21 @@
     "Heavy footsteps ahead. The titled kind.",
     "Elite close. Dying is extra loud today.",
     "You hear an elite. It hears you better.",
-    "A tinted one hunts. Do not curate it."
+    "A tinted one hunts. Do not admire it."
   ],
   "radio_chatter": [
-    "Depot to anyone. Still here. Still broadcasting. Still mostly sure the static agrees with me.",
-    "If you hear scratching on this channel, that is rats. The big kind. Do not check.",
-    "Day... forty? No, sixty. The calendar union walked out. Nobody noticed.",
-    "Found a crate of jam today. The label lied. It was not jam. It is jam now, though.",
-    "Anyone selling working batteries? Asking for the depot. The depot is the radio. Please.",
-    "Reminder: the dead do not need supplies. Politely liberate them.",
-    "Weather report: dust, then more dust, then a dramatic pause, then dust.",
-    "Someone keeps leaving caps under the door. I do not have a door. I sleep better anyway.",
-    "Scanner says movement in the Flats. Scanner says a lot of things. Sleep tight.",
-    "This is a friendly reminder that the sky is still up there. Use accordingly.",
-    "Lost: one tractor, one hope. Reward for either. The tractor drives smoother.",
-    "Say hi to the mutants for me. Say it from far away. Running-distance far."
+    "Shardgate to anyone. Still here. Still calling. Still mostly sure the chimes agree with me.",
+    "If you hear scratching on this bowl, that is spirit-chimes. The small ones. Do not check.",
+    "Day... forty? No, sixty. The lantern count stopped at nine. Nobody noticed.",
+    "Found a jar of pickled beast-meat today. The label lied. It was not appetising. It is mine now, though.",
+    "Anyone selling clean wicks? Asking for the market. The market is the bowl. Please.",
+    "Reminder: the fog-walkers do not need supplies. Politely relieve them.",
+    "Weather report: fog, then more fog, then a dramatic pause, then fog.",
+    "Someone keeps leaving spirit shards under the stall. I do not have a stall. I sleep better anyway.",
+    "Ward-sensors say movement on the terraces. Ward-sensors say a lot of things. Sleep tight.",
+    "This is a friendly reminder that the peaks are still up there. Use accordingly.",
+    "Lost: one ferry, one hope. Reward for either. The ferry drifts smoother.",
+    "Say hi to the spirit beasts for me. Say it from far away. Running-distance far."
   ],
   "save_ui": {
     "saved": [
@@ -166,7 +166,7 @@
     ],
     "loaded": [
       "Back on your feet. Again.",
-      "Awake. The wasteland moved on.",
+      "Awake. The mountain moved on.",
       "Rewound. Consequences pending."
     ],
     "failed": [
