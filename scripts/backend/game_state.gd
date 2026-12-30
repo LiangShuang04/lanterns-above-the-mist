@@ -63,12 +63,15 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_PAUSABLE
 	var scripted := Engine.get_main_loop().get_script() != null
 	autosave_enabled = not scripted
-	continue_on_start = not scripted
+	continue_on_start = not scripted and not _starts_in_menu()
 	load_settings()
 	get_tree().node_added.connect(_on_node_added)
 	Game.inventory().changed.connect(quests.on_pack_changed)
 	if continue_on_start and has_save("auto"):
 		load_game("auto")
+
+func _starts_in_menu() -> bool:
+	return str(ProjectSettings.get_setting("application/run/main_scene", "")) == "res://scenes/menus/title.tscn"
 
 # --- the world ------------------------------------------------------------------
 
