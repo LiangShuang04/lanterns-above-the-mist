@@ -11,6 +11,7 @@ Inventory="*res://scripts/inventory.gd"
 Vitals="*res://scripts/vitals.gd"
 Sfx="*res://scripts/audio/sfx.gd"
 GameState="*res://scripts/backend/game_state.gd"
+Progression="*res://scripts/gameplay/progression.gd"
 
 [display]
 window/size/viewport_width=1280
@@ -89,5 +90,9 @@ pause={
 journal={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,"physical_keycode":74)]
+}
+perks={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":75)]
 }
 
