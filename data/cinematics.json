@@ -1,0 +1,80 @@
+{
+  "version": 1,
+  "opening": {
+    "title_fallback": "Lanterns Above the Mist",
+    "subtitle_fallback": "Nine lanterns. One last disciple.",
+    "fade_in": 1.2,
+    "title_start": 0.6,
+    "title_time": 3.8,
+    "title_fade": 0.7,
+    "line_start": 2.6,
+    "line_time": 4.5,
+    "line_fade": 0.5,
+    "total": 34.0,
+    "outro_fade": 1.4,
+    "fade_out_after": 0.9,
+    "skip_hint": "Esc / Space  skip",
+    "handoff_hint": "Seek out Elder Mu above Shardgate Market.",
+    "narration": [
+      "Above the Mistsea, the peaks rise like islands.",
+      "The spirit fog below is bread and poison both: it feeds a cultivator's breath, and drowns the self that breathes too long.",
+      "Nine Tide Lanterns once ruled its yearly ebb, tended by the Lantern Hall.",
+      "Thirteen years ago, in one night, the lamps went dark and the Hall fell.",
+      "Only you remain: an outer disciple who carried lamp-oil, and was thought worth no blade.",
+      "Climb, and light what the Long Night left cold."
+    ],
+    "shots": [
+      {"site": "", "offset": [-30.0, 24.0, 44.0], "look_site": "", "look_offset": [0.0, 2.0, -12.0]},
+      {"site": "Pilgrim's Rest", "offset": [10.0, 7.0, 11.0], "look_site": "Pilgrim's Rest", "look_offset": [0.0, 1.5, 0.0]},
+      {"site": "The Old Weirs", "offset": [-9.0, 6.0, 10.0], "look_site": "The Old Weirs", "look_offset": [0.0, 1.5, 0.0]},
+      {"site": "Tidewatch Terrace", "offset": [9.0, 6.0, 11.0], "look_site": "Tidewatch Terrace", "look_offset": [0.0, 1.5, 0.0]},
+      {"site": "Eastwind Shrine", "offset": [-8.0, 8.0, 12.0], "look_site": "Eastwind Shrine", "look_offset": [0.0, 1.5, 0.0]},
+      {"site": "The Lantern Stair", "offset": [12.0, 10.0, 14.0], "look_site": "The Lantern Stair", "look_offset": [0.0, 2.0, 0.0]},
+      {"site": "Shardgate Market", "offset": [9.0, 6.0, 12.0], "look_site": "Shardgate Market", "look_offset": [0.0, 1.5, 0.0]},
+      {"site": "Shardgate Market", "offset": [4.0, 2.4, 6.0], "look_npc": "elder_mu"}
+    ]
+  },
+  "ending": {
+    "site": "The Lantern Stair",
+    "lantern_offset": [0.0, 0.0, 0.0],
+    "lantern_height": 8.3,
+    "lantern_color": [1.0, 0.72, 0.38],
+    "lantern_energy": 7.0,
+    "lantern_range": 34.0,
+    "particle_count": 96,
+    "particle_lifetime": 4.2,
+    "mist_warm_color": [1.0, 0.76, 0.50],
+    "mist_warm_energy": 1.5,
+    "ambient_warm_color": [0.85, 0.74, 0.58],
+    "ambient_warm_energy": 0.72,
+    "camera": {
+      "start": [5.0, 2.4, 9.0],
+      "look_start": [0.0, 5.8, 0.0],
+      "end": [13.0, 24.0, 30.0],
+      "look_end": [-8.0, 3.0, -6.0]
+    },
+    "fade_in": 1.0,
+    "light_start": 0.8,
+    "light_time": 2.6,
+    "camera_start": 0.6,
+    "rise_time": 14.0,
+    "lines_start": 3.0,
+    "line_time": 4.2,
+    "line_fade": 0.5,
+    "end_start": 20.6,
+    "end_fade": 0.9,
+    "end_hold": 5.2,
+    "total": 25.8,
+    "outro_fade": 1.1,
+    "fade_out_after": 0.9,
+    "end_title": "THE END",
+    "end_subtitle": "The Mistsea breathes out.",
+    "continue_hint": "Space  —  keep walking",
+    "lines": [
+      "The ninth lantern drinks the living oil, and for the first time in thirteen years, the Mistsea exhales.",
+      "On the terraces below, the fog loosens its hold; lantern by lantern, the valleys remember how to breathe.",
+      "The Unstruck Bell keeps its silence. It has nothing left to guard but a flame tended by living hands.",
+      "You were thought worth no blade. Tonight every peak can see the light you carried."
+    ]
+  }
+}
