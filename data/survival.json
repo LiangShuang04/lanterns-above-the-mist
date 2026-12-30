@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "water": {
+    "drain_per_min": 4.2,
+    "empty_damage_per_sec": 1.2
+  },
+  "food": {
+    "drain_per_min": 3.6,
+    "empty_damage_per_sec": 0.7
+  },
+  "radiation": {
+    "hurt_above": 60,
+    "damage_per_sec": 1.5,
+    "decay_per_min": 1.2
+  },
+  "health": {
+    "regen_per_sec": 0.12,
+    "regen_needs_water_above": 30,
+    "regen_needs_food_above": 30,
+    "regen_max_radiation": 50
+  },
+  "respawn": {
+    "health": 60,
+    "water": 50,
+    "food": 45,
+    "radiation": 10
+  },
+  "notes": {
+    "water": "Your lips crack; the wasteland drinks you drop by drop.",
+    "food": "An empty gut makes for a slow, shaking death.",
+    "radiation": "The glow seeps in and gnaws at you from the bone out."
+  }
+}

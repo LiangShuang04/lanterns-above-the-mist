@@ -9,6 +9,7 @@ config/features=PackedStringArray("4.8", "Forward Plus")
 ItemDB="*res://scripts/item_db.gd"
 Inventory="*res://scripts/inventory.gd"
 Vitals="*res://scripts/vitals.gd"
+GameState="*res://scripts/backend/game_state.gd"
 
 [display]
 window/size/viewport_width=1280
@@ -54,4 +55,12 @@ attack={
 inventory={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,"physical_keycode":4194306), Object(InputEventKey,"physical_keycode":73)]
+}
+quicksave={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":4194336)]
+}
+quickload={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":4194340)]
 }

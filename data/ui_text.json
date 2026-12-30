@@ -1,0 +1,71 @@
+{
+  "loading_tips": [
+    "Hold Shift to run. The wasteland does not wait for slow scavengers.",
+    "Press Space to jump. You can also scramble up low ledges that way.",
+    "Press E to take items. If it is not nailed down, it is yours.",
+    "Press Tab to open your pack and see what you are hauling.",
+    "Press F or left click to attack. Keep swinging, keep breathing.",
+    "Armor soaks damage before it reaches your ribs. Wear some.",
+    "Radiation does not hurt at first. Then it does. Watch the meter.",
+    "Drink water and eat food. Starving is a slow, boring way to die.",
+    "A heavier pack slows you down. Decide what you can live without.",
+    "Enemies telegraph attacks before they land. Learn the windup.",
+    "Dodge by moving away during the windup. Do not trade blows.",
+    "Bottle caps are money out here. Loot every corpse, check every ruin.",
+    "Mutants hit harder than they look. So do you, if you are prepared.",
+    "Healing items take a moment to use. Find cover before you patch up.",
+    "Ledges and rubble can be climbed. Walls cannot. Look for the way up.",
+    "Ruins hold the best loot and the worst surprises. Go in armed.",
+    "Dead things attract live ones. Clear out fast after a fight.",
+    "Check your gear before a fight, not after. After is too late.",
+    "The wasteland is dry and grim. So is your humor. Keep it anyway.",
+    "Running away is a valid tactic. The wasteland respects survivors."
+  ],
+  "death_messages": [
+    "You died as you lived: scavenging the wrong ruin.",
+    "The wasteland did not even slow down.",
+    "Radiation got you in the end. It always does.",
+    "Another sun-bleached skeleton with good intentions.",
+    "You are now loot for whoever finds you first.",
+    "Mutants 1, Scavenger 0. They are keeping score.",
+    "Your bottle caps belong to someone else now.",
+    "You should have dodged. Everyone says that.",
+    "Starved, thirsty, and now very still.",
+    "The ruins claimed another optimist.",
+    "At least you died with your pack on.",
+    "Should have packed more armor. Hindsight is free.",
+    "The dust settles. You do not.",
+    "You ran out of health before you ran out of wasteland.",
+    "Your legend was short and lightly attended."
+  ],
+  "pause_quotes": [
+    "A full canteen is worth more than a full clip. The clip runs out.",
+    "Trust the trader who counts your caps twice. He is honest.",
+    "Never drink from a puddle near a glowing wall. Trust me.",
+    "Armor is heavy. So is a grave. Choose accordingly.",
+    "The mutants are not evil. They are just very enthusiastic.",
+    "If it looks like loot, it is probably bait. Bait is still loot.",
+    "Old-world ruins are tombs with snacks. Take the snacks.",
+    "Run from anything that glows. You can loot it once it stops.",
+    "Bottle caps do not grow on trees. They grow on corpses.",
+    "The wasteland is patient. You should be too, but also armed."
+  ],
+  "low_health": [
+    "You are bleeding out. Move!",
+    "Health critical. Find cover!",
+    "One more hit and you are loot.",
+    "Patch up. Now.",
+    "You are not dead yet. Keep it that way.",
+    "Critical condition. Retreat or heal."
+  ],
+  "pack_full": [
+    "Pack is full.",
+    "No room. Drop something.",
+    "Your pack cannot hold any more.",
+    "Too heavy. Leave it behind.",
+    "Pack's stuffed. Choose what to drop."
+  ],
+  "level_names": {
+    "wasteland": "The Rust Flats"
+  }
+}

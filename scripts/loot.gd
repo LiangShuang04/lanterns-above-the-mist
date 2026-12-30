@@ -1,14 +1,29 @@
 class_name Loot
 ## Lays every item's world copies (data/items.json "spawn": where + count) on the ground:
 ## at ruin feet, by the cars, by barrel clusters, along the track, or out on the plain.
-## Seeded, so the same world has the same loot.
+## Seeded, so the same world has the same loot: every copy gets a stable uid, "<item id>#<k>"
+## (the k-th copy of that item), kept on the pickup as meta "loot_uid". Copies whose uid the
+## backend lists in Game.state().taken are not laid down again; a partly taken stack comes
+## back with what was left (Game.state().loot_counts). The random draws are the same either
+## way, so taking one copy never moves another.
 
 const SEED := 4242
+
+## uid -> {"id", "count", "position", "rotation"} for every copy laid down this run (also the
+## taken ones, so a load can put them back without rebuilding the world).
+static var placed := {}
+
+static func uid(item_id: String, k: int) -> String:
+	return "%s#%d" % [item_id, k]
 
 static func spawn(world: Node3D, terrain: Terrain3D, rects: Array[Rect2]) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Loot"
 	world.add_child(root)
+	placed.clear()
+	var state := Game.state()
+	var taken: Array = state.get("taken") if state else []
+	var counts: Dictionary = state.get("loot_counts") if state else {}
 	var rng := RandomNumberGenerator.new()
 	rng.seed = SEED
 	var items := Game.items().all_items()
@@ -28,12 +43,25 @@ static func spawn(world: Node3D, terrain: Terrain3D, rects: Array[Rect2]) -> Nod
 				continue
 			var stack: int = item.stack
 			var n := 1 if stack == 1 else rng.randi_range(1, mini(stack, 4))
-			var pick := Pickup.create(item.id, n)
-			root.add_child(pick)
 			var y := terrain.data.get_height(Vector3(p.x, 0, p.y))
-			pick.global_position = Vector3(p.x, y - 0.01, p.y)
-			pick.rotation.y = rng.randf() * TAU
+			var at := Vector3(p.x, y - 0.01, p.y)
+			var turn := rng.randf() * TAU
+			var id := uid(item.id, k)
+			placed[id] = {"id": item.id, "count": n, "position": at, "rotation": turn}
+			if id in taken:
+				continue
+			place(root, id, int(counts.get(id, n)))
 	return root
+
+## Lays copy `id` (from `placed`) under `parent` with `n` in the stack; returns the pickup.
+static func place(parent: Node, id: String, n: int) -> Pickup:
+	var rec: Dictionary = placed[id]
+	var pick := Pickup.create(rec.id, n)
+	pick.set_meta("loot_uid", id)
+	parent.add_child(pick)
+	pick.global_position = rec.position
+	pick.rotation.y = rec.rotation
+	return pick
 
 static func _spot(kind: String, rng: RandomNumberGenerator, rects: Array[Rect2]) -> Vector2:
 	match kind:

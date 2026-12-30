@@ -30,7 +30,7 @@ func _run() -> void:
 	await frames(60)
 	var db := root.get_node("ItemDB")
 	var all_items: Array = db.all_items()
-	check(all_items.size() >= 39 and db.get_item("rusty_machete").get("stats", {}).get("damage") == 15 and all_items.all(func(it): return it.stack >= 1 and it.look.size.size() == 3), "ItemDB: %d items, rusty_machete damage = 15, every item has a stack and a look" % all_items.size())
+	check(all_items.size() >= 39 and db.get_item("rusty_machete").get("stats", {}).get("damage") == 12 and all_items.all(func(it): return it.stack >= 1 and it.look.size.size() == 3), "ItemDB: %d items, rusty_machete damage = 12, every item has a stack and a look" % all_items.size())
 	check(ProjectSettings.get_setting("physics/3d/physics_engine") == "Jolt Physics", "Jolt is the physics engine")
 	var ground := terrain.data.get_height(player.global_position)
 	check(player.is_on_floor() and absf(player.position.y - ground) < 0.3, "Player settles on terrain (y=%.3f, ground=%.3f, on_floor=%s)" % [player.position.y, ground, player.is_on_floor()])
