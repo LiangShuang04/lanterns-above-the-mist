@@ -107,6 +107,24 @@
       "glyph": "pin",
       "color": "#3fe8a8",
       "priority": 5
+    },
+    "poi_spring": {
+      "label": "Spirit Spring",
+      "glyph": "spring",
+      "color": "#67d8e8",
+      "priority": 3
+    },
+    "poi_cave": {
+      "label": "Mist Cave",
+      "glyph": "cave",
+      "color": "#b9a98a",
+      "priority": 3
+    },
+    "poi_sect": {
+      "label": "Sect Site",
+      "glyph": "sect",
+      "color": "#e8c16a",
+      "priority": 4
     }
   },
   "legend_title": "Mistsea Legend",
