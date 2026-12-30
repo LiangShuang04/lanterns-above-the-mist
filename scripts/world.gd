@@ -14,8 +14,7 @@ func _ready() -> void:
 	Dressing.rubble.clear()
 	Dressing.spots = {"car": [], "barrels": []}
 	var env: Environment = $WorldEnvironment.environment
-	SkyLight.grade(env)
-	SkyLight.setup(env, $Sun, SUN_YAW)
+	Atmosphere.install(self, env, $Sun)
 	terrain.collision_mode = Terrain3DCollision.DISABLED
 	terrain.clipmap_target = player
 	terrain.collision_target = player
