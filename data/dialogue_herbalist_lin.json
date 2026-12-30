@@ -2,7 +2,7 @@
   "npc": "herbalist_lin",
   "name": "Lin Zhaoyu",
   "title": "Herbalist of Mistgrange",
-  "site": "Depot Ticket Yard",
+  "site": "Shardgate Market",
   "offset": [5.0, 4.0],
   "look": {"tint": [0.60, 0.70, 0.52], "hat": "cap", "prop": "satchel"},
   "start": [
@@ -31,7 +31,7 @@
     },
     "oil_where": {
       "lines": [
-        {"speaker": "npc", "text": "The sealed flasks in the ruins and along the old paths. Three of them. Pilgrim's Rest is on the Passenger Platform; the stele stands among the bench stubs."}
+        {"speaker": "npc", "text": "The sealed flasks in the ruins and along the old paths. Three of them. Pilgrim's Rest is the old landing; the stele stands among the bench stubs."}
       ],
       "choices": [
         {"text": "I'll go.", "next": "oil_accept"}

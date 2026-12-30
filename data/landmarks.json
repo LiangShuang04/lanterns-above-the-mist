@@ -1,137 +1,137 @@
 {
   "ruins": {
     "Ruin00": {
-      "name": "Ticket Window Pillar",
-      "description": "The depot's ticket window post, now a lone cracked column with rusted brackets still clinging to its top."
+      "name": "Market Gate Pillar",
+      "description": "The market's cracked gate post, still bearing faded chalk marks from the first Shardgate stalls."
     },
     "Ruin01": {
-      "name": "Ticket Office Stump",
-      "description": "Half the ticket office floor with a collapsed wall; ghouls who sold tickets now scuttle through the debris."
+      "name": "Stall-keeper's Stub",
+      "description": "Half a stone stall floor with a collapsed awning wall; fog-walkers who once sold herbs now drift through the debris."
     },
     "Ruin02": {
-      "name": "Eastbound Platform Shed",
-      "description": "A long, sagging platform roof on the far east side of the flats, where freight once waited to ship out."
+      "name": "Eastwind Shrine Shed",
+      "description": "A long, sagging shrine roof on the far east terrace, where pilgrims once sheltered from the rising fog."
     },
     "Ruin03": {
-      "name": "Signal Tower Base",
-      "description": "The base of a rusted signal tower beside the track, its cables snapped and swaying in the wind."
+      "name": "Ward-tower Base",
+      "description": "The base of a weathered ward-tower beside the path, its charm-cords snapped and swaying in the wind."
     },
     "Ruin04": {
-      "name": "Switchyard Shed",
-      "description": "A collapsed freight shed in the south ruins; its twisted door frames still lean against the walls."
+      "name": "Market Shed",
+      "description": "A collapsed herb shed in the south ruins; its twisted door frames still lean against the walls."
     },
     "Ruin05": {
-      "name": "North Ramp Fragment",
-      "description": "A low concrete ramp from the depot's loading ramp, now a dust-caked stub at the site's northern edge."
+      "name": "Lower Stair Landing",
+      "description": "A low stone landing at the foot of the Lantern Stair, now a dust-caked stub at the terrace's northern edge."
     },
     "Ruin06": {
-      "name": "Loading Dock Pillar",
-      "description": "One of the loading dock's support pillars, still standing while the dock around it has long since caved in."
+      "name": "Stair Pillar",
+      "description": "One of the Lantern Stair's stone support pillars, still standing while the steps around it have worn away."
     },
     "Ruin07": {
-      "name": "Depot Platform Edge",
-      "description": "The raised edge of the passenger platform, where travelers once waited; now a place ghouls nap in the shade."
+      "name": "Pilgrim's Rest Edge",
+      "description": "The raised stone ledge of Pilgrim's Rest, where travellers once waited to watch the nine lanterns kindle."
     },
     "Ruin08": {
-      "name": "Platform Bench Ruin",
-      "description": "A low concrete platform stub where benches once stood, cracked and buried half in dust."
+      "name": "Prayer Bench Ruin",
+      "description": "A low stone bench stub where pilgrims once rested, cracked and half buried in mist."
     },
     "Ruin09": {
-      "name": "Turntable Stub",
-      "description": "The broken end of the engine turntable, a short pillar marking where the great wheel used to spin."
+      "name": "Shard-weighing Ring",
+      "description": "The broken end of a circular stone platform where shard-changers once weighed spirit shards for the market."
     },
     "Ruin10": {
-      "name": "West Yard Gate",
-      "description": "The depot's west gatehouse, its gate long gone, its walls now sheltering a den of pale ghouls."
+      "name": "Weir-gate Keep",
+      "description": "The old weir gatehouse, its gate long gone, its walls now sheltering a den of pale fog-walkers."
     },
     "Ruin11": {
-      "name": "Dispatch Office Wall",
-      "description": "The standing wall of the dispatch office, where train orders were written; the papers are ash now."
+      "name": "Tidewatch Hall Wall",
+      "description": "The standing wall of the tidewatch hall, where lamp-tenders wrote their ledgers; the papers are ash now."
     },
     "Ruin12": {
-      "name": "Telegraph Pole Base",
-      "description": "A concrete base for the old telegraph pole that linked the depot to the next station, now silent."
+      "name": "Spirit-chime Post",
+      "description": "A stone footing for the old spirit-chime post that carried word from terrace to terrace, now silent."
     },
     "Ruin13": {
-      "name": "Cupola Wall",
-      "description": "A section of wall from the depot's cupola building, where dispatchers once watched the lines."
+      "name": "Watchtower Wall",
+      "description": "A section of wall from the tidewatch tower, where keepers once counted the lanterns at dusk."
     },
     "Ruin14": {
-      "name": "Water Tower Footing",
-      "description": "The wide concrete footing of the depot's water tower, its steel shell long since rusted away."
+      "name": "Spring-shrine Footing",
+      "description": "The wide stone footing of a spring-shrine, its wooden shell long since rotted away."
     },
     "Ruin15": {
-      "name": "Signal Mast",
-      "description": "A lone steel-and-concrete signal mast on the flats, its arm broken and pointing at nothing."
+      "name": "Ward Mast",
+      "description": "A lone stone-and-timber ward-mast on the terrace, its arm broken and pointing at nothing."
     },
     "Ruin16": {
-      "name": "Depot Store Ruin",
-      "description": "The depot's supply store, its shelves rotted out and its back wall caved into the dusty yard."
+      "name": "Market Store Ruin",
+      "description": "The market's supply store, its shelves rotted out and its back wall caved into the dusty yard."
     },
     "Ruin17": {
-      "name": "North Ramp Pillar",
-      "description": "A tall loading-ramp pillar near the depot's northern edge, still holding up a sliver of its old roof."
+      "name": "Upper Stair Pillar",
+      "description": "A tall stone pillar near the upper stairs, still holding up a sliver of its old lantern canopy."
     },
     "Ruin18": {
-      "name": "Water Pump Pillar",
-      "description": "A short pillar from the depot's water pump house, where crews once hosed down the engines."
+      "name": "Spring House Pillar",
+      "description": "A short pillar from the terrace's spring house, where keepers once drew water for the lanterns."
     },
     "Ruin19": {
-      "name": "East Freight Dock",
-      "description": "The east freight dock's concrete floor, where crates once stacked high; now just broken concrete."
+      "name": "East Market Dock",
+      "description": "The east market's stone floor, where herb crates once stacked high; now just broken paving."
     }
   },
   "sites": [
     {
-      "name": "Depot Ticket Yard",
+      "name": "Shardgate Market",
       "ruins": [
         "Ruin00",
         "Ruin01",
         "Ruin09"
       ],
-      "description": "The old ticket yard: office, turntable stub and ticket window pillar, thick with ghouls who once worked the windows."
+      "description": "The market square at the old ticket terrace: gate pillar, stall stub and shard-weighing ring, thick with fog-walkers who once worked the stalls."
     },
     {
-      "name": "Passenger Platform",
+      "name": "Pilgrim's Rest",
       "ruins": [
         "Ruin07",
         "Ruin08"
       ],
-      "description": "The passenger platform's edge and bench stubs, half buried in dust, where ghouls nap in the shade of the track."
+      "description": "The pilgrim's ledge and prayer bench stubs, half buried in mist, where travellers once waited for the nine lanterns to wake."
     },
     {
-      "name": "Dispatch Quarter",
+      "name": "Tidewatch Terrace",
       "ruins": [
         "Ruin11",
         "Ruin12",
         "Ruin13"
       ],
-      "description": "The dispatch office, telegraph base and cupola wall, where train orders were written and the lines went silent."
+      "description": "The tidewatch hall wall, spirit-chime post and tower wall, where keepers recorded the lanterns and the silence that followed."
     },
     {
-      "name": "Freight Switchyard",
+      "name": "The Old Weirs",
       "ruins": [
         "Ruin10",
         "Ruin14"
       ],
-      "description": "The west switchyard: gatehouse, cupola wall and water tower footing, a cluttered, ghouled-out maze of debris."
+      "description": "The old weirs: gatehouse and spring-shrine footing, a cluttered, fog-bound maze of wet stone where the stair path begins."
     },
     {
-      "name": "East Freight Platform",
+      "name": "Eastwind Shrine",
       "ruins": [
         "Ruin02",
         "Ruin03"
       ],
-      "description": "The east platform shed and signal tower base, out on the open flats where the track runs through the raiders' zone."
+      "description": "The east shrine shed and ward-tower base, out on the open terrace where the fog rolls in off the Mistsea."
     },
     {
-      "name": "Northern Loading Docks",
+      "name": "The Lantern Stair",
       "ruins": [
         "Ruin05",
         "Ruin06",
         "Ruin17"
       ],
-      "description": "The depot's northern loading docks: ramp fragment, dock pillar and ramp pillar, the tallest ruins on the flats."
+      "description": "The foot of the Lantern Stair: landing, stair pillar and upper pillar, the tallest ruins on the mountain and the way to the ninth lantern."
     }
   ]
 }

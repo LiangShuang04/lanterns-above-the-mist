@@ -200,6 +200,7 @@ func _run() -> void:
 	_check_realms()
 	_check_notes()
 	_check_quests()
+	_check_quest_spawn_counts()
 	_check_name_map()
 	_check_bestiary()
 	_check_forbidden()
@@ -542,6 +543,85 @@ func _check_quests() -> void:
 				bad_reads.append(st.target)
 	check(bad_reads.is_empty(), "quests: every read step note id exists in notes_story (missing: %s)" % str(bad_reads))
 
+func _guaranteed_enemy_counts() -> Dictionary:
+	var counts := {}
+	for e in enemies:
+		if not e is Dictionary or not e.get("id") is String:
+			continue
+		var spawn: Variant = e.get("spawn", {})
+		var groups := int((spawn as Dictionary).get("groups", 0)) if spawn is Dictionary else 0
+		var pack: Variant = e.get("pack_size", [1, 1])
+		var min_pack := 1
+		if pack is Array and not (pack as Array).is_empty():
+			min_pack = int(pack[0])
+		counts[e.id] = int(counts.get(e.id, 0)) + groups * min_pack
+	var enc: Variant = _load_json("res://data/encounters.json")
+	if enc is Dictionary and enc.get("encounters") is Array:
+		for encounter in enc.encounters:
+			if not encounter is Dictionary:
+				continue
+			var members: Variant = encounter.get("members", [])
+			if not members is Array:
+				continue
+			for m in members:
+				if m is Dictionary and m.get("enemy") is String:
+					var eid := str(m.enemy)
+					counts[eid] = int(counts.get(eid, 0)) + int(m.get("count", 1))
+	# Bosses brought in by a dialogue spawn_boss effect count as guaranteed for their quest.
+	var dir := DirAccess.open("res://data")
+	if dir != null:
+		for f in dir.get_files():
+			if not (f.begins_with("dialogue_") and f.ends_with(".json")) or f == "dialogue_test.json":
+				continue
+			var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/%s" % f))
+			if not parsed is Dictionary or not parsed.get("nodes") is Dictionary:
+				continue
+			for nid in parsed.nodes:
+				var node: Variant = parsed.nodes[nid]
+				if not node is Dictionary:
+					continue
+				for eff in node.get("do", []):
+					if eff is Dictionary and eff.get("spawn_boss") is Array and not (eff.spawn_boss as Array).is_empty():
+						var boss_id := str(eff.spawn_boss[0])
+						counts[boss_id] = int(counts.get(boss_id, 0)) + 1
+	return counts
+
+func _guaranteed_item_counts() -> Dictionary:
+	var counts := {}
+	for it in items:
+		if not it is Dictionary or not it.get("id") is String:
+			continue
+		var spawn: Variant = it.get("spawn", {})
+		var n := int((spawn as Dictionary).get("count", 0)) if spawn is Dictionary else 0
+		counts[it.id] = int(counts.get(it.id, 0)) + n
+	return counts
+
+func _check_quest_spawn_counts() -> void:
+	var enemy_avail := _guaranteed_enemy_counts()
+	var item_avail := _guaranteed_item_counts()
+	var bad: Array = []
+	for q in quests:
+		if not q is Dictionary or not q.get("id") is String or not q.get("steps") is Array:
+			continue
+		var qi := 0
+		for step in q.steps:
+			if not step is Dictionary:
+				qi += 1
+				continue
+			var typ := str(step.get("type", ""))
+			var target := str(step.get("target", ""))
+			var count := int(step.get("count", 0))
+			if typ == "kill":
+				var have_e := int(enemy_avail.get(target, 0))
+				if count > have_e:
+					bad.append("%s step %d: kill %s x%d > %d guaranteed" % [q.id, qi, target, count, have_e])
+			elif typ == "collect":
+				var have_i := int(item_avail.get(target, 0))
+				if count > have_i:
+					bad.append("%s step %d: collect %s x%d > %d guaranteed" % [q.id, qi, target, count, have_i])
+			qi += 1
+	check(bad.is_empty(), "quests: every kill/collect count fits what the world guarantees to spawn (spawner minimum + encounters + spawn_boss; item spawn copies) %s" % str(bad.slice(0, 5)))
+
 func _check_name_map() -> void:
 	var nm: Dictionary = name_map
 	var m_items: Variant = nm.get("items")
@@ -582,11 +662,12 @@ func _check_name_map() -> void:
 	var m_sites: Variant = nm.get("sites")
 	var sites_ok: bool = m_sites is Dictionary and m_sites.size() == sites.size()
 	if m_sites is Dictionary:
-		for s in sites:
-			if not _is_str(m_sites.get(s)):
-				sites_ok = false
+		var mapped_sites := {}
 		for k in m_sites.keys():
-			if not site_names.has(k):
+			if _is_str(m_sites[k]):
+				mapped_sites[m_sites[k]] = true
+		for s in sites:
+			if not mapped_sites.has(s):
 				sites_ok = false
 	check(sites_ok, "name_map: sites maps every landmarks site to a new name (%d mapped)" % (m_sites.size() if m_sites is Dictionary else -1))
 
