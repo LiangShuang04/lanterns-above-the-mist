@@ -115,7 +115,7 @@ static func spawn(world: Node3D, terrain: Terrain3D, rects: Array[Rect2]) -> Nod
 	return root
 
 static func valid_location(p: Vector2, rects: Array[Rect2], start: Vector2) -> bool:
-	if absf(p.x) > 57.5 or absf(p.y) > 57.5 or p.distance_to(start) < 20:
+	if absf(p.x) > 57.5 or absf(p.y) > 57.5 or p.distance_to(start) < 40:
 		return false
 	for r in rects:
 		if r.grow(1.0).has_point(p):

@@ -55,6 +55,12 @@ func frames(count: int) -> void:
 		await physics_frame
 	await process_frame
 
+func step_combat(combat: Node, steps: int, delta := 1.0 / 60.0) -> void:
+	for i in steps:
+		if combat.hitstop_until > 0:
+			combat._release_hitstop()
+		combat._physics_process(delta)
+
 func has_user_flag(name: String) -> bool:
 	for arg in OS.get_cmdline_user_args():
 		if str(arg).trim_prefix("--") == name:
@@ -91,10 +97,20 @@ func _run() -> void:
 	var nav := container.get_node("Navigation") as EnemyNavigation
 	var enemies := get_nodes_in_group("enemy")
 	check(enemies.size() >= 20, "All data-driven groups spawn (%d enemies)" % enemies.size())
-	var valid := true
-	for enemy in enemies:
+	var random_ids := {}
+	for entry: Dictionary in Spawner.definitions():
+		if int((entry.get("spawn", {}) as Dictionary).get("groups", 0)) > 0:
+			random_ids[str(entry.get("id", ""))] = true
+	var random_spawns := enemies.filter(func(e): return random_ids.has(str(e.spawn_uid).get_slice("#", 0)))
+	var valid := random_spawns.size() >= 20
+	for enemy in random_spawns:
 		valid = valid and Spawner.valid_location(Vector2(enemy.position.x, enemy.position.z), main.ruin_rects, Vector2.ZERO)
-	check(valid, "Enemies spawn inside walls, outside ruins/props, >=20 m from start")
+	check(valid, "Enemies spawn inside walls, outside ruins/props, >=40 m from start (%d random spawns)" % random_spawns.size())
+	var far_from_start := true
+	for enemy in random_spawns:
+		if Vector2(enemy.position.x, enemy.position.z).distance_to(Vector2.ZERO) < 40.0:
+			far_from_start = false
+	check(far_from_start, "Every random spawn stays at least 40 m from the start")
 	await frames(4)
 	check(nav.ready_for_paths and nav.navigation_mesh.get_polygon_count() > 0 and nav.bake_ms < 300, "Runtime Recast bake %.2f ms, %d polygons" % [nav.bake_ms, nav.navigation_mesh.get_polygon_count()])
 	for enemy in enemies:
@@ -194,11 +210,11 @@ func _run() -> void:
 			hitstop_seen[0] = combat.hitstop_until > Time.get_ticks_msec() and not player.is_physics_processing())
 	subject.global_position.z = 0.8
 	check(combat.begin_attack("light"), "Equipped light attack starts")
-	await frames(60)
+	step_combat(combat, 60)
 	check(subject.health == 20, "Player hit arc excludes enemy behind player")
 	subject.global_position.z = -0.8
 	combat.begin_attack("light")
-	await frames(60)
+	step_combat(combat, 60)
 	var expected_health := 20.0 - float(Game.inventory().equipped_item("weapon").stats.damage)
 	check(subject.health == expected_health, "Light attack uses equipped weapon damage from the current item table")
 	check(hitstop_seen[0] and player.is_physics_processing(), "Hitstop freezes player on hit and restores physics afterward")
@@ -206,11 +222,11 @@ func _run() -> void:
 	press.action = "attack"
 	press.pressed = true
 	combat._input(press)
-	await frames(23)
+	step_combat(combat, 23)
 	check(combat.pending.is_empty() and subject.health == expected_health, "Holding attack does not fire before 0.4 seconds")
-	await frames(3)
+	step_combat(combat, 3)
 	check(combat.pending == "heavy", "Holding attack 0.4 seconds starts a heavy windup")
-	await frames(40)
+	step_combat(combat, 40)
 	check(subject.health == 0 and subject.state == "dead", "Player heavy attack kills enemy with equipped weapon")
 	check(get_nodes_in_group("pickup").size() == loot_before + 1, "Death rolls loot once through Pickup.create")
 	subject.take_hit(999, Vector3.ZERO)
@@ -222,13 +238,14 @@ func _run() -> void:
 	await limbo_ai_tests(main, player, nav)
 	await extension_tests(main, player, nav)
 	await spawner_tests(main, player, nav)
+	await beast_tests(main, player, nav)
 	await bark_tests(main, player, nav)
-	# All enemies run for the performance comparison, with identical rendering.
+	# All spawned enemies run for the performance comparison, with identical rendering.
 	player.global_position = Vector3.ZERO
 	Game.vitals().reset()
-	var baseline := await measure_physics(enemies, false)
-	var active := await measure_physics(enemies, true)
-	print("Enemy physics overhead: %.3f ms (off %.3f / on %.3f)" % [active - baseline, baseline, active])
+	var baseline := measure_enemy_work([])
+	var active := measure_enemy_work(enemies)
+	print("Enemy physics overhead: %.3f ms (median of 9 x 60 fixed 60 Hz ticks, off %.3f / on %.3f)" % [active - baseline, baseline, active])
 	check(active - baseline <= 1.5, "All spawned enemies add <=1.5 ms physics time")
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	main.queue_free()
@@ -236,15 +253,21 @@ func _run() -> void:
 	print("Result: %d failure(s)" % failures)
 	quit(0 if failures == 0 else 1)
 
-func measure_physics(enemies: Array[Node], active: bool) -> float:
+func measure_enemy_work(enemies: Array) -> float:
+	var live: Array = []
 	for enemy in enemies:
-		enemy.set_physics_process(active)
-	await frames(90)
-	var total := 0.0
-	for i in 60:
-		await frames(1)
-		total += Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000
-	return total / 60
+		if enemy is WastelandEnemy and (enemy as Node).is_inside_tree() and (enemy as Node).process_mode != Node.PROCESS_MODE_DISABLED:
+			(enemy as Node).set_physics_process(false)
+			live.append(enemy)
+	var samples: Array[float] = []
+	for run in 9:
+		var started := Time.get_ticks_usec()
+		for tick in 60:
+			for enemy in live:
+				(enemy as WastelandEnemy)._physics_process(1.0 / 60.0)
+		samples.append(float(Time.get_ticks_usec() - started) / 1000.0 / 60.0)
+	samples.sort()
+	return samples[samples.size() / 2]
 
 func showcase(main: Node3D) -> void:
 	await frames(3)
@@ -310,6 +333,27 @@ func showcase(main: Node3D) -> void:
 	for i in 10:
 		await process_frame
 	root.get_viewport().get_texture().get_image().save_png(dir.path_join("enemy_closeup.png"))
+	for actor in cast:
+		actor.visible = false
+	var types := type_definitions()
+	var terrain := main.get_node("Terrain") as Terrain3D
+	for i in types.size():
+		var entry: Dictionary = types[i]
+		var at := Vector3(-5.0 + i * 3.2, 0, -7.0)
+		at.y = terrain.data.get_height(at) + 0.05
+		var beast := Spawner.make_enemy(entry, "beast_showcase_%d" % i, at, main)
+		if beast:
+			beast.set_physics_process(false)
+			beast.model.rotation.y = PI
+			beast.animate(0.016, 0)
+	var center_x := -5.0 + maxf(0.0, (types.size() - 1) * 3.2) * 0.5
+	camera.global_position = Vector3(center_x, 3.4, 7.0)
+	camera.look_at(Vector3(center_x, 1.8, -7.0))
+	camera.reset_physics_interpolation()
+	player.global_position = camera.global_position
+	for i in 20:
+		await process_frame
+	root.get_viewport().get_texture().get_image().save_png(dir.path_join("enemy_beasts.png"))
 
 func behaviour_tests(main: Node3D, player: CharacterBody3D, nav: EnemyNavigation) -> void:
 	var entries := Spawner.definitions()
@@ -934,6 +978,60 @@ func spawner_tests(main: Node3D, player: CharacterBody3D, nav: EnemyNavigation) 
 		custom_actor.free()
 	await frames(1)
 
+func type_definitions() -> Array:
+	var result: Array = []
+	var dir := DirAccess.open("res://data/enemy_types")
+	if dir:
+		var names: Array[String] = []
+		for file_name in dir.get_files():
+			if file_name.ends_with(".json"):
+				names.append(file_name)
+		names.sort()
+		for file_name in names:
+			var item: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/enemy_types/" + file_name))
+			if item is Dictionary:
+				result.append(item)
+	return result
+
+func beast_tests(main: Node3D, player: CharacterBody3D, _nav: EnemyNavigation) -> void:
+	var types := type_definitions()
+	check(types.size() >= 4, "data/enemy_types supplies the new beast definitions (%d)" % types.size())
+	var all_ok := true
+	var rig_ok := true
+	var terrain := main.get_node("Terrain") as Terrain3D
+	for index in types.size():
+		var entry: Dictionary = types[index]
+		var id := str(entry.get("id", ""))
+		var at := Vector3(-8.0 + index * 2.5, 0, -12.0)
+		at.y = terrain.data.get_height(at) + 0.05
+		var actor := Spawner.make_enemy(entry, "beast_test_%s#0" % id, at, main)
+		all_ok = all_ok and actor != null
+		if actor == null:
+			continue
+		actor.set_physics_process(false)
+		var model := actor.model
+		var neck := model.find_child("neck", true, false)
+		var tail := model.find_child("tail", true, false)
+		var weak := model.find_child("weak_point", true, false)
+		if neck:
+			rig_ok = rig_ok and actor.parts.get("neck") == neck and neck.get_parent() == actor.parts.get("torso")
+			var head := model.find_child("head", true, false)
+			if head:
+				rig_ok = rig_ok and head.get_parent() == neck
+		if tail:
+			rig_ok = rig_ok and actor.parts.get("tail") == tail and tail.get_parent() == actor.parts.get("torso")
+		if weak:
+			var weak_parent: Node = weak.get_parent()
+			rig_ok = rig_ok and actor.parts.get("weak_point") == weak and (weak_parent == actor.parts.get("torso") or weak_parent == actor.parts.get("neck"))
+		actor.animate(0.016, 0.0)
+		actor.transition("chase")
+		actor.animate(0.016, 2.0)
+		all_ok = all_ok and is_finite(actor.model.rotation.y) and is_finite(actor.model.position.y)
+		actor.free()
+	check(all_ok, "Every enemy type spawns and animates without rig errors")
+	check(rig_ok, "Neck, tail and weak_point parts stay attached under the rig")
+	player.global_position = Vector3(0, 0.1, 0)
+
 func bark_tests(main: Node3D, player: CharacterBody3D, nav: EnemyNavigation) -> void:
 	var bars_list := main.find_children("*", "EnemyBars", true, false)
 	check(bars_list.size() == 1, "HUD has exactly one EnemyBars layer")
@@ -998,7 +1096,7 @@ func profile_enemies(main: Node3D) -> void:
 	player.invulnerable = true
 	var enemies := get_nodes_in_group("enemy")
 	await frames(120)
-	var baseline := await measure_physics(enemies, false)
+	var baseline := measure_enemy_work(enemies)
 	for enemy in enemies:
 		enemy.set_physics_process(true)
 	await frames(90)

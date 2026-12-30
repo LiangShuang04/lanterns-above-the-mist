@@ -103,13 +103,21 @@ func _ready() -> void:
 		model.add_child((load(asset) as PackedScene).instantiate())
 	var base_height: float = float({"humanoid": 1.8, "quadruped": 0.95, "crawler": 0.55, "hulk": 2.35}.get(data.body.build, float(data.body.height)))
 	model.scale = Vector3.ONE * float(data.body.height) / maxf(base_height, 0.001)
-	for part_name in ["torso", "head", "thigh_l", "thigh_r", "shin_l", "shin_r", "arm_l", "arm_r", "fore_l", "fore_r", "tail"]:
+	for part_name in ["torso", "head", "neck", "thigh_l", "thigh_r", "shin_l", "shin_r", "arm_l", "arm_r", "fore_l", "fore_r", "tail", "weak_point"]:
 		var part := model.find_child(part_name, true, false) as Node3D
 		if part:
 			parts[part_name] = part
 	for pair in [["shin_l", "thigh_l"], ["shin_r", "thigh_r"], ["fore_l", "arm_l"], ["fore_r", "arm_r"], ["head", "torso"], ["arm_l", "torso"], ["arm_r", "torso"], ["tail", "torso"]]:
 		if parts.has(pair[0]) and parts.has(pair[1]):
 			parts[pair[0]].reparent(parts[pair[1]], true)
+	if parts.has("neck") and parts.has("torso"):
+		parts["neck"].reparent(parts["torso"], true)
+		if parts.has("head"):
+			parts["head"].reparent(parts["neck"], true)
+	if parts.has("weak_point"):
+		var weak_parent: Node3D = parts.get("neck") if parts.has("neck") else parts.get("torso")
+		if weak_parent:
+			parts["weak_point"].reparent(weak_parent, true)
 	for key in parts:
 		parts[key].set_meta("rest", parts[key].transform)
 	# Keep material families in a single surface per joint, rather than washing
@@ -600,6 +608,7 @@ func animate(delta: float, distance: float) -> void:
 	var charge := clampf(state_time / maxf(float(data.windup), 0.1), 0, 1) if state == "windup" else 0.0
 	var swing := 1.0 - clampf(state_time / 0.25, 0, 1) if state == "attack" else 0.0
 	pose("torso", Vector3(-gait * 0.14 + charge * 0.25 - swing * 0.45 + reaction + breath * 0.012 * calm, s * gait * 0.08, 0))
+	pose("neck", Vector3(charge * 0.08 + breath * 0.008 * calm, head_yaw * 0.45, 0))
 	pose("head", Vector3(-charge * 0.25 - reaction * 0.5 + breath * 0.015 * calm, -s * gait * 0.06 + head_yaw, 0))
 	pose("thigh_l", Vector3(s * gait * 0.65, 0, 0))
 	pose("thigh_r", Vector3(-s * gait * 0.65, 0, 0))
