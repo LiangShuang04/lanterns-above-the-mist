@@ -1,8 +1,8 @@
 config_version=5
 
 [application]
-config/name="Wasteland"
-run/main_scene="res://scenes/main.tscn"
+config/name="Lanterns Above the Mist"
+run/main_scene="res://scenes/menus/title.tscn"
 config/features=PackedStringArray("4.8", "Forward Plus")
 
 [autoload]
@@ -11,6 +11,8 @@ Inventory="*res://scripts/inventory.gd"
 Vitals="*res://scripts/vitals.gd"
 Sfx="*res://scripts/audio/sfx.gd"
 GameState="*res://scripts/backend/game_state.gd"
+Options="*res://scripts/settings/options.gd"
+Progression="*res://scripts/gameplay/progression.gd"
 
 [display]
 window/size/viewport_width=1280
@@ -94,3 +96,8 @@ map={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,"physical_keycode":77)]
 }
+perks={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":75)]
+}
+

@@ -1,0 +1,15 @@
+# pipe_cleaver - original cultivation arm generated from data/weapon_designs.json
+# Z-up, metres, grip centre at origin, +Z (design +Y) along weapon, -Y (design +Z) striking side.
+smooth(40)
+_p0 = cyl(0.0200, 0.1400, segs=12) | deform("noise", amount=0.00040, scale=0.035, seed=11) | mat("silk_a3262b", color=(0.614, 0.143, 0.162), metallic=0.00, roughness=0.77)
+_p1 = union([torus(0.0205, 0.0032, segs=10, rings=3) | rot(9.0, 0, 0) | move(0, 0, -0.0441) | mat("silk_ac3c40", color=(0.648, 0.225, 0.242), metallic=0.00, roughness=0.77), torus(0.0205, 0.0032, segs=10, rings=3) | rot(-9.0, 0, 0) | move(0, 0, 0.0000) | mat("silk_ac3c40", color=(0.648, 0.225, 0.242), metallic=0.00, roughness=0.77), torus(0.0205, 0.0032, segs=10, rings=3) | rot(9.0, 0, 0) | move(0, 0, 0.0441) | mat("silk_ac3c40", color=(0.648, 0.225, 0.242), metallic=0.00, roughness=0.77)])
+_p2 = torus(0.0190, 0.0070, segs=12, rings=4) | deform("noise", amount=0.00028, scale=0.035, seed=25) | rot(0.00, -90.00, 0.00) | move(0.00000, -0.00000, -0.13500) | mat("bronze_a97432", color=(0.636, 0.437, 0.188), metallic=0.88, roughness=0.39)
+_p3 = cyl(0.0050, 0.0700, segs=8) | deform("noise", amount=0.00040, scale=0.035, seed=32) | move(0.00900, -0.01400, -0.10500) | mat("silk_d9c27a", color=(0.810, 0.724, 0.455), metallic=0.00, roughness=0.78)
+_p4 = cyl(0.0140, 0.2100, segs=10) | deform("noise", amount=0.00020, scale=0.035, seed=39) | move(0.00000, -0.00000, -0.02000) | mat("lacquer_22252b", color=(0.129, 0.140, 0.163), metallic=0.08, roughness=0.21)
+_p5 = box(0.0600, 0.0800, 0.0300) | bevel(all, 0.0048, segs=1) | deform("noise", amount=0.00028, scale=0.035, seed=46) | move(0.00000, -0.01000, 0.08500) | mat("bronze_b9853f", color=(0.696, 0.501, 0.237), metallic=0.88, roughness=0.39)
+_p6 = sphere(1, segs=12, rings=6) | scale(0.0160, 0.0160, 0.0150) | deform("noise", amount=0.00010, scale=0.035, seed=53) | move(0.00000, -0.04500, 0.08500) | mat("jade_66c79a", color=(0.390, 0.762, 0.589), metallic=0.05, roughness=0.17)
+_p7 = cyl(0.0110, 0.0400, segs=10) | move(0.00000, -0.01000, 0.11500) | mat("spirit_7dffd6", color=(0.482, 0.984, 0.826), metallic=0.25, roughness=0.16, emissive=(0.613, 1.000, 1.000))
+_p8 = extrude2d([(0.04500, -0.17500), (-0.02700, -0.17500), (-0.04500, -0.14700), (-0.04500, 0.11550), (-0.00000, 0.17500), (0.02880, 0.14000), (0.04500, 0.07000)], -0.00500, 0.00500, plane="yz") | move(0.00000, -0.04000, 0.26500) | mat("steel_c2ccd3", color=(0.739, 0.777, 0.804), metallic=0.92, roughness=0.26)
+_p9 = extrude2d([(-0.00350, 0.01500), (0.00350, 0.01500), (0, -0.01500)], -0.15000, 0.15000, plane="xy") | move(0.00000, -0.09000, 0.26500) | mat("steel_e5edf2", color=(0.884, 0.915, 0.934), metallic=0.92, roughness=0.24)
+_p10 = box(0.0140, 0.0120, 0.1600) | bevel(all, 0.0019, segs=1) | move(0.00000, -0.01500, 0.24000) | mat("spirit_7dffd6", color=(0.482, 0.984, 0.826), metallic=0.25, roughness=0.16, emissive=(0.613, 1.000, 1.000))
+weapon = union([_p0, _p1, _p2, _p3, _p4, _p5, _p6, _p7, _p8, _p9, _p10])

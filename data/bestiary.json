@@ -1,0 +1,93 @@
+[
+  {
+    "id": "sleeve_silk_weaver",
+    "name": "Sleeve-silk Weaver",
+    "habitat": "Bamboo edges near spirit springs",
+    "danger": 1,
+    "lore": "A midnight-black spider whose abdomen glows with pale drifting veils of silk that blend into the fog. It hunts at dawn and dusk, spinning a hanging net between bamboo stalks and letting the mist hide it. Travellers learn to watch for a shimmer in the air and to carry a spark or ember into its territory; its silk Core is prized by Mistgrange weavers."
+  },
+  {
+    "id": "slagtusk",
+    "name": "Slagtusk",
+    "habitat": "Rocky mountain passes above the Mistsea",
+    "danger": 2,
+    "lore": "A massive boar plated in glossy obsidian armour, its snout smouldering with a faint ember. Slagtusk boars mark a pass as their own and charge anything that crosses the ridge, lowering their heads while molten veins pulse along their tusks. Old climbers say the ground trembles a breath before the rush; step aside, not back."
+  },
+  {
+    "id": "cairnback_mimic",
+    "name": "Cairnback Mimic",
+    "habitat": "Cliffside ruins of the Lantern Hall",
+    "danger": 2,
+    "lore": "A jagged stone beast that subtly rearranges its facets to mirror the cliffs around it. It waits among the broken pillars of the Lantern Hall, nearly invisible until its cracks widen and catch the light. When a traveller passes close, it sheds a shower of echoing shards that ring like struck stone and disorient the unwary."
+  },
+  {
+    "id": "thousandwick_motes",
+    "name": "Thousand-Wick Motes",
+    "habitat": "Open mist fields above the Mistsea",
+    "danger": 3,
+    "lore": "Countless glowing motes swirl together, forming a shifting vortex of pale light within the mist. The swarm drifts across open fog fields in search of warm breath, gathering into a tight whirlwind before bursting outward. Grounding the area with stone or earth breaks its charge, and the fallen motes leave behind a bright fragment worth a careful gatherer's time."
+  },
+  {
+    "id": "petalgill_serpent",
+    "name": "Petal-gill Serpent",
+    "habitat": "Crystal-clear pools of spirit springs",
+    "danger": 3,
+    "lore": "A long, translucent serpent dotted with radiant lotus petals that open and close as it glides. It lives in the clearest spirit springs, where its petals gather droplets of pure spirit water and fling them like sharp rain. Healers and poison-makers both prize its shed scales; a hot flame breaks the arc of its burst."
+  },
+  {
+    "id": "cinderbill",
+    "name": "Cinderbill",
+    "habitat": "Clifftop ruins above the fog",
+    "danger": 1,
+    "lore": "A sleek vulture whose ash-grey feathers flicker with ember-like specks along its curved horned beak. Cinderbills circle the clifftop ruins, gliding on warm air rising from old lantern stones. When they dive, they draw a line of ember across the sky and ignite the ground where it lands; moving upward or sideways clears the trail."
+  },
+  {
+    "id": "rimebelly_toad",
+    "name": "Rime-belly Toad",
+    "habitat": "Muddy banks of spirit springs",
+    "danger": 1,
+    "lore": "A plump toad with a crystal-blue belly that emits a faint icy mist with each breath. It sits on muddy spring banks and usually ignores passers-by unless its young are nearby. If threatened, it flicks a tongue edged in sharp ice across the water; breaking the icicle with heat before it lands is the old counter."
+  },
+  {
+    "id": "stormknot_elder",
+    "name": "Stormknot Elder",
+    "habitat": "Ancient bamboo groves beyond the misty slopes",
+    "danger": 4,
+    "lore": "A towering woody ent whose bark crackles with trapped storm clouds and leaves humming with static charge. It stands so still that whole groves grow around it, and it wakes only when the bamboo is cut or its young saplings are harmed. When it wakes, its branches release a cascade of tiny lightning bolts; metal rods grounded nearby draw them off."
+  },
+  {
+    "id": "mistsea_ray",
+    "name": "Mistsea Ray Sovereign",
+    "habitat": "The open Mistsea below the highest peak",
+    "danger": 5,
+    "lore": "A vast manta-shaped beast that swims through the mist, trailing long whip tails hung with drowned stone lanterns. It is a Beast King of the Mistsea, older than the Lantern Hall and gentler than its size suggests. It rises in storms to gather the fog's charge; raising earth shields grounds the surge before it breaks over the peaks."
+  },
+  {
+    "id": "hollow_antler_king",
+    "name": "Hollow-Antler King",
+    "habitat": "A hidden glade atop the mist-shrouded peaks",
+    "danger": 5,
+    "lore": "A regal elk-like creature with antlers of pure ice, its hooves never touching the ground as it hovers silently over the mist. It is a Beast King of the high peaks, seen only in a hidden glade where the fog parts at dusk. Its antlers dim the surrounding light before a frost burst; a sudden flame shatters the encroaching cold."
+  },
+  {
+    "id": "pangolin",
+    "name": "Glazeback Pangolin",
+    "habitat": "Rocky terraces and ruined stairs of the Lantern Hall",
+    "danger": 2,
+    "lore": "A plodding beast whose glassy overlapping scales catch the light like frozen fog. Glazeback Pangolins root along the ruined terraces for spirit crystals and curl into a mirrored ball when frightened. A hard blow can shatter the outer scales, but the beast's roll can bowl a traveller clean off a stair; strike when it uncurls to sniff the air."
+  },
+  {
+    "id": "heron",
+    "name": "Lantern-craw Heron",
+    "habitat": "Fogged reed pools and shrine eaves",
+    "danger": 3,
+    "lore": "A tall grey heron with a lantern-like wattle that glows faintly through the mist. It stands motionless on shrine eaves and reed banks, luring curious prey closer before striking with its long beak. Its wattle dims when it turns to strike; Mistgrange hunters watch the light and move only when it fades. Its feathers make fine charms against fog."
+  },
+  {
+    "id": "bell_warden",
+    "name": "The Unstruck Bell",
+    "habitat": "The ninth lantern atop the Lantern Stair",
+    "danger": 5,
+    "lore": "The Hall's last stone guardian, a towering construct that carries a great bronze bell which never sounds. It was carved from the ninth peak to keep the lantern flame and its oath has outlasted every keeper who gave it. It watches the top of the Lantern Stair and lets no living step pass, kind or cruel, friend or stranger. Only a keeper carrying both oil and right might satisfy its vow."
+  }
+]

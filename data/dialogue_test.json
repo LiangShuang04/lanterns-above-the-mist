@@ -1,0 +1,48 @@
+{
+  "npc": "test_npc",
+  "name": "Test Keeper",
+  "title": "Fixture Keeper",
+  "site": null,
+  "offset": [4.0, 2.0],
+  "look": {"tint": [0.9, 0.8, 0.7], "hat": "cap", "prop": "lantern"},
+  "start": [
+    {"if": {"flag": "talk_test_npc"}, "node": "after_flag"},
+    {"node": "greet"}
+  ],
+  "nodes": {
+    "greet": {
+      "lines": [
+        {"speaker": "npc", "text": "Another scavenger. Mind the dust."},
+        {"speaker": "player", "text": "Just passing through."}
+      ],
+      "choices": [
+        {"text": "Ask about the rails", "if": {"quest_not_started": "q_test_done"}, "next": "rails"},
+        {"text": "Ask about the toll", "if": {"quest_active": "q_test_fixture"}, "do": [{"flag": "talk_test_npc"}], "next": "toll"},
+        {"text": "Offer scrap", "if": {"has_item": ["twisted_scrap_metal", 1]}, "do": [{"take": ["twisted_scrap_metal", 1]}, {"give": ["canned_mystery_meat", 1]}], "next": "trade"},
+        {"text": "Ask for caps", "if": {"flag": "talk_test_npc"}, "do": [{"caps": 5}], "next": "caps"},
+        {"text": "Goodbye", "next": null}
+      ],
+      "do": [{"start_quest": "q_test_fixture"}]
+    },
+    "rails": {
+      "lines": [{"speaker": "npc", "text": "They run south, and they sing when the wind is right."}],
+      "choices": [{"text": "Back", "next": "greet"}]
+    },
+    "toll": {
+      "lines": [{"speaker": "player", "text": "Who charges a toll out here?"}],
+      "choices": [{"text": "Leave", "next": null}]
+    },
+    "trade": {
+      "lines": [{"speaker": "npc", "text": "Fair enough."}],
+      "choices": [{"text": "Done", "next": null}]
+    },
+    "caps": {
+      "lines": [{"speaker": "npc", "text": "Five tallies for your trouble."}],
+      "choices": [{"text": "Done", "next": null}]
+    },
+    "after_flag": {
+      "lines": [{"speaker": "npc", "text": "Still here?"}],
+      "choices": [{"text": "Leave", "next": null}]
+    }
+  }
+}

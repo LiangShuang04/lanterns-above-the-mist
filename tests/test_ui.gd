@@ -235,6 +235,14 @@ func _run() -> void:
 	var wide := r.size
 	r.fit()
 	check(is_equal_approx(s1, 1.0) and is_equal_approx(s4, 3.0) and size4.is_equal_approx(Vector2(1280, 720)) and wide.y == 720.0 and wide.x > 1280.0, "UiRoot: ×%.1f at 720p, ×%.1f at 4K, ultrawide design area %s" % [s1, s4, str(wide)])
+	# the controls hint wraps inside a 1280×720 window instead of running off the right edge
+	var hint: Label = hud.hint
+	r.fit_to(Vector2(1280, 720))
+	await process_frame
+	var hr := hint.get_rect()
+	var lines := hint.get_line_count()
+	check(hint != null and hint.visible and hr.position.x >= 0.0 and hr.end.x <= 1280.0 and hr.end.y <= 720.0 and lines >= 2, "Controls hint wraps inside 1280×720: %d line(s), rect %s" % [lines, str(hr)])
+	r.fit()
 
 	# readable notes: Read opens the paper sheet with the note's name and text; Esc closes it first
 	var note_item: Dictionary = {}
@@ -367,11 +375,60 @@ func _run() -> void:
 	fake_state.queue_free()
 	await frames(2)
 
+	# live quests: the real backend Quests object (Game.state().quests), not a table
+	var real_gs: Node = load("res://scripts/backend/game_state.gd").new()
+	real_gs.name = "GameState"
+	root.add_child(real_gs)
+	await frames(2)
+	var rq: Variant = real_gs.get("quests")
+	QuestLog.listen(hud, hud._on_quest)
+	QuestLog.listen(journal, journal._on_quest)
+	check(rq != null and rq.active.is_empty() and rq.done.is_empty() and QuestLog.status("q_hound_cull").state == "", "Real Quests: fresh run reads as not started")
+	rq.start("q_hound_cull")
+	await process_frame
+	var st0 := QuestLog.status("q_hound_cull")
+	check(st0.state == "active" and int(st0.step) == 0 and int(st0.progress) == 0, "Real Quests: accepted quest is active at step 0, progress 0 (%s)" % str(st0))
+	check(hud.tracker.visible and "Hound Cull" in hud.tracker_title.text and hud.tracker_step.text.ends_with("0/6"), "Real Quests: HUD tracker follows accept: '%s' — '%s'" % [hud.tracker_title.text, hud.tracker_step.text])
+	_key(KEY_J)
+	await process_frame
+	check(journal.visible and journal.title.text == "Hound Cull" and journal.steps.get_child_count() == 1 and "0/6" in journal.steps.get_child(0).text and "Rust Hounds" in journal.steps.get_child(0).text, "Real Quests: journal shows the accepted job (%s)" % (journal.steps.get_child(0).text if journal.steps.get_child_count() > 0 else "no steps"))
+	for i in 3:
+		rq.on_kill("rust_hound")
+	await process_frame
+	var st1 := QuestLog.status("q_hound_cull")
+	check(st1.state == "active" and int(st1.progress) == 3 and "3/6" in journal.steps.get_child(0).text and hud.tracker_step.text.ends_with("3/6"), "Real Quests: progress updates the journal live (%s, tracker '%s')" % [str(st1), hud.tracker_step.text])
+	for i in 3:
+		rq.on_kill("rust_hound")
+	await process_frame
+	var st2 := QuestLog.status("q_hound_cull")
+	check(st2.state == "done" and "q_hound_cull" in rq.done and not rq.active.has("q_hound_cull") and not hud.tracker.visible, "Real Quests: completing the job leaves the tracker and marks it done (%s)" % str(st2))
+	check(journal.visible and journal.outcome.visible and journal.outcome.text != "" and journal.steps.get_child_count() == 1 and "✓" in journal.steps.get_child(0).text and not journal.track_button.visible, "Real Quests: journal shows the finished job live")
+	_key(KEY_ESCAPE)
+	await process_frame
+	check(not journal.visible, "Real Quests: Esc closes the journal")
+	# a story job from a person (giver 'npc') reads as a person, not raw 'npc'
+	QuestLog.defs()
+	QuestLog._defs["_t_npc"] = {"id": "_t_npc", "title": "Story Job", "giver": "npc", "summary": "s", "steps": [{"type": "kill", "target": "rust_hound", "count": 1, "text": "Help out"}], "reward": {"items": [], "caps": 0}, "complete_text": "Done"}
+	QuestLog._order.append("_t_npc")
+	rq.active["_t_npc"] = {"step": 0, "progress": 0}
+	journal.selected = "_t_npc"
+	journal.visible = true
+	journal.refresh()
+	check(QuestLog.status("_t_npc").state == "active" and QuestLog.giver_line("_t_npc") == "FROM A KEEPER" and journal.giver.text == "FROM A KEEPER" and "npc" not in journal.giver.text.to_lower(), "Journal: giver 'npc' shows as '%s'" % journal.giver.text)
+	rq.active.erase("_t_npc")
+	QuestLog._defs.erase("_t_npc")
+	QuestLog._order.erase("_t_npc")
+	journal.visible = false
+	journal.selected = ""
+	real_gs.queue_free()
+	await frames(2)
+	inv.clear()
+
 	# death screen and respawn
 	check(not main.has_node("Loading"), "Loading overlay has faded away")
 	vitals.damage(1000.0)
 	await seconds(DeathScreen.DELAY + 0.3)
-	check(death.visible and UiTheme.lines("death_messages").has(death.message.text), "Death screen on died: '%s'" % death.message.text)
+	check(death.visible and death.title.text == "FALLEN" and DeathScreen.FALLEN_LINES.has(death.message.text), "Death screen on died: '%s' / '%s'" % [death.title.text, death.message.text])
 	_key(KEY_P)
 	await process_frame
 	check(not paused and not pause.visible, "No pause over the death screen")

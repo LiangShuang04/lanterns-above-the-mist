@@ -1,0 +1,15 @@
+# pipe_wrench_club - original cultivation arm generated from data/weapon_designs.json
+# Z-up, metres, grip centre at origin, +Z (design +Y) along weapon, -Y (design +Z) striking side.
+smooth(40)
+_p0 = cyl(0.0220, 0.1800, segs=12) | deform("noise", amount=0.00040, scale=0.035, seed=11) | mat("silk_2e4f6e", color=(0.173, 0.297, 0.414), metallic=0.00, roughness=0.77)
+_p1 = union([torus(0.0225, 0.0034, segs=10, rings=3) | rot(9.0, 0, 0) | move(0, 0, -0.0573) | mat("silk_43617d", color=(0.252, 0.364, 0.469), metallic=0.00, roughness=0.77), torus(0.0225, 0.0034, segs=10, rings=3) | rot(-9.0, 0, 0) | move(0, 0, 0.0000) | mat("silk_43617d", color=(0.252, 0.364, 0.469), metallic=0.00, roughness=0.77), torus(0.0225, 0.0034, segs=10, rings=3) | rot(9.0, 0, 0) | move(0, 0, 0.0573) | mat("silk_43617d", color=(0.252, 0.364, 0.469), metallic=0.00, roughness=0.77)])
+_p2 = cyl(0.0250, 0.0350, segs=10) | deform("noise", amount=0.00028, scale=0.035, seed=25) | move(0.00000, -0.00000, -0.09000) | mat("bronze_b9853f", color=(0.696, 0.501, 0.237), metallic=0.88, roughness=0.39)
+_p3 = cyl(0.0060, 0.0800, segs=8) | deform("noise", amount=0.00040, scale=0.035, seed=32) | move(0.00900, -0.01400, -0.05500) | mat("silk_d9c27a", color=(0.810, 0.724, 0.455), metallic=0.00, roughness=0.78)
+_p4 = cyl(0.0160, 0.5600, segs=10) | deform("noise", amount=0.00020, scale=0.035, seed=39) | move(0.00000, -0.00000, 0.20000) | mat("lacquer_3c2a1f", color=(0.228, 0.159, 0.118), metallic=0.08, roughness=0.21)
+_p5 = cyl(0.0220, 0.0300, segs=10) | deform("noise", amount=0.00028, scale=0.035, seed=46) | move(0.00000, -0.00000, 0.06000) | mat("bronze_a97432", color=(0.636, 0.437, 0.188), metallic=0.88, roughness=0.39)
+_p6 = cyl(0.0180, 0.0250, segs=10) | move(0.00000, -0.00000, 0.42000) | mat("spirit_ffd27a", color=(0.984, 0.810, 0.471), metallic=0.25, roughness=0.16, emissive=(1.000, 1.000, 0.598))
+_p7 = box(0.0750, 0.1200, 0.1400) | bevel(all, 0.0050, segs=1) | deform("noise", amount=0.00028, scale=0.035, seed=60) | move(0.00000, -0.03000, 0.54000) | mat("bronze_b9853f", color=(0.696, 0.501, 0.237), metallic=0.88, roughness=0.39)
+_p8 = box(0.0820, 0.0300, 0.0600) | bevel(all, 0.0048, segs=1) | deform("noise", amount=0.00010, scale=0.035, seed=67) | move(0.00000, -0.09500, 0.54000) | mat("jade_66c79a", color=(0.390, 0.762, 0.589), metallic=0.05, roughness=0.17)
+_p9 = box(0.0600, 0.0800, 0.0250) | bevel(all, 0.0040, segs=1) | deform("noise", amount=0.00030, scale=0.035, seed=74) | move(0.00000, -0.06000, 0.48000) | mat("steel_c2ccd3", color=(0.743, 0.781, 0.808), metallic=0.92, roughness=0.25)
+_p10 = box(0.0600, 0.0800, 0.0250) | bevel(all, 0.0040, segs=1) | deform("noise", amount=0.00030, scale=0.035, seed=81) | move(0.00000, -0.06000, 0.60000) | mat("steel_e5edf2", color=(0.881, 0.912, 0.931), metallic=0.92, roughness=0.24)
+weapon = union([_p0, _p1, _p2, _p3, _p4, _p5, _p6, _p7, _p8, _p9, _p10])

@@ -1,16 +1,20 @@
 class_name PauseMenu
 extends UiScreen
 ## Pause (P, or Esc when the mouse is already free): stops the tree and shows Resume,
-## Settings and Quit, with a line from data/ui_text.json pause_quotes. Settings: a volume per
-## bus, mouse sensitivity and FOV, read from and written to Game.state().settings when the
-## backend exists (else kept here), applied at once to the audio buses and the camera.
+## Settings, Quit to Title (when the title scene exists; saves first) and Quit to Desktop,
+## with a line from data/ui_text.json pause_quotes and keyboard / gamepad focus navigation.
+## Settings opens the shared SettingsPanel (graphics, audio, controls, gameplay) in place.
+## Audio buses, mouse sensitivity and FOV still go through Game.state().settings.
 
 const BUSES := {"master": "Master", "sfx": "SFX", "music": "Music", "ambience": "Ambience", "ui": "UI"}
 const SENSITIVITY := 0.0025  # the camera's radians per pixel at sensitivity 1.0
+const TITLE_SCENE := "res://scenes/menus/title.tscn"
 
 var quote: Label
 var main_col: VBoxContainer
-var settings_col: VBoxContainer
+var settings_col: Control
+var settings_panel: SettingsPanel
+var resume_button: Button
 var sliders := {}
 var local_settings := {"master": 1.0, "sfx": 1.0, "music": 1.0, "ambience": 1.0, "ui": 1.0, "mouse_sensitivity": 1.0, "fov": 50.0}
 var _mouse_before := Input.MOUSE_MODE_VISIBLE
@@ -31,18 +35,20 @@ func _ready() -> void:
 	main_col = VBoxContainer.new()
 	main_col.add_theme_constant_override("separation", 8)
 	col.add_child(main_col)
-	UiTheme.button(main_col, "Resume", resume, Vector2(0, 36))
-	UiTheme.button(main_col, "Settings", show_settings.bind(true), Vector2(0, 36))
-	UiTheme.button(main_col, "Quit", func(): get_tree().quit(), Vector2(0, 36))
-	settings_col = VBoxContainer.new()
-	settings_col.add_theme_constant_override("separation", 6)
-	col.add_child(settings_col)
-	for k in BUSES:
-		_slider(k, "%s volume" % BUSES[k], 0.0, 1.0, 0.01)
-	_slider("mouse_sensitivity", "Mouse sensitivity", 0.2, 3.0, 0.05)
-	_slider("fov", "Field of view", 40.0, 90.0, 1.0)
-	UiTheme.button(settings_col, "Back", show_settings.bind(false), Vector2(0, 34))
-	settings_col.visible = false
+	resume_button = _menu_button(main_col, "Resume", resume, Vector2(0, 36))
+	_menu_button(main_col, "Settings", show_settings.bind(true), Vector2(0, 36))
+	if ResourceLoader.exists(TITLE_SCENE):
+		_menu_button(main_col, "Quit to Title", quit_to_title, Vector2(0, 36))
+	_menu_button(main_col, "Quit to Desktop", func(): get_tree().quit(), Vector2(0, 36))
+	settings_panel = SettingsPanel.new()
+	settings_panel.name = "SettingsPanel"
+	settings_panel.visible = false
+	root.add_child(settings_panel)
+	settings_col = settings_panel
+	settings_panel.closed.connect(_on_settings_closed)
+	for k in ["master", "sfx", "music", "ambience", "ui", "mouse_sensitivity", "fov"]:
+		if settings_panel.sliders.has(k):
+			sliders[k] = settings_panel.sliders[k]
 	visible = false
 	var st := Game.state()
 	if st and "settings" in st:
@@ -50,93 +56,93 @@ func _ready() -> void:
 		if st.has_signal("settings_changed"):
 			st.connect("settings_changed", apply_all)
 
-func _slider(key: String, text: String, lo: float, hi: float, step: float) -> void:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	settings_col.add_child(row)
-	var l := UiTheme.label(row, 14)
-	l.text = text
-	l.custom_minimum_size.x = 150
-	var s := HSlider.new()
-	s.min_value = lo
-	s.max_value = hi
-	s.step = step
-	s.custom_minimum_size = Vector2(150, 20)
-	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	s.focus_mode = Control.FOCUS_NONE
-	s.value_changed.connect(set_setting.bind(key))
-	row.add_child(s)
-	var v := UiTheme.label(row, 13, UiTheme.DIM)
-	v.custom_minimum_size.x = 38
-	v.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	sliders[key] = [s, v]
+func _menu_button(parent: Node, label: String, action: Callable, min_size := Vector2(0, 36)) -> Button:
+	var b := UiTheme.button(parent, label, action, min_size)
+	b.focus_mode = Control.FOCUS_ALL
+	b.add_theme_font_size_override("font_size", 16)
+	var focus := UiTheme.box(Color(0, 0, 0, 0), UiTheme.WARM, 2, 6.0)
+	focus.draw_center = false
+	b.add_theme_stylebox_override("focus", focus)
+	b.mouse_entered.connect(func():
+		if not b.disabled and b.focus_mode != Control.FOCUS_NONE:
+			b.grab_focus()
+	)
+	return b
 
 func settings() -> Dictionary:
+	if settings_panel != null:
+		return settings_panel.settings()
 	var st := Game.state()
 	if st and "settings" in st and st.get("settings") is Dictionary:
 		return st.get("settings")
 	return local_settings
 
 func set_setting(value: float, key: String) -> void:
-	var st := Game.state()
-	if st and st.has_method("set_setting"):
-		st.call("set_setting", key, value)
+	if settings_panel != null:
+		settings_panel.set_setting(value, key)
 	else:
-		settings()[key] = value
-		if st and st.has_signal("settings_changed"):
-			st.emit_signal("settings_changed")
-	_apply(key, value)
-	_show_value(key, value)
-
-func _show_value(key: String, value: float) -> void:
-	var v: Label = sliders[key][1]
-	v.text = str(roundi(value)) if key == "fov" else ("%.2f" % value if key == "mouse_sensitivity" else "%d%%" % roundi(value * 100.0))
-
-## Puts every setting into effect: bus volumes, camera FOV, mouse sensitivity.
-func apply_all() -> void:
-	var s := settings()
-	for k in s:
-		if s[k] is float or s[k] is int:
-			_apply(k, float(s[k]))
+		var st := Game.state()
+		if st and st.has_method("set_setting"):
+			st.call("set_setting", key, value)
+		else:
+			settings()[key] = value
+			if st and st.has_signal("settings_changed"):
+				st.emit_signal("settings_changed")
+		_apply(key, value)
 
 func _apply(key: String, value: float) -> void:
-	if BUSES.has(key):
-		var bus := AudioServer.get_bus_index(BUSES[key])
-		if bus >= 0:
-			AudioServer.set_bus_volume_db(bus, linear_to_db(maxf(value, 0.0001)))
-			AudioServer.set_bus_mute(bus, value <= 0.001)
-	elif key == "fov":
-		var cam := get_viewport().get_camera_3d()
-		if cam:
-			cam.fov = value
-	elif key == "mouse_sensitivity":
-		var cam := get_viewport().get_camera_3d()
-		var rig := cam.get_parent().get_parent() if cam and cam.get_parent() else null
-		if rig and "sensitivity" in rig:
-			rig.set("sensitivity", SENSITIVITY * value)
+	if settings_panel != null:
+		settings_panel._apply_value(key, value)
+
+func apply_all() -> void:
+	if settings_panel != null:
+		settings_panel.apply_all()
 
 func show_settings(on: bool) -> void:
+	if settings_panel == null:
+		return
 	main_col.visible = not on
-	settings_col.visible = on
 	if on:
-		var s := settings()
-		var cam := get_viewport().get_camera_3d()
-		if cam and not s.has("fov"):
-			s["fov"] = cam.fov
-		for k in sliders:
-			var v := float(s.get(k, local_settings[k]))
-			(sliders[k][0] as HSlider).set_value_no_signal(v)
-			_show_value(k, v)
+		settings_panel.open()
+	else:
+		if settings_panel.is_capturing():
+			settings_panel.capture_action = ""
+		settings_panel.visible = false
+		if visible:
+			_focus_default.call_deferred()
+
+func _on_settings_closed() -> void:
+	if settings_panel != null:
+		settings_panel.visible = false
+	main_col.visible = true
+	if visible:
+		_focus_default.call_deferred()
+
+func _focus_default() -> void:
+	if resume_button != null and is_instance_valid(resume_button) and resume_button.visible and main_col.visible:
+		resume_button.grab_focus()
+
+func quit_to_title() -> void:
+	if not ResourceLoader.exists(TITLE_SCENE):
+		return
+	var st := Game.state()
+	if st and st.has_method("save_game"):
+		st.call("save_game", "auto")
+	visible = false
+	get_tree().paused = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	get_tree().change_scene_to_file(TITLE_SCENE)
 
 func _input(event: InputEvent) -> void:
 	if not (event is InputEventKey and event.pressed and not event.echo):
+		return
+	if settings_panel != null and settings_panel.visible and settings_panel.is_capturing():
 		return
 	var esc: bool = event.keycode == KEY_ESCAPE
 	if not (esc or event.is_action_pressed("pause")):
 		return
 	if visible:
-		if esc and settings_col.visible:
+		if esc and settings_panel != null and settings_panel.visible:
 			show_settings(false)
 		else:
 			resume()
@@ -158,10 +164,13 @@ func pause() -> void:
 	visible = true
 	get_tree().paused = true
 	Game.sfx("ui_open")
+	_focus_default.call_deferred()
 
 func resume() -> void:
 	if not visible:
 		return
+	if settings_panel != null and settings_panel.is_capturing():
+		settings_panel.capture_action = ""
 	visible = false
 	get_tree().paused = false
 	Input.mouse_mode = _mouse_before

@@ -27,6 +27,9 @@ const SETTINGS_DEFAULTS := {"master": 1.0, "sfx": 1.0, "music": 0.8, "ambience":
 const SETTINGS_RANGES := {"master": [0.0, 1.0], "sfx": [0.0, 1.0], "music": [0.0, 1.0], "ambience": [0.0, 1.0], "ui": [0.0, 1.0], "mouse_sensitivity": [0.1, 5.0], "fov": [30.0, 110.0]}
 const BUSES := {"master": "Master", "sfx": "SFX", "music": "Music", "ambience": "Ambience", "ui": "UI"}
 
+const LEGACY_FOLDER := "Wasteland"
+const MIGRATED_MARKER := ".migrated_from_wasteland"
+
 var save_dir := "user://saves"
 var settings_path := "user://settings.cfg"
 ## Off when a tool or test script drives the engine (a custom main loop), so tests never
@@ -63,12 +66,55 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_PAUSABLE
 	var scripted := Engine.get_main_loop().get_script() != null
 	autosave_enabled = not scripted
-	continue_on_start = not scripted
+	continue_on_start = not scripted and not _starts_in_menu()
+	if not scripted:
+		migrate_legacy_data()
 	load_settings()
 	get_tree().node_added.connect(_on_node_added)
 	Game.inventory().changed.connect(quests.on_pack_changed)
 	if continue_on_start and has_save("auto"):
 		load_game("auto")
+
+## Copies saves and settings once from the old "Wasteland" user-data folder (before the
+## rename) into the current one. Never deletes the old files and never overwrites a file
+## that is the same age or newer than the old one. Returns the number of files copied.
+## Both roots default to the real user-data folders; tests pass temp directories instead.
+static func migrate_legacy_data(old_root := "", new_root := "") -> int:
+	if old_root == "":
+		old_root = OS.get_user_data_dir().get_base_dir().path_join(LEGACY_FOLDER)
+	if new_root == "":
+		new_root = OS.get_user_data_dir()
+	var marker := new_root.path_join(MIGRATED_MARKER)
+	if FileAccess.file_exists(marker) or not DirAccess.dir_exists_absolute(old_root):
+		return 0
+	var copied := 0
+	if _copy_if_newer(old_root.path_join("settings.cfg"), new_root.path_join("settings.cfg")):
+		copied += 1
+	var old_saves := old_root.path_join("saves")
+	if DirAccess.dir_exists_absolute(old_saves):
+		var d := DirAccess.open(old_saves)
+		if d:
+			for f in d.get_files():
+				if _copy_if_newer(old_saves.path_join(f), new_root.path_join("saves").path_join(f)):
+					copied += 1
+	DirAccess.make_dir_recursive_absolute(new_root)
+	var m := FileAccess.open(marker, FileAccess.WRITE)
+	if m:
+		m.store_string(Time.get_datetime_string_from_system(true))
+		m.close()
+	return copied
+
+static func _copy_if_newer(src: String, dst: String) -> bool:
+	if not FileAccess.file_exists(src):
+		return false
+	if FileAccess.file_exists(dst):
+		if FileAccess.get_modified_time(src) <= FileAccess.get_modified_time(dst):
+			return false
+	DirAccess.make_dir_recursive_absolute(dst.get_base_dir())
+	return DirAccess.copy_absolute(src, dst) == OK
+
+func _starts_in_menu() -> bool:
+	return str(ProjectSettings.get_setting("application/run/main_scene", "")) == "res://scenes/menus/title.tscn"
 
 # --- the world ------------------------------------------------------------------
 

@@ -94,13 +94,14 @@ class Tag extends Control:
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		size = Vector2(70, 8)
-		bar = UiTheme.bar(self, Color(0.78, 0.22, 0.16), Vector2(70, 7))
+		bar = UiTheme.bar(self, UiTheme.HEALTH, Vector2(70, 7))
 		bar.max_value = 1.0
 		bar.position = Vector2(-35, 0)
 		bar.size = Vector2(70, 7)
+		bar.add_theme_stylebox_override("background", UiTheme.box(Color(UiTheme.INK, 0.72), Color(UiTheme.BORDER, 0.5), 1, 0.0, 1))
 		bark = UiTheme.label(self, 14)
 		bark.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		bark.add_theme_color_override("font_color", Color(1.0, 0.92, 0.78))
+		bark.add_theme_color_override("font_color", Color(0.95, 0.91, 0.80))
 		bark.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.95))
 		bark.add_theme_constant_override("shadow_outline_size", 4)
 		bark.position = Vector2(-160, -26)
@@ -111,7 +112,7 @@ class Tag extends Control:
 
 	func attach(e: Node3D) -> void:
 		enemy = e
-		bar.add_theme_stylebox_override("fill", UiTheme.box(Color(0.95, 0.72, 0.25) if EnemyBars.is_elite(e) else Color(0.78, 0.22, 0.16), Color(0, 0, 0, 0), 0, 0.0, 1))
+		bar.add_theme_stylebox_override("fill", UiTheme.box(UiTheme.WARM if EnemyBars.is_elite(e) else UiTheme.HEALTH, Color(0, 0, 0, 0), 0, 0.0, 1))
 		_ratio = -1.0
 		bark_t = 0.0
 		bark.visible = false
