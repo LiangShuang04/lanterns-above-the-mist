@@ -20,3 +20,9 @@ ARC Raiders drones/giants, Doom mecha zombies, System Shock maintenance bots, Fa
 ## Hub rule: token budget: high-level orders, read REPORT + test output, no polling, STATUS every ~90 min.
 - Hub 03:5x: merge integrate (bfa4892) into enemies before next READY (after M2 commit). Bark-drawn-twice bug given to coder A with M2.
 - Hub: M1 merged to main (872d90f). Manager docs stay out of main. M3 review bar: strong silhouettes, emissive tech parts, textured worn materials (graphics Materials helper).
+- Hub: after milestones take next item from ~/dev/rpg-hub/memory/backlog.md (mark 'taken by enemies') or propose one; never idle. UI bugs -> release team surface:1000020065 (owns scripts/ui/).
+
+## PIVOT 2026-12-31 ~04:30: original cultivation (xianxia) RPG (~/dev/rpg-hub/memory/briefs/PIVOT_CULTIVATION.md)
+- Sci-fi agents closed (WIP on branches en-gleaner/en-yardmaster/en-signalsick); tamper merge reverted.
+- M2 (LimboAI, coder A surface:1000020016) continues. New M3: spirit beasts, demonic cultivator, guardian construct, realm boss.
+- SoCLaaS 429 "queue full" stops agents: run few at once; waiter script in scratchpad/wait.sh reads ~/.local/share/opencode/opencode.db.
