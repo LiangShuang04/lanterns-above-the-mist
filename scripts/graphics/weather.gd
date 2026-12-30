@@ -17,7 +17,7 @@ const STORM_PEAK := 1.0
 const WIND := Vector3(0.9439, 0.0, 0.3303)            # pre-normalised drift direction
 const BANK_SPEED := 0.7                   # m/s, slow drift
 const BANK_SIZE := Vector3(30.0, 6.0, 30.0)
-const BANK_DENSITY := 0.5
+const BANK_DENSITY := 0.35
 const BANK_WRAP := 75.0
 const SHAPE_BOX := 3  # FogVolume's shape enum has no named constants: 0 Ellipsoid, 1 Cone, 2 Cylinder, 3 Box, 4 World
 const DUST_CALM_RATIO := 0.6
@@ -242,7 +242,7 @@ func _make_banks() -> void:
 		bank.shape = SHAPE_BOX
 		bank.size = BANK_SIZE
 		var mat := FogMaterial.new()
-		mat.albedo = Color(0.78, 0.84, 0.90)
+		mat.albedo = Color(0.56, 0.64, 0.74)
 		mat.density = 0.0
 		mat.density_texture = noise
 		bank.material = mat
