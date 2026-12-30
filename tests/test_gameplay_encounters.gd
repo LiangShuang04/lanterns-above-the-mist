@@ -341,6 +341,56 @@ func _run() -> void:
 	vitals.reset()
 	await frames(2)
 
+	# --- regression: freeing an ambush member mid-rise must not crash or stop the rest ---
+	var trap_b_id := "trap_drift_b"
+	var trap_b_rec: Dictionary = enc.records[trap_b_id]
+	var trap_b_enemies: Array = trap_b_rec.enemies
+	var b_center: Vector3 = trap_b_rec.center
+	var b_spot := b_center + Vector3(float(trap_b_rec.radius) - 1.0, 0, 0)
+	b_spot.y = terrain.data.get_height(b_spot) + 0.05
+	player.global_position = b_spot
+	player.velocity = Vector3.ZERO
+	var b_triggered := false
+	for i in 40:
+		await physics_frame
+		if bool(trap_b_rec.triggered):
+			b_triggered = true
+			break
+	var b_freed_mid_rise := false
+	if b_triggered and bool(trap_b_rec.rising) and trap_b_enemies.size() >= 2:
+		var victim: Variant = trap_b_enemies[0]
+		if is_instance_valid(victim):
+			var vn := victim as Node
+			if vn:
+				vn.queue_free()
+				b_freed_mid_rise = true
+	for i in 80:
+		await physics_frame
+		if not bool(trap_b_rec.rising):
+			break
+	var b_survivors_ok := b_triggered
+	for i in trap_b_enemies.size():
+		if i == 0 and b_freed_mid_rise:
+			continue
+		var raw: Variant = trap_b_enemies[i]
+		if not is_instance_valid(raw):
+			b_survivors_ok = false
+			continue
+		var e := raw as Node3D
+		if e == null or e.process_mode == Node.PROCESS_MODE_DISABLED:
+			b_survivors_ok = false
+	check(b_freed_mid_rise and b_survivors_ok and not bool(trap_b_rec.rising), "Freeing an ambush member mid-rise: no crash, remaining members finish rising and re-enable")
+	for e in trap_b_enemies:
+		if is_instance_valid(e):
+			var en := e as Node
+			if en and en.has_method("set_physics_process"):
+				en.set_physics_process(false)
+	player.global_position = Vector3(0, terrain.data.get_height(Vector3.ZERO) + 0.05, 0)
+	player.velocity = Vector3.ZERO
+	vitals.reset()
+	prog.reset()
+	await frames(2)
+
 	# --- patrol: home advances to the next waypoint ---
 	var patrol_id := "patrol_switchyard"
 	var patrol_rec: Dictionary = enc.records[patrol_id]

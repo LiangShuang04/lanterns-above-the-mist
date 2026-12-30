@@ -348,7 +348,8 @@ func _spawn_camp(enc: Dictionary, start: Vector2, kind: String) -> void:
 	}
 	records[id] = rec
 	for e in enemies:
-		(e as Node).connect("died", _on_member_died.bind(id))
+		if is_instance_valid(e) and e is Node:
+			(e as Node).connect("died", _on_member_died.bind(id))
 	if enemies.is_empty():
 		rec.cleared = true
 		cache.unlock(false)
@@ -361,7 +362,11 @@ func _spawn_ambush(enc: Dictionary, start: Vector2) -> void:
 	var from_ys: Array = []
 	var to_ys: Array = []
 	for e in enemies:
+		if not is_instance_valid(e):
+			continue
 		var enemy := e as Node3D
+		if enemy == null:
+			continue
 		var ground := _ground(Vector2(enemy.global_position.x, enemy.global_position.z))
 		from_ys.append(ground.y - 1.5)
 		to_ys.append(ground.y)
@@ -398,7 +403,10 @@ func _spawn_patrol(enc: Dictionary, start: Vector2) -> void:
 	var first: Vector3 = route[0]
 	var enemies := _spawn_members(enc, first, start)
 	for e in enemies:
-		(e as Node3D).set("home", first)
+		if is_instance_valid(e):
+			var en := e as Node3D
+			if en:
+				en.set("home", first)
 	var rec := {
 		"id": id,
 		"kind": "patrol",
@@ -472,8 +480,11 @@ func _physics_process(delta: float) -> void:
 			var from_ys: Array = rec.from_ys
 			var to_ys: Array = rec.to_ys
 			for i in enemies.size():
-				var e := enemies[i] as Node3D
-				if is_instance_valid(e):
+				var raw: Variant = enemies[i]
+				if not is_instance_valid(raw):
+					continue
+				var e := raw as Node3D
+				if e != null:
 					var gp := e.global_position
 					gp.y = lerpf(float(from_ys[i]), float(to_ys[i]), t)
 					e.global_position = gp
@@ -508,9 +519,11 @@ func _tick() -> void:
 			rec.tell_t = float(rec.tell_t) - TICK
 			if float(rec.tell_t) <= 0.0:
 				rec.tell_t = _rng.randf_range(2.0, 3.0)
-				var particles := rec.particles as GPUParticles3D
-				if particles:
-					particles.restart()
+				var pv: Variant = rec.particles
+				if is_instance_valid(pv):
+					var particles := pv as GPUParticles3D
+					if particles:
+						particles.restart()
 	_patrol_clock += TICK
 	if _patrol_clock >= PATROL_STEP:
 		_patrol_clock -= PATROL_STEP
@@ -530,21 +543,28 @@ func _trigger_ambush(rec: Dictionary) -> void:
 	rec.rising = true
 	rec.rise_t = 0.0
 	_has_rising = true
-	var particles := rec.particles as GPUParticles3D
-	if particles:
-		particles.amount = 28
-		particles.restart()
+	var pv: Variant = rec.particles
+	if is_instance_valid(pv):
+		var particles := pv as GPUParticles3D
+		if particles:
+			particles.amount = 28
+			particles.restart()
 	for e in rec.enemies:
 		if is_instance_valid(e):
-			(e as Node3D).visible = true
+			var en := e as Node3D
+			if en:
+				en.visible = true
 
 func _finish_rise(rec: Dictionary) -> void:
 	rec.rising = false
 	var enemies: Array = rec.enemies
 	var to_ys: Array = rec.to_ys
 	for i in enemies.size():
-		var e := enemies[i] as WastelandEnemy
-		if not is_instance_valid(e):
+		var raw: Variant = enemies[i]
+		if not is_instance_valid(raw):
+			continue
+		var e := raw as WastelandEnemy
+		if e == null:
 			continue
 		var gp := e.global_position
 		gp.y = float(to_ys[i])
@@ -587,8 +607,9 @@ func _on_member_died(_enemy: Node, rec_id: String) -> void:
 	if int(rec.alive) > 0 or bool(rec.cleared):
 		return
 	rec.cleared = true
-	var cache := rec.get("cache") as SalvageCache
-	if cache and is_instance_valid(cache) and not cache.is_open:
+	var cache_v: Variant = rec.get("cache")
+	var cache: SalvageCache = cache_v as SalvageCache if is_instance_valid(cache_v) else null
+	if cache and not cache.is_open:
 		cache.unlock(true)
 	var kind := str(rec.kind)
 	_banner(BANNER_DREAD_CLEARED if kind == "dread" else BANNER_CAMP_CLEARED, str(rec.name))
@@ -629,19 +650,25 @@ func _nearest_interactable() -> Node3D:
 	for cache in caches.values():
 		if not is_instance_valid(cache):
 			continue
-		var cp: Vector3 = (cache as Node3D).global_position
+		var cache_node := cache as Node3D
+		if cache_node == null:
+			continue
+		var cp: Vector3 = cache_node.global_position
 		var d := Vector2(cp.x - ppos.x, cp.z - ppos.z).length()
 		if d < best_d:
 			best_d = d
-			best = cache
+			best = cache_node
 	for relay in relays.values():
 		if not is_instance_valid(relay) or bool(relay.get("current")):
 			continue
-		var rp: Vector3 = (relay as Node3D).global_position
+		var relay_node := relay as Node3D
+		if relay_node == null:
+			continue
+		var rp: Vector3 = relay_node.global_position
 		var d := Vector2(rp.x - ppos.x, rp.z - ppos.z).length()
 		if d < best_d:
 			best_d = d
-			best = relay
+			best = relay_node
 	return best
 
 func _update_prompt() -> void:
@@ -692,9 +719,11 @@ func _rewire_relay(relay: RelayMast) -> void:
 		v.changed.emit()
 		_add_xp(relay.xp_bonus, "relay", relay.global_position)
 	if current_relay_id != "" and current_relay_id != relay.relay_id and relays.has(current_relay_id):
-		var prev := relays[current_relay_id] as RelayMast
-		if is_instance_valid(prev):
-			prev.set_lit(true, false)
+		var prev_v: Variant = relays[current_relay_id]
+		if is_instance_valid(prev_v):
+			var prev := prev_v as RelayMast
+			if prev:
+				prev.set_lit(true, false)
 	current_relay_id = relay.relay_id
 	relay.set_lit(true, true)
 	_set_respawn(relay, NAN)
@@ -793,9 +822,11 @@ func _restore(saved: Dictionary) -> void:
 			if not sid in opened_caches:
 				opened_caches.append(sid)
 			if caches.has(sid):
-				var cache := caches[sid] as SalvageCache
-				if is_instance_valid(cache):
-					cache.mark_open_empty()
+				var cache_v: Variant = caches[sid]
+				if is_instance_valid(cache_v):
+					var cache := cache_v as SalvageCache
+					if cache:
+						cache.mark_open_empty()
 	current_relay_id = str(saved.get("current_relay", ""))
 	var lit: Variant = saved.get("relays", [])
 	if lit is Array:
@@ -804,16 +835,20 @@ func _restore(saved: Dictionary) -> void:
 			if not rid in rewired_relays:
 				rewired_relays.append(rid)
 			if relays.has(rid):
-				var relay := relays[rid] as RelayMast
-				if is_instance_valid(relay):
-					relay.set_lit(true, rid == current_relay_id)
+				var relay_v: Variant = relays[rid]
+				if is_instance_valid(relay_v):
+					var relay := relay_v as RelayMast
+					if relay:
+						relay.set_lit(true, rid == current_relay_id)
 	if current_relay_id != "" and relays.has(current_relay_id):
-		var cur := relays[current_relay_id] as RelayMast
-		if is_instance_valid(cur):
-			if not cur.relay_id in rewired_relays:
-				rewired_relays.append(cur.relay_id)
-			cur.set_lit(true, true)
-			_set_respawn(cur, cur.rotation.y + PI)
+		var cur_v: Variant = relays[current_relay_id]
+		if is_instance_valid(cur_v):
+			var cur := cur_v as RelayMast
+			if cur:
+				if not cur.relay_id in rewired_relays:
+					rewired_relays.append(cur.relay_id)
+				cur.set_lit(true, true)
+				_set_respawn(cur, cur.rotation.y + PI)
 
 func _read_json(path: String) -> Dictionary:
 	if not FileAccess.file_exists(path):

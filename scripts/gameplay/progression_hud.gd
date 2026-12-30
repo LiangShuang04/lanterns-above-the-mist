@@ -290,7 +290,7 @@ func _sync_hud() -> void:
 	var hud := get_tree().get_first_node_in_group("hud") as CanvasLayer
 	if hud == null:
 		return
-	if _hud != hud:
+	if not is_instance_valid(_hud) or _hud != hud:
 		_hud = hud
 		if not hud.visibility_changed.is_connected(_on_hud_visible):
 			hud.visibility_changed.connect(_on_hud_visible)
@@ -306,9 +306,13 @@ func _place_above_vitals(hud: Node) -> void:
 	if hud == null or not is_instance_valid(hud) or root == null or not is_instance_valid(root):
 		return
 	var anchor := hud.get("health_bar") as Control
+	if anchor == null or not is_instance_valid(anchor):
+		return
 	var panel: Control = null
 	var n: Node = anchor
 	while n != null:
+		if not is_instance_valid(n):
+			return
 		if n is PanelContainer:
 			panel = n as Control
 			break
@@ -329,5 +333,5 @@ func _place_above_vitals(hud: Node) -> void:
 		block.offset_top = bottom - BLOCK_HEIGHT
 
 func _on_hud_visible() -> void:
-	if _hud:
+	if _hud and is_instance_valid(_hud):
 		block.visible = _hud.visible

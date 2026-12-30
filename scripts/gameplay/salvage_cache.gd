@@ -128,7 +128,7 @@ func unlock(pulse := true) -> void:
 	unlocked = true
 	_apply_lamp(OPEN_COLOR, 1.8, 1.0)
 	if pulse and is_inside_tree():
-		if _pulse:
+		if _pulse and _pulse.is_valid():
 			_pulse.kill()
 		_pulse = create_tween()
 		_pulse.tween_property(light, "light_energy", 3.2, 0.15)

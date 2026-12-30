@@ -163,6 +163,8 @@ func _tribulation_step(delta: float) -> void:
 		_succeed()
 
 func _spawn_strike(index: int) -> void:
+	if not is_instance_valid(player) or not is_instance_valid(world):
+		return
 	var t := _tuning()
 	var pp := player.global_position
 	var target := pp
@@ -262,8 +264,10 @@ func _resolve_visual(d: Dictionary) -> void:
 	if tw != null and tw is Tween and (tw as Tween).is_valid():
 		(tw as Tween).kill()
 	var node: Variant = vd.get("node")
-	if node != null and node is Node and is_instance_valid(node):
-		(node as Node).queue_free()
+	if is_instance_valid(node):
+		var n := node as Node
+		if n != null:
+			n.queue_free()
 	d["vis"] = null
 
 func _game_sfx(event: String) -> void:
