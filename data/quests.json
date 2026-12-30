@@ -19,9 +19,9 @@
     "start_note": null,
     "steps": [
       {
-        "count": 6,
+        "count": 4,
         "target": "rust_hound",
-        "text": "Kill Rust Hounds on the tracks (6)",
+        "text": "Kill Rust Hounds on the tracks (4)",
         "type": "kill"
       }
     ],
@@ -48,9 +48,9 @@
     "start_note": "note_foremans_safety_notice",
     "steps": [
       {
-        "count": 8,
+        "count": 2,
         "target": "cinder_ghoul",
-        "text": "Put Cinder Ghouls out of their shift (8)",
+        "text": "Put Cinder Ghouls out of their shift (2)",
         "type": "kill"
       }
     ],
@@ -58,7 +58,7 @@
     "title": "Ghouls on the Line"
   },
   {
-    "complete_text": "Three scarecrows lie in pieces. The crows return, and so do the caravans, cautiously.",
+    "complete_text": "The scarecrow lies in pieces. The crows return, and so do the caravans, cautiously.",
     "giver": "radio",
     "id": "q_scarecrow_season",
     "reward": {
@@ -77,13 +77,13 @@
     "start_note": null,
     "steps": [
       {
-        "count": 3,
+        "count": 1,
         "target": "rail_scarecrow",
-        "text": "Destroy Rail Scarecrows (3)",
+        "text": "Destroy the Rail Scarecrow (1)",
         "type": "kill"
       }
     ],
-    "summary": "The Rail Scarecrows have started throwing spikes at anything that moves. The radio wants the worst nests cleared before the next supply run.",
+    "summary": "The Rail Scarecrow has started throwing spikes at anything that moves. The radio wants it cleared before the next supply run.",
     "title": "Scarecrow Season"
   },
   {
@@ -135,9 +135,9 @@
     "start_note": null,
     "steps": [
       {
-        "count": 5,
+        "count": 3,
         "target": "rust_filtered_rainwater",
-        "text": "Collect rust-filtered rainwater (5)",
+        "text": "Collect rust-filtered rainwater (3)",
         "type": "collect"
       }
     ],
@@ -222,9 +222,9 @@
     "start_note": "note_last_will_and_canteen",
     "steps": [
       {
-        "count": 3,
+        "count": 1,
         "target": "amber_glow_tea",
-        "text": "Find amber glow tea (3)",
+        "text": "Find amber glow tea (1)",
         "type": "collect"
       }
     ],
@@ -653,9 +653,9 @@
         "type": "kill"
       },
       {
-        "count": 2,
+        "count": 1,
         "target": "rail_scarecrow",
-        "text": "Tear down the Cliff Scarecrows (2)",
+        "text": "Tear down the Cliff Scarecrow (1)",
         "type": "kill"
       },
       {
@@ -665,7 +665,7 @@
         "type": "visit"
       }
     ],
-    "summary": "To reach the Lantern Stair you must cross the Old Weirs and Eastwind Shrine, where the Hall's Pillar Sentinels and Cliff Scarecrows still keep a vigil no one relieved.",
+    "summary": "To reach the Lantern Stair you must cross the Old Weirs and Eastwind Shrine, where the Hall's Pillar Sentinels and a Cliff Scarecrow still keep a vigil no one relieved.",
     "title": "The Old Weirs"
   },
   {

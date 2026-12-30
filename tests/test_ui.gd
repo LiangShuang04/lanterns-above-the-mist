@@ -301,16 +301,16 @@ func _run() -> void:
 	fake_state.quest_started.emit("q_hound_cull")
 	await process_frame
 	check(hud.banner.visible and hud.banner_site.text == "Hound Cull" and UiTheme._text.quest_ui.new.any(func(l): return l.to_upper() == hud.banner_top.text), "Quest banner: '%s / %s'" % [hud.banner_top.text, hud.banner_site.text])
-	check(hud.tracker.visible and "Hound Cull" in hud.tracker_title.text and hud.tracker_step.text.ends_with("2/6") and not "(6)" in hud.tracker_step.text, "Tracker: '%s' — '%s'" % [hud.tracker_title.text, hud.tracker_step.text])
+	check(hud.tracker.visible and "Hound Cull" in hud.tracker_title.text and hud.tracker_step.text.ends_with("2/4") and not "(4)" in hud.tracker_step.text, "Tracker: '%s' — '%s'" % [hud.tracker_title.text, hud.tracker_step.text])
 	fake_state.quests.q_hound_cull.progress = 4
 	fake_state.quest_updated.emit("q_hound_cull", 0, 4)
 	await process_frame
-	check(hud.tracker_step.text.ends_with("4/6") and UiTheme._text.quest_ui.updated.any(func(l): return l.to_upper() == hud.banner_top.text), "quest_updated (3 args): tracker 4/6, banner '%s'" % hud.banner_top.text)
+	check(hud.tracker_step.text.ends_with("4/4") and UiTheme._text.quest_ui.updated.any(func(l): return l.to_upper() == hud.banner_top.text), "quest_updated (3 args): tracker 4/4, banner '%s'" % hud.banner_top.text)
 	var journal: Journal = main.get_node("Journal")
 	_key(KEY_J)
 	await process_frame
 	var titles := journal.list.get_children().filter(func(c): return c is Button).map(func(b): return b.text)
-	check(journal.visible and titles.size() == 2 and journal.title.text == "Hound Cull" and journal.steps.get_child_count() == 1 and "4/6" in journal.steps.get_child(0).text, "Journal (J): %s, showing '%s'" % [str(titles), journal.title.text])
+	check(journal.visible and titles.size() == 2 and journal.title.text == "Hound Cull" and journal.steps.get_child_count() == 1 and "4/4" in journal.steps.get_child(0).text, "Journal (J): %s, showing '%s'" % [str(titles), journal.title.text])
 	journal.selected = "q_rainwater_run"
 	journal.refresh()
 	await process_frame
@@ -388,16 +388,16 @@ func _run() -> void:
 	await process_frame
 	var st0 := QuestLog.status("q_hound_cull")
 	check(st0.state == "active" and int(st0.step) == 0 and int(st0.progress) == 0, "Real Quests: accepted quest is active at step 0, progress 0 (%s)" % str(st0))
-	check(hud.tracker.visible and "Hound Cull" in hud.tracker_title.text and hud.tracker_step.text.ends_with("0/6"), "Real Quests: HUD tracker follows accept: '%s' — '%s'" % [hud.tracker_title.text, hud.tracker_step.text])
+	check(hud.tracker.visible and "Hound Cull" in hud.tracker_title.text and hud.tracker_step.text.ends_with("0/4"), "Real Quests: HUD tracker follows accept: '%s' — '%s'" % [hud.tracker_title.text, hud.tracker_step.text])
 	_key(KEY_J)
 	await process_frame
-	check(journal.visible and journal.title.text == "Hound Cull" and journal.steps.get_child_count() == 1 and "0/6" in journal.steps.get_child(0).text and "Rust Hounds" in journal.steps.get_child(0).text, "Real Quests: journal shows the accepted job (%s)" % (journal.steps.get_child(0).text if journal.steps.get_child_count() > 0 else "no steps"))
-	for i in 3:
+	check(journal.visible and journal.title.text == "Hound Cull" and journal.steps.get_child_count() == 1 and "0/4" in journal.steps.get_child(0).text and "Rust Hounds" in journal.steps.get_child(0).text, "Real Quests: journal shows the accepted job (%s)" % (journal.steps.get_child(0).text if journal.steps.get_child_count() > 0 else "no steps"))
+	for i in 2:
 		rq.on_kill("rust_hound")
 	await process_frame
 	var st1 := QuestLog.status("q_hound_cull")
-	check(st1.state == "active" and int(st1.progress) == 3 and "3/6" in journal.steps.get_child(0).text and hud.tracker_step.text.ends_with("3/6"), "Real Quests: progress updates the journal live (%s, tracker '%s')" % [str(st1), hud.tracker_step.text])
-	for i in 3:
+	check(st1.state == "active" and int(st1.progress) == 2 and "2/4" in journal.steps.get_child(0).text and hud.tracker_step.text.ends_with("2/4"), "Real Quests: progress updates the journal live (%s, tracker '%s')" % [str(st1), hud.tracker_step.text])
+	for i in 2:
 		rq.on_kill("rust_hound")
 	await process_frame
 	var st2 := QuestLog.status("q_hound_cull")
