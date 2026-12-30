@@ -122,6 +122,9 @@ func begin_attack(kind: String) -> bool:
 
 func land_attack(kind: String) -> void:
 	var amount := float(weapon_stats.get("damage", 5)) * (1.8 if kind == "heavy" else 1.0)
+	var gp := get_node_or_null("/root/Progression")
+	if gp:
+		amount *= gp.mult("heavy_damage" if kind == "heavy" else "melee_damage")
 	var reach := float(moveset.reach)
 	var arc_cos := cos(deg_to_rad(clampf(float(moveset.arc), 0, 360) * 0.5))
 	var stop := maxf(0, float(attack_move.hitstop))

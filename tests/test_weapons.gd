@@ -205,8 +205,11 @@ func _gameplay_checks(main: Node3D) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	check(combat.begin_attack("light"), "Equipped light attack starts")
 	var saw_active := false
-	var saw_trail := false
-	var trail_outside := false
+	var saw_trail_active := false
+	var trail_before_active := false
+	var trail_unexpected := false
+	var frames_since_active_end := -1
+	var last_follow_frame := -1
 	var hit_spawned := false
 	var effect_kind := ""
 	var contact := {"point": null, "kind": ""}
@@ -216,14 +219,22 @@ func _gameplay_checks(main: Node3D) -> void:
 	)
 	for i in 100:
 		await frames(1)
-		var active_now: bool = bool(combat.call("is_attack_active")) and player.state == "attack"
+		var attacking: bool = player.state == "attack"
+		var active_now: bool = bool(combat.call("is_attack_active")) and attacking
 		if active_now:
 			saw_active = true
+			frames_since_active_end = 0
+		elif saw_active and frames_since_active_end >= 0:
+			frames_since_active_end += 1
 		if trail and trail.emitting:
+			if not attacking:
+				trail_unexpected = true
 			if active_now:
-				saw_trail = true
-			else:
-				trail_outside = true
+				saw_trail_active = true
+			elif not saw_active:
+				trail_before_active = true
+			elif frames_since_active_end >= 0:
+				last_follow_frame = maxi(last_follow_frame, frames_since_active_end)
 		if impacts.active_count() > 0:
 			hit_spawned = true
 			for p in impacts.pool:
@@ -231,7 +242,9 @@ func _gameplay_checks(main: Node3D) -> void:
 					effect_kind = str(p.get_meta("effect_kind"))
 		if i > 20 and not bool(combat.call("is_attack_active")) and combat.pending.is_empty() and impacts.active_count() == 0 and not trail.emitting:
 			break
-	check(saw_active and saw_trail and not trail_outside, "Trail emits only during active frames (active=%s, trail=%s, outside=%s)" % [saw_active, saw_trail, trail_outside])
+	var follow_seconds := last_follow_frame / 60.0 if last_follow_frame >= 0 else -1.0
+	check(saw_active and saw_trail_active and not trail_before_active and not trail_unexpected, "Trail emits from active into follow-through while attacking (active=%s, trail=%s, before=%s, outside=%s)" % [saw_active, saw_trail_active, trail_before_active, trail_unexpected])
+	check(last_follow_frame >= 1 and follow_seconds <= 0.15, "Trail follow-through stops within 0.15 s after active ends (%.3f s)" % follow_seconds)
 	check(not trail.emitting, "Trail is not emitting when the swing ends")
 	check(dummy.health < hp_before, "Light attack landed on the dummy (%.0f -> %.0f)" % [hp_before, dummy.health])
 	var toward := player.global_position - dummy.global_position
@@ -241,6 +254,8 @@ func _gameplay_checks(main: Node3D) -> void:
 	check(contact.kind == "light" and point_error < 0.01, "hit_landed carries the attack kind and enemy-side contact point (error %.4f m)" % point_error)
 	check(hit_spawned and effect_kind == "blood", "A hit spawned blood particles from the pool (kind=%s)" % effect_kind)
 	check(impacts.active_count() == 0 and impacts.pool.size() == WeaponImpacts.POOL_SIZE and impacts.pool.all(func(p): return not p.emitting), "Impact pool returns all particles after their lifetime")
+	var sub_counts_ok: bool = impacts.sub_pools.has("sparks") and impacts.sub_pools.has("blood") and impacts.sub_pools.has("dust") and impacts.sub_pools["sparks"].size() == 5 and impacts.sub_pools["blood"].size() == 4 and impacts.sub_pools["dust"].size() == 3
+	check(sub_counts_ok and impacts.pool.size() == 12, "Fixed sub-pools built once: sparks 5, blood 4, dust 3")
 	# readable effect kinds: own draw pass/size, spec tuning, pooled spark flash, no node allocation
 	var spark = impacts.burst(Vector3(1, 0.8, 0), "metal", "construct")
 	var blood = impacts.burst(Vector3(1, 0.8, 0), "wood", "ghoul")
@@ -260,7 +275,10 @@ func _gameplay_checks(main: Node3D) -> void:
 	var dust_mat := dust_mesh.material as StandardMaterial3D if dust_mesh else null
 	var dust_min := dust_mesh.size.x * dust_proc.scale_min if dust_mesh and dust_proc else 0.0
 	var dust_max := dust_mesh.size.x * dust_proc.scale_max if dust_mesh and dust_proc else 0.0
-	check(dust != null and str(dust.get_meta("effect_kind")) == "dust" and dust.amount == 10 and is_equal_approx(dust.lifetime, 0.6) and dust_min >= 0.149 and dust_max <= 0.351 and dust_proc != null and dust_proc.alpha_curve != null and dust_proc.gravity.y >= 0.0 and dust_mat != null and dust_mat.billboard_mode == BaseMaterial3D.BILLBOARD_ENABLED and dust_mat.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA, "Dust: 10 fading billboard puffs 0.15-0.35 m drifting up")
+	var dust_tex := dust_mat.albedo_texture as GradientTexture2D if dust_mat else null
+	var dust_tex_ok := dust_tex != null and dust_tex.width == 64 and dust_tex.height == 64 and dust_tex.fill == GradientTexture2D.FILL_RADIAL and dust_tex.fill_from.is_equal_approx(Vector2(0.5, 0.5)) and dust_tex.fill_to.is_equal_approx(Vector2(1.0, 0.5)) and dust_tex.gradient != null and dust_tex.gradient.get_color(0).a > 0.99 and dust_tex.gradient.get_color(dust_tex.gradient.get_point_count() - 1).a < 0.01
+	var dust_color := dust_mat.albedo_color if dust_mat else Color.BLACK
+	check(dust != null and str(dust.get_meta("effect_kind")) == "dust" and dust.amount == 10 and is_equal_approx(dust.lifetime, 0.6) and dust_mesh != null and dust_mesh.size.is_equal_approx(Vector2(0.18, 0.18)) and is_equal_approx(dust_proc.scale_min, 0.7) and is_equal_approx(dust_proc.scale_max, 1.4) and dust_min >= 0.125 and dust_max <= 0.253 and dust_proc != null and dust_proc.alpha_curve != null and dust_proc.gravity.y >= 0.0 and dust_mat != null and dust_mat.billboard_mode == BaseMaterial3D.BILLBOARD_ENABLED and dust_mat.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA and dust_tex_ok and dust_color.is_equal_approx(Color(0.55, 0.47, 0.36, 0.35)), "Dust: 10 soft radial-alpha billboard puffs 0.12-0.25 m drifting up")
 	check(spark != null and blood != null and dust != null and spark.draw_pass_1 != blood.draw_pass_1 and blood.draw_pass_1 != dust.draw_pass_1 and spark.draw_pass_1 != dust.draw_pass_1, "Each effect kind uses its own draw pass/size")
 	check(impacts.flash_left > 0.0 and impacts.flash_light.visible and is_equal_approx(impacts.flash_light.light_energy, 2.0) and is_equal_approx(impacts.flash_light.omni_range, 2.0) and not impacts.flash_light.shadow_enabled, "Sparks flash one pooled 2 m / energy 2 / no-shadow OmniLight")
 	await frames(8)
@@ -273,6 +291,15 @@ func _gameplay_checks(main: Node3D) -> void:
 	check(impacts.get_child_count() == children_before and impacts.pool.size() == WeaponImpacts.POOL_SIZE, "30 bursts create no new nodes (%d children)" % impacts.get_child_count())
 	await frames(50)
 	check(impacts.active_count() == 0 and impacts.pool.all(func(p): return not p.emitting), "Effect pool returns all particles after the bursts")
+	var spark_fill := []
+	for i in 5:
+		spark_fill.append(impacts.burst(Vector3.ZERO, "metal", "construct"))
+	var spark_drop = impacts.burst(Vector3.ZERO, "metal", "construct")
+	var blood_side = impacts.burst(Vector3.ZERO, "flesh", "raider")
+	check(spark_fill.all(func(p): return p != null) and spark_drop == null, "A saturated sub-pool drops excess bursts")
+	check(blood_side != null and str(blood_side.get_meta("effect_kind")) == "blood", "Other sub-pools stay usable when sparks are saturated")
+	await frames(50)
+	check(impacts.active_count() == 0 and impacts.pool.all(func(p): return not p.emitting), "Sub-pool emitters return after their lifetimes")
 	# camera kick stays tiny (<= 0.5 deg) and only heavy hits trigger it
 	var camera := player.get_node_or_null("CameraRig/SpringArm3D/Camera3D") as Camera3D
 	if camera:

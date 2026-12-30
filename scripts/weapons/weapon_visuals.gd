@@ -11,6 +11,7 @@ var weapon_id := ""
 var design: Dictionary = {}
 var upgrades: Array = []
 var trail: Trail3D
+var trail_hold := 0.0
 var impacts: WeaponImpacts
 var camera: Camera3D
 var kick_left := 0.0
@@ -202,18 +203,26 @@ func _remove_weapon() -> void:
 		trail.emitting = false
 		trail.clear()
 	trail = null
+	trail_hold = 0.0
 	if player and player.has_method("set_off_hand_target"):
 		player.call("set_off_hand_target", null)
 
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	if not combat:
 		_connect_combat()
 	if not weapon or not trail:
 		return
+	var attacking: bool = player.get("state") == "attack"
 	var active := false
 	if combat and combat.has_method("is_attack_active"):
-		active = bool(combat.call("is_attack_active")) and player.get("state") == "attack"
-	trail.emitting = active
+		active = bool(combat.call("is_attack_active")) and attacking
+	if active:
+		trail_hold = 0.12
+	else:
+		trail_hold = maxf(0.0, trail_hold - delta)
+	if not attacking:
+		trail_hold = 0.0
+	trail.emitting = active or trail_hold > 0.0
 
 func _hit_landed(target: Node, point: Vector3, kind: String) -> void:
 	var faction := str(target.get("faction")) if is_instance_valid(target) else ""

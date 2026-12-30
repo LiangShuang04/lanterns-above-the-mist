@@ -5,7 +5,9 @@ extends Node3D
 const POOL_SIZE := 12
 const LIFETIME := 0.6
 const FLASH_TIME := 0.06
+const SUB_POOL_COUNTS := {"sparks": 5, "blood": 4, "dust": 3}
 var pool: Array[GPUParticles3D] = []
+var sub_pools := {}
 var remaining: Array[float] = []
 var flash_light: OmniLight3D
 var flash_left := 0.0
@@ -18,21 +20,28 @@ func _ready() -> void:
 	top_level = true
 	global_transform = Transform3D.IDENTITY
 	_build_effects()
-	for i in POOL_SIZE:
-		var p := GPUParticles3D.new()
-		p.name = "Impact%02d" % i
-		p.emitting = false
-		p.one_shot = true
-		p.explosiveness = 1.0
-		p.local_coords = false
-		p.visibility_aabb = AABB(Vector3.ONE * -4.0, Vector3.ONE * 8.0)
-		p.process_material = _processes["dust"]
-		p.draw_pass_1 = _meshes["dust"]
-		p.amount = int(_AMOUNTS["dust"])
-		p.lifetime = float(_LIFETIMES["dust"])
-		add_child(p)
-		pool.append(p)
-		remaining.append(0.0)
+	var slot := 0
+	for kind in ["sparks", "blood", "dust"]:
+		sub_pools[kind] = []
+		for j in int(SUB_POOL_COUNTS[kind]):
+			var p := GPUParticles3D.new()
+			p.name = "Impact_%s_%02d" % [kind, j]
+			p.emitting = false
+			p.one_shot = true
+			p.explosiveness = 1.0
+			p.local_coords = false
+			p.visibility_aabb = AABB(Vector3.ONE * -4.0, Vector3.ONE * 8.0)
+			p.process_material = _processes[kind]
+			p.draw_pass_1 = _meshes[kind]
+			p.amount = int(_AMOUNTS[kind])
+			p.lifetime = float(_LIFETIMES[kind])
+			p.set_meta("effect_kind", kind)
+			p.set_meta("pool_index", slot)
+			add_child(p)
+			pool.append(p)
+			remaining.append(0.0)
+			sub_pools[kind].append(p)
+			slot += 1
 	flash_light = OmniLight3D.new()
 	flash_light.name = "ImpactFlash"
 	flash_light.light_color = Color(1.0, 0.72, 0.38)
@@ -90,17 +99,18 @@ func _build_effects() -> void:
 	_meshes["blood"] = blood_mesh
 	_processes["blood"] = blood_process
 
-	# --- dust: 10 soft billboard puffs 0.15-0.35 m, drifting up and fading out
+	# --- dust: 10 soft billboard puffs 0.12-0.25 m, drifting up and fading out
 	var dust_material := StandardMaterial3D.new()
 	dust_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	dust_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	dust_material.albedo_color = Color(0.47, 0.39, 0.27, 0.55)
+	dust_material.albedo_color = Color(0.55, 0.47, 0.36, 0.35)
+	dust_material.albedo_texture = _soft_puff_texture()
 	dust_material.vertex_color_use_as_albedo = true
 	dust_material.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	dust_material.billboard_keep_scale = true
 	dust_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var dust_mesh := QuadMesh.new()
-	dust_mesh.size = Vector2(0.25, 0.25)
+	dust_mesh.size = Vector2(0.18, 0.18)
 	dust_mesh.material = dust_material
 	var dust_process := ParticleProcessMaterial.new()
 	dust_process.direction = Vector3.UP
@@ -108,11 +118,24 @@ func _build_effects() -> void:
 	dust_process.initial_velocity_min = 0.2
 	dust_process.initial_velocity_max = 0.5
 	dust_process.gravity = Vector3(0, 0.18, 0)
-	dust_process.scale_min = 0.6
+	dust_process.scale_min = 0.7
 	dust_process.scale_max = 1.4
 	dust_process.alpha_curve = _curve_texture([Vector2(0, 1), Vector2(0.55, 0.7), Vector2(1, 0)])
 	_meshes["dust"] = dust_mesh
 	_processes["dust"] = dust_process
+
+func _soft_puff_texture() -> GradientTexture2D:
+	var grad := Gradient.new()
+	grad.offsets = PackedFloat32Array([0.0, 1.0])
+	grad.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0)])
+	var tex := GradientTexture2D.new()
+	tex.width = 64
+	tex.height = 64
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(1.0, 0.5)
+	tex.gradient = grad
+	return tex
 
 func _curve_texture(points: Array) -> CurveTexture:
 	var curve := Curve.new()
@@ -133,26 +156,28 @@ func effect_kind(impact: String, faction: String) -> String:
 	return "dust"
 
 func burst(point: Vector3, impact: String, faction: String) -> GPUParticles3D:
-	var index := remaining.find(0.0)
-	if index < 0:
-		return null # Saturation drops a burst instead of stealing a visible one.
 	var effect := effect_kind(impact, faction)
-	var p := pool[index]
-	p.draw_pass_1 = _meshes[effect]
-	p.process_material = _processes[effect]
-	p.amount = int(_AMOUNTS[effect])
-	p.lifetime = float(_LIFETIMES[effect])
-	p.set_meta("effect_kind", effect)
-	p.global_position = point
-	remaining[index] = float(_LIFETIMES[effect]) + 0.08
+	var chosen: GPUParticles3D = null
+	var index := -1
+	for raw in sub_pools[effect]:
+		var candidate := raw as GPUParticles3D
+		var candidate_index := int(candidate.get_meta("pool_index"))
+		if remaining[candidate_index] == 0.0:
+			chosen = candidate
+			index = candidate_index
+			break
+	if chosen == null:
+		return null # Saturation drops a burst instead of stealing another kind's emitter.
+	chosen.global_position = point
+	remaining[index] = float(chosen.lifetime) + 0.08
 	if effect == "sparks":
 		flash_light.global_position = point
 		flash_light.light_energy = 2.0
 		flash_light.visible = true
 		flash_left = FLASH_TIME
-	p.restart()
-	p.emitting = true
-	return p
+	chosen.restart()
+	chosen.emitting = true
+	return chosen
 
 func _process(delta: float) -> void:
 	for i in remaining.size():
