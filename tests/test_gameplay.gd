@@ -669,7 +669,9 @@ func _run() -> void:
 	gs.quest_done.emit("q_test")
 	check(events.xp.size() == 1 and events.xp[0][0] == 150 and events.xp[0][1] == "quest", "quest_done gives 150 Signal from 'quest'")
 
-	# in-world breakthrough: hold meditate -> telegraphed strikes -> dodge i-frames -> new realm
+	# in-world breakthrough with the real player: hold meditate -> channel -> tribulation ->
+	# real dodge (i-frames) -> new realm. set_meditating() clears invulnerable (player.gd),
+	# so the player must really dodge; a hand-set invulnerable flag never survives the pose.
 	prog.reset()
 	vitals.reset()
 	player.global_position = Vector3(0.0, 0.1, 0.0)
@@ -678,10 +680,10 @@ func _run() -> void:
 	var wbt: Dictionary = prog.data["breakthrough"]
 	var wbt_saved: Dictionary = wbt.duplicate()
 	wbt["meditate_seconds"] = 0.12
-	wbt["telegraph_seconds"] = 0.10
-	wbt["telegraph_min"] = 0.05
+	wbt["telegraph_seconds"] = 0.20
+	wbt["telegraph_min"] = 0.20
 	wbt["strike_interval"] = 0.08
-	wbt["strike_interval_min"] = 0.03
+	wbt["strike_interval_min"] = 0.08
 	wbt["speed_decay"] = 1.0
 	wbt["safe_radius"] = 0.0
 	wbt["safe_seconds_after_hurt"] = 0.0
@@ -695,15 +697,71 @@ func _run() -> void:
 	events.bstart = 0
 	events.bend.clear()
 	events.realm.clear()
-	player.invulnerable = true
+
+	# real player holds meditate: seated state; dodge press cancels meditation and dodges
 	Input.action_press("meditate")
-	await frames(12)
-	check(events.bstart == 1 and str(bt.get("phase")) == "tribulation", "hold meditate in the world starts the tribulation (started %d, phase %s)" % [events.bstart, str(bt.get("phase"))])
-	await frames(30)
+	await frames(4)
+	check(str(bt.get("phase")) == "meditating" and player.state == "meditate" and bool(player.meditating),
+		"real player holds meditate: channeling in seated state (phase %s, state %s, meditating %s)" % [str(bt.get("phase")), player.state, str(player.meditating)])
+	Input.action_press("dodge")
+	await frames(2)
+	Input.action_release("dodge")
+	check(player.state == "dodge" and str(bt.get("phase")) == "idle" and not bool(player.meditating),
+		"meditation does not block dodging: dodge enters %s and cancels the channel (phase %s)" % [player.state, str(bt.get("phase"))])
 	Input.action_release("meditate")
-	check(events.bend == [true] and prog.tier == 4 and events.realm.size() == 1 and int(events.realm[0].get("realm", 0)) == 2,
-		"tribulation survived with dodge i-frames: ended %s, tier %d, realm %s" % [str(events.bend), prog.tier, str(events.realm)])
-	player.invulnerable = false
+	await frames(45)
+
+	# movement also cancels meditation (it is not blocked either)
+	player.global_position = Vector3(0.0, 0.1, 0.0)
+	player.velocity = Vector3.ZERO
+	await frames(10)
+	Input.action_press("meditate")
+	await frames(4)
+	var med_before: Vector3 = player.global_position
+	Input.action_press("move_forward")
+	await frames(2)
+	Input.action_release("meditate")
+	await frames(6)
+	Input.action_release("move_forward")
+	var moved: float = Vector2(player.global_position.x - med_before.x, player.global_position.z - med_before.z).length()
+	check(player.state != "meditate" and moved > 0.1 and str(bt.get("phase")) == "idle",
+		"meditation does not block movement: walked %.2f m, state %s, channel phase %s" % [moved, player.state, str(bt.get("phase"))])
+	Input.action_release("meditate")
+	await frames(10)
+	player.global_position = Vector3(0.0, 0.1, 0.0)
+	player.velocity = Vector3.ZERO
+	await frames(10)
+
+	# full flow: channel -> tribulation -> real dodge through both strikes -> success
+	events.bstart = 0
+	events.bend.clear()
+	events.realm.clear()
+	Input.action_press("meditate")
+	var bt_guard := 0
+	while str(bt.get("phase")) != "tribulation" and bt_guard < 60:
+		await frames(1)
+		bt_guard += 1
+	var started_phase: String = str(bt.get("phase"))
+	var channel_ok: bool = events.bstart == 1 and started_phase == "tribulation" and player.state != "meditate" and not bool(player.meditating)
+	Input.action_press("dodge")
+	await frames(1)
+	Input.action_release("dodge")
+	var dodged_ok: bool = player.state == "dodge"
+	var saw_invulnerable := false
+	bt_guard = 0
+	while events.bend.is_empty() and bt_guard < 90:
+		await frames(1)
+		saw_invulnerable = saw_invulnerable or bool(player.invulnerable)
+		bt_guard += 1
+	Input.action_release("meditate")
+	check(channel_ok, "hold meditate in the world starts the tribulation (started %d, phase %s)" % [events.bstart, started_phase])
+	check(dodged_ok and saw_invulnerable and events.bend == [true] and prog.tier == 4 and events.realm.size() == 1 and int(events.realm[0].get("realm", 0)) == 2,
+		"tribulation survived by the real player's dodge i-frames: dodged %s, i-frames %s, ended %s, tier %d, realm %s" % [str(dodged_ok), str(saw_invulnerable), str(events.bend), prog.tier, str(events.realm)])
+	await frames(45)
+	player.global_position = Vector3(0.0, 0.1, 0.0)
+	player.velocity = Vector3.ZERO
+	await frames(10)
+
 	# a strike that lands interrupts: small loss, short cooldown, never kills
 	prog.reset()
 	vitals.reset()
@@ -714,26 +772,43 @@ func _run() -> void:
 	prog.add_xp(prog.xp_for_tier(4), "test", Vector3.INF)
 	var xp_before: int = prog.xp
 	Input.action_press("meditate")
-	await frames(20)
+	bt_guard = 0
+	while events.bend.is_empty() and bt_guard < 120:
+		await frames(1)
+		bt_guard += 1
 	Input.action_release("meditate")
 	check(events.bstart == 1 and events.bend == [false] and prog.tier == 3 and prog.xp < xp_before and prog.xp >= prog.xp_for_tier(3) and not vitals.dead and vitals.health > 0.0,
 		"a lightning hit interrupts the tribulation: ended %s, tier %d, xp %d -> %d, health %.1f" % [str(events.bend), prog.tier, xp_before, prog.xp, vitals.health])
 	check(prog.seconds_since_hurt() < 1.0, "the hit marks the player recently hurt (meditation needs calm)")
 	check(bt != null and float(bt.get("cooldown_left")) > 0.0, "a short retry cooldown is set (%s s)" % str(bt.get("cooldown_left") if bt else 0.0))
-	# retry soon: regain the small loss, dodge the strikes, enter realm 2
+	# retry soon: regain the small loss, really dodge the strikes, enter realm 2
 	if bt:
 		bt.set("cooldown_left", 0.0)
 	prog.add_xp(prog.xp_for_tier(4) - prog.xp, "test", Vector3.INF)
 	events.bstart = 0
 	events.bend.clear()
 	events.realm.clear()
-	player.invulnerable = true
+	player.global_position = Vector3(0.0, 0.1, 0.0)
+	player.velocity = Vector3.ZERO
+	await frames(10)
 	Input.action_press("meditate")
-	await frames(45)
+	bt_guard = 0
+	while str(bt.get("phase")) != "tribulation" and bt_guard < 60:
+		await frames(1)
+		bt_guard += 1
+	Input.action_press("dodge")
+	await frames(1)
+	Input.action_release("dodge")
+	var retry_invulnerable := false
+	bt_guard = 0
+	while events.bend.is_empty() and bt_guard < 90:
+		await frames(1)
+		retry_invulnerable = retry_invulnerable or bool(player.invulnerable)
+		bt_guard += 1
 	Input.action_release("meditate")
-	check(events.bstart == 1 and events.bend == [true] and prog.tier == 4 and prog.realm_info().get("realm") == 2,
-		"retry after the short cooldown succeeds: ended %s, tier %d, realm %s" % [str(events.bend), prog.tier, str(prog.realm_info().get("realm"))])
-	player.invulnerable = false
+	check(events.bstart == 1 and retry_invulnerable and events.bend == [true] and prog.tier == 4 and prog.realm_info().get("realm") == 2,
+		"retry after the short cooldown succeeds with dodge: i-frames %s, ended %s, tier %d, realm %s" % [str(retry_invulnerable), str(events.bend), prog.tier, str(prog.realm_info().get("realm"))])
+	await frames(45)
 	for k in wbt_saved:
 		wbt[k] = wbt_saved[k]
 
