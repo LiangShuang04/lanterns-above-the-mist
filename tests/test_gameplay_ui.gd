@@ -229,20 +229,42 @@ func _run() -> void:
 	await frames(2)
 	check(recorder.toasts.size() == 1, "Other insights do not toast (no spam)")
 
+	# meditate has its own free key (no clash with interact) and the hint names it
+	var meditate_key := ""
+	if InputMap.has_action("meditate"):
+		for e in InputMap.action_get_events("meditate"):
+			if e is InputEventKey:
+				var k := e as InputEventKey
+				meditate_key = OS.get_keycode_string(int(k.physical_keycode) if k.physical_keycode != 0 else int(k.keycode))
+				break
+	var clash := ""
+	for a in InputMap.get_actions():
+		if str(a) == "meditate" or str(a).begins_with("ui_"):
+			continue
+		for e in InputMap.action_get_events(a):
+			if e is InputEventKey:
+				var k2 := e as InputEventKey
+				var kc := int(k2.physical_keycode) if k2.physical_keycode != 0 else int(k2.keycode)
+				if meditate_key != "" and OS.get_keycode_string(kc) == meditate_key:
+					clash = str(a)
+	check(meditate_key != "" and clash == "" and ProgressionHud.meditate_hint() == "Hold %s to meditate" % meditate_key,
+		"meditate is bound to a free key (%s, clash: '%s') and the hint reads it from InputMap" % [meditate_key, clash])
+
 	# meditate hint appears once when the gate is ready to break
 	prog.set("gate_ready", true)
 	prog.xp += 10
 	prog.xp_gained.emit(10, "kill", Vector3.INF)
 	await frames(2)
-	var hint_banners: Array = recorder.calls.filter(func(c): return c[1] == "Hold G to meditate")
-	var hint_toasts: Array = recorder.toasts.filter(func(t): return t == "Hold G to meditate")
-	check(hint_banners.size() == 1 and hint_banners[0][0] == "BREAKTHROUGH READY" and hint_toasts.size() == 1,
-		"ready_to_break shows the 'Hold G to meditate' hint once")
+	var hint := ProgressionHud.meditate_hint()
+	var hint_banners: Array = recorder.calls.filter(func(c): return c[1] == hint)
+	var hint_toasts: Array = recorder.toasts.filter(func(t): return t == hint)
+	check(hint_banners.size() == 1 and hint_banners[0][0] == "BREAKTHROUGH READY" and hint_toasts.size() == 1 and hint != "Hold ? to meditate",
+		"ready_to_break shows the '%s' hint once" % hint)
 	prog.xp += 10
 	prog.xp_gained.emit(10, "kill", Vector3.INF)
 	prog.traces_changed.emit()
 	await frames(2)
-	check(recorder.calls.filter(func(c): return c[1] == "Hold G to meditate").size() == 1, "The meditate hint is not repeated")
+	check(recorder.calls.filter(func(c): return c[1] == hint).size() == 1, "The meditate hint is not repeated")
 
 	# realm_changed shows the story's breakthrough passage
 	var passage := "It feels like waking very early and finding every breath already cool and sweet."
