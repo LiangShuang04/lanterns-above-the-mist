@@ -11,26 +11,79 @@ extends Node
 ##   GameOptions.invert_y() -> bool
 ##   GameOptions.bark_text_size() -> int        (also subtitle_text_size())
 ##   GameOptions.colorblind_markers() -> bool
+##   GameOptions.pad_sensitivity() -> float
 ##   GameOptions.get_value("render_scale")       (any option key)
 ##   GameOptions.marker_color(default: Color) -> Color  (colour-blind safe marker colour)
+##
+## Gamepad (round 2): default pad bindings are added to every gameplay action at startup
+## (and the camera look actions are created), right-stick camera look is polled here (with
+## pad sensitivity and invert Y), mouse sensitivity/invert Y are applied to mouse motion
+## before the camera sees it, and pad B / map pad events drive the menus that only knew
+## keyboard keys. The journal gets keyboard/gamepad focusable buttons and focus.
 
 signal options_changed
 signal bindings_changed
 
-const EXTRA_KEYS := ["invert_y", "text_size", "colorblind_markers"]
+const EXTRA_KEYS := ["invert_y", "text_size", "colorblind_markers", "pad_sensitivity"]
 const TEXT_SIZE_MIN := 12
 const TEXT_SIZE_MAX := 28
 const TEXT_SIZE_DEFAULT := 14
+const PAD_SENS_MIN := 0.2
+const PAD_SENS_MAX := 3.0
+const PAD_SENS_DEFAULT := 1.0
+const PAD_LOOK_SPEED := 2.8
+const PAD_DEADZONE := 0.15
+
+## Default gamepad binding per gameplay action (input actions are created/updated in code,
+## project.godot is not edited). Each entry is encoded like saved bindings.
+const PAD_DEFAULTS := {
+	"move_forward": [{"type": "axis", "axis": JOY_AXIS_LEFT_Y, "axis_value": -1.0}],
+	"move_back": [{"type": "axis", "axis": JOY_AXIS_LEFT_Y, "axis_value": 1.0}],
+	"move_left": [{"type": "axis", "axis": JOY_AXIS_LEFT_X, "axis_value": -1.0}],
+	"move_right": [{"type": "axis", "axis": JOY_AXIS_LEFT_X, "axis_value": 1.0}],
+	"camera_left": [{"type": "axis", "axis": JOY_AXIS_RIGHT_X, "axis_value": -1.0}],
+	"camera_right": [{"type": "axis", "axis": JOY_AXIS_RIGHT_X, "axis_value": 1.0}],
+	"camera_up": [{"type": "axis", "axis": JOY_AXIS_RIGHT_Y, "axis_value": -1.0}],
+	"camera_down": [{"type": "axis", "axis": JOY_AXIS_RIGHT_Y, "axis_value": 1.0}],
+	"interact": [{"type": "joy", "button_index": JOY_BUTTON_X}],
+	"attack": [{"type": "joy", "button_index": JOY_BUTTON_RIGHT_SHOULDER}],
+	"inventory": [{"type": "joy", "button_index": JOY_BUTTON_Y}],
+	"sprint": [{"type": "joy", "button_index": JOY_BUTTON_LEFT_STICK}],
+	"jump": [{"type": "joy", "button_index": JOY_BUTTON_A}],
+	"ragdoll": [{"type": "joy", "button_index": JOY_BUTTON_LEFT_SHOULDER}],
+	"dodge": [{"type": "joy", "button_index": JOY_BUTTON_B}],
+	"quicksave": [{"type": "joy", "button_index": JOY_BUTTON_MISC1}],
+	"quickload": [{"type": "joy", "button_index": JOY_BUTTON_MISC2}],
+	"pause": [{"type": "joy", "button_index": JOY_BUTTON_START}],
+	"journal": [{"type": "joy", "button_index": JOY_BUTTON_BACK}],
+	"map": [{"type": "joy", "button_index": JOY_BUTTON_RIGHT_STICK}],
+	"perks": [{"type": "joy", "button_index": JOY_BUTTON_MISC3}],
+}
+
+## Built-in ui_* actions get pad navigation if the engine defaults lack it.
+const UI_PAD_DEFAULTS := {
+	"ui_accept": [{"type": "joy", "button_index": JOY_BUTTON_A}],
+	"ui_cancel": [{"type": "joy", "button_index": JOY_BUTTON_B}],
+	"ui_left": [{"type": "joy", "button_index": JOY_BUTTON_DPAD_LEFT}, {"type": "axis", "axis": JOY_AXIS_LEFT_X, "axis_value": -1.0}],
+	"ui_right": [{"type": "joy", "button_index": JOY_BUTTON_DPAD_RIGHT}, {"type": "axis", "axis": JOY_AXIS_LEFT_X, "axis_value": 1.0}],
+	"ui_up": [{"type": "joy", "button_index": JOY_BUTTON_DPAD_UP}, {"type": "axis", "axis": JOY_AXIS_LEFT_Y, "axis_value": -1.0}],
+	"ui_down": [{"type": "joy", "button_index": JOY_BUTTON_DPAD_DOWN}, {"type": "axis", "axis": JOY_AXIS_LEFT_Y, "axis_value": 1.0}],
+}
 
 var cfg_path := "user://options.cfg"
 var options: Dictionary = {}
 var last_applied: Dictionary = {}
 var _default_bindings: Dictionary = {}
+var _pad_defaults: Dictionary = {}
 var _pending_bindings: Dictionary = {}
 var _reapply_queued := false
+var _look_rig: Node3D
+var _journal_focus_node: Node
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_ensure_ui_pad_defaults()
+	_ensure_pad_defaults()
 	_capture_defaults()
 	options = default_options()
 	load_options(true)
@@ -41,12 +94,15 @@ static func default_options() -> Dictionary:
 	d["invert_y"] = false
 	d["text_size"] = TEXT_SIZE_DEFAULT
 	d["colorblind_markers"] = false
+	d["pad_sensitivity"] = PAD_SENS_DEFAULT
 	return d
 
 static func _extra_key(key: String) -> String:
 	match key:
 		"bark_text_size", "subtitle_text_size", "subtitle_bark_text_size":
 			return "text_size"
+		"gamepad_sensitivity", "pad_look_sensitivity", "gamepad_look_sensitivity":
+			return "pad_sensitivity"
 	return key
 
 static func _coerce_extra(key: String, value: Variant, fallback: Variant) -> Variant:
@@ -56,6 +112,10 @@ static func _coerce_extra(key: String, value: Variant, fallback: Variant) -> Var
 		"text_size":
 			if value is int or value is float:
 				return clampi(int(round(float(value))), TEXT_SIZE_MIN, TEXT_SIZE_MAX)
+			return fallback
+		"pad_sensitivity":
+			if value is int or value is float:
+				return clampf(float(value), PAD_SENS_MIN, PAD_SENS_MAX)
 			return fallback
 	return value
 
@@ -85,6 +145,9 @@ static func subtitle_text_size() -> int:
 
 static func colorblind_markers() -> bool:
 	return bool(get_value("colorblind_markers", false))
+
+static func pad_sensitivity() -> float:
+	return float(get_value("pad_sensitivity", PAD_SENS_DEFAULT))
 
 ## High-contrast orange/blue swap for marker colours when the colour-blind option is on.
 static func marker_color(normal: Color) -> Color:
@@ -167,6 +230,10 @@ func load_options(apply := true) -> void:
 					_apply_encoded(str(a), enc)
 				else:
 					_pending_bindings[str(a)] = enc
+		# configs saved before round 2 have no pad bindings: add the default pad column
+		for a in _pad_defaults:
+			if InputMap.has_action(a) and not _action_has_pad_event(a):
+				_apply_pad_defaults(a)
 	if apply:
 		apply_graphics()
 
@@ -207,11 +274,44 @@ func gameplay_actions() -> Array[String]:
 func action_label(action: String) -> String:
 	return action.replace("_", " ").capitalize()
 
-func binding_text(action: String) -> String:
-	var events := InputMap.action_get_events(action)
-	if events.is_empty():
-		return "Unbound"
-	return event_text(events[0])
+static func is_pad_event(e: InputEvent) -> bool:
+	return e is InputEventJoypadButton or e is InputEventJoypadMotion
+
+static func is_kb_event(e: InputEvent) -> bool:
+	return e is InputEventKey or e is InputEventMouseButton
+
+## Input events of one action for one column: "kb" (keyboard and mouse) or "pad".
+func events_for(action: String, category: String = "kb") -> Array:
+	var out := []
+	for e in InputMap.action_get_events(action):
+		if category == "pad":
+			if is_pad_event(e):
+				out.append(e)
+		elif is_kb_event(e):
+			out.append(e)
+	if category != "pad":
+		out.sort_custom(func(a, b): return _kb_sort_key(a) < _kb_sort_key(b))
+	return out
+
+func _kb_sort_key(e: InputEvent) -> int:
+	if e is InputEventKey:
+		var k := e as InputEventKey
+		var code := int(k.physical_keycode) if k.physical_keycode != 0 else int(k.keycode)
+		if (code >= KEY_A and code <= KEY_Z) or (code >= KEY_0 and code <= KEY_9):
+			return code
+		return 1000 + code
+	if e is InputEventMouseButton:
+		return 100000 + int((e as InputEventMouseButton).button_index)
+	return 200000
+
+func binding_text(action: String, category: String = "kb") -> String:
+	return binding_text_for(action, category)
+
+func binding_text_for(action: String, category: String = "kb") -> String:
+	var names: Array[String] = []
+	for e in events_for(action, category):
+		names.append(event_text(e))
+	return "Unbound" if names.is_empty() else " / ".join(names)
 
 static func event_text(e: InputEvent) -> String:
 	if e is InputEventKey:
@@ -231,10 +331,39 @@ static func event_text(e: InputEvent) -> String:
 			_:
 				return "Mouse %d" % m.button_index
 	if e is InputEventJoypadButton:
-		return "Pad Button %d" % (e as InputEventJoypadButton).button_index
+		match (e as InputEventJoypadButton).button_index:
+			JOY_BUTTON_A: return "A"
+			JOY_BUTTON_B: return "B"
+			JOY_BUTTON_X: return "X"
+			JOY_BUTTON_Y: return "Y"
+			JOY_BUTTON_BACK: return "Back"
+			JOY_BUTTON_GUIDE: return "Guide"
+			JOY_BUTTON_START: return "Start"
+			JOY_BUTTON_LEFT_STICK: return "L3"
+			JOY_BUTTON_RIGHT_STICK: return "R3"
+			JOY_BUTTON_LEFT_SHOULDER: return "LB"
+			JOY_BUTTON_RIGHT_SHOULDER: return "RB"
+			JOY_BUTTON_DPAD_UP: return "D-Pad Up"
+			JOY_BUTTON_DPAD_DOWN: return "D-Pad Down"
+			JOY_BUTTON_DPAD_LEFT: return "D-Pad Left"
+			JOY_BUTTON_DPAD_RIGHT: return "D-Pad Right"
+			JOY_BUTTON_MISC1: return "Misc 1"
+			JOY_BUTTON_MISC2: return "Misc 2"
+			JOY_BUTTON_MISC3: return "Misc 3"
+			JOY_BUTTON_MISC4: return "Misc 4"
+			JOY_BUTTON_TOUCHPAD: return "Touchpad"
+			_: return "Pad %d" % (e as InputEventJoypadButton).button_index
 	if e is InputEventJoypadMotion:
 		var jm := e as InputEventJoypadMotion
-		return "Pad Axis %d%s" % [jm.axis, "+" if jm.axis_value >= 0.0 else "-"]
+		var pos := jm.axis_value >= 0.0
+		match jm.axis:
+			JOY_AXIS_LEFT_X: return "L-Stick Right" if pos else "L-Stick Left"
+			JOY_AXIS_LEFT_Y: return "L-Stick Down" if pos else "L-Stick Up"
+			JOY_AXIS_RIGHT_X: return "R-Stick Right" if pos else "R-Stick Left"
+			JOY_AXIS_RIGHT_Y: return "R-Stick Down" if pos else "R-Stick Up"
+			JOY_AXIS_TRIGGER_LEFT: return "LT"
+			JOY_AXIS_TRIGGER_RIGHT: return "RT"
+			_: return "Pad Axis %d%s" % [jm.axis, "+" if pos else "-"]
 	return "Unbound"
 
 static func _sig(e: InputEvent) -> String:
@@ -265,18 +394,21 @@ func find_conflict(action: String, event: InputEvent) -> Array[String]:
 				break
 	return out
 
-## Binds `action` to `event` (replacing its events). Any other gameplay action using the
-## same key/mouse/pad button is unbound from it; the list of those actions is returned as a
-## conflict warning. Persisted to options.cfg.
-func rebind(action: String, event: InputEvent, save := true) -> Array[String]:
+## Binds `action` to `event` in its column (keyboard/mouse or pad); the other column's
+## bindings are kept. Any other gameplay action using the same key/mouse/pad button loses
+## it; the list of those actions is returned as a conflict warning. Persisted to options.cfg.
+func rebind(action: String, event: InputEvent, save := true, category := "") -> Array[String]:
 	var conflicts: Array[String] = []
 	if not InputMap.has_action(action) or event == null:
 		return conflicts
+	var cat := category if category in ["kb", "pad"] else ("pad" if is_pad_event(event) else "kb")
 	var ev := _normalize_event(event)
 	conflicts = find_conflict(action, ev)
 	for other in conflicts:
 		_remove_matching(other, ev)
-	InputMap.action_erase_events(action)
+	for e in InputMap.action_get_events(action):
+		if (cat == "pad" and is_pad_event(e)) or (cat == "kb" and is_kb_event(e)):
+			InputMap.action_erase_event(action, e)
 	InputMap.action_add_event(action, ev)
 	if save:
 		save_options()
@@ -296,14 +428,19 @@ func reset_bindings(save := true) -> void:
 		save_options()
 	bindings_changed.emit()
 
-func default_binding_text(action: String) -> String:
+func default_binding_text(action: String, category: String = "kb") -> String:
 	if not _default_bindings.has(action):
-		return binding_text(action)
-	var enc: Array = _default_bindings[action]
-	if enc.is_empty():
-		return "Unbound"
-	var ev := _decode_event(enc[0])
-	return event_text(ev) if ev != null else "Unbound"
+		return binding_text(action, category)
+	var names: Array[String] = []
+	for d in _default_bindings[action]:
+		var ev := _decode_event(d)
+		if ev == null:
+			continue
+		if category == "pad" and is_pad_event(ev):
+			names.append(event_text(ev))
+		elif category != "pad" and is_kb_event(ev):
+			names.append(event_text(ev))
+	return "Unbound" if names.is_empty() else " / ".join(names)
 
 func _normalize_event(event: InputEvent) -> InputEvent:
 	var ev: InputEvent = event.duplicate()
@@ -390,6 +527,183 @@ static func _decode_event(d: Dictionary) -> InputEvent:
 			jm.axis_value = float(d.get("axis_value", 1.0))
 			return jm
 	return null
+
+# --- gamepad defaults, look, menus, journal focus -------------------------------------
+
+func _ensure_pad_defaults() -> void:
+	_pad_defaults.clear()
+	for a in PAD_DEFAULTS:
+		if not InputMap.has_action(a):
+			InputMap.add_action(a, 0.2)
+		if not _action_has_pad_event(a):
+			for d in PAD_DEFAULTS[a]:
+				var ev := _decode_event(d)
+				if ev != null:
+					InputMap.action_add_event(a, ev)
+			_pad_defaults[a] = (PAD_DEFAULTS[a] as Array).duplicate(true)
+
+func _ensure_ui_pad_defaults() -> void:
+	for a in UI_PAD_DEFAULTS:
+		if not InputMap.has_action(a):
+			continue
+		for d in UI_PAD_DEFAULTS[a]:
+			var ev := _decode_event(d)
+			if ev != null and not _action_has_sig(a, _sig(ev)):
+				InputMap.action_add_event(a, ev)
+
+func _action_has_pad_event(action: String) -> bool:
+	for e in InputMap.action_get_events(action):
+		if is_pad_event(e):
+			return true
+	return false
+
+func _action_has_sig(action: String, sig: String) -> bool:
+	for e in InputMap.action_get_events(action):
+		if _sig(e) == sig:
+			return true
+	return false
+
+func _apply_pad_defaults(action: String) -> void:
+	if not _pad_defaults.has(action):
+		return
+	for d in _pad_defaults[action]:
+		var ev := _decode_event(d)
+		if ev != null and not _action_has_sig(action, _sig(ev)):
+			InputMap.action_add_event(action, ev)
+
+func _process(delta: float) -> void:
+	_update_journal_focus()
+	_update_pad_look(delta)
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion:
+		_apply_mouse_options(event as InputEventMouseMotion)
+	elif event is InputEventJoypadButton and event.pressed:
+		_handle_pad_menu(event)
+
+func _apply_mouse_options(mm: InputEventMouseMotion) -> void:
+	var sens := 1.0
+	var st := Game.state()
+	if st != null and "settings" in st and st.get("settings") is Dictionary:
+		sens = float((st.get("settings") as Dictionary).get("mouse_sensitivity", 1.0))
+	if sens <= 0.0:
+		sens = 1.0
+	var sy := -1.0 if invert_y() else 1.0
+	if not is_equal_approx(sens, 1.0) or sy < 0.0:
+		mm.relative = Vector2(mm.relative.x * sens, mm.relative.y * sens * sy)
+
+func _handle_pad_menu(event: InputEvent) -> void:
+	var t := get_tree()
+	var cs := t.current_scene
+	if cs == null:
+		return
+	var map := cs.get_node_or_null("WorldMap")
+	if map != null and map.has_method("toggle") and map.has_method("close"):
+		if event.is_action_pressed("map"):
+			if bool(map.get("is_open")):
+				map.call("close")
+			elif not UiScreen.any_open(t, map) and not Game.vitals().dead:
+				map.call("open")
+			else:
+				return
+			get_viewport().set_input_as_handled()
+			return
+		if bool(map.get("is_open")) and event.is_action_pressed("ui_cancel"):
+			map.call("close")
+			get_viewport().set_input_as_handled()
+			return
+	var journal := cs.get_node_or_null("Journal")
+	if journal != null and journal.visible and event.is_action_pressed("ui_cancel"):
+		if journal.has_method("toggle"):
+			journal.call("toggle")
+		get_viewport().set_input_as_handled()
+		return
+	var pack := t.get_first_node_in_group("pack_ui")
+	if pack != null and pack.visible and event.is_action_pressed("ui_cancel"):
+		var note = pack.get("note")
+		var craft = pack.get("craft")
+		if note != null and note.visible and note.has_method("close"):
+			note.call("close")
+		elif craft != null and craft.visible and craft.has_method("close"):
+			craft.call("close")
+		elif pack.has_method("toggle"):
+			pack.call("toggle")
+		get_viewport().set_input_as_handled()
+
+func _update_pad_look(delta: float) -> void:
+	if get_tree().paused:
+		return
+	var vitals := Game.vitals()
+	if vitals != null and vitals.dead:
+		return
+	for n in get_tree().get_nodes_in_group("ui_screen"):
+		if n is CanvasLayer and (n as CanvasLayer).visible:
+			return
+	for n in get_tree().get_nodes_in_group("pack_ui"):
+		if n is CanvasLayer and (n as CanvasLayer).visible:
+			return
+	if not is_instance_valid(_look_rig) or not _look_rig.is_inside_tree():
+		_look_rig = null
+		var cs := get_tree().current_scene
+		if cs != null:
+			_look_rig = cs.get_node_or_null("Player/CameraRig") as Node3D
+		if _look_rig == null:
+			return
+	var v := Vector2(Input.get_axis("camera_left", "camera_right"), Input.get_axis("camera_up", "camera_down"))
+	var mag := v.length()
+	if mag <= PAD_DEADZONE:
+		return
+	v = v.normalized() * ((mag - PAD_DEADZONE) / (1.0 - PAD_DEADZONE))
+	var speed := PAD_LOOK_SPEED * pad_sensitivity()
+	var yaw := float(_look_rig.get("yaw")) - v.x * speed * delta
+	var sign_y := -1.0 if invert_y() else 1.0
+	var pitch := float(_look_rig.get("pitch")) + v.y * speed * delta * sign_y
+	pitch = clampf(pitch, deg_to_rad(-10.0), deg_to_rad(60.0))
+	_look_rig.set("yaw", yaw)
+	_look_rig.set("pitch", pitch)
+	if _look_rig.has_method("_update_rotation"):
+		_look_rig.call("_update_rotation")
+
+func _update_journal_focus() -> void:
+	var cs := get_tree().current_scene
+	var j: Node = cs.get_node_or_null("Journal") if cs != null else null
+	if j == null or not (j is CanvasLayer) or not (j as CanvasLayer).visible:
+		if _journal_focus_node != null and is_instance_valid(_journal_focus_node):
+			var fo := get_viewport().gui_get_focus_owner()
+			if fo != null and (_journal_focus_node == fo or _journal_focus_node.is_ancestor_of(fo)):
+				get_viewport().gui_release_focus()
+		_journal_focus_node = null
+		return
+	_journal_focus_node = j
+	var buttons: Array = []
+	for n in j.find_children("*", "Button", true, false):
+		if n is Button:
+			buttons.append(n)
+	var selected: Button = null
+	for b in buttons:
+		var btn := b as Button
+		if btn.focus_mode != Control.FOCUS_ALL:
+			btn.focus_mode = Control.FOCUS_ALL
+		if not btn.has_meta("options_focus_style"):
+			btn.set_meta("options_focus_style", true)
+			var focus := UiTheme.box(Color(0, 0, 0, 0), UiTheme.WARM, 2, 6.0)
+			focus.draw_center = false
+			btn.add_theme_stylebox_override("focus", focus)
+		if btn.visible and not btn.disabled and btn.button_pressed:
+			if selected == null:
+				selected = btn
+	var fo := get_viewport().gui_get_focus_owner()
+	var inside := fo != null and (fo == j or j.is_ancestor_of(fo))
+	if not inside:
+		var target: Button = selected
+		if target == null:
+			for b in buttons:
+				var btn := b as Button
+				if btn.visible and not btn.disabled:
+					target = btn
+					break
+		if target != null:
+			target.grab_focus()
 
 # --- later world loads ----------------------------------------------------------------
 

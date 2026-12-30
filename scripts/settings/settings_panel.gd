@@ -24,7 +24,7 @@ const GRAPHICS_CHOICES := {
 const SLIDER_FORMATS := {
 	"render_scale": "percent", "view_distance": "float2", "text_size": "int",
 	"master": "percent", "sfx": "percent", "music": "percent", "ambience": "percent", "ui": "percent",
-	"mouse_sensitivity": "float2", "fov": "float1",
+	"mouse_sensitivity": "float2", "fov": "float1", "pad_sensitivity": "float2",
 }
 
 var tabs := {}
@@ -34,10 +34,12 @@ var sliders := {}
 var choices := {}
 var actions: Array[String] = []
 var action_buttons := {}
+var action_pad_buttons := {}
 var actions_box: VBoxContainer
 var warning_label: Label
 var status_label: Label
 var capture_action := ""
+var capture_category := "kb"
 var local_settings := {"master": 1.0, "sfx": 1.0, "music": 1.0, "ambience": 1.0, "ui": 1.0, "mouse_sensitivity": 1.0, "fov": 50.0}
 var _fallback_options: GameOptions
 var _syncing := false
@@ -220,11 +222,26 @@ func _build_audio(content: Control) -> void:
 func _build_controls(content: Control) -> void:
 	var v := _make_page(content, "controls")
 	_add_slider(v, "mouse_sensitivity", "Mouse sensitivity", 0.2, 3.0, 0.05)
+	_add_slider(v, "pad_sensitivity", "Gamepad look sensitivity", 0.2, 3.0, 0.05)
 	_add_choice(v, "invert_y", "Invert Y axis", BOOL_ITEMS)
 	var rule := ColorRect.new()
 	rule.color = Color(UiTheme.BORDER, 0.45)
 	rule.custom_minimum_size = Vector2(0, 1)
 	v.add_child(rule)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 10)
+	v.add_child(head)
+	var hl := UiTheme.label(head, 12, UiTheme.DIM)
+	hl.text = "Action"
+	hl.custom_minimum_size = Vector2(190, 20)
+	var hk := UiTheme.label(head, 12, UiTheme.DIM)
+	hk.text = "Keyboard / Mouse"
+	hk.custom_minimum_size = Vector2(190, 20)
+	hk.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var hp := UiTheme.label(head, 12, UiTheme.DIM)
+	hp.text = "Gamepad"
+	hp.custom_minimum_size = Vector2(190, 20)
+	hp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	warning_label = UiTheme.label(v, 13, UiTheme.WARM)
 	warning_label.name = "Warning"
 	warning_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -262,7 +279,7 @@ func _refresh_options() -> void:
 				ob.select(i)
 				break
 	for key in sliders:
-		if key in GraphicsPresets.GRAPHICS_KEYS or key == "text_size":
+		if key in GraphicsPresets.GRAPHICS_KEYS or key in GameOptions.EXTRA_KEYS:
 			var v := float(o.option(key, 0))
 			(sliders[key][0] as HSlider).set_value_no_signal(v)
 			_show_value(key, v)
@@ -298,20 +315,30 @@ func _refresh_bindings() -> void:
 		actions_box.remove_child(c)
 		c.queue_free()
 	action_buttons.clear()
+	action_pad_buttons.clear()
 	for a in actions:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 10)
 		actions_box.add_child(row)
 		var l := UiTheme.label(row, 14)
 		l.text = o.action_label(a)
-		l.custom_minimum_size = Vector2(220, 26)
+		l.custom_minimum_size = Vector2(190, 26)
 		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		var b := _focusable_button(row, o.binding_text(a), begin_rebind.bind(a), Vector2(220, 30))
-		b.name = "Bind_" + a
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		if a == capture_action:
-			b.text = "Press a key..."
-		action_buttons[a] = b
+		var kb := _focusable_button(row, _binding_cell(o, a, "kb"), begin_rebind.bind(a, "kb"), Vector2(190, 30))
+		kb.name = "Bind_" + a
+		kb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if a == capture_action and capture_category == "kb":
+			kb.text = "Press a key..."
+		action_buttons[a] = kb
+		var pad := _focusable_button(row, _binding_cell(o, a, "pad"), begin_rebind.bind(a, "pad"), Vector2(190, 30))
+		pad.name = "BindPad_" + a
+		pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if a == capture_action and capture_category == "pad":
+			pad.text = "Press a pad button..."
+		action_pad_buttons[a] = pad
+
+func _binding_cell(o: GameOptions, action: String, category: String) -> String:
+	return o.binding_text_for(action, category)
 
 func _show_value(key: String, value: float) -> void:
 	if not sliders.has(key):
@@ -352,7 +379,7 @@ func _on_slider_changed(value: float, key: String) -> void:
 	if _syncing:
 		return
 	_show_value(key, value)
-	if key in GraphicsPresets.GRAPHICS_KEYS or key == "text_size":
+	if key in GraphicsPresets.GRAPHICS_KEYS or key in GameOptions.EXTRA_KEYS:
 		var val: Variant = int(round(value)) if key == "text_size" else value
 		_opt().set_option(key, val)
 		option_changed.emit(key, val)
@@ -412,13 +439,21 @@ func apply_all() -> void:
 
 # --- bindings UI ----------------------------------------------------------------------
 
-func begin_rebind(action: String) -> void:
+func begin_rebind(action: String, category := "kb") -> void:
 	capture_action = action
+	capture_category = "pad" if category == "pad" else "kb"
 	var o := _opt()
 	if warning_label != null:
-		warning_label.text = "Press a key, mouse button or gamepad button for %s (Esc cancels)." % o.action_label(action)
-	if action_buttons.has(action):
-		(action_buttons[action] as Button).text = "Press a key..."
+		if capture_category == "pad":
+			warning_label.text = "Press a gamepad button for %s (Esc cancels)." % o.action_label(action)
+		else:
+			warning_label.text = "Press a key or mouse button for %s (Esc cancels)." % o.action_label(action)
+	if capture_category == "pad":
+		if action_pad_buttons.has(action):
+			(action_pad_buttons[action] as Button).text = "Press a pad button..."
+	else:
+		if action_buttons.has(action):
+			(action_buttons[action] as Button).text = "Press a key..."
 
 func is_capturing() -> bool:
 	return capture_action != ""
@@ -433,9 +468,10 @@ func cancel_rebind() -> void:
 
 func _finish_rebind(event: InputEvent) -> void:
 	var action := capture_action
+	var category := capture_category
 	capture_action = ""
 	var o := _opt()
-	var conflicts: Array[String] = o.rebind(action, event)
+	var conflicts: Array[String] = o.rebind(action, event, true, category)
 	var key_name := GameOptions.event_text(event)
 	var label := o.action_label(action)
 	if warning_label != null:
@@ -458,31 +494,56 @@ func reset_controls() -> void:
 	_refresh_bindings()
 
 func _input(event: InputEvent) -> void:
-	if not visible or capture_action == "":
+	if not visible:
 		return
-	if event is InputEventKey:
-		var k := event as InputEventKey
-		if not k.pressed or k.echo:
-			return
-		get_viewport().set_input_as_handled()
-		if k.keycode == KEY_ESCAPE or k.physical_keycode == KEY_ESCAPE:
-			cancel_rebind()
-			return
-		if k.keycode in [KEY_SHIFT, KEY_CTRL, KEY_ALT, KEY_META] or k.physical_keycode in [KEY_SHIFT, KEY_CTRL, KEY_ALT, KEY_META]:
-			return
-		_finish_rebind(k)
-	elif event is InputEventMouseButton:
-		var mb := event as InputEventMouseButton
-		if not mb.pressed:
-			return
-		get_viewport().set_input_as_handled()
-		_finish_rebind(mb)
-	elif event is InputEventJoypadButton:
-		var jb := event as InputEventJoypadButton
-		if not jb.pressed:
-			return
-		get_viewport().set_input_as_handled()
-		_finish_rebind(jb)
+	if capture_action != "":
+		if event is InputEventKey:
+			var k := event as InputEventKey
+			if not k.pressed or k.echo:
+				return
+			get_viewport().set_input_as_handled()
+			if k.keycode == KEY_ESCAPE or k.physical_keycode == KEY_ESCAPE:
+				cancel_rebind()
+				return
+			if capture_category != "kb":
+				return
+			if k.keycode in [KEY_SHIFT, KEY_CTRL, KEY_ALT, KEY_META] or k.physical_keycode in [KEY_SHIFT, KEY_CTRL, KEY_ALT, KEY_META]:
+				return
+			_finish_rebind(k)
+		elif event is InputEventMouseButton:
+			var mb := event as InputEventMouseButton
+			if not mb.pressed:
+				return
+			get_viewport().set_input_as_handled()
+			if capture_category == "kb":
+				_finish_rebind(mb)
+		elif event is InputEventJoypadButton:
+			var jb := event as InputEventJoypadButton
+			if not jb.pressed:
+				return
+			get_viewport().set_input_as_handled()
+			if capture_category == "pad":
+				_finish_rebind(jb)
+		return
+	# Settings tabs switch with the shoulder buttons (LB / RB).
+	if event is InputEventJoypadButton and event.pressed:
+		var btn := event as InputEventJoypadButton
+		if btn.button_index == JOY_BUTTON_LEFT_SHOULDER:
+			cycle_tab(-1)
+			get_viewport().set_input_as_handled()
+		elif btn.button_index == JOY_BUTTON_RIGHT_SHOULDER:
+			cycle_tab(1)
+			get_viewport().set_input_as_handled()
+
+func cycle_tab(step: int) -> void:
+	var names: Array = []
+	for def in TABS:
+		names.append(def[0])
+	var i := names.find(current_tab)
+	if i < 0:
+		i = 0
+	var next: String = names[(i + step + names.size()) % names.size()]
+	show_tab(next, true)
 
 # --- open / close / tabs --------------------------------------------------------------
 

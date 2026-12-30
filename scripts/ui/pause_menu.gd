@@ -134,22 +134,30 @@ func quit_to_title() -> void:
 	get_tree().change_scene_to_file(TITLE_SCENE)
 
 func _input(event: InputEvent) -> void:
-	if not (event is InputEventKey and event.pressed and not event.echo):
+	var key_ev: bool = event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo
+	var pad_ev: bool = event is InputEventJoypadButton and (event as InputEventJoypadButton).pressed
+	if not (key_ev or pad_ev):
 		return
 	if settings_panel != null and settings_panel.visible and settings_panel.is_capturing():
 		return
-	var esc: bool = event.keycode == KEY_ESCAPE
-	if not (esc or event.is_action_pressed("pause")):
+	var esc: bool = key_ev and (event as InputEventKey).keycode == KEY_ESCAPE
+	var cancel_pad: bool = pad_ev and event.is_action_pressed("ui_cancel")
+	var cancel: bool = esc or cancel_pad
+	var pause_act: bool = event.is_action_pressed("pause")
+	if not (cancel or pause_act):
 		return
 	if visible:
-		if esc and settings_panel != null and settings_panel.visible:
+		if cancel and settings_panel != null and settings_panel.visible:
 			show_settings(false)
 		else:
 			resume()
 		get_viewport().set_input_as_handled()
 	elif not UiScreen.any_open(get_tree(), self) and not Game.vitals().dead:
-		# Esc with the mouse captured only frees it (the camera does that); Esc again pauses
+		# Esc with the mouse captured only frees it (the camera does that); Esc again pauses.
+		# Pad B is dodge/cancel, only Start pauses from gameplay.
 		if esc and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+			return
+		if not (pause_act or esc):
 			return
 		pause()
 		get_viewport().set_input_as_handled()

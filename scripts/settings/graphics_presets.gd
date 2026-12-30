@@ -20,8 +20,8 @@ const SKY_LEVELS := ["low", "medium", "high", "ultra"]
 
 const PRESETS := {
 	"low": {"render_scale": 0.67, "fsr": "fsr2", "vsync": true, "fullscreen": false, "fps_cap": 60, "shadows": "low", "ssao": false, "ssil": false, "sdfgi": false, "volumetric_fog": false, "taa": false, "sky_detail": "low", "view_distance": 0.7},
-	"medium": {"render_scale": 0.85, "fsr": "fsr2", "vsync": true, "fullscreen": false, "fps_cap": 60, "shadows": "medium", "ssao": true, "ssil": false, "sdfgi": false, "volumetric_fog": false, "taa": false, "sky_detail": "medium", "view_distance": 1.0},
-	"high": {"render_scale": 1.0, "fsr": "off", "vsync": true, "fullscreen": false, "fps_cap": 0, "shadows": "high", "ssao": true, "ssil": true, "sdfgi": false, "volumetric_fog": false, "taa": false, "sky_detail": "high", "view_distance": 1.0},
+	"medium": {"render_scale": 0.85, "fsr": "fsr2", "vsync": true, "fullscreen": false, "fps_cap": 60, "shadows": "medium", "ssao": true, "ssil": false, "sdfgi": false, "volumetric_fog": true, "taa": false, "sky_detail": "medium", "view_distance": 1.0},
+	"high": {"render_scale": 1.0, "fsr": "off", "vsync": true, "fullscreen": false, "fps_cap": 0, "shadows": "high", "ssao": true, "ssil": true, "sdfgi": false, "volumetric_fog": true, "taa": false, "sky_detail": "high", "view_distance": 1.0},
 	"ultra": {"render_scale": 1.0, "fsr": "off", "vsync": true, "fullscreen": false, "fps_cap": 0, "shadows": "ultra", "ssao": true, "ssil": true, "sdfgi": true, "volumetric_fog": true, "taa": true, "sky_detail": "ultra", "view_distance": 1.3},
 }
 const SHADOW_ATLAS := {"low": 1024, "medium": 2048, "high": 4096, "ultra": 8192}
