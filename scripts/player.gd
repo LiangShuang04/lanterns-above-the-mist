@@ -34,6 +34,19 @@ const ActiveRagdoll = preload("res://scripts/character/active_ragdoll.gd")
 const Gait = preload("res://scripts/character/run_gait.gd")
 const MoveKit = preload("res://scripts/character/move_kit.gd")
 const SwordFlight = preload("res://scripts/character/sword_flight.gd")
+const MATERIALS_PATH := "res://scripts/graphics/materials.gd"
+const PLAYER_MATERIALS := {
+	"coat": "cloth", "trousers": "cloth", "canvas": "cloth", "scarf": "silk",
+	"leather": "leather", "bamboo": "bamboo", "wood": "wood", "cord": "cloth",
+	"bronze": "bronze", "skin": "hide", "hair": "cloth",
+	"jade_glow": "spirit_glow", "pin_glow": "spirit_glow", "lens": "glass",
+	"collar_rust": "cloth", "lip": "hide", "eye_white": "glass",
+}
+const BLADE_MATERIALS := {
+	"flight_bronze": "bronze", "flight_bronze_edge": "bronze",
+	"flight_jade": "jade", "flight_jade_light": "jade", "flight_spirit": "spirit_glow",
+}
+var _materials_script = null
 const RUN_ANKLE := 0.235
 const RUN_LIFT := 0.028
 @onready var model: Node3D = $Model
@@ -131,6 +144,7 @@ func _ready() -> void:
 		palm.position = Vector3(0.0, -0.035, -0.008)
 		palm.rotation.z = PI * 0.5 if side == "r" else -PI * 0.5
 		palms[side] = palm
+	_dress_graphics(model, PLAYER_MATERIALS)
 	_dress(body)
 	steps = Pool.new(func():
 		var a := AudioStreamPlayer3D.new()
@@ -140,7 +154,20 @@ func _ready() -> void:
 	flight = SwordFlight.new()
 	flight.name = "SwordFlight"
 	add_child(flight)
+	if flight and is_instance_valid(flight):
+		_dress_graphics(flight.get("blade"), BLADE_MATERIALS)
 	fall_peak = global_position.y
+
+## Shared PBR materials (graphics team), loaded duck-typed at runtime: the branch may
+## not have scripts/graphics/materials.gd yet. Returns the changed surface count.
+func _dress_graphics(root: Node, overrides: Dictionary = {}) -> int:
+	if root == null or not ResourceLoader.exists(MATERIALS_PATH):
+		return 0
+	if _materials_script == null:
+		_materials_script = load(MATERIALS_PATH)
+	if _materials_script == null:
+		return 0
+	return int(_materials_script.dress(root, overrides))
 
 func _set_state(next: String) -> void:
 	if state == next:
@@ -401,7 +428,7 @@ func _animate(delta: float, speed: float) -> void:
 	targets.fore_l = Vector3(0.15 + run_blend * 0.65 + maxf(0, s) * walk * 0.25, 0, 0)
 	targets.fore_r = Vector3(0.15 + run_blend * 0.65 + maxf(0, -s) * walk * 0.25, 0, 0)
 	targets.backpack = _spring("backpack", Vector3(-lean * 0.7 + cos(phase * 2) * walk * 0.035, -chain.z * 0.6, -chain.x * 0.2), delta, 45.0)
-	targets.scarf = _spring("scarf", Vector3(walk * 0.28 + local_accel.z * 0.006, -chain.z, sin(time * 4) * walk * 0.07), delta, 25.0)
+	targets.scarf = Vector3.ZERO
 	if state in ["jump", "fall", "ragdoll"]:
 		targets.thigh_l = Vector3(-0.35, 0, -0.08)
 		targets.thigh_r = Vector3(0.2, 0, 0.08)
@@ -461,6 +488,8 @@ func _animate(delta: float, speed: float) -> void:
 	_hold_weapon(delta)
 	for n in parts:
 		previous_pose[n] = parts[n].quaternion
+	if flight and flight.active:
+		flight.fit_blade()
 
 func _spring(key: String, target: Vector3, delta: float, stiffness: float) -> Vector3:
 	var value: Vector3 = springs.get(key, target)
@@ -726,13 +755,16 @@ func _dress(root: Node) -> void:
 			var path := "res://assets/polyhaven/textures/%s/%s_nor_gl_1k.jpg" % [slug, slug]
 			if not ResourceLoader.exists(path):
 				continue
-			var d: StandardMaterial3D = m.duplicate()
+			var active := mi.get_active_material(i) as StandardMaterial3D
+			var base := active if active != null else m
+			var d: StandardMaterial3D = base.duplicate()
 			d.normal_enabled = true
 			d.normal_texture = load(path)
 			d.normal_scale = 0.8
 			d.uv1_triplanar = true
 			d.uv1_scale = Vector3.ONE / 0.3
-			d.roughness = 0.95
+			if base == m:
+				d.roughness = 0.95
 			mi.set_surface_override_material(i, d)
 
 ## Returns zero when busy; accepted attacks emit exactly once at the contact time.
@@ -949,7 +981,6 @@ func _combat_pose(targets: Dictionary, delta: float) -> void:
 			targets.thigh_r.x -= weight * 0.25
 			targets.shin_l.x -= weight * 0.4
 			targets.shin_r.x -= weight * 0.3
-			targets.scarf.x += weight * 0.55
 		else:
 			var weight := sin(clampf(dodge_clock / 0.55, 0, 1) * PI)
 			body.position.y -= weight * 0.18
@@ -959,7 +990,6 @@ func _combat_pose(targets: Dictionary, delta: float) -> void:
 			targets.arm_r.x -= weight * 0.7
 			targets.thigh_l.x += weight * 0.55
 			targets.shin_l.x -= weight * 0.75
-			targets.scarf.x += weight * 0.4
 
 func _run_hip_height(f_global: float) -> float:
 	for offset in [0.0, 0.5]:

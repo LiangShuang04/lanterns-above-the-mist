@@ -333,13 +333,14 @@ func leap_checks(player: Node3D) -> void:
 	var leap_started: bool = player.air_leap_clock >= 0.0 and not player.air_leap_available and player.velocity.y > 2.5
 	var apex := 0.0
 	var arm_out := 0.0
-	var scarf_peak := 0.0
+	var collar_drift := 0.0
+	var scarf_rest: Quaternion = player.rests["scarf"].basis.get_rotation_quaternion()
 	var second_tap_stacked := false
 	for i in 150:
 		await physics_frame
 		apex = maxf(apex, player.global_position.y - 30.0)
 		arm_out = maxf(arm_out, absf(player.parts.arm_l.rotation.z))
-		scarf_peak = maxf(scarf_peak, player.parts.scarf.rotation.x)
+		collar_drift = maxf(collar_drift, rad_to_deg((player.parts.scarf.quaternion as Quaternion).angle_to(scarf_rest)))
 		if i == 10:
 			var before_tap: float = player.velocity.y
 			await tap("jump")
@@ -348,7 +349,7 @@ func leap_checks(player: Node3D) -> void:
 			break
 	check(airborne and leap_started, "Air leap starts once airborne (available=%s)" % str(player.air_leap_available))
 	check(apex > base_apex + 0.35 and apex >= 1.1, "Air leap is higher and floaty: apex %.2f m vs single jump %.2f m" % [apex, base_apex])
-	check(arm_out >= 0.8 and scarf_peak > 0.2, "Air leap robes-and-arms-out pose: arm %.2f rad, scarf %.2f rad" % [arm_out, scarf_peak])
+	check(arm_out >= 0.8 and collar_drift < 1.0, "Air leap arms-out pose keeps collar at rest: arm %.2f rad, collar drift %.2f deg" % [arm_out, collar_drift])
 	check(player.is_on_floor() and player.air_leap_available and player.air_leap_clock < 0.0, "Air leap recharges on landing")
 	check(not second_tap_stacked, "Second airborne jump mid-leap does not stack")
 	# Recharged leap works again after landing.
