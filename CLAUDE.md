@@ -30,5 +30,16 @@ Every delegated task must state:
 - Nothing merges until Claude has **read the full diff** and **run the game** (`npm run build` + play it in the browser).
 - Commit and merge only after the user has seen the result when they have asked to.
 
+## Game design
+- **Theme:** post-apocalyptic (ruins, wasteland, scavenging, mutants). All generated content must fit this tone.
+- **Combat:** real-time action in the world (hit and dodge, no separate battle screen). Free movement, not grid-stepped.
+- **View:** 3D, third-person camera following behind the player.
+
 ## Stack
-- Phaser 3 + TypeScript + Vite. `npm run dev` to play, `npm run build` to type-check and bundle.
+- Three.js + TypeScript + Vite. `npm run dev` to play, `npm run build` to type-check and bundle.
+
+## 3D models (Sculta)
+- Models are made with Sculta (`sculta` CLI, installed globally from npm `sculta-3d`; repo github.com/wrong-nebula/sculta).
+- Source scripts live in `assets/models/<name>.sculta`; exported `.glb` files go in `public/models/<name>.glb`. Always commit the `.sculta` source with its `.glb`.
+- Build: `sculta eval --out public/models/<name>.glb --render <scratch>/<name>.png assets/models/<name>.sculta`. Look at the render and check the report (`WT=ok`, no defects) before saving.
+- Sculta is Z-up, in metres; characters are ~1.8 m tall and face +y in the script.
