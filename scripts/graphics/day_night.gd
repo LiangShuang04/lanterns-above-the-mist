@@ -1,0 +1,193 @@
+class_name DayNight
+extends Node
+## The living sky. The hour walks the arc: the sun rises in the east and sets in the west,
+## and when it is down the moon takes over so night stays a playable moonlit blue. Sun,
+## sky, mist and ambient are recomputed at most every REFRESH_SEC or when the hour moves
+## by more than REFRESH_HOUR, never per frame.
+
+signal hour_changed(hour: float)          # emitted at most once per in-game minute
+signal period_changed(period: String)     # "dawn", "day", "dusk", "night"
+
+@export var day_length_sec := 1200.0      # one full 24 h cycle in real seconds (20 min)
+@export var start_hour := 16.5            # the opening view is a golden late afternoon
+
+var hour: float = 16.5                    # 0..24
+var paused := false
+
+const REFRESH_SEC := 0.1
+const REFRESH_HOUR := 0.02
+const PEAK_ELEV_DEG := 65.0               # noon elevation
+const NOON_HALF_SPAN := 6.5               # hours from noon to sunrise/sunset (5.5 .. 18.5)
+const SUN_ENERGY := 3.4
+const MOON_ENERGY := 0.35                 # full moonlight at night
+const AMBIENT_DAY := 0.6
+const AMBIENT_NIGHT := 0.28
+## Volumetric mist: soft cool blue-white pooling low, far ridges fade, the 25 m play area
+## stays crisp; a mist surge multiplies it.
+const FOG_DENSITY := 0.011
+const STORM_FOG_MULT := 7.0
+const EXP_FOG_DENSITY := 0.0005           # the old exponential/height fog, lowered
+const HEIGHT_FOG_DENSITY := 0.012
+const SUN_DAY_COL := Color(1.0, 0.94, 0.85)
+const SUN_HORIZON_COL := Color(1.0, 0.70, 0.48)   # warm peach at dawn and dusk
+const MOON_COL := Color(0.78, 0.86, 1.0)
+const MOON_DIR := Vector3(0.3785, 0.7671, -0.5180) # pre-normalised, the moon's direction
+const SKY_DAY_TOP := Color(0.30, 0.44, 0.58)
+const SKY_DAY_HORIZON := Color(0.74, 0.80, 0.84)
+const SKY_DUSK_TOP := Color(0.34, 0.34, 0.46)
+const SKY_DUSK_HORIZON := Color(0.96, 0.60, 0.40)
+const SKY_NIGHT_TOP := Color(0.015, 0.03, 0.08)
+const SKY_NIGHT_HORIZON := Color(0.09, 0.15, 0.24)
+const SKY_STORM_TOP := Color(0.50, 0.56, 0.62)
+const SKY_STORM_HORIZON := Color(0.60, 0.66, 0.71)
+const FOG_DAY_ALBEDO := Color(0.78, 0.84, 0.89)   # cool blue-white mist
+const FOG_STORM_ALBEDO := Color(0.64, 0.70, 0.76)
+const FOG_NIGHT_ALBEDO := Color(0.30, 0.38, 0.50) # moonlit, so night never stays bright
+
+var _env: Environment
+var _sun: DirectionalLight3D
+var _moon: DirectionalLight3D
+var _sky_mat: ShaderMaterial              # gfx-sky's SkyDome material, or null
+var _proc_sky: ProceduralSkyMaterial      # fallback sky, or null
+var _sky_dome: Variant                    # the SkyDome script, or null
+var _storm := 0.0
+var _elapsed := 0.0
+var _last_hour := -999.0
+var _last_emit_min := -1
+var _last_period := ""
+
+func _ready() -> void:
+	_moon = DirectionalLight3D.new()
+	_moon.name = "MoonLight"
+	_moon.light_color = MOON_COL
+	_moon.light_energy = 0.0
+	_moon.shadow_enabled = true
+	_moon.directional_shadow_max_distance = 40.0
+	_moon.visible = false
+	_moon.look_at_from_position(Vector3.ZERO, -MOON_DIR, Vector3.UP)
+	get_parent().add_child(_moon)
+
+func _process(delta: float) -> void:
+	if paused or _env == null:
+		return
+	hour += delta * 24.0 / maxf(1.0, day_length_sec)
+	if hour >= 24.0:
+		hour -= 24.0
+		_last_emit_min = -1
+	var minute := int(hour * 60.0)
+	if minute != _last_emit_min:
+		_last_emit_min = minute
+		hour_changed.emit(hour)
+	_elapsed += delta
+	if _elapsed >= REFRESH_SEC or absf(hour - _last_hour) > REFRESH_HOUR:
+		_refresh()
+
+func set_hour(h: float) -> void:
+	hour = fposmod(h, 24.0)
+	hour_changed.emit(hour)
+	_last_emit_min = int(hour * 60.0)
+	_refresh()
+
+func sun_direction() -> Vector3:
+	## Unit vector TO the sun. Azimuth turns 15 deg per hour (continuous over 24 h) and is
+	## placed so hour 16.5 stands exactly 55 deg left of the start view (yaw 55 in world.gd).
+	var el := deg_to_rad(_elevation_deg())
+	var th := deg_to_rad(15.0 * hour - 32.5)
+	return Vector3(cos(th) * cos(el), sin(el), sin(th) * cos(el))
+
+func is_night() -> bool:
+	return _night_factor() > 0.5
+
+func period() -> String:
+	var el := _elevation_deg()
+	if el >= 10.0:
+		return "day"
+	if el <= -8.0:
+		return "night"
+	return "dawn" if hour < 12.0 else "dusk"
+
+func light_level() -> float:
+	## 0 (darkest night) .. 1 (noon), for AI/stealth/other teams.
+	return clampf(smoothstep(-8.0, 25.0, _elevation_deg()), 0.0, 1.0)
+
+func _bind(world: Node3D, env: Environment, sun: DirectionalLight3D, sky_mat: ShaderMaterial, proc_sky: ProceduralSkyMaterial, sky_dome: Variant) -> void:
+	_env = env
+	_sun = sun
+	_sky_mat = sky_mat
+	_proc_sky = proc_sky
+	_sky_dome = sky_dome
+
+func _on_storm(amount: float) -> void:
+	_storm = clampf(amount, 0.0, 1.0)
+	_refresh()
+
+func _elevation_deg() -> float:
+	return PEAK_ELEV_DEG * (1.0 - absf(hour - 12.0) / NOON_HALF_SPAN)
+
+func _night_factor() -> float:
+	## Cross-fades over about one in-game hour after sunset.
+	return 1.0 - smoothstep(-14.0, 0.0, _elevation_deg())
+
+func _refresh() -> void:
+	if _env == null or _sun == null:
+		return
+	_elapsed = 0.0
+	_last_hour = hour
+	var el := _elevation_deg()
+	var night := _night_factor()
+	var dir := sun_direction()
+	var sun_fade := smoothstep(0.0, 3.0, el)
+	var sun_energy := SUN_ENERGY * sun_fade * (1.0 - 0.65 * _storm)
+	_sun.light_energy = sun_energy
+	_sun.light_color = SUN_HORIZON_COL.lerp(SUN_DAY_COL, smoothstep(0.0, 25.0, el))
+	_sun.visible = sun_energy > 0.001
+	if sun_energy > 0.001:
+		_sun.look_at_from_position(Vector3.ZERO, -dir, Vector3.UP)
+	_moon.visible = night > 0.02
+	_moon.light_energy = MOON_ENERGY * night * (1.0 - 0.5 * _storm)
+	_env.ambient_light_energy = lerpf(AMBIENT_DAY, AMBIENT_NIGHT, night)
+	_apply_sky(dir, el, night)
+	_apply_fog(el, night)
+	var p := period()
+	if p != _last_period:
+		_last_period = p
+		period_changed.emit(p)
+
+func _apply_sky(dir: Vector3, el: float, night: float) -> void:
+	if _sky_mat != null:
+		_sky_mat.set_shader_parameter("sun_direction", dir)
+		_sky_mat.set_shader_parameter("sun_color", _sun.light_color)
+		_sky_mat.set_shader_parameter("sun_energy", _sun.light_energy)
+		_sky_mat.set_shader_parameter("night", night)
+		_sky_mat.set_shader_parameter("storm", _storm)
+		_sky_mat.set_shader_parameter("belt_glow", night)  # SkyDome API name; now the moon's glow
+		_sky_mat.set_shader_parameter("glare_strength", 1.0)
+		_sky_mat.set_shader_parameter("curtain_strength", _storm)
+	if _proc_sky != null:
+		var dusk := smoothstep(18.0, 2.0, el)
+		_proc_sky.sky_horizon_color = _sky_horizon(el)
+		_proc_sky.sky_top_color = SKY_DAY_TOP.lerp(SKY_DUSK_TOP, dusk).lerp(SKY_STORM_TOP, _storm).lerp(SKY_NIGHT_TOP, night)
+		_proc_sky.ground_horizon_color = _sky_horizon(el)
+		_proc_sky.ground_bottom_color = Color(0.24, 0.20, 0.15).lerp(Color(0.02, 0.03, 0.05), night)
+
+func _apply_fog(el: float, night: float) -> void:
+	# fog light and aerial colour follow the sky horizon, so terrain and far ridges
+	# go moonlit blue at night instead of staying bright
+	_env.fog_light_color = _horizon_color()
+	_env.fog_light_energy = lerpf(0.9, 0.35, night) * (1.0 - 0.35 * _storm)
+	_env.fog_density = EXP_FOG_DENSITY * (1.0 + 2.0 * _storm)
+	_env.fog_height_density = HEIGHT_FOG_DENSITY * (1.0 + 2.0 * _storm)
+	_env.volumetric_fog_density = FOG_DENSITY * (1.0 + (STORM_FOG_MULT - 1.0) * _storm)
+	var albedo := FOG_DAY_ALBEDO.lerp(FOG_STORM_ALBEDO, _storm)
+	_env.volumetric_fog_albedo = albedo.lerp(FOG_NIGHT_ALBEDO, night)
+
+func _sky_horizon(el: float) -> Color:
+	var dusk := smoothstep(18.0, 2.0, el)
+	var c := SKY_DAY_HORIZON.lerp(SKY_DUSK_HORIZON, dusk)
+	c = c.lerp(SKY_STORM_HORIZON, _storm)
+	return c.lerp(SKY_NIGHT_HORIZON, _night_factor())
+
+func _horizon_color() -> Color:
+	if _sky_dome != null:
+		return _sky_dome.horizon_color(sun_direction(), _storm)
+	return _sky_horizon(_elevation_deg())
