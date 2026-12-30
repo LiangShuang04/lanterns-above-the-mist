@@ -15,8 +15,11 @@ def _boot_detail(s=1) = union([sheet([[(s*0.11-0.020,0.052,0.224),(s*0.11+0.020,
 def _tread(s=1) = union([box(0.16,0.009,0.012,at=(s*0.11,y,0.003)) for y in (-0.055,-0.025,0.075,0.105,0.14,0.17)])
 thigh_r = _thigh(1) | pivot((0.10, 0, 0.93))
 thigh_l = _thigh(-1) | pivot((-0.10, 0, 0.93))
-shin_r = union([_shin(1) | cut(_tread(1)), _boot_detail(1)]) | move(-0.105,-0.01,-0.50) | rot(0,0,-5) | move(0.105,0.01,0.50) | pivot((0.105, 0.01, 0.50))
-shin_l = union([_shin(-1) | cut(_tread(-1)), _boot_detail(-1)]) | move(0.105,-0.01,-0.50) | rot(0,0,8) | move(-0.105,0.01,0.50) | pivot((-0.105, 0.01, 0.50))
+# Independent boots retain the ankle pivot for sole locking and slope alignment.
+shin_r = _shin(1) | cut(box(2,2,1,at=(0,0,-0.265))) | pivot((0.105,0.01,0.50))
+shin_l = _shin(-1) | cut(box(2,2,1,at=(0,0,-0.265))) | pivot((-0.105,0.01,0.50))
+foot_r = union([_shin(1) | cut(box(2,2,2,at=(0,0,1.235))) | cut(_tread(1)), _boot_detail(1)]) | pivot((0.11,-0.01,0.235))
+foot_l = union([_shin(-1) | cut(box(2,2,2,at=(0,0,1.235))) | cut(_tread(-1)), _boot_detail(-1)]) | pivot((-0.11,-0.01,0.235))
 
 # ---- torso: long duster coat, belt with pouches, hood bunched at the neck, backpack with bedroll
 _coat_body = loft([(z,_cloth(rx,ry,0.006*(1.5-z),cy,z,0,amp)) for (z,rx,ry,cy,amp) in [(0.77,0.224,0.245,-0.006,0.009),(0.82,0.212,0.205,-0.006,0.008),(0.92,0.194,0.16,-0.006,0.006),(1.02,0.169,0.125,-0.006,0.005),(1.08,0.174,0.128,-0.006,0.009),(1.18,0.18,0.13,-0.006,0.005),(1.30,0.19,0.135,-0.006,0.004),(1.39,0.18,0.126,-0.006,0.003),(1.44,0.17,0.12,-0.006,0.002),(1.50,0.075,0.07,-0.006,0.002)]]) | subsurf(levels=1,crease=true) | cut(box(0.045,0.18,0.30,at=(0.008,0.22,0.82)))
@@ -44,7 +47,7 @@ _tails = union([sheet([[(sx*0.020,-0.145,0.95),(sx*0.09,-0.143,0.95),(sx*0.16,-0
 _pocket_flaps = union([sheet([[(sx*0.1-0.052,0.144,1.36),(sx*0.1+0.052,0.144,1.36)],[(sx*0.1-0.047,0.147,1.329),(sx*0.1+0.045,0.148,1.325)]],t=0.009) for sx in (-1,1)]) | mat("coat_flap",color=(0.37,0.34,0.265),roughness=0.98)
 _repair_patch = sheet([[(-0.163,0.09,0.965),(-0.092,0.143,0.974)],[(-0.172,0.09,0.908),(-0.095,0.153,0.918)]],t=0.005) | mat("repair_canvas",color=(0.295,0.28,0.224),roughness=1)
 _patch_stitches = union([tube([(-0.163+0.062*i/5,0.097+0.048*i/5,0.961),(-0.161+0.062*i/5,0.10+0.048*i/5,0.950)],r=0.0014) for i in range(6)]) | mat("thread",color=(0.48,0.44,0.34),roughness=1)
-torso = union([_coat, _belt, _pack, _bedroll, _straps, _pack_webbing, _buckles, _roll_seams, _lapels, _opening, _tails, _pocket_flaps, _repair_patch, _patch_stitches]) | decimate(ratio=0.43) | pivot((0, 0, 1.00))
+torso = union([_coat, _belt, _straps, _buckles, _lapels, _opening, _tails, _pocket_flaps, _repair_patch, _patch_stitches]) | decimate(ratio=0.43) | pivot((0, 0, 1.00))
 
 # ---- head: face, desert scarf over mouth and nose, goggles on a strap, cloth wrap
 _skin = union([ellipsoid(0.078, 0.092, 0.105, at=(0, 0.005, 1.64)), cyl(0.05, 0.12, at=(0, -0.01, 1.52))]) | mat("skin", color=(0.56, 0.42, 0.33), roughness=0.55)
@@ -66,5 +69,20 @@ def _elbow_cuts(s=1) = union([tube([(s*0.224,0.029,1.172+i*0.023),(s*0.248,0.033
 def _glove_cuts(s=1) = union([box(0.018,0.0025,0.029,at=(s*0.312,0.0+i*0.019,0.846)) for i in range(3)])
 arm_r = _upper(1) | cut(_elbow_cuts(1)) | pivot((0.19, -0.01, 1.44))
 arm_l = _upper(-1) | cut(_elbow_cuts(-1)) | pivot((-0.19, -0.01, 1.44))
-fore_r = _fore(1) | cut(_glove_cuts(1)) | pivot((0.25, -0.02, 1.16))
-fore_l = _fore(-1) | cut(_glove_cuts(-1)) | move(0.25,0.02,-1.16) | rot(-5,0,0) | move(-0.25,-0.02,1.16) | pivot((-0.25, -0.02, 1.16))
+
+# Articulated travel gear. The rope and canteen move with the pack.
+_canteen = union([ellipsoid(0.047,0.034,0.070,at=(0.19,-0.23,1.12)),cyl(0.017,0.025,at=(0.19,-0.23,1.195))]) | mat("canteen",color=(0.22,0.26,0.23),metallic=0.5,roughness=0.72)
+_rope = union([torus(0.070,0.004,segs=24,rings=6) | scale(0.72,1,1.5) | rot(90,0,0) | move(-0.18,-0.25-i*0.009,1.16) for i in range(4)]) | mat("rope",color=(0.40,0.35,0.25),roughness=1)
+backpack = union([_pack,_bedroll,_pack_webbing,_roll_seams,_canteen,_rope]) | decimate(ratio=0.6) | move(0,0.045,0) | pivot((0,-0.115,1.40))
+scarf = sheet([[(-0.05,-0.05,1.52),(-0.095,-0.05,1.52)],[(-0.07,-0.16,1.40),(-0.13,-0.16,1.40)],[(-0.09,-0.18,1.27),(-0.15,-0.18,1.29)]],t=0.009) | mat("scarf",color=(0.31,0.265,0.20),roughness=1) | pivot((-0.07,-0.05,1.52))
+pelvis = ellipsoid(0.14,0.09,0.09,at=(0,0,0.94)) | mat("trousers",color=(0.22,0.22,0.18),roughness=0.96) | pivot((0,0,0.93))
+# Separate gloves with four individually blocked fingers and opposed thumbs.
+def _hand(s=1) = union([box(0.047,0.063,0.059,at=(s*0.29,0.01,0.906)) | bevel(all,0.012), union([capsule(0.009,0.050,at=(s*(0.275+0.010*i),0.012+i*0.006,0.856+0.004*abs(i-1))) for i in range(4)]), tube([(s*0.27,0.035,0.915),(s*0.254,0.052,0.887),(s*0.265,0.060,0.875)],r=0.011)]) | mat("glove",color=(0.13,0.11,0.085),roughness=0.88)
+fore_r = _fore(1) | cut(box(2,2,2,at=(0,0,-0.065))) | pivot((0.25,-0.02,1.16))
+fore_l = _fore(-1) | cut(box(2,2,2,at=(0,0,-0.065))) | pivot((-0.25,-0.02,1.16))
+hand_r = _hand(1) | decimate(ratio=0.8) | pivot((0.286,0.008,0.935))
+hand_l = _hand(-1) | decimate(ratio=0.8) | pivot((-0.286,0.008,0.935))
+# Twin replaceable respirator cartridges below the existing goggles.
+_filter = union([cyl(0.025,0.035,axis=y,at=(s*0.055,0.104,1.575),segs=16) for s in (-1,1)]) | mat("respirator",color=(0.15,0.17,0.145),roughness=0.67)
+_grille = union([box(0.032,0.004,0.003,at=(s*0.055,0.123,1.563+i*0.008)) for s in (-1,1) for i in range(4)]) | mat("filter_grille",color=(0.045,0.05,0.04),metallic=0.4,roughness=0.8)
+head = union([_skin,_scarf,_wrap,_goggles,_lenses,_wrap_folds,_scarf_folds,_filter,_grille]) | decimate(ratio=0.62) | pivot((0,-0.01,1.50))
