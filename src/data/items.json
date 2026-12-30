@@ -1,0 +1,124 @@
+[
+  {
+    "id": "rebar_cudgel",
+    "name": "Rebar Cudgel",
+    "category": "weapon",
+    "rarity": "common",
+    "value": 12,
+    "weight": 2.4,
+    "description": "A bent length of rebar wrapped in electrical tape. It has ended more arguments than it has started.",
+    "stats": {
+      "damage": 10,
+      "attackSpeed": 0.8
+    }
+  },
+  {
+    "id": "rusty_machete",
+    "name": "Rusty Machete",
+    "category": "weapon",
+    "rarity": "common",
+    "value": 24,
+    "weight": 1.1,
+    "description": "A sharpened lawn-mower blade with a garden-hose grip. Tetanus included at no extra charge.",
+    "stats": {
+      "damage": 15,
+      "attackSpeed": 1.3
+    }
+  },
+  {
+    "id": "cauterizing_torch_lance",
+    "name": "Cauterizing Torch Lance",
+    "category": "weapon",
+    "rarity": "uncommon",
+    "value": 95,
+    "weight": 3.6,
+    "description": "A welding torch lashed to a spear shaft. Seals wounds while opening new ones.",
+    "stats": {
+      "damage": 26,
+      "attackSpeed": 1.2
+    }
+  },
+  {
+    "id": "tire_tread_vest",
+    "name": "Tire Tread Vest",
+    "category": "armor",
+    "rarity": "common",
+    "value": 20,
+    "weight": 4.5,
+    "description": "Cut treads strapped over a leather jacket. Smells like a burnout and stops a knife.",
+    "stats": {
+      "armor": 8
+    }
+  },
+  {
+    "id": "lead_lined_poncho",
+    "name": "Lead-Lined Poncho",
+    "category": "armor",
+    "rarity": "uncommon",
+    "value": 110,
+    "weight": 3.2,
+    "description": "A salvaged X-ray apron sewn into a ragged cloak. Heavy, warm, and mildly ominous.",
+    "stats": {
+      "armor": 15
+    }
+  },
+  {
+    "id": "stagnant_water_jug",
+    "name": "Stagnant Water Jug",
+    "category": "consumable",
+    "rarity": "common",
+    "value": 6,
+    "weight": 1.8,
+    "description": "Greenish water in a dented plastic jug. Hydrates you and glows faintly in the dark.",
+    "stats": {
+      "heal": 10,
+      "radiation": 12
+    }
+  },
+  {
+    "id": "canned_mystery_meat",
+    "name": "Canned Mystery Meat",
+    "category": "consumable",
+    "rarity": "common",
+    "value": 10,
+    "weight": 0.4,
+    "description": "An unlabeled tin from a collapsed grocery store. The meat is nutritious; the origin is not.",
+    "stats": {
+      "heal": 22,
+      "radiation": 4
+    }
+  },
+  {
+    "id": "pre_war_trauma_kit",
+    "name": "Pre-War Trauma Kit",
+    "category": "consumable",
+    "rarity": "rare",
+    "value": 220,
+    "weight": 1.2,
+    "description": "A sealed military medical pouch, still sterile. Bandages, stims, and one very expired painkiller.",
+    "stats": {
+      "heal": 65,
+      "radiation": -25
+    }
+  },
+  {
+    "id": "twisted_scrap_metal",
+    "name": "Twisted Scrap Metal",
+    "category": "material",
+    "rarity": "common",
+    "value": 5,
+    "weight": 6,
+    "description": "A warped heap of rebar and sheet metal. Worthless alone, vital at a workbench.",
+    "stats": {}
+  },
+  {
+    "id": "cracked_geiger_counter",
+    "name": "Cracked Geiger Counter",
+    "category": "junk",
+    "rarity": "uncommon",
+    "value": 35,
+    "weight": 0.8,
+    "description": "Glass cracked, needle stuck on three. Still clicks when you shake it, which is not reassuring.",
+    "stats": {}
+  }
+]

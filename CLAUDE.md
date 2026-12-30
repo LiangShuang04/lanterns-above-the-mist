@@ -9,9 +9,10 @@
 Run from the repo with:
 
 ```sh
-opencode run --dir ~/dev/rpg --model soclaas/deepseek-v4.1-flash "<task + JSON schema + names already used>"
+opencode run --dir ~/dev/rpg --model soclaas/deepseek-v4.1-flash "<task + JSON schema + names already used>" < /dev/null
 ```
 
+- Always redirect stdin from `/dev/null`: from a non-interactive shell `opencode run` otherwise waits on stdin forever and never calls the model.
 - Use `soclaas/nemotron3.5:30b` instead for bulk data (large lists, many variants).
 - Every prompt includes: the task, the exact JSON schema expected, and the list of names already used (so it doesn't duplicate).
 - Output is **text only** (`opencode.json` denies edit and bash). Claude extracts the JSON, validates it against the schema (and checks for duplicate names / out-of-range values) **before** saving it to the repo.
