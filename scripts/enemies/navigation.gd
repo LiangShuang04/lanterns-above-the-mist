@@ -58,3 +58,30 @@ func route(start: Vector3, finish: Vector3) -> PackedVector3Array:
 	if not ready_for_paths:
 		return PackedVector3Array()
 	return NavigationServer3D.map_get_path(get_navigation_map(), start, finish, true)
+
+# Shared per-physics-frame budgets bound background bursts. Attack impact rays
+# bypass these queues: a wall or dodge must still be checked at the actual blow.
+var budget_frame := -1
+var path_queries := 0
+var sight_queries := 0
+
+func refresh_budgets() -> void:
+	var frame := Engine.get_physics_frames()
+	if frame != budget_frame:
+		budget_frame = frame
+		path_queries = 0
+		sight_queries = 0
+
+func allow_path_query() -> bool:
+	refresh_budgets()
+	if path_queries >= 2:
+		return false
+	path_queries += 1
+	return true
+
+func allow_sight_query() -> bool:
+	refresh_budgets()
+	if sight_queries >= 3:
+		return false
+	sight_queries += 1
+	return true

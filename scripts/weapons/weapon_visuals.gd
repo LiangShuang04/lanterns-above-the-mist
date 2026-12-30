@@ -227,7 +227,9 @@ func _physics_process(delta: float) -> void:
 func _hit_landed(target: Node, point: Vector3, kind: String) -> void:
 	var faction := str(target.get("faction")) if is_instance_valid(target) else ""
 	impacts.burst(point, str(design.get("impact", "dust")), faction)
-	if kind == "heavy":
+	# kind is the authored hit sound; the attack weight comes from the combat node.
+	var attack_kind := str(combat.get("active_kind")) if combat else ""
+	if attack_kind == "heavy":
 		kick_left = 0.12 # One bounded, non-oscillating impulse; never accumulated.
 
 func _process(delta: float) -> void:
