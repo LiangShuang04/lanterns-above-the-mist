@@ -29,8 +29,8 @@ float hash21(vec2 p) {
 }
 
 void vertex() {
-	v_v = POSITION.y / height + 0.5;   // 0 at the foot, 1 at the top
-	v_pos = POSITION;
+	v_v = VERTEX.y / height + 0.5;   // 0 at the foot, 1 at the top
+	v_pos = VERTEX;
 }
 
 void fragment() {
