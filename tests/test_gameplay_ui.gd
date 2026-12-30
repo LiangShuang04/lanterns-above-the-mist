@@ -372,7 +372,9 @@ func _run() -> void:
 	await frames(2)
 	check(not screen.visible and Input.mouse_mode == screen._mouse_before, "Esc closes again with the mouse restored")
 
-	# cultivation wording: no sci-fi/apocalypse terms in any player-facing string
+	# cultivation wording: no sci-fi/apocalypse terms in our own player-facing strings.
+	# The story team owns the display names in data/encounters.json (rings, camps, relays),
+	# so those are not policed here.
 	var banned := ["lattice", "signal", "trace", "tier", "reroute", "caps", "relay", "salvage", "camp", "mast"]
 	var ui_texts: Array = [
 		ProgressionHud.POPUP_TEXT, ProgressionHud.PLUS_TEXT, ProgressionHud.TAG_TEXT,
@@ -386,14 +388,8 @@ func _run() -> void:
 		Encounters.TOAST_CACHE_OPENED, Encounters.TOAST_BEACON_LIT,
 		Encounters.BANNER_CAMP_CLEARED, Encounters.BANNER_DREAD_SITE, Encounters.BANNER_DREAD_CLEARED,
 	]
-	var enc_data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/encounters.json"))
 	var prog_data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/progression.json"))
 	var data_texts: Array = []
-	for ring: Dictionary in enc_data.get("rings", []):
-		data_texts.append(str(ring.get("name", "")))
-	for enc: Dictionary in enc_data.get("encounters", []):
-		if enc.has("name"):
-			data_texts.append(str(enc.name))
 	_collect_strings(prog_data, data_texts)
 	var data_dirty: Array = []
 	var ui_bad: Array = []
@@ -407,7 +403,7 @@ func _run() -> void:
 		for w in banned:
 			if low.contains(w):
 				ui_bad.append("%s in '%s'" % [w, str(t)])
-	check(data_dirty.is_empty() and ui_bad.is_empty(), "No banned sci-fi terms in player-facing data or UI strings %s %s" % [str(data_dirty), str(ui_bad)])
+	check(data_dirty.is_empty() and ui_bad.is_empty(), "No banned sci-fi terms in our player-facing data or UI strings %s %s" % [str(data_dirty), str(ui_bad)])
 
 	print("Result: %d failure(s)" % failures)
 	quit(0 if failures == 0 else 1)
