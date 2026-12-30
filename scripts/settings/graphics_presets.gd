@@ -24,6 +24,13 @@ const PRESETS := {
 	"high": {"render_scale": 1.0, "fsr": "off", "vsync": true, "fullscreen": false, "fps_cap": 0, "shadows": "high", "ssao": true, "ssil": true, "sdfgi": false, "volumetric_fog": true, "taa": false, "sky_detail": "high", "view_distance": 1.0},
 	"ultra": {"render_scale": 1.0, "fsr": "off", "vsync": true, "fullscreen": false, "fps_cap": 0, "shadows": "ultra", "ssao": true, "ssil": true, "sdfgi": true, "volumetric_fog": true, "taa": true, "sky_detail": "ultra", "view_distance": 1.3},
 }
+const VOLUMETRIC_FOG_PROPS := [
+	"volumetric_fog_enabled", "volumetric_fog_albedo", "volumetric_fog_anisotropy",
+	"volumetric_fog_ambient_inject", "volumetric_fog_density", "volumetric_fog_detail_spread",
+	"volumetric_fog_emission", "volumetric_fog_emission_energy", "volumetric_fog_gi_inject",
+	"volumetric_fog_length", "volumetric_fog_sky_affect",
+	"volumetric_fog_temporal_reprojection_amount", "volumetric_fog_temporal_reprojection_enabled",
+]
 const SHADOW_ATLAS := {"low": 1024, "medium": 2048, "high": 4096, "ultra": 8192}
 const SKY_RADIANCE := {"low": Sky.RADIANCE_SIZE_64, "medium": Sky.RADIANCE_SIZE_128, "high": Sky.RADIANCE_SIZE_256, "ultra": Sky.RADIANCE_SIZE_512}
 
@@ -145,9 +152,27 @@ static func _apply_environment(env: Environment, opts: Dictionary) -> void:
 	env.ssao_enabled = bool(opts.ssao)
 	env.ssil_enabled = bool(opts.ssil)
 	env.sdfgi_enabled = bool(opts.sdfgi)
-	env.volumetric_fog_enabled = bool(opts.volumetric_fog)
+	_apply_volumetric_fog(env, bool(opts.volumetric_fog))
 	if env.sky != null:
 		env.sky.radiance_size = int(SKY_RADIANCE[str(opts.sky_detail)])
+
+## Presets never invent fog: true means "keep what the world environment authored" (its
+## original enabled flag, density and the rest), false forces it off. The authored values
+## are remembered the first time an environment is touched, so turning the option back on
+## restores them.
+static func _apply_volumetric_fog(env: Environment, enabled: bool) -> void:
+	if not env.has_meta("graphics_presets_fog_original"):
+		var stored := {}
+		for p in VOLUMETRIC_FOG_PROPS:
+			if p in env:
+				stored[p] = env.get(p)
+		env.set_meta("graphics_presets_fog_original", stored)
+	var orig: Dictionary = env.get_meta("graphics_presets_fog_original")
+	if enabled:
+		for p in orig:
+			env.set(p, orig[p])
+	elif "volumetric_fog_enabled" in env:
+		env.set("volumetric_fog_enabled", false)
 
 static func _apply_view_distance(t: SceneTree, opts: Dictionary) -> void:
 	var mult := float(opts.view_distance)
