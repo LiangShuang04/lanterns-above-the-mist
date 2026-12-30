@@ -151,7 +151,7 @@ static func pick(key: String, fallback := "") -> String:
 static func level_name(id := "wasteland") -> String:
 	lines("_")
 	var names = _text.get("level_names", {})
-	return str(names.get(id, "The Wasteland")) if names is Dictionary else "The Wasteland"
+	return str(names.get(id, "The Mistsea Terraces")) if names is Dictionary else "The Mistsea Terraces"
 
 ## The game's title from data/ui_text.json (key "game_title"), or the fallback when missing.
 static func game_title() -> String:
