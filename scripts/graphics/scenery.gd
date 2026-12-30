@@ -12,6 +12,7 @@ extends Node3D
 
 const SEED := 7100
 const ROCK_TEX := "res://assets/polyhaven/textures/rocky_terrain_02/rocky_terrain_02_diff_1k.jpg"
+const PEAK_ROCK_TEX := "res://assets/polyhaven/textures/rock_face_03/rock_face_03_diff_1k.jpg"
 const MOSS_TEX := "res://assets/polyhaven/textures/dry_ground_rocks/dry_ground_rocks_diff_1k.jpg"
 const SPRING_RADIUS := 2.4
 const PLAY_LIMIT := 55.0
@@ -127,6 +128,11 @@ static func _stone_texture() -> Texture2D:
 	if ResourceLoader.exists(ROCK_TEX):
 		return load(ROCK_TEX)
 	return _fallback_texture(31)
+
+static func _peak_stone_texture() -> Texture2D:
+	if ResourceLoader.exists(PEAK_ROCK_TEX):
+		return load(PEAK_ROCK_TEX)
+	return _stone_texture()
 
 static func _moss_texture() -> Texture2D:
 	if ResourceLoader.exists(MOSS_TEX):
@@ -1085,45 +1091,203 @@ static func _karst_tri(st: SurfaceTool, a: Array, b: Array, c: Array, rgb: Color
 	for q in [a, b, c]:
 		_karst_vert(st, q[0], q[1], q[2], rgb)
 
-## One fluted karst tower: near-vertical cliffs with vertical flutes, ledge bands, a wide
-## foot and a rounded/broken crown. Vertex tuples are [position, vegetation, normal].
-static func _add_karst(st: SurfaceTool, noise: FastNoiseLite, cx: float, cz: float, base_radius: float, height: float, sides: int, segs: int, tint: Color, phase: float, lean_x: float, lean_z: float) -> void:
-	var flutes := 6.0 + fmod(absf(phase * 7.0), 5.0)
+## One karst tower: near-vertical cliffs carved by deep vertical fluting and sharp cracks,
+## horizontal erosion shelves, non-circular sections and strongly irregular silhouettes.
+## kind: 0 flat/table top, 1 broken jagged top, 2 shoulder bench, 3 overhang + undercut,
+## 4 slender spire, 5 twin summit. Vertex tuples are [position, vegetation hint]; normals are
+## computed from the grid and oriented outward. Tree spots [position, scale] are collected
+## for the pine clumps on crowns and ledges.
+static func _add_karst(st: SurfaceTool, noise: FastNoiseLite, cx: float, cz: float, base_radius: float, height: float, sides: int, segs: int, tint: Color, phase: float, lean_x: float, lean_z: float, kind: int, tree_spots: Array) -> void:
 	var rgb := Color(tint.r, tint.g, tint.b * 0.97)
-	var prev := []
-	for j in segs:
+	var flutes := int(4.0 + fmod(absf(phase * 1.37), 4.0))
+	var crown_amt := 0.25
+	var crown_start := 0.82
+	var shoulder_bulge := 0.0
+	var shoulder_t := 0.48
+	var overhang_bulge := 0.0
+	var undercut := 0.0
+	var top_var := 0.05
+	var twin_a := phase * 1.7
+	match kind:
+		0:
+			crown_amt = 0.20
+			crown_start = 0.86
+			top_var = 0.04
+		1:
+			crown_amt = 0.34
+			crown_start = 0.74
+			top_var = 0.15
+		2:
+			crown_amt = 0.32
+			crown_start = 0.84
+			shoulder_bulge = 0.22
+			shoulder_t = 0.48
+			top_var = 0.06
+		3:
+			crown_amt = 0.26
+			crown_start = 0.88
+			overhang_bulge = 0.30
+			undercut = 0.18
+			top_var = 0.06
+		4:
+			crown_amt = 0.66
+			crown_start = 0.56
+			top_var = 0.05
+		5:
+			crown_amt = 0.14
+			crown_start = 0.90
+			top_var = 0.0
+	var cols := sides
+	var grid := []
+	for j in segs + 1:
 		var t := float(j) / float(segs)
-		var y := -8.0 + (height + 8.0) * t
-		var foot := 0.74 + 0.26 * exp(-t * 5.0)
-		var crown := 1.0 - pow(smoothstep(0.70, 1.0, t), 1.55)
-		var base_prof := foot * crown * (1.0 - 0.10 * t)
 		var row := []
-		for i in sides + 1:
-			var a := TAU * float(i % sides) / float(sides)
-			var n := noise.get_noise_3d(cos(a) * 1.4 + phase, y * 0.055 + phase * 2.0, sin(a) * 1.4) * 0.5 + 0.5
-			var flute := 1.0 + 0.19 * sin(a * flutes + phase + 0.6 * sin(a * 2.0 + y * 0.06)) + 0.10 * sin(a * (flutes * 2.0) + y * 0.09 + phase)
-			var ledge_n := noise.get_noise_2d(phase * 3.0 + y * 0.11, a * 0.6 + phase)
-			var ledge := 0.13 * smoothstep(0.3, 0.72, ledge_n)
-			var r := base_radius * base_prof * (flute + ledge) * (0.86 + 0.28 * n)
-			var pp := Vector3(cx + cos(a) * r + lean_x * t * t, y, cz + sin(a) * r + lean_z * t * t)
-			# ragged ledge steps in height (only in the upper two thirds)
-			pp.y += 1.5 * smoothstep(0.4, 0.8, noise.get_noise_2d(cos(a) * 2.0 + phase, y * 0.2)) * t * (1.0 - t) * 2.0
-			var band := noise.get_noise_2d(cos(a) * 1.1 + phase * 2.0, y * 0.16 + phase)
-			var veg := clampf(smoothstep(0.84, 0.97, t) + 0.9 * smoothstep(0.16, 0.46, band) * smoothstep(0.15, 0.5, t) + 0.3 * smoothstep(0.3, 0.6, n), 0.0, 1.0)
-			var rad := Vector3(pp.x - cx, 0.0, pp.z - cz)
-			if rad.length() < 0.01:
-				rad = Vector3(cos(a), 0.0, sin(a))
-			var nrm := (rad.normalized() + Vector3.UP * (0.2 + 0.5 * t)).normalized()
-			row.append([pp, veg, nrm])
-		if j > 0:
-			for i in sides:
-				_karst_quad(st, prev[i], prev[i + 1], row[i + 1], row[i], rgb)
-		prev = row
-	# rounded / broken crown with a slightly offset top
-	var top_off := Vector3(cx + lean_x + 0.35 * base_radius * noise.get_noise_2d(phase, 3.0), height - 0.4, cz + lean_z + 0.35 * base_radius * noise.get_noise_2d(phase, 9.0))
-	var top := [top_off, 1.0, (Vector3.UP + Vector3(tint.r - 1.0, 0.0, tint.g - 1.0)).normalized()]
-	for i in sides:
-		_karst_tri(st, prev[i], prev[i + 1], top, rgb)
+		for i in cols:
+			var a := TAU * float(i) / float(cols)
+			var col_top := 1.0
+			if kind == 5:
+				var da1 := wrapf(a - twin_a, -PI, PI)
+				var da2 := wrapf(a - twin_a - PI, -PI, PI)
+				var lobe := maxf(exp(-pow(da1 / 0.62, 2.0)), exp(-pow(da2 / 0.62, 2.0)))
+				col_top = 0.72 + 0.28 * lobe
+			elif kind == 1:
+				col_top = 1.0 - top_var * (0.5 + 0.5 * noise.get_noise_2d(cos(a) * 2.3 + phase, sin(a) * 2.3 + phase * 0.71))
+			elif kind == 0:
+				col_top = 1.0 - top_var * (0.5 + 0.5 * sin(a + phase)) - 0.02 * (0.5 + 0.5 * noise.get_noise_1d(a * 2.0 + phase))
+			else:
+				col_top = 1.0 - top_var * (0.5 + 0.5 * noise.get_noise_1d(a * 1.3 + phase))
+			var y := -8.0 + (height * col_top + 8.0) * t
+			var foot := 1.0 + 0.18 * exp(-t * 7.0)
+			var crown := 1.0 - crown_amt * pow(smoothstep(crown_start, 1.0, t), 1.5)
+			var prof := foot * crown * (1.0 - 0.10 * t)
+			prof += shoulder_bulge * exp(-pow((t - shoulder_t) / 0.075, 2.0))
+			prof += overhang_bulge * exp(-pow((t - 0.72) / 0.13, 2.0)) * (1.0 - smoothstep(0.86, 0.98, t))
+			prof -= undercut * smoothstep(0.08, 0.45, t) * (1.0 - smoothstep(0.50, 0.78, t))
+			prof = maxf(prof, 0.18)
+			# deep vertical fluting (two harmonics), wandering cracks and a non-circular section
+			var wobble := 0.40 * sin(a * 2.0 + y * 0.04 + phase) + 0.22 * sin(a * 3.0 - y * 0.03 + phase * 2.0)
+			var g1 := 0.5 + 0.5 * sin(a * flutes + wobble + phase)
+			var g2 := 0.5 + 0.5 * sin(a * (flutes * 2 + 1) + wobble * 1.6 + phase * 1.7 + y * 0.021)
+			var slit := pow(maxf(0.0, sin(a * (flutes + 2) + phase * 1.9 + y * 0.033 + wobble * 0.5)), 14.0)
+			var flute_factor := 1.0 - 0.26 * pow(1.0 - g1, 2.0) - 0.07 * pow(1.0 - g2, 2.0) - 0.10 * slit
+			var n := noise.get_noise_3d(cos(a) * 1.5 + phase, y * 0.05 + phase * 2.0, sin(a) * 1.5) * 0.5 + 0.5
+			var lobe_a := 1.0 + 0.11 * sin(a * 2.0 + phase * 0.6) + 0.07 * sin(a * 3.0 + phase * 1.3)
+			var shelf := smoothstep(0.34, 0.60, noise.get_noise_2d(phase * 5.0 + a * 0.22, y * 0.13))
+			var r := base_radius * prof * lobe_a * flute_factor * (0.88 + 0.24 * n) * (1.0 - 0.09 * shelf)
+			var yy := y + 0.7 * noise.get_noise_2d(cos(a) * 2.4 + phase, y * 0.16) * (0.15 + t * 0.85)
+			var lead := t * t
+			var p := Vector3(cx + cos(a) * r + lean_x * lead, yy, cz + sin(a) * r + lean_z * lead)
+			var veg := clampf(smoothstep(0.88, 0.99, t) * 0.90 + 0.28 * shelf * smoothstep(0.35, 0.65, t), 0.0, 0.90)
+			row.append([p, veg])
+		grid.append(row)
+	# normals from the grid, oriented outward (and upward on ledges)
+	var nrm_grid := []
+	for j in segs + 1:
+		var nrow := []
+		for i in cols:
+			var im := (i - 1 + cols) % cols
+			var ip := (i + 1) % cols
+			var p_a: Vector3 = grid[j][ip][0] - grid[j][im][0]
+			var p_t: Vector3
+			if j == 0:
+				p_t = grid[1][i][0] - grid[0][i][0]
+			elif j == segs:
+				p_t = grid[segs][i][0] - grid[segs - 1][i][0]
+			else:
+				p_t = grid[j + 1][i][0] - grid[j - 1][i][0]
+			var nr := p_t.cross(p_a)
+			var pv: Vector3 = grid[j][i][0]
+			var rad := Vector3(pv.x - cx, 0.0, pv.z - cz)
+			if nr.length() < 0.000001:
+				nr = rad if rad.length() > 0.01 else Vector3.UP
+			elif nr.dot(rad) < 0.0:
+				nr = -nr
+			nrow.append(nr.normalized())
+		nrm_grid.append(nrow)
+	# sides
+	for j in segs:
+		for i in cols:
+			var i1 := (i + 1) % cols
+			var a: Array = grid[j][i]
+			var b: Array = grid[j][i1]
+			var c: Array = grid[j + 1][i1]
+			var d: Array = grid[j + 1][i]
+			var na: Vector3 = nrm_grid[j][i]
+			var nb: Vector3 = nrm_grid[j][i1]
+			var nc: Vector3 = nrm_grid[j + 1][i1]
+			var nd: Vector3 = nrm_grid[j + 1][i]
+			_karst_vert(st, a[0], a[1], na, rgb)
+			_karst_vert(st, b[0], b[1], nb, rgb)
+			_karst_vert(st, c[0], c[1], nc, rgb)
+			_karst_vert(st, a[0], a[1], na, rgb)
+			_karst_vert(st, c[0], c[1], nc, rgb)
+			_karst_vert(st, d[0], d[1], nd, rgb)
+	# flat / broken / twin crown: crisp rim, inner ring, center point
+	var top_row: Array = grid[segs]
+	var mean_top := 0.0
+	for i in cols:
+		mean_top += (top_row[i][0] as Vector3).y
+	mean_top /= float(cols)
+	var cap_frac := 0.58
+	if kind == 4:
+		cap_frac = 0.34
+	elif kind == 5:
+		cap_frac = 0.50
+	var center := Vector3(cx + lean_x, mean_top - 0.03 * height, cz + lean_z)
+	var cap_rgb := Color(rgb.r * 1.04, rgb.g * 1.03, rgb.b)
+	var inner := []
+	for i in cols:
+		var tp: Vector3 = top_row[i][0]
+		var rad := Vector3(tp.x - cx, 0.0, tp.z - cz)
+		var in_p := Vector3(center.x + rad.x * cap_frac, lerpf(center.y, tp.y, 0.62) - 0.02 * height, center.z + rad.z * cap_frac)
+		inner.append(in_p)
+	for i in cols:
+		var i1 := (i + 1) % cols
+		var tp0: Vector3 = top_row[i][0]
+		var tp1: Vector3 = top_row[i1][0]
+		var in0: Vector3 = inner[i]
+		var in1: Vector3 = inner[i1]
+		var n0 := (Vector3(tp0.x - cx, 0.0, tp0.z - cz).normalized() * 0.45 + Vector3.UP).normalized()
+		var n1 := (Vector3(tp1.x - cx, 0.0, tp1.z - cz).normalized() * 0.45 + Vector3.UP).normalized()
+		var ni0 := (Vector3(in0.x - cx, 0.0, in0.z - cz).normalized() * 0.2 + Vector3.UP).normalized()
+		var ni1 := (Vector3(in1.x - cx, 0.0, in1.z - cz).normalized() * 0.2 + Vector3.UP).normalized()
+		_karst_vert(st, tp0, 0.85, n0, cap_rgb)
+		_karst_vert(st, tp1, 0.85, n1, cap_rgb)
+		_karst_vert(st, in1, 0.85, ni1, cap_rgb)
+		_karst_vert(st, tp0, 0.85, n0, cap_rgb)
+		_karst_vert(st, in1, 0.85, ni1, cap_rgb)
+		_karst_vert(st, in0, 0.85, ni0, cap_rgb)
+		_karst_vert(st, in0, 0.85, ni0, cap_rgb)
+		_karst_vert(st, in1, 0.85, ni1, cap_rgb)
+		_karst_vert(st, center, 0.85, Vector3.UP, cap_rgb)
+	# tree spots on the crown (and on the shoulder bench)
+	var n_trees := 1
+	match kind:
+		0, 1:
+			n_trees = 1 + int(absf(phase * 3.1)) % 2
+		2:
+			n_trees = 2
+		3:
+			n_trees = 1 if absf(sin(phase * 2.1)) > 0.55 else 0
+		4:
+			n_trees = 1 if absf(sin(phase * 1.7)) > 0.65 else 0
+		5:
+			n_trees = 2
+	for k in n_trees:
+		var rim_idx := int(floor(fposmod(phase * 2.3 + float(k) * 2.1, TAU) / TAU * float(cols))) % cols
+		var tp: Vector3 = top_row[rim_idx][0]
+		var in_pt: Vector3 = inner[rim_idx]
+		var f := 0.12 + 0.55 * absf(sin(phase * 0.9 + float(k) * 2.7 + 0.4))
+		var base := in_pt.lerp(tp, f).lerp(center, 0.15)
+		base.y -= 0.25
+		var sc := 0.75 + 0.55 * absf(sin(phase * 1.3 + float(k) * 1.7))
+		tree_spots.append([base, sc])
+	if kind == 2:
+		var ji := clampi(int(round(shoulder_t * float(segs))), 1, segs - 1)
+		var si := int(floor(fposmod(phase * 1.9, TAU) / TAU * float(cols))) % cols
+		var sp: Vector3 = grid[ji][si][0]
+		var out := Vector3(sp.x - cx, 0.0, sp.z - cz).normalized()
+		tree_spots.append([sp + out * base_radius * 0.05 + Vector3(0.0, -0.2, 0.0), 0.72 + 0.22 * absf(sin(phase * 1.3))])
 
 ## Tiny conifer for floating mountain tops: trunk + three ragged foliage cones.
 static func _add_tree(st: SurfaceTool, x: float, y: float, z: float, height: float, rng: RandomNumberGenerator) -> void:
@@ -1169,8 +1333,59 @@ static func _cone(st: SurfaceTool, x: float, base_y: float, z: float, radius: fl
 			st.set_uv2(Vector2(0.0, 0.0))
 			st.add_vertex(q[0])
 
-## Floating mountain: a mossy green plateau with tiny conifers on top, a rocky rim cliff and
-## a ragged inverted-cone rock root underneath.
+## Small ragged pine-like tree (trunk + four ragged cone tiers, ~70 triangles) for the pine
+## clumps batched into a MultiMesh on the karst crowns and ledges.
+static func _pine_mesh(seed_value: int) -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var trunk_col := Color(0.26, 0.21, 0.14)
+	var green := Color(0.13, 0.26, 0.11)
+	var base_h := 3.0
+	for i in 4:
+		var a0 := TAU * float(i) / 4.0
+		var a1 := TAU * float(i + 1) / 4.0
+		var r0 := 0.11
+		var r1 := 0.065
+		var h := 0.95
+		var p0 := Vector3(cos(a0) * r0, 0.0, sin(a0) * r0)
+		var p1 := Vector3(cos(a1) * r0, 0.0, sin(a1) * r0)
+		var p2 := Vector3(cos(a0) * r1, h, sin(a0) * r1)
+		var p3 := Vector3(cos(a1) * r1, h, sin(a1) * r1)
+		for q in [p0, p2, p3, p0, p3, p1]:
+			st.set_color(trunk_col)
+			st.set_uv(Vector2(0.5, 0.5))
+			st.set_uv2(Vector2(0.0, 0.0))
+			st.add_vertex(q)
+	for tier in 4:
+		var tt := float(tier) / 3.0
+		var by := 0.65 + base_h * 0.60 * tt
+		var ch := base_h * (0.34 - 0.09 * tt)
+		var cr := base_h * (0.30 - 0.12 * tt) * rng.randf_range(0.88, 1.1)
+		var sides := 6
+		var apex := Vector3(rng.randf_range(-0.07, 0.07), by + ch, rng.randf_range(-0.07, 0.07))
+		for i in sides:
+			var a0 := TAU * float(i) / float(sides)
+			var a1 := TAU * float(i + 1) / float(sides)
+			var rad0 := cr * rng.randf_range(0.85, 1.12)
+			var rad1 := cr * rng.randf_range(0.85, 1.12)
+			var yy := by + rng.randf_range(-0.09, 0.09)
+			var p0 := Vector3(cos(a0) * rad0, yy, sin(a0) * rad0)
+			var p1 := Vector3(cos(a1) * rad1, yy, sin(a1) * rad1)
+			var tone := rng.randf_range(0.85, 1.12)
+			var col := Color(green.r * tone, green.g * tone, green.b * tone)
+			for q in [p0, apex, p1]:
+				st.set_color(col)
+				st.set_uv(Vector2(0.5, 0.5))
+				st.set_uv2(Vector2(0.0, 0.0))
+				st.add_vertex(q)
+	st.index()
+	st.generate_normals()
+	return st.commit()
+
+## Floating mountain: a rocky plateau with dark green patches and tiny conifers on top, a
+## fluted rim cliff and a ragged inverted-cone rock root underneath.
 static func _add_floating_mountain(st: SurfaceTool, noise: FastNoiseLite, rng: RandomNumberGenerator, plateau_r: float, rise: float, under: float, tint: Color, phase: float) -> void:
 	var sides := 14
 	var rim := []
@@ -1179,7 +1394,7 @@ static func _add_floating_mountain(st: SurfaceTool, noise: FastNoiseLite, rng: R
 		var n := noise.get_noise_2d(cos(a) * 1.7 + phase, sin(a) * 1.7 + phase * 0.6) * 0.5 + 0.5
 		var rr := plateau_r * (0.78 + 0.42 * n)
 		var yy := 0.3 * noise.get_noise_2d(cos(a) * 3.0 + phase, sin(a) * 3.0) - 0.1
-		rim.append([Vector3(cos(a) * rr, yy, sin(a) * rr), 1.0, Vector3.UP])
+		rim.append([Vector3(cos(a) * rr, yy, sin(a) * rr), 0.55, Vector3.UP])
 	var top_rgb := Color(tint.r * 0.92, tint.g, tint.b * 0.88)
 	# plateau top (green)
 	var top_rings := 4
@@ -1189,7 +1404,7 @@ static func _add_floating_mountain(st: SurfaceTool, noise: FastNoiseLite, rng: R
 		var row := []
 		if j == top_rings - 1:
 			var c := Vector3(0.0, rise + 0.25 * noise.get_noise_2d(phase, phase), 0.0)
-			row.append([c, 1.0, Vector3.UP])
+			row.append([c, 0.60, Vector3.UP])
 			for i in sides:
 				_karst_tri(st, prev[i], prev[i + 1], row[0], top_rgb)
 		else:
@@ -1197,7 +1412,7 @@ static func _add_floating_mountain(st: SurfaceTool, noise: FastNoiseLite, rng: R
 				var a := TAU * float(i % sides) / float(sides)
 				var base: Vector3 = prev[i][0]
 				var c := Vector3(base.x * f, base.y * f + rise * (1.0 - f * f) + 0.4 * noise.get_noise_2d(base.x * 0.3 + phase, base.z * 0.3) * (1.0 - f), base.z * f)
-				row.append([c, 1.0, Vector3.UP])
+				row.append([c, 0.60, Vector3.UP])
 			for i in sides:
 				_karst_quad(st, prev[i], prev[i + 1], row[i + 1], row[i], top_rgb)
 		prev = row
@@ -1255,33 +1470,38 @@ static func _add_floating_mountain(st: SurfaceTool, noise: FastNoiseLite, rng: R
 		var ty := rise * (1.0 - pow(rr / maxf(plateau_r, 0.1), 2.0)) + 0.35
 		_add_tree(st, tx, ty, tz, rng.randf_range(2.4, 4.2), rng)
 
-static func _peak_material() -> ShaderMaterial:
+static func _peak_material(haze := 0.0) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/karst_stone.gdshader")
-	m.set_shader_parameter("stone_tex", _stone_texture())
+	m.set_shader_parameter("stone_tex", _peak_stone_texture())
 	m.set_shader_parameter("moss_tex", _moss_texture())
-	m.set_shader_parameter("stone_scale", 0.035)
-	m.set_shader_parameter("moss_scale", 0.11)
-	m.set_shader_parameter("moss_amount", 0.9)
+	m.set_shader_parameter("stone_scale", 0.045)
+	m.set_shader_parameter("moss_scale", 0.12)
+	m.set_shader_parameter("veg_coverage", 0.36)
+	m.set_shader_parameter("haze", haze)
+	m.set_shader_parameter("haze_color", Vector3(0.56, 0.66, 0.80))
 	return m
 
 func _build_peaks() -> void:
-	var mat := _peak_material()
 	var holder := Node3D.new()
 	holder.name = "Peaks"
 	add_child(holder)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = SEED + 6
+	# Wider height and width ranges than before; smin/smax are the tower radius / height ratio
+	# (slender spires up to broad massifs). haze grows with distance for aerial perspective.
 	var rings := [
-		{"name": "KarstNear", "count": 11, "rmin": 126.0, "rmax": 158.0, "hmin": 28.0, "hmax": 48.0, "bmin": 9.0, "bmax": 15.0, "sides": 12, "segs": 12, "sats": [1, 2], "sky_gap": true},
-		{"name": "KarstMid", "count": 10, "rmin": 190.0, "rmax": 284.0, "hmin": 54.0, "hmax": 94.0, "bmin": 18.0, "bmax": 30.0, "sides": 12, "segs": 11, "sats": [1, 2], "sky_gap": true},
-		{"name": "KarstFar", "count": 10, "rmin": 336.0, "rmax": 476.0, "hmin": 92.0, "hmax": 168.0, "bmin": 30.0, "bmax": 54.0, "sides": 12, "segs": 10, "sats": [0, 2], "sky_gap": false},
-		{"name": "KarstHorizon", "count": 9, "rmin": 540.0, "rmax": 720.0, "hmin": 120.0, "hmax": 225.0, "bmin": 46.0, "bmax": 78.0, "sides": 10, "segs": 9, "sats": [0, 1], "sky_gap": false},
+		{"name": "KarstNear", "count": 11, "rmin": 122.0, "rmax": 164.0, "hmin": 20.0, "hmax": 58.0, "smin": 0.16, "smax": 0.46, "sides": 20, "segs": 10, "sats": [1, 2], "sky_gap": true, "haze": 0.08},
+		{"name": "KarstMid", "count": 10, "rmin": 186.0, "rmax": 290.0, "hmin": 42.0, "hmax": 108.0, "smin": 0.14, "smax": 0.44, "sides": 18, "segs": 9, "sats": [1, 2], "sky_gap": true, "haze": 0.24},
+		{"name": "KarstFar", "count": 10, "rmin": 330.0, "rmax": 480.0, "hmin": 70.0, "hmax": 180.0, "smin": 0.13, "smax": 0.40, "sides": 16, "segs": 8, "sats": [0, 2], "sky_gap": false, "haze": 0.42},
+		{"name": "KarstHorizon", "count": 9, "rmin": 540.0, "rmax": 730.0, "hmin": 100.0, "hmax": 250.0, "smin": 0.12, "smax": 0.36, "sides": 14, "segs": 7, "sats": [0, 1], "sky_gap": false, "haze": 0.60},
 	]
 	# azimuth of the start view's forward direction (camera yaw 0 looks down -Z)
 	var forward := -PI * 0.5
+	var pine_spots := []
 	for ri in rings.size():
 		var spec: Dictionary = rings[ri]
+		var ring_mat := _peak_material(float(spec["haze"]))
 		var noise := FastNoiseLite.new()
 		noise.seed = SEED + 70 + ri
 		noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
@@ -1290,41 +1510,114 @@ func _build_peaks() -> void:
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		var count: int = spec["count"]
-		var offset := rng.randf() * TAU
-		for i in count:
-			var a := offset + TAU * float(i) / float(count) + rng.randf_range(-0.12, 0.12)
+		# clusters of 1-3 towers with real gaps between them; the opening view keeps a sky gap
+		var az_list: Array[float] = []
+		while az_list.size() < count:
+			var left := count - az_list.size()
+			var group := mini(left, rng.randi_range(1, 3))
+			var base_a := rng.randf() * TAU
 			if bool(spec["sky_gap"]):
-				var da := wrapf(a - forward, -PI, PI)
-				if absf(da) < 0.45:
-					a = forward + (0.45 if da >= 0.0 else -0.45)
-			var radius := rng.randf_range(spec["rmin"], spec["rmax"])
-			var h := rng.randf_range(spec["hmin"], spec["hmax"])
-			var br := rng.randf_range(spec["bmin"], spec["bmax"])
+				base_a = forward + 0.38 + fposmod(base_a, TAU - 0.76)
+			var spread := 0.035 + 0.045 * float(group - 1)
+			for k in group:
+				var a := base_a + rng.randf_range(-spread, spread)
+				if bool(spec["sky_gap"]):
+					var da := wrapf(a - forward, -PI, PI)
+					if absf(da) < 0.34:
+						a = forward + (0.34 if da >= 0.0 else -0.34)
+				az_list.append(a)
+		var kinds_used := {}
+		for ti in az_list.size():
+			var a: float = az_list[ti]
+			var radius := rng.randf_range(float(spec["rmin"]), float(spec["rmax"]))
+			var h := lerpf(float(spec["hmin"]), float(spec["hmax"]), pow(rng.randf(), 1.25))
+			var br := clampf(h * rng.randf_range(float(spec["smin"]), float(spec["smax"])), 4.0, 60.0)
 			var x := cos(a) * radius
 			var z := sin(a) * radius
-			var tone := rng.randf_range(0.86, 1.02)
+			var tone := rng.randf_range(0.88, 1.02)
 			var col := Color(tone, tone * rng.randf_range(0.96, 1.03), tone * rng.randf_range(0.92, 1.0))
 			var phase := rng.randf() * 60.0
-			_add_karst(st, noise, x, z, br, h, int(spec["sides"]), int(spec["segs"]), col, phase, rng.randf_range(-br * 0.22, br * 0.22), rng.randf_range(-br * 0.22, br * 0.22))
+			var kind := rng.randi() % 6
+			if br / maxf(h, 1.0) < 0.20 and kind != 4:
+				kind = 4 if rng.randf() < 0.65 else kind
+			kinds_used[kind] = true
+			_add_karst(st, noise, x, z, br, h, int(spec["sides"]), int(spec["segs"]), col, phase, rng.randf_range(-br * 0.28, br * 0.28), rng.randf_range(-br * 0.28, br * 0.28), kind, pine_spots)
 			# satellite towers make clusters / massifs of varied width
 			var sats := rng.randi_range(int(spec["sats"][0]), int(spec["sats"][1]))
 			for k in sats:
 				var sa := rng.randf() * TAU
-				var sd := br * rng.randf_range(0.5, 0.95)
-				var sh := h * rng.randf_range(0.38, 0.76)
-				var sb := br * rng.randf_range(0.4, 0.68)
+				var sd := br * rng.randf_range(0.8, 1.45)
+				var sx := x + cos(sa) * sd
+				var sz := z + sin(sa) * sd
+				if bool(spec["sky_gap"]) and Vector2(sx, sz).length() > 1.0:
+					var s_az := atan2(sz, sx)
+					if absf(wrapf(s_az - forward, -PI, PI)) < 0.30:
+						continue
+				var sh := h * rng.randf_range(0.30, 0.82)
+				var sb := maxf(3.5, br * rng.randf_range(0.35, 0.68))
+				var skind := rng.randi() % 6
+				kinds_used[skind] = true
 				var st_tone := tone * rng.randf_range(0.9, 1.05)
-				_add_karst(st, noise, x + cos(sa) * sd, z + sin(sa) * sd, sb, sh, maxi(8, int(spec["sides"]) - 2), maxi(7, int(spec["segs"]) - 2), Color(st_tone, st_tone, st_tone * 0.96), phase + (k + 1) * 7.3, rng.randf_range(-sb * 0.2, sb * 0.2), rng.randf_range(-sb * 0.2, sb * 0.2))
+				_add_karst(st, noise, sx, sz, sb, sh, maxi(9, int(spec["sides"]) - 8), maxi(6, int(spec["segs"]) - 2), Color(st_tone, st_tone, st_tone * 0.96), phase + (k + 1) * 7.3, rng.randf_range(-sb * 0.24, sb * 0.24), rng.randf_range(-sb * 0.24, sb * 0.24), skind, pine_spots)
 		st.index()
 		var mi := MeshInstance3D.new()
 		mi.name = String(spec["name"])
 		mi.mesh = st.commit()
-		mi.material_override = mat
+		mi.material_override = ring_mat
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.set_meta("peak_kinds", kinds_used.keys())
 		holder.add_child(mi)
 
+	# pine clumps on the crowns and ledges, batched into one MultiMesh under Peaks
+	if not pine_spots.is_empty():
+		var pine_mesh := _pine_mesh(SEED + 91)
+		var pine_xf := []
+		for sp in pine_spots:
+			var base: Vector3 = sp[0]
+			if base.y < 8.0:
+				continue
+			var sc: float = sp[1]
+			var rngc := RandomNumberGenerator.new()
+			rngc.seed = int(absf(base.x * 13.7 + base.z * 7.3 + base.y * 3.1)) + 17
+			var clump := 1 + rngc.randi() % 2
+			for k in clump:
+				var off := Vector3.ZERO
+				if k > 0:
+					var oa := rngc.randf() * TAU
+					var od := rngc.randf_range(0.8, 1.9) * sc
+					off = Vector3(cos(oa) * od, 0.0, sin(oa) * od)
+				var s := sc * rngc.randf_range(0.72, 1.12)
+				var basis := Basis(Vector3.UP, rngc.randf() * TAU).scaled(Vector3(s, s * rngc.randf_range(0.9, 1.25), s))
+				pine_xf.append(Transform3D(basis, base + off + Vector3(0.0, -0.15, 0.0)))
+		if not pine_xf.is_empty():
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.mesh = pine_mesh
+			mm.instance_count = pine_xf.size()
+			var min_rad := INF
+			var min_y := INF
+			for i in pine_xf.size():
+				var xf: Transform3D = pine_xf[i]
+				mm.set_instance_transform(i, xf)
+				min_rad = minf(min_rad, maxf(absf(xf.origin.x), absf(xf.origin.z)))
+				min_y = minf(min_y, xf.origin.y)
+			var mmi := MultiMeshInstance3D.new()
+			mmi.name = "Pines"
+			mmi.multimesh = mm
+			mmi.set_meta("min_radius", min_rad)
+			mmi.set_meta("min_y", min_y)
+			var pm := StandardMaterial3D.new()
+			pm.vertex_color_use_as_albedo = true
+			pm.roughness = 0.95
+			pm.metallic_specular = 0.2
+			pm.cull_mode = BaseMaterial3D.CULL_DISABLED
+			mmi.material_override = pm
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			holder.add_child(mmi)
+
 	# floating mountains: low enough to peek into the top of the opening view down -Z,
-	# with a green plateau, tiny trees and a ragged rock root bobbing slowly above the valley
+	# rocky plateau with green patches, tiny trees and a ragged rock root bobbing slowly
+	var float_mat := _peak_material(0.10)
 	var float_holder := Node3D.new()
 	float_holder.name = "FloatingPeaks"
 	add_child(float_holder)
@@ -1351,7 +1644,7 @@ func _build_peaks() -> void:
 		var mi := MeshInstance3D.new()
 		mi.name = "FloatingPeak%d" % fi
 		mi.mesh = st.commit()
-		mi.material_override = mat
+		mi.material_override = float_mat
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var a: float = spec["a"]
 		var r: float = spec["r"]

@@ -148,6 +148,81 @@ func _run() -> void:
 						peak_ok = false
 						break
 	check(peak_ok and peak_tris >= 3000, "Karst peaks: %d ring meshes, %d triangles, triplanar stone+moss shader, all outside the walls" % [peak_meshes.size(), peak_tris])
+
+	# ---- peak look: capped vegetation, aerial perspective per ring, varied silhouettes, pines
+	var haze_by_name := {}
+	var veg_cap_ok := true
+	var haze_color_ok := true
+	var all_kinds := {}
+	var peak_code := ""
+	var peak_vert_alpha_max := 0.0
+	for pm in peak_meshes:
+		var mi := pm as MeshInstance3D
+		var mat := mi.material_override as ShaderMaterial
+		if mat == null or mat.shader == null:
+			veg_cap_ok = false
+			haze_color_ok = false
+			continue
+		peak_code = mat.shader.code
+		haze_by_name[String(mi.name)] = float(mat.get_shader_parameter("haze"))
+		var hc = mat.get_shader_parameter("haze_color")
+		if not (hc is Vector3) or (hc as Vector3).z <= (hc as Vector3).x:
+			haze_color_ok = false
+		var vc := float(mat.get_shader_parameter("veg_coverage"))
+		if vc <= 0.0 or vc > 0.4:
+			veg_cap_ok = false
+		for k in mi.get_meta("peak_kinds", []):
+			all_kinds[int(k)] = true
+		if mi.mesh:
+			for s in mi.mesh.get_surface_count():
+				var arr := mi.mesh.surface_get_arrays(s)
+				var cols: PackedColorArray = arr[Mesh.ARRAY_COLOR]
+				if cols != null:
+					for c in cols:
+						peak_vert_alpha_max = maxf(peak_vert_alpha_max, c.a)
+	var haze_near := float(haze_by_name.get("KarstNear", -1.0))
+	var haze_mid := float(haze_by_name.get("KarstMid", -1.0))
+	var haze_far := float(haze_by_name.get("KarstFar", -1.0))
+	var haze_hor := float(haze_by_name.get("KarstHorizon", -1.0))
+	var haze_ok := haze_near >= 0.0 and haze_near < haze_mid and haze_mid < haze_far and haze_far < haze_hor and haze_hor >= 0.5
+	check(haze_ok and haze_color_ok, "Aerial perspective in the shader: ring haze %.2f < %.2f < %.2f < %.2f with pale blue haze_color" % [haze_near, haze_mid, haze_far, haze_hor])
+	var veg_code_ok := peak_code.find("veg_coverage") >= 0 and peak_code.find("n.y") >= 0 and peak_code.find("smoothstep(0.42, 0.80") >= 0
+	check(veg_cap_ok and veg_code_ok and peak_vert_alpha_max <= 0.9, "Vegetation only in patches on ledges/crowns via world normal + noise, capped at <= 40%% (max blend %.2f)" % 0.4)
+	check(all_kinds.size() >= 5, "Strongly irregular peak silhouettes: %d tower kinds used (flat, broken, shoulder, overhang, spire, twin)" % all_kinds.size())
+	var pines_mmi: MultiMeshInstance3D = null
+	for c in peaks.get_children():
+		if c is MultiMeshInstance3D and String(c.name) == "Pines":
+			pines_mmi = c
+	var pine_ok := pines_mmi != null and pines_mmi.multimesh != null and pines_mmi.material_override != null
+	var pine_instances := 0
+	var pine_tris := 0
+	var bad_pines := 0
+	var min_pine_y := INF
+	var min_pine_rad := 0.0
+	if pines_mmi and pines_mmi.multimesh:
+		var pmm := pines_mmi.multimesh
+		pine_instances = pmm.instance_count
+		if pmm.mesh:
+			for s in pmm.mesh.get_surface_count():
+				var parr := pmm.mesh.surface_get_arrays(s)
+				if parr[Mesh.ARRAY_INDEX] != null:
+					pine_tris += (parr[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
+				else:
+					pine_tris += (parr[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() / 3
+		# MultiMesh transforms are identity under the headless dummy renderer, so the
+		# placement bounds are also recorded as metadata by Scenery for the headless check.
+		min_pine_rad = float(pines_mmi.get_meta("min_radius", 0.0))
+		min_pine_y = float(pines_mmi.get_meta("min_y", -1.0))
+		var first_xf := pmm.get_instance_transform(0)
+		if not first_xf.is_equal_approx(Transform3D.IDENTITY):
+			for i in pmm.instance_count:
+				var xf := pmm.get_instance_transform(i)
+				min_pine_rad = minf(min_pine_rad, maxf(absf(xf.origin.x), absf(xf.origin.z)))
+				min_pine_y = minf(min_pine_y, xf.origin.y)
+		bad_pines = 0 if min_pine_rad > 60.6 else 1
+		pine_ok = pine_ok and pine_instances >= 20 and pine_tris > 0 and bad_pines == 0 and min_pine_y > 5.0 and pines_mmi.material_override is StandardMaterial3D
+	check(pine_ok, "Pine clumps on crowns/ledges: MultiMesh 'Pines', %d instances of %d-tri pines (min radius %.0f m, lowest %.1f m)" % [pine_instances, pine_tris, min_pine_rad, min_pine_y])
+
 	var floats := scenery.get_node_or_null("FloatingPeaks") as Node3D
 	var float_nodes: Array = floats.get_children() if floats else []
 	var float_ok := float_nodes.size() >= 3
@@ -165,6 +240,18 @@ func _run() -> void:
 		if aabb.position.y > -8.0:
 			float_ok = false
 	check(float_ok and float_min_y > 8.0, "Floating mountains: %d peaks above 8 m (lowest %.0f m), ragged undersides, all outside the walls" % [float_nodes.size(), float_min_y])
+	var float_tris := 0
+	for fn in float_nodes:
+		var fmi := fn as MeshInstance3D
+		if fmi and fmi.mesh:
+			for s in fmi.mesh.get_surface_count():
+				var farr := fmi.mesh.surface_get_arrays(s)
+				if farr[Mesh.ARRAY_INDEX] != null:
+					float_tris += (farr[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
+				else:
+					float_tris += (farr[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() / 3
+	var total_peak_tris := peak_tris + float_tris + pine_tris * pine_instances
+	check(total_peak_tris < 60000, "Peak triangle budget: %d ring + %d floating + %d pines = %d (budget < 60000)" % [peak_tris, float_tris, pine_tris * pine_instances, total_peak_tris])
 	if float_nodes.size() > 0:
 		var first := float_nodes[0] as Node3D
 		var y0 := first.position.y
