@@ -190,6 +190,7 @@ static func _flare_coal(root: Node3D, weak_point: Node3D, duration: float) -> vo
 	tw_l.tween_property(light, "light_energy", 0.3, maxf(span * 0.4, 0.1))
 
 static func _ground_mark(root: Node3D, pos: Vector3, radius: float, tint: Color, duration: float) -> void:
+	var TV := preload("res://scripts/enemies/vfx/telegraph_visual.gd")
 	# Bright rim ring + translucent fill that grows over the windup: reads as "the stoop
 	# lands here, in this long". Both unshaded, shadow-free, and offset above the ground.
 	var rim := MeshInstance3D.new()
@@ -199,10 +200,7 @@ static func _ground_mark(root: Node3D, pos: Vector3, radius: float, tint: Color,
 	rim_mesh.outer_radius = radius
 	rim_mesh.rings = 32
 	rim_mesh.ring_segments = 4
-	var rim_mat := StandardMaterial3D.new()
-	rim_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	rim_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	rim_mat.albedo_color = Color(tint.r, tint.g, tint.b, 0.85)
+	var rim_mat := TV.ground_material(tint, 0.95)
 	rim_mesh.material = rim_mat
 	rim.mesh = rim_mesh
 	rim.position = pos + Vector3(0, 0.05, 0)
@@ -215,10 +213,7 @@ static func _ground_mark(root: Node3D, pos: Vector3, radius: float, tint: Color,
 	mesh.bottom_radius = radius * 0.9
 	mesh.height = 0.02
 	mesh.radial_segments = 24
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(tint.r, tint.g, tint.b, 0.25)
+	var mat := TV.ground_material(tint, 0.34, true)
 	mesh.material = mat
 	disc.mesh = mesh
 	disc.position = pos
@@ -233,8 +228,8 @@ static func _ground_mark(root: Node3D, pos: Vector3, radius: float, tint: Color,
 	var cycles := maxi(int(duration / 0.4), 1)
 	var tw_rim := rim.create_tween()
 	tw_rim.set_loops(cycles)
-	tw_rim.tween_property(rim_mat, "albedo_color:a", 0.45, 0.2).set_ease(Tween.EASE_IN)
-	tw_rim.tween_property(rim_mat, "albedo_color:a", 0.85, 0.2).set_ease(Tween.EASE_OUT)
+	tw_rim.tween_property(rim_mat, "albedo_color:a", 0.65, 0.2).set_ease(Tween.EASE_IN)
+	tw_rim.tween_property(rim_mat, "albedo_color:a", 0.95, 0.2).set_ease(Tween.EASE_OUT)
 
 static func _crack_wings(root: Node3D, model: Node3D, duration: float) -> void:
 	var arm_r := model.find_child("arm_r", true, false) as Node3D

@@ -167,10 +167,8 @@ static func _ground_mark(root: Node3D, pos: Vector3, radius: float, tint: Color,
 	rim_mesh.outer_radius = radius
 	rim_mesh.rings = 32
 	rim_mesh.ring_segments = 4
-	var rim_mat := StandardMaterial3D.new()
-	rim_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	rim_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	rim_mat.albedo_color = Color(tint.r, tint.g, tint.b, 0.85)
+	var TV := preload("res://scripts/enemies/vfx/telegraph_visual.gd")
+	var rim_mat := TV.ground_material(tint, 0.95)
 	rim_mesh.material = rim_mat
 	rim.mesh = rim_mesh
 	rim.position = pos + Vector3(0, 0.05, 0)
@@ -183,10 +181,7 @@ static func _ground_mark(root: Node3D, pos: Vector3, radius: float, tint: Color,
 	mesh.bottom_radius = radius * 0.9
 	mesh.height = 0.02
 	mesh.radial_segments = 24
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(tint.r, tint.g, tint.b, 0.25)
+	var mat := TV.ground_material(tint, 0.34, true)
 	mesh.material = mat
 	disc.mesh = mesh
 	disc.position = pos
@@ -201,19 +196,17 @@ static func _ground_mark(root: Node3D, pos: Vector3, radius: float, tint: Color,
 	var cycles := maxi(int(duration / 0.4), 1)
 	var tw_rim := rim.create_tween()
 	tw_rim.set_loops(cycles)
-	tw_rim.tween_property(rim_mat, "albedo_color:a", 0.45, 0.2).set_ease(Tween.EASE_IN)
-	tw_rim.tween_property(rim_mat, "albedo_color:a", 0.85, 0.2).set_ease(Tween.EASE_OUT)
+	tw_rim.tween_property(rim_mat, "albedo_color:a", 0.65, 0.2).set_ease(Tween.EASE_IN)
+	tw_rim.tween_property(rim_mat, "albedo_color:a", 0.95, 0.2).set_ease(Tween.EASE_OUT)
 
 static func _lane_mark(root: Node3D, duration: float) -> void:
 	# A long cracked lane in front of the mimic: "it surges down this strip".
+	var TV := preload("res://scripts/enemies/vfx/telegraph_visual.gd")
 	var lane := MeshInstance3D.new()
 	lane.name = "DashLane"
 	var mesh := PlaneMesh.new()
 	mesh.size = Vector2(1.6, 5.6)
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(JADE.r, JADE.g, JADE.b, 0.10)
+	var mat := TV.ground_material(JADE, 0.38, true)
 	mesh.material = mat
 	lane.mesh = mesh
 	lane.position = Vector3(0, 0.07, -3.4)
@@ -227,10 +220,7 @@ static func _lane_mark(root: Node3D, duration: float) -> void:
 	rim_mesh.outer_radius = 1.0
 	rim_mesh.rings = 32
 	rim_mesh.ring_segments = 4
-	var rim_mat := StandardMaterial3D.new()
-	rim_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	rim_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	rim_mat.albedo_color = Color(JADE.r, JADE.g, JADE.b, 0.55)
+	var rim_mat := TV.ground_material(JADE, 0.9)
 	rim_mesh.material = rim_mat
 	rim.mesh = rim_mesh
 	rim.position = Vector3(0, 0.08, -3.2)
@@ -241,20 +231,17 @@ static func _lane_mark(root: Node3D, duration: float) -> void:
 		return
 	var span := maxf(duration, 0.3)
 	var tw := lane.create_tween()
-	tw.tween_property(mat, "albedo_color:a", 0.30, span).set_ease(Tween.EASE_IN)
+	tw.tween_property(mat, "albedo_color:a", 0.5, span).set_ease(Tween.EASE_IN)
 	var cycles := maxi(int(duration / 0.35), 1)
 	var tw_rim := rim.create_tween()
 	tw_rim.set_loops(cycles)
-	tw_rim.tween_property(rim_mat, "albedo_color:a", 0.25, 0.175).set_ease(Tween.EASE_IN)
-	tw_rim.tween_property(rim_mat, "albedo_color:a", 0.6, 0.175).set_ease(Tween.EASE_OUT)
+	tw_rim.tween_property(rim_mat, "albedo_color:a", 0.55, 0.175).set_ease(Tween.EASE_IN)
+	tw_rim.tween_property(rim_mat, "albedo_color:a", 0.9, 0.175).set_ease(Tween.EASE_OUT)
 
 static func _fissures(root: Node3D, duration: float) -> void:
 	# Glowing cracks waking up across the boulder faces: the Reflective Crumble telegraph.
 	# Each patch is a squashed, unevenly rotated glint — never a straight strip.
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(JADE.r, JADE.g, JADE.b, 0.85)
+	var mat := preload("res://scripts/enemies/vfx/telegraph_visual.gd").ground_material(JADE, 0.95)
 	var patch_mesh := SphereMesh.new()
 	patch_mesh.radius = 0.05
 	patch_mesh.height = 0.05
