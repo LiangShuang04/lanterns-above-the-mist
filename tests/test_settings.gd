@@ -134,8 +134,19 @@ func _run() -> void:
 	env.sky = Sky.new()
 	env.ssao_enabled = false
 	env.ssil_enabled = false
+	env.volumetric_fog_enabled = false
+	env.volumetric_fog_density = 0.0123
 	we.environment = env
 	scene.add_child(we)
+	# a second environment that authored volumetric fog on, with its own density
+	var we_fog := WorldEnvironment.new()
+	var env_fog := Environment.new()
+	env_fog.sky = Sky.new()
+	env_fog.volumetric_fog_enabled = true
+	env_fog.volumetric_fog_density = 0.021
+	env_fog.volumetric_fog_albedo = Color(0.9, 0.8, 0.7)
+	we_fog.environment = env_fog
+	scene.add_child(we_fog)
 	var rec := Recorder.new()
 	scene.add_child(rec)
 	rec.add_to_group("graphics_options")
@@ -158,10 +169,16 @@ func _run() -> void:
 	var keys_ok := all_keys.all(func(k): return eff.has(k))
 	check(keys_ok and eff.preset == "low" and is_equal_approx(eff.render_scale, 0.6) and eff.fsr == "fsr1" and eff.vsync == false and eff.fullscreen == true and eff.fps_cap == 30 and eff.shadows == "medium" and eff.ssao and eff.ssil and eff.sdfgi and eff.volumetric_fog and eff.taa and eff.sky_detail == "ultra" and is_equal_approx(eff.view_distance, 1.5), "Preset low + overrides returns all agreed keys with values")
 	check(vp.scaling_3d_mode == Viewport.SCALING_3D_MODE_FSR and is_equal_approx(vp.scaling_3d_scale, 0.6) and vp.get("use_taa") == true and Engine.max_fps == 30, "Viewport: FSR 1, render scale 0.6, TAA on; Engine.max_fps 30")
-	check(env.ssao_enabled and env.ssil_enabled and env.sdfgi_enabled and env.volumetric_fog_enabled and env.sky.radiance_size == Sky.RADIANCE_SIZE_512, "WorldEnvironment gets SSAO/SSIL/SDFGI/volumetric fog and sky detail")
+	check(env.ssao_enabled and env.ssil_enabled and env.sdfgi_enabled and env.sky.radiance_size == Sky.RADIANCE_SIZE_512, "WorldEnvironment gets SSAO/SSIL/SDFGI and sky detail")
+	check(env.volumetric_fog_enabled == false and is_equal_approx(env.volumetric_fog_density, 0.0123) and env_fog.volumetric_fog_enabled and is_equal_approx(env_fog.volumetric_fog_density, 0.021) and env_fog.volumetric_fog_albedo.is_equal_approx(Color(0.9, 0.8, 0.7)), "Presets never invent fog: true keeps each environment's authored volumetric fog (off stays off, on keeps density/albedo)")
 	check(qual.get("done") == true, "Non-auto preset stops quality.gd automatic step-down (done = true)")
 	check(is_equal_approx(cam.far, 150.0) and is_equal_approx(sun.directional_shadow_max_distance, 75.0), "View distance 1.5 scales camera far (%.0f) and shadow distance (%.0f)" % [cam.far, sun.directional_shadow_max_distance])
 	check(rec.calls.size() == 1 and rec.calls[0].preset == "low" and is_equal_approx(float(rec.calls[0].options.render_scale), 0.6) and rec.calls[0].options.has("preset"), "graphics_options hook called apply_preset('low', options)")
+	# false forces fog off; true again restores the authored values (remembered)
+	GraphicsPresets.apply_preset("low", {})  # low has volumetric_fog false
+	check(not env_fog.volumetric_fog_enabled and is_equal_approx(env_fog.volumetric_fog_density, 0.021), "volumetric_fog false forces authored fog off (density untouched)")
+	GraphicsPresets.apply_preset("high", {})  # high has volumetric_fog true
+	check(env_fog.volumetric_fog_enabled and is_equal_approx(env_fog.volumetric_fog_density, 0.021) and env_fog.volumetric_fog_albedo.is_equal_approx(Color(0.9, 0.8, 0.7)) and env.volumetric_fog_enabled == false and is_equal_approx(env.volumetric_fog_density, 0.0123), "volumetric_fog true again restores authored fog on and leaves authored-off fog off")
 
 	eff = GraphicsPresets.apply_preset("low", {"render_scale": 2.0, "fps_cap": 5, "view_distance": 9.0, "fsr": "nope", "shadows": "extreme"})
 	check(is_equal_approx(eff.render_scale, 1.0) and eff.fps_cap == 30 and is_equal_approx(eff.view_distance, 1.5) and eff.fsr == "fsr2" and eff.shadows == "low", "Out-of-range overrides clamped/ignored (scale %.1f, fps %d, vd %.1f)" % [eff.render_scale, eff.fps_cap, eff.view_distance])

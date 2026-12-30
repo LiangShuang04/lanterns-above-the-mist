@@ -351,6 +351,12 @@ static func event_text(e: InputEvent) -> String:
 			JOY_BUTTON_MISC2: return "Misc 2"
 			JOY_BUTTON_MISC3: return "Misc 3"
 			JOY_BUTTON_MISC4: return "Misc 4"
+			JOY_BUTTON_MISC5: return "Misc 5"
+			JOY_BUTTON_MISC6: return "Misc 6"
+			JOY_BUTTON_PADDLE1: return "Paddle 1"
+			JOY_BUTTON_PADDLE2: return "Paddle 2"
+			JOY_BUTTON_PADDLE3: return "Paddle 3"
+			JOY_BUTTON_PADDLE4: return "Paddle 4"
 			JOY_BUTTON_TOUCHPAD: return "Touchpad"
 			_: return "Pad %d" % (e as InputEventJoypadButton).button_index
 	if e is InputEventJoypadMotion:
@@ -541,6 +547,18 @@ func _ensure_pad_defaults() -> void:
 				if ev != null:
 					InputMap.action_add_event(a, ev)
 			_pad_defaults[a] = (PAD_DEFAULTS[a] as Array).duplicate(true)
+	# Any other gameplay action (e.g. spell slots added later) gets a free pad button.
+	var spare := [JOY_BUTTON_TOUCHPAD, JOY_BUTTON_MISC4, JOY_BUTTON_PADDLE1, JOY_BUTTON_PADDLE2, JOY_BUTTON_PADDLE3, JOY_BUTTON_PADDLE4, JOY_BUTTON_GUIDE, JOY_BUTTON_MISC5, JOY_BUTTON_MISC6]
+	var si := 0
+	for a in gameplay_actions():
+		if _action_has_pad_event(a) or si >= spare.size():
+			continue
+		var d := {"type": "joy", "button_index": spare[si]}
+		si += 1
+		var ev := _decode_event(d)
+		if ev != null:
+			InputMap.action_add_event(a, ev)
+			_pad_defaults[a] = [d]
 
 func _ensure_ui_pad_defaults() -> void:
 	for a in UI_PAD_DEFAULTS:
