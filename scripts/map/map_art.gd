@@ -233,6 +233,15 @@ static func _build_glyphs() -> void:
 		var a := deg_to_rad(151.0 + float(i) * 237.0 / 12.0)
 		pin.append(Vector2(0, -0.32) + Vector2(cos(a), sin(a)) * 0.6)
 	add.call("pin", pin, [_dot(Vector2(0, -0.32), 0.2)])
+	# Shrine: a two-tier pagoda, upturned eaves, finial spire, dark doorway and window
+	add.call("pagoda", PackedVector2Array([
+		Vector2(0.0, -1.05), Vector2(0.06, -0.86), Vector2(0.36, -0.8), Vector2(0.62, -0.72),
+		Vector2(0.3, -0.52), Vector2(0.26, -0.52), Vector2(0.26, -0.3), Vector2(0.9, -0.16),
+		Vector2(0.48, 0.04), Vector2(0.36, 0.04), Vector2(0.36, 0.4), Vector2(0.76, 0.4),
+		Vector2(0.76, 0.7), Vector2(-0.76, 0.7), Vector2(-0.76, 0.4), Vector2(-0.36, 0.4),
+		Vector2(-0.36, 0.04), Vector2(-0.48, 0.04), Vector2(-0.9, -0.16), Vector2(-0.26, -0.3),
+		Vector2(-0.26, -0.52), Vector2(-0.3, -0.52), Vector2(-0.62, -0.72), Vector2(-0.36, -0.8),
+		Vector2(-0.06, -0.86)]), [_dot(Vector2(0, -0.41), 0.09), _dot(Vector2(0, 0.24), 0.15)])
 
 # ---------------------------------------------------------------- fonts
 

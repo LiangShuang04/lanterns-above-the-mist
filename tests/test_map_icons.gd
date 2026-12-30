@@ -90,6 +90,15 @@ func _run() -> void:
 	await _frames(2)
 	check(probe.drew, "every glyph draws without a script error")
 	probe.queue_free()
+	var mm: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/map_markers.json"))
+	var missing: Array = []
+	if mm is Dictionary:
+		for k in mm.get("marker_types", {}):
+			var gname := str(mm.marker_types[k].get("glyph", ""))
+			if not MapArt._glyphs.has(gname):
+				missing.append("%s:%s" % [k, gname])
+	check(missing.is_empty(), "every glyph name in map_markers.json exists (%s)" % str(missing))
+	check(MapArt.glyph_of(data, "site") == "pagoda" and MapArt._glyphs.has("pagoda"), "the site glyph is a real pagoda, not the square fallback")
 
 	# --- landmarks: data/lore.json exists and sites show their name_map.json "sites" names
 	check(FileAccess.file_exists("res://data/lore.json"), "data/lore.json exists")
@@ -122,6 +131,13 @@ func _run() -> void:
 	data.set_waypoint(Vector2(clampf(p0.x + 45.0, -60.0, 60.0), clampf(p0.y + 45.0, -60.0, 60.0)))
 	mini.redraw_marks()
 	await _frames(2)
+	var full := main.get_node_or_null("WorldMap") as WorldMap
+	var wp_type := WorldMap.marker_type(data, data.waypoint) if full != null else "quest"
+	check(full != null and wp_type == "waypoint", "the full map draws the player's waypoint as the waypoint pin, not the quest glyph")
+	check(MapArt.glyph_of(data, wp_type) == MapArt.glyph_of(data, "waypoint") and MapArt.color_of(data, wp_type) == MapArt.color_of(data, "waypoint") and MapArt.glyph_of(data, "waypoint") != MapArt.glyph_of(data, "quest"), "waypoint pin glyph and colour are used (not the quest ones)")
+	var qmark := data.add_marker("quest", Vector3(-40, 0, -40), "Test quest")
+	check(WorldMap.marker_type(data, qmark) == "quest" and WorldMap.marker_type(data, data.waypoint) == "waypoint", "a plain quest marker keeps the quest type while the waypoint is the pin")
+	data.remove_marker(qmark)
 	check(data.waypoint != null and mini.project(Vector3(data.waypoint.pos.x, 0, data.waypoint.pos.y)).z == 1.0, "a far waypoint clamps to the rim")
 	data.clear_waypoint()
 
