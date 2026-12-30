@@ -189,10 +189,8 @@ static func _ground_mark(root: Node3D, pos: Vector3, radius: float, tint: Color,
 	rim_mesh.outer_radius = radius
 	rim_mesh.rings = 32
 	rim_mesh.ring_segments = 4
-	var rim_mat := StandardMaterial3D.new()
-	rim_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	rim_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	rim_mat.albedo_color = Color(tint.r, tint.g, tint.b, 0.85)
+	var TV := preload("res://scripts/enemies/vfx/telegraph_visual.gd")
+	var rim_mat := TV.ground_material(tint, 0.95)
 	rim_mesh.material = rim_mat
 	rim.mesh = rim_mesh
 	rim.position = pos + Vector3(0, 0.05, 0)
@@ -205,10 +203,7 @@ static func _ground_mark(root: Node3D, pos: Vector3, radius: float, tint: Color,
 	mesh.bottom_radius = radius * 0.9
 	mesh.height = 0.02
 	mesh.radial_segments = 24
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(tint.r, tint.g, tint.b, 0.25)
+	var mat := TV.ground_material(tint, 0.34, true)
 	mesh.material = mat
 	disc.mesh = mesh
 	disc.position = pos
@@ -223,8 +218,8 @@ static func _ground_mark(root: Node3D, pos: Vector3, radius: float, tint: Color,
 	var cycles := maxi(int(duration / 0.4), 1)
 	var tw_rim := rim.create_tween()
 	tw_rim.set_loops(cycles)
-	tw_rim.tween_property(rim_mat, "albedo_color:a", 0.45, 0.2).set_ease(Tween.EASE_IN)
-	tw_rim.tween_property(rim_mat, "albedo_color:a", 0.85, 0.2).set_ease(Tween.EASE_OUT)
+	tw_rim.tween_property(rim_mat, "albedo_color:a", 0.65, 0.2).set_ease(Tween.EASE_IN)
+	tw_rim.tween_property(rim_mat, "albedo_color:a", 0.95, 0.2).set_ease(Tween.EASE_OUT)
 
 static func _warning_ring(root: Node3D, duration: float) -> void:
 	# Expanding translucent ring around the whole body: the burst reach made visible.
@@ -235,10 +230,7 @@ static func _warning_ring(root: Node3D, duration: float) -> void:
 	mesh.outer_radius = 1.0
 	mesh.rings = 32
 	mesh.ring_segments = 6
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(CYAN.r, CYAN.g, CYAN.b, 0.55)
+	var mat := preload("res://scripts/enemies/vfx/telegraph_visual.gd").ground_material(CYAN, 0.72)
 	mesh.material = mat
 	ring.mesh = mesh
 	ring.position = Vector3(0, 0.25, 0)
@@ -250,7 +242,7 @@ static func _warning_ring(root: Node3D, duration: float) -> void:
 	var span := maxf(duration, 0.3)
 	var tw := root.create_tween()
 	tw.tween_property(ring, "scale", Vector3(3.4, 0.5, 3.4), span).set_ease(Tween.EASE_IN)
-	tw.parallel().tween_property(mat, "albedo_color:a", 0.15, span)
+	tw.parallel().tween_property(mat, "albedo_color:a", 0.3, span)
 
 static func _pulse_light(root: Node3D, pos: Vector3, radius: float, tint: Color, duration: float) -> void:
 	var light := OmniLight3D.new()

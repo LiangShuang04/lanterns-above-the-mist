@@ -74,6 +74,9 @@ var attack_target_point := Vector3.ZERO
 var attack_resolved := true
 var attack_prev_radius := 0.0
 var attack_dash_speed := 0.0
+var visuals: Array[MeshInstance3D] = []
+var flash_overlay: ShaderMaterial
+var library_materials := false
 
 func configure(entry: Dictionary, uid: String, target: CharacterBody3D, nav: EnemyNavigation) -> void:
 	data = entry.duplicate(true)
@@ -131,29 +134,47 @@ func _ready() -> void:
 			parts["weak_point"].reparent(weak_parent, true)
 	for key in parts:
 		parts[key].set_meta("rest", parts[key].transform)
-	# Keep material families in a single surface per joint, rather than washing
-	# skin, cloth, glass and rust into one flat material.
-	var material := ShaderMaterial.new()
-	material.shader = preload("res://scripts/enemies/worn.gdshader")
-	material.set_shader_parameter("construct", faction == "construct")
-	var scanned := true
-	for kind in ["rust", "cloth"]:
-		var slug := "rusty_metal_02" if kind == "rust" else "cotton_jersey"
-		for suffix in ["diff", "nor_gl", "arm"]:
-			var path_name := "res://assets/polyhaven/textures/%s/%s_%s_1k.jpg" % [slug, slug, suffix]
-			if not wear_textures.has(path_name):
-				wear_textures[path_name] = load(path_name) if ResourceLoader.exists(path_name) else null
-			if wear_textures[path_name]:
-				var parameter: String = {"diff": "albedo", "nor_gl": "normal", "arm": "arm"}[suffix]
-				material.set_shader_parameter(kind + "_" + str(parameter), wear_textures[path_name])
-			else:
-				scanned = false
-	material.set_shader_parameter("scanned", scanned)
-	materials.append(material)
-	for visual in model.find_children("*", "MeshInstance3D", true, false):
-		visual.visibility_range_end = 70
-		visual.mesh = tinted_mesh(visual.mesh)
-		visual.material_override = material
+	# The graphics material library dresses each surface with PBR materials; per-enemy
+	# colours are applied through tinted library variants, emissive surfaces use the
+	# spirit_glow/glass kinds, and hit flash is an additive overlay on top.
+	var materials_script := _find_script_class("Materials")
+	if materials_script and _script_has_method(materials_script, "dress") and _script_has_method(materials_script, "get_material") and _script_has_method(materials_script, "kind_for"):
+		materials_script.call("dress", model)
+		for visual in model.find_children("*", "MeshInstance3D", true, false):
+			var mesh_instance := visual as MeshInstance3D
+			mesh_instance.visibility_range_end = 70
+			_dress_mesh_instance(mesh_instance, materials_script)
+			visuals.append(mesh_instance)
+		library_materials = true
+	else:
+		# Fallback for checkouts without the graphics material library: the worn shader.
+		var material := ShaderMaterial.new()
+		material.shader = preload("res://scripts/enemies/worn.gdshader")
+		material.set_shader_parameter("construct", faction == "construct")
+		var scanned := true
+		for kind in ["rust", "cloth"]:
+			var slug := "rusty_metal_02" if kind == "rust" else "cotton_jersey"
+			for suffix in ["diff", "nor_gl", "arm"]:
+				var path_name := "res://assets/polyhaven/textures/%s/%s_%s_1k.jpg" % [slug, slug, suffix]
+				if not wear_textures.has(path_name):
+					wear_textures[path_name] = load(path_name) if ResourceLoader.exists(path_name) else null
+				if wear_textures[path_name]:
+					var parameter: String = {"diff": "albedo", "nor_gl": "normal", "arm": "arm"}[suffix]
+					material.set_shader_parameter(kind + "_" + str(parameter), wear_textures[path_name])
+				else:
+					scanned = false
+		material.set_shader_parameter("scanned", scanned)
+		materials.append(material)
+		for visual in model.find_children("*", "MeshInstance3D", true, false):
+			var mesh_instance := visual as MeshInstance3D
+			mesh_instance.visibility_range_end = 70
+			mesh_instance.mesh = tinted_mesh(mesh_instance.mesh)
+			mesh_instance.material_override = material
+			visuals.append(mesh_instance)
+	flash_overlay = ShaderMaterial.new()
+	flash_overlay.shader = preload("res://scripts/enemies/hit_flash.gdshader")
+	flash_overlay.set_shader_parameter("hit_flash", 0.0)
+	materials.append(flash_overlay)
 	for mutation_name in ["mutation", "mutation_head"]:
 		var mutation := model.find_child(mutation_name, true, false) as Node3D
 		if mutation:
@@ -195,6 +216,40 @@ func _ready() -> void:
 	fx_script = _resolve_fx_script()
 	_refresh_weak_point_fx(true)
 	_build_ai()
+
+func _dress_mesh_instance(mesh_instance: MeshInstance3D, materials_script: Script) -> void:
+	var mesh := mesh_instance.mesh
+	if mesh == null:
+		return
+	var accent := Color(str(data.body.accent))
+	var body_color := Color(str(data.body.color))
+	for index in mesh.get_surface_count():
+		var source := mesh.surface_get_material(index) as StandardMaterial3D
+		if source == null:
+			continue
+		var material_name := source.resource_name.to_lower()
+		var source_color := source.albedo_color
+		var family := material_family(material_name, source.metallic)
+		var emissive := "emit" in material_name or "glow" in material_name or "lens" in material_name or "eyes" in material_name
+		var tint := source_color
+		if emissive:
+			tint = source_color.lerp(accent, 0.2) if "emit" in material_name else source_color
+		else:
+			tint = source_color.lerp(accent if "accent" in material_name else body_color, 0.35 if family in [0.0, 1.0, 2.0] else 0.06)
+		var kind := str(materials_script.call("kind_for", material_name))
+		if kind == "spirit_glow" and tint.v < 0.45:
+			kind = "stone"
+		var dressed: Variant = materials_script.call("get_material", kind, tint, false, 1.0)
+		if dressed is Material:
+			mesh_instance.set_surface_override_material(index, dressed as Material)
+
+func _set_hit_flash(active: bool) -> void:
+	for material in materials:
+		if material:
+			material.set_shader_parameter("hit_flash", 1.0 if active else 0.0)
+	for visual in visuals:
+		if is_instance_valid(visual):
+			visual.material_overlay = flash_overlay if active else null
 
 func _build_ai() -> void:
 	hsm = LimboHSM.new()
@@ -362,8 +417,7 @@ func _tick(delta: float) -> void:
 	flash_time = maxf(0, flash_time - delta)
 	reaction = move_toward(reaction, 0, delta * 4)
 	if was_flashing and flash_time <= 0:
-		for material in materials:
-			material.set_shader_parameter("hit_flash", 0.0)
+		_set_hit_flash(false)
 	if state == "dead":
 		model.rotation.z = lerpf(model.rotation.z, 1.45, 1 - exp(-delta * 5))
 		model.position.y = lerpf(model.position.y, -0.15, 1 - exp(-delta * 4))
@@ -478,7 +532,7 @@ func strike() -> void:
 		return
 	var offset := player.global_position - global_position
 	if offset.length() <= float(data.attack_range) + 0.25 and attack_direction.dot(offset.normalized()) > 0.3 and sight_line():
-		if CombatDamage.hurt_player(player, float(data.damage), global_position, 5 if behaviour == "brute" else 2):
+		if CombatDamage.hurt_player(player, _capped_damage(float(data.damage)), global_position, 5 if behaviour == "brute" else 2):
 			EliteAffixes.on_hit(player, elite, global_position)
 
 func attack_names() -> Array[String]:
@@ -649,10 +703,17 @@ func _update_data_attack(state_time_value: float) -> void:
 		if _projectile_hits(attack, config, attack_origin, attack_direction, attack_target_point, reach):
 			_hurt_from_attack(attack, float(config.get("strength", 2.0)))
 
+func is_boss_enemy() -> bool:
+	return behaviour == "boss" or enemy_id == "bell_warden" or bool(data.get("boss", false))
+
+func _capped_damage(raw_damage: float) -> float:
+	var limit := 55.0 if is_boss_enemy() else 40.0
+	return minf(raw_damage, limit)
+
 func _hurt_from_attack(attack: Dictionary, strength := 2.0) -> bool:
 	if not is_instance_valid(player):
 		return false
-	var damage := float(attack.get("damage", data.damage))
+	var damage := _capped_damage(float(attack.get("damage", data.damage)))
 	if CombatDamage.hurt_player(player, damage, global_position, strength):
 		EliteAffixes.on_hit(player, elite, global_position)
 		return true
@@ -802,7 +863,7 @@ func _resolve_fx_script() -> Script:
 			names.append(cap_class)
 	for class_name_value in names:
 		var script := _find_script_class(class_name_value)
-		if script != null:
+		if script != null and (_script_has_method(script, "telegraph") or _script_has_method(script, "weak_point_glow") or _script_has_method(script, "hit_spark") or _script_has_method(script, "death")):
 			return script
 	return null
 
@@ -928,8 +989,7 @@ func take_hit(damage: float, from: Vector3, force := Vector3.ZERO, point: Varian
 	impulse += force
 	reaction = 0.65
 	flash_time = 0.14
-	for material in materials:
-		material.set_shader_parameter("hit_flash", 1.0)
+	_set_hit_flash(true)
 	damaged.emit(self, taken)
 	Game.sfx("enemy_hurt", global_position)
 	var spark_parent := get_parent() as Node3D

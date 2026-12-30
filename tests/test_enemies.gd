@@ -240,6 +240,9 @@ func _run() -> void:
 	await spawner_tests(main, player, nav)
 	await beast_tests(main, player, nav)
 	await attack_tests(main, player, nav)
+	await material_tests(main, player, nav)
+	await fight_readability_tests(main, player, nav)
+	await signature_attack_tests(main, player, nav)
 	await bark_tests(main, player, nav)
 	# All spawned enemies run for the performance comparison, with identical rendering.
 	player.global_position = Vector3.ZERO
@@ -1090,6 +1093,13 @@ func run_attack(main: Node3D, player: CharacterBody3D, nav: EnemyNavigation, def
 		"telegraph": actor.active_telegraph != null and is_instance_valid(actor.active_telegraph),
 		"weak_glow": actor.last_weak_glow_exposed,
 		"exposed": actor.weak_point_exposed,
+		"resolved": actor.attack_resolved,
+		"actor_pos": actor.global_position,
+		"player_pos": player.global_position,
+		"player_state": str(player.get("state")),
+		"player_inv": bool(player.get("invulnerable")),
+		"player_col": str(player.get_node_or_null("CollisionShape3D").disabled) if player.get_node_or_null("CollisionShape3D") else "none",
+		"dead": Game.vitals().dead,
 	}
 	actor.free()
 	player.invulnerable = false
@@ -1244,6 +1254,154 @@ func attack_tests(main: Node3D, player: CharacterBody3D, nav: EnemyNavigation) -
 	Game.vitals().reset()
 	player.global_position = terrain_point(main, 0, 0)
 	await frames(1)
+
+func material_tests(main: Node3D, player: CharacterBody3D, nav: EnemyNavigation) -> void:
+	var def := type_def("pangolin")
+	var actor := spawn_typed_actor(main, player, nav, def, "material_test#0")
+	actor.global_position = terrain_point(main, 0, 0)
+	var override_count := 0
+	var textured_found := false
+	var emissive_found := false
+	for visual in actor.visuals:
+		if visual.mesh == null:
+			continue
+		for index in visual.mesh.get_surface_count():
+			var override := visual.get_surface_override_material(index)
+			if override != null:
+				override_count += 1
+			var active := visual.get_active_material(index)
+			if active is BaseMaterial3D:
+				var base := active as BaseMaterial3D
+				if base.albedo_texture != null:
+					textured_found = true
+				if base.emission_enabled:
+					emissive_found = true
+	check(actor.library_materials and override_count > 0 and textured_found and emissive_found, "Enemy surfaces use Materials PBR materials (textured, emissives enabled)")
+	var red_def := def.duplicate(true)
+	red_def.body = (red_def.body as Dictionary).duplicate(true)
+	red_def.body.color = "#ff2020"
+	var blue_def := def.duplicate(true)
+	blue_def.body = (blue_def.body as Dictionary).duplicate(true)
+	blue_def.body.color = "#2030ff"
+	var red := spawn_typed_actor(main, player, nav, red_def, "material_red#0")
+	red.global_position = terrain_point(main, 2, 0)
+	var blue := spawn_typed_actor(main, player, nav, blue_def, "material_blue#0")
+	blue.global_position = terrain_point(main, -2, 0)
+	var red_colors := _override_colors(red)
+	var blue_colors := _override_colors(blue)
+	red.free()
+	blue.free()
+	check(not red_colors.is_empty() and red_colors != blue_colors, "Per-enemy body colors produce distinct library materials")
+	actor.take_hit(1.0, Vector3.ZERO)
+	var flash_on := not actor.visuals.is_empty()
+	for visual in actor.visuals:
+		flash_on = flash_on and visual.material_overlay != null
+	nav.path_queries = 0
+	nav.sight_queries = 0
+	actor._physics_process(0.1)
+	nav.path_queries = 0
+	nav.sight_queries = 0
+	actor._physics_process(0.1)
+	var flash_off := true
+	for visual in actor.visuals:
+		flash_off = flash_off and visual.material_overlay == null
+	actor.free()
+	check(flash_on and flash_off, "Hit flash overlay turns on for a hit and clears afterwards")
+	Game.vitals().reset()
+
+func _override_colors(actor: WastelandEnemy) -> Array:
+	var colors: Array = []
+	for visual in actor.visuals:
+		if visual.mesh == null:
+			continue
+		for index in visual.mesh.get_surface_count():
+			var override := visual.get_surface_override_material(index)
+			if override is BaseMaterial3D:
+				var color := (override as BaseMaterial3D).albedo_color
+				if not colors.has(color):
+					colors.append(color)
+	return colors
+
+func fight_run(main: Node3D, player: CharacterBody3D, nav: EnemyNavigation, def: Dictionary, uid: String) -> Dictionary:
+	player.set_physics_process(false)
+	player.invulnerable = false
+	Game.vitals().reset()
+	Game.vitals().health = 100.0
+	var actor := spawn_typed_actor(main, player, nav, def, uid)
+	actor.can_see_player = false
+	actor.sense_clock = 0.0
+	var distance := 6.0 if str(def.get("id", "")) == "heron" else 3.0
+	actor.global_position = terrain_point(main, 0, 0)
+	player.global_position = terrain_point(main, 0, -distance)
+	await frames(1)
+	var max_hit := 0.0
+	var attacks := 0
+	var hits := 0
+	var bad := false
+	var detail := ""
+	var last_windup_time := -100.0
+	var last_windup_duration := 0.0
+	var prev_state := actor.state
+	var dt := 1.0 / 60.0
+	var sim_time := 0.0
+	for tick in 1200:
+		prev_state = actor.state
+		Game.vitals().health = 100.0
+		var before_health := Game.vitals().health
+		nav.path_queries = 0
+		nav.sight_queries = 0
+		actor._physics_process(dt)
+		sim_time += dt
+		if actor.state == "windup" and prev_state != "windup":
+			attacks += 1
+			last_windup_time = sim_time
+			last_windup_duration = actor.windup_duration()
+			if last_windup_duration < 0.35 - 0.0001:
+				bad = true
+				detail += " short windup %.2f for %s;" % [last_windup_duration, actor.current_attack]
+		var after_health := Game.vitals().health
+		if after_health < before_health - 0.0001:
+			hits += 1
+			var drop := before_health - after_health
+			max_hit = maxf(max_hit, drop)
+			var elapsed := sim_time - last_windup_time
+			if last_windup_duration < 0.35 - 0.0001 or elapsed < last_windup_duration - 0.02 or actor.state not in ["attack", "recover"]:
+				bad = true
+				detail += " damage %.1f without full windup (elapsed %.2f, windup %.2f, state %s);" % [drop, elapsed, last_windup_duration, actor.state]
+		Game.vitals().health = 100.0
+	if attacks == 0:
+		detail += " final state=%s see=%s dist=%.2f player_state=%s actor_pos=%s player_pos=%s on_floor=%s" % [actor.state, str(actor.can_see_player), actor.distance_to_player(), str(player.get("state")), str(actor.global_position), str(player.global_position), str(actor.is_on_floor())]
+	actor.free()
+	Game.vitals().reset()
+	player.invulnerable = false
+	return {"attacks": attacks, "hits": hits, "max_hit": max_hit, "bad": bad, "detail": detail}
+
+func fight_readability_tests(main: Node3D, player: CharacterBody3D, nav: EnemyNavigation) -> void:
+	for def in type_definitions():
+		var id := str(def.get("id", ""))
+		var result := await fight_run(main, player, nav, def, "fight_%s#0" % id)
+		var limit := 55.0 if id == "bell_warden" else 40.0
+		var ok: bool = int(result.attacks) >= 1 and int(result.hits) >= 1 and not bool(result.bad) and float(result.max_hit) <= limit + 0.001
+		check(ok, "20 s fight %s: attacks=%d hits=%d max hit %.1f%% (limit %.0f%%)%s" % [id, int(result.attacks), int(result.hits), float(result.max_hit), limit, str(result.detail)])
+
+func signature_attack_tests(main: Node3D, player: CharacterBody3D, nav: EnemyNavigation) -> void:
+	var attack_count := 0
+	var failures: Array[String] = []
+	for def in type_definitions():
+		var id := str(def.get("id", ""))
+		for attack in def.get("attacks", []):
+			var attack_name := str((attack as Dictionary).get("name", ""))
+			var reach := float((attack as Dictionary).get("range", 2.0))
+			var distance := clampf(reach * 0.5, 0.8, 3.0)
+			var uid_base := "sig_%s_%s" % [id, attack_name]
+			var hit_result := run_attack(main, player, nav, def, uid_base + "_hit#0", attack_name, Vector2(0, 0), Vector2(0, -distance))
+			var move_result := run_attack(main, player, nav, def, uid_base + "_move#0", attack_name, Vector2(0, 0), Vector2(0, -distance), {"move_to": Vector2(8, 8), "move_at": 0.5})
+			var dodge_result := run_attack(main, player, nav, def, uid_base + "_dodge#0", attack_name, Vector2(0, 0), Vector2(0, -distance), {"invulnerable": true})
+			attack_count += 1
+			var ok: bool = bool(hit_result.started) and bool(hit_result.hit) and bool(hit_result.telegraph) and not bool(move_result.hit) and not bool(dodge_result.hit)
+			if not ok:
+				failures.append("%s.%s(started=%s hit=%s telegraph=%s dodgeMove=%s dodgeIframes=%s resolved=%s apos=%s ppos=%s pstate=%s pinv=%s pcol=%s dead=%s)" % [id, attack_name, str(hit_result.started), str(hit_result.hit), str(hit_result.telegraph), str(move_result.hit), str(dodge_result.hit), str(hit_result.resolved), str(hit_result.actor_pos), str(hit_result.player_pos), str(hit_result.player_state), str(hit_result.player_inv), str(hit_result.player_col), str(hit_result.dead)])
+	check(failures.is_empty() and attack_count >= 20, "Every beast signature attack fires and can be dodged by moving out or i-frames during windup (%d attacks)%s" % [attack_count, (": " + ", ".join(failures)) if failures.size() > 0 else ""])
 
 func bark_tests(main: Node3D, player: CharacterBody3D, nav: EnemyNavigation) -> void:
 	var bars_list := main.find_children("*", "EnemyBars", true, false)
