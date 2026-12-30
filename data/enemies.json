@@ -629,5 +629,75 @@
       ],
       "groups": 1
     }
+  },
+  {
+    "id": "bell_warden",
+    "name": "The Unstruck Bell",
+    "description": "A silent bronze guardian bound to an ancient oath. It tolls only when roused, and each stroke carries the weight of a sealed vow.",
+    "faction": "construct",
+    "tier": 4,
+    "health": 900,
+    "damage": 30,
+    "move_speed": 2.8,
+    "attack_range": 3.0,
+    "attack_cooldown": 2.4,
+    "windup": 1.2,
+    "sight_range": 22,
+    "behaviour": "brute",
+    "pack_size": [
+      1,
+      1
+    ],
+    "body": {
+      "build": "hulk",
+      "height": 3.0,
+      "color": "#4f5a52",
+      "accent": "#c9a24a",
+      "features": [
+        "weathered bronze body",
+        "slowly pulsing core",
+        "sealed oath bands"
+      ]
+    },
+    "loot": [
+      {
+        "id": "furnace_door_cuirass",
+        "chance": 0.6,
+        "count": [
+          1,
+          1
+        ]
+      },
+      {
+        "id": "pre_war_trauma_kit",
+        "chance": 0.5,
+        "count": [
+          1,
+          2
+        ]
+      },
+      {
+        "id": "synth_stim_injector",
+        "chance": 0.4,
+        "count": [
+          1,
+          2
+        ]
+      },
+      {
+        "id": "glass_shard_spear",
+        "chance": 0.25,
+        "count": [
+          1,
+          1
+        ]
+      }
+    ],
+    "spawn": {
+      "where": [
+        "ruin"
+      ],
+      "groups": 0
+    }
   }
 ]
