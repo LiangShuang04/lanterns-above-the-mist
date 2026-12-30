@@ -27,6 +27,7 @@ var failures := 0
 var gs: Node
 var TEST_SAVES := ""
 var real_dir := ""
+var old_root_size := Vector2i.ZERO
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -77,6 +78,27 @@ func _joy_button(button: JoyButton) -> void:
 	Input.parse_input_event(up)
 	Input.flush_buffered_events()
 	await process_frame
+
+## Asserts `ctrl` is centred in the viewport and `backdrop` (when given) covers it,
+## at both 1280x720 and 1920x1080, then restores the window size.
+func _assert_centred(ctrl: Control, ui: UiRoot, what: String, backdrop: Control = null) -> void:
+	var old := root.size
+	for sz in [Vector2i(1280, 720), Vector2i(1920, 1080)]:
+		root.size = sz
+		await frames(3)
+		ui.fit()
+		await frames(3)
+		var vp := Vector2(root.size)
+		var want := vp * 0.5
+		var got := ctrl.get_global_rect().get_center()
+		check(got.distance_to(want) <= 1.0, "%s: panel centred at %s (viewport centre %s) at %dx%d" % [what, str(got), str(want), sz.x, sz.y])
+		if backdrop != null:
+			var br := backdrop.get_global_rect()
+			check(br.position.distance_to(Vector2.ZERO) <= 1.0 and (br.end - vp).length() <= 1.0, "%s: dimmed backdrop covers the viewport %s at %dx%d" % [what, str(br), sz.x, sz.y])
+	root.size = old
+	await frames(2)
+	ui.fit()
+	await frames(2)
 
 func _wipe(dir_path: String) -> void:
 	var d := DirAccess.open(dir_path)
@@ -131,6 +153,7 @@ func _run() -> void:
 		await _shots(args[1] if args.size() > 1 else ".godot/slot_shots")
 		return
 	gs = root.get_node("GameState")
+	old_root_size = root.size
 	real_dir = gs.save_dir
 	TEST_SAVES = "user://test_slots_saves_%d" % OS.get_process_id()
 	_wipe(TEST_SAVES)
@@ -329,6 +352,7 @@ func _run() -> void:
 	check(screen.visible and screen.title.text == "Load Game" and screen._cards.size() == 5, "Load screen shows 5 cards")
 	var pr := screen.panel.get_global_rect()
 	check(pr.position.x >= 0.0 and pr.position.y >= 0.0 and pr.end.x <= 1280.0 and pr.end.y <= 720.0 and screen._cards["slot1"].size.y >= 66.0, "Slot panel fits the 1280x720 design area (%s)" % str(pr))
+	await _assert_centred(screen.panel, ui, "Slot dialog", screen.backdrop)
 	check(not screen._cards["slot1"].disabled and screen._cards["slot2"].disabled and screen._cards["slot3"].disabled, "Valid slot enabled, damaged and empty slots not loadable")
 	check("Slot 1" in t1 and "Dew Gathering" in t1 and UiTheme.level_name("wasteland") in t1 and "Play time 1m 05s" in t1 and SaveSlots.format_date(gs.slot_info("slot1").saved_at) in t1, "Slot 1 card: %s" % t1.replace("\n", " | "))
 	check("Damaged" in t2 and "Empty" in t3, "Damaged and empty cards say so (%s / %s)" % [t2.replace("\n", " | "), t3.replace("\n", " | ")])
@@ -352,6 +376,7 @@ func _run() -> void:
 	screen._on_card("slot1")
 	await frames(1)
 	check(screen.confirm_layer.visible and not screen.panel.visible and "Overwrite Slot 1" in screen.confirm_title.text and screen.confirm_ok.text == "Overwrite" and chosen.is_empty(), "Saving over an occupied slot asks for overwrite confirmation")
+	await _assert_centred(screen.confirm_panel, ui, "Overwrite confirm", screen.confirm_backdrop)
 	screen.confirm_cancel.pressed.emit()
 	await frames(1)
 	check(not screen.confirm_layer.visible and screen.panel.visible and chosen.is_empty(), "Cancel closes the overwrite confirmation without saving")
@@ -397,6 +422,7 @@ func _run() -> void:
 	check(title.save_slots.visible and title.save_slots.mode == "load" and title.buttons["new"].disabled, "Load Game opens the slot screen and locks the title menu")
 	var tfo := root.get_viewport().gui_get_focus_owner()
 	check(tfo != null and title.save_slots.is_ancestor_of(tfo), "Slot screen takes focus in the title")
+	await _assert_centred(title.save_slots.panel, title.root, "Title slot dialog", title.save_slots.backdrop)
 	await _action("ui_cancel")
 	await frames(2)
 	check(not title.save_slots.visible and not title.buttons["new"].disabled, "Esc closes the slot screen and unlocks the title menu")
@@ -439,6 +465,7 @@ func _run() -> void:
 	pause.open_load()
 	await frames(2)
 	check(pause.save_slots.visible and pause.save_slots.mode == "load" and not pause.save_slots._cards["slot3"].disabled and pause.save_slots._cards["auto"].disabled, "Pause Load Game lists valid slots and leaves empty ones unloadable")
+	await _assert_centred(pause.save_slots.panel, pause.root, "Pause slot dialog", pause.save_slots.backdrop)
 	await _action("ui_cancel")
 	await frames(2)
 	check(not pause.save_slots.visible and pause.main_col.visible and pause.visible, "Esc closes the slot screen back to the pause menu without resuming")
@@ -452,6 +479,7 @@ func _run() -> void:
 	pause.save_slots._on_card("slot3")
 	await frames(1)
 	var confirm_was: bool = pause.save_slots.confirm_layer.visible
+	await _assert_centred(pause.save_slots.confirm_panel, pause.root, "Pause overwrite confirm", pause.save_slots.confirm_backdrop)
 	await _joy_button(JOY_BUTTON_B)
 	await frames(2)
 	check(confirm_was and not pause.save_slots.confirm_layer.visible and pause.save_slots.visible, "Pad B cancels the overwrite confirmation first")
@@ -510,6 +538,7 @@ func _run() -> void:
 	gs.reset_progress()
 	gs.game_time = 0.0
 	gs.save_dir = real_dir
+	root.size = old_root_size
 	_wipe(TEST_SAVES)
 	print("Result: %d failure(s)" % failures)
 	quit(0 if failures == 0 else 1)
