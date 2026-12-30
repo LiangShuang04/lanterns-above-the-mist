@@ -1,0 +1,87 @@
+# The Unstruck Bell ("bell_warden") — realm boss, guardian construct.
+# A colossal bronze sect bell (~4 m tall) of a lost mountain sect, hovering on the two
+# thick iron chains that once hung it: the chains are its arms, one ending in a wooden
+# striking beam, the other in a glowing stone-lantern weight. A violet spirit core (the
+# inner clapper) burns inside its open mouth — the weak point, exposed after the drop slam.
+# Stone-lantern motifs: two lantern finials on the shoulder, the lantern weight on arm_r.
+# Z-up, metres, +Y forward. Articulated parts with explicit pivots: torso, head, arm_l, arm_r, weak_point.
+smooth(40)
+
+def _ring(r, z, n=20, amp=0.006) = [((r+amp*sin(i*2*pi/n*5+z*9))*cos(i*2*pi/n), (r+amp*sin(i*2*pi/n*7+z*13))*sin(i*2*pi/n)) for i in range(n)]
+
+# ---- bell body (part torso): closed shell, mouth cut open, verdigris interior bowl ----
+_shell = loft([(z, _ring(r, z)) for (z, r) in [(0.98,1.30),(1.02,1.345),(1.10,1.30),(1.22,1.19),(1.44,1.095),(1.72,1.015),(2.02,0.952),(2.34,0.932),(2.66,0.962),(2.94,1.052),(3.16,1.115),(3.30,1.085),(3.38,0.90),(3.42,0.55),(3.43,0.30),(3.44,0.06)]]) | mat("bronze", color=(0.55,0.42,0.22), metallic=0.75, roughness=0.42)
+_mouth = cone(1.26, 0.80, 1.43, segs=20, at=(0, 0, 1.335))
+_bowl = loft([(z, _ring(r, z, n=16, amp=0.004)) for (z, r) in [(1.04,1.09),(1.35,0.99),(1.65,0.895),(1.90,0.815),(1.99,0.70),(2.05,0.55),(2.08,0.30),(2.09,0.06)]]) | mat("verdigris", color=(0.30,0.48,0.38), metallic=0.30, roughness=0.72)
+_bands = union([torus(1.045, 0.040, segs=20, rings=5, at=(0, 0, 1.58)), torus(0.945, 0.038, segs=20, rings=5, at=(0, 0, 2.20))]) | mat("gold", color=(0.78,0.60,0.20), metallic=0.9, roughness=0.32)
+_reliefs = torus(0.985, 0.036, segs=18, rings=5, at=(0, 0, 2.72)) | mat("bronze", color=(0.55,0.42,0.22), metallic=0.75, roughness=0.42)
+_bosses_lo = union([icosphere(0.048, subdiv=0, at=(1.13*cos(i*2*pi/12), 1.13*sin(i*2*pi/12), 1.30)) for i in range(12)]) | mat("bronze", color=(0.55,0.42,0.22), metallic=0.75, roughness=0.42)
+_bosses_hi = union([icosphere(0.044, subdiv=0, at=(0.945*cos(i*2*pi/12+0.26), 0.945*sin(i*2*pi/12+0.26), 2.45)) for i in range(12)]) | mat("bronze", color=(0.55,0.42,0.22), metallic=0.75, roughness=0.42)
+_runes = union([box(0.05, 0.02, 0.09) | rot(0, 0, i*360/8) | move(1.09*cos(i*2*pi/8), 1.09*sin(i*2*pi/8), 1.58) for i in range(8)]) | mat("emit_gold", color=(0.90,0.72,0.25), emissive=(0.85,0.62,0.18), roughness=0.4)
+# Verdigris runs in irregular drip streaks that follow the bell surface (radii taken
+# straight from the shell loft rows so the tubes hug the wall, plus a theta wobble).
+def _streak(pts) = tube([((r+0.010)*cos((th)*pi/180), (r+0.010)*sin((th)*pi/180), z) for (z, r, th) in pts], r=0.022)
+_crusts = union([
+    _streak([(2.94,1.052,40),(2.66,0.962,45),(2.34,0.932,50),(2.02,0.952,54)]),
+    _streak([(3.16,1.115,150),(2.94,1.052,144),(2.66,0.962,138)]),
+    _streak([(2.66,0.962,262),(2.34,0.932,266),(2.02,0.952,270),(1.72,1.015,275)]),
+    _streak([(3.16,1.115,320),(2.94,1.052,328)]),
+    _streak([(1.72,1.015,80),(1.44,1.095,75),(1.22,1.19,70)]),
+    _streak([(2.02,0.952,205),(1.72,1.015,211),(1.44,1.095,217)])
+  ]) | mat("verdigris", color=(0.30,0.48,0.38), metallic=0.30, roughness=0.72)
+# Spirit-light seams: thin glowing cracks where the bell's fused panels meet, reading
+# as the core's light bleeding through the bronze (drift like the verdigris streaks).
+def _seam(th) = tube([((r+0.008)*cos((th+4*(z-1.22))*pi/180), (r+0.008)*sin((th+4*(z-1.22))*pi/180), z) for (z, r) in [(1.22,1.19),(1.44,1.095),(1.72,1.015),(2.02,0.952),(2.34,0.932),(2.66,0.962),(2.94,1.052)]], r=0.014)
+def _crack(th) = tube([((0.952+0.008)*cos((th+8)*pi/180), (0.952+0.008)*sin((th+8)*pi/180), 2.02), ((1.015+0.008)*cos((th+26)*pi/180), (1.015+0.008)*sin((th+26)*pi/180), 1.72)], r=0.010)
+_seams = union([_seam(15), _seam(105), _seam(195), _seam(285), _crack(15), _crack(105), _crack(195), _crack(285)]) | mat("emit_violet", color=(0.55,0.20,0.95), emissive=(0.60,0.25,1.0), roughness=0.3)
+def _finial(sx) = union([
+    box(0.15, 0.15, 0.05, at=(sx*0.72, 0.90, 3.10)),
+    box(0.085, 0.085, 0.12, at=(sx*0.72, 0.90, 3.18)),
+    box(0.19, 0.19, 0.12, at=(sx*0.72, 0.90, 3.30)),
+    box(0.33, 0.29, 0.06, at=(sx*0.72, 0.90, 3.395)),
+    icosphere(0.030, subdiv=0, at=(sx*0.72, 0.90, 3.44))
+  ])
+_finials = union([_finial(-1), _finial(1)]) | mat("stone", color=(0.50,0.50,0.46), roughness=0.9)
+_gilded_lip = torus(1.30, 0.020, segs=20, rings=4, at=(0, 0, 0.99)) | mat("gold", color=(0.78,0.60,0.20), metallic=0.9, roughness=0.32)
+torso = union([_shell | cut(_mouth), _bowl, _bands, _reliefs, _bosses_lo, _bosses_hi, _runes, _crusts, _seams, _finials, _gilded_lip]) | pivot((0, 0, 2.2))
+
+# ---- crown (part head): the suspension loop the chains once hung from ----
+_loop = torus(0.30, 0.062, segs=14, rings=6) | rot(90, 0, 0) | move(0, 0, 3.60) | mat("bronze", color=(0.55,0.42,0.22), metallic=0.75, roughness=0.42)
+head = union([_loop]) | pivot((0, 0, 3.38))
+
+# ---- chain arm helpers ----
+def _links(x0, z0, x1, z1, y) = union([
+    union([torus(0.085, 0.026, segs=10, rings=5) | rot(90, 0, 0) | move(x0+(x1-x0)*(i*2/9), y, z0+(z1-z0)*(i*2/9)) for i in range(5)]),
+    union([torus(0.085, 0.026, segs=10, rings=5) | rot(0, 90, 0) | move(x0+(x1-x0)*((i*2+1)/9), y, z0+(z1-z0)*((i*2+1)/9)) for i in range(5)])
+  ]) | mat("iron", color=(0.22,0.21,0.20), metallic=0.9, roughness=0.5)
+
+# ---- arm_l: chain to the wooden striking beam ----
+_plate_l = box(0.08, 0.16, 0.22, at=(1.06, 0.06, 2.88)) | mat("iron", color=(0.22,0.21,0.20), metallic=0.9, roughness=0.5)
+_shackle_l = torus(0.10, 0.030, segs=10, rings=5) | rot(0, 90, 0) | move(1.17, 0.06, 2.82) | mat("iron", color=(0.22,0.21,0.20), metallic=0.9, roughness=0.5)
+_chain_l = _links(1.17, 2.72, 1.80, 1.10, 0.06)
+_hook_l = torus(0.055, 0.018, segs=8, rings=4) | rot(90, 0, 0) | move(1.80, 0.06, 0.98) | mat("iron", color=(0.22,0.21,0.20), metallic=0.9, roughness=0.5)
+_beam = box(0.16, 1.60, 0.18, at=(1.82, 0, 0.82)) | bevel(all, 0.025) | mat("wood", color=(0.34,0.22,0.11), roughness=0.85)
+_beam_caps = union([torus(0.115, 0.022, segs=10, rings=4) | rot(90, 0, 0) | move(1.82, -0.72, 0.82), torus(0.115, 0.022, segs=10, rings=4) | rot(90, 0, 0) | move(1.82, 0.72, 0.82)]) | mat("iron", color=(0.22,0.21,0.20), metallic=0.9, roughness=0.5)
+arm_l = union([_plate_l, _shackle_l, _chain_l, _hook_l, _beam, _beam_caps]) | pivot((1.06, 0.06, 2.88))
+
+# ---- arm_r: chain to the stone-lantern weight ----
+_plate_r = box(0.08, 0.16, 0.22, at=(-1.06, -0.06, 2.88)) | mat("iron", color=(0.22,0.21,0.20), metallic=0.9, roughness=0.5)
+_shackle_r = torus(0.10, 0.030, segs=10, rings=5) | rot(0, 90, 0) | move(-1.17, -0.06, 2.82) | mat("iron", color=(0.22,0.21,0.20), metallic=0.9, roughness=0.5)
+_chain_r = _links(-1.17, 2.72, -1.80, 1.10, -0.06)
+_hook_r = torus(0.055, 0.018, segs=8, rings=4) | rot(90, 0, 0) | move(-1.80, -0.06, 0.98) | mat("iron", color=(0.22,0.21,0.20), metallic=0.9, roughness=0.5)
+_roof = box(0.60, 0.48, 0.10, at=(-1.80, -0.06, 0.87)) | bevel(all, 0.03) | mat("stone", color=(0.50,0.50,0.46), roughness=0.9)
+_underroof = box(0.42, 0.34, 0.07, at=(-1.80, -0.06, 0.785)) | mat("stone", color=(0.50,0.50,0.46), roughness=0.9)
+_firebox = box(0.32, 0.28, 0.24, at=(-1.80, -0.06, 0.63)) | mat("stone", color=(0.50,0.50,0.46), roughness=0.9)
+_windows = union([box(0.36, 0.12, 0.13, at=(-1.80, -0.06, 0.62)), box(0.12, 0.32, 0.13, at=(-1.80, -0.06, 0.62))]) | mat("emit_amber", color=(1.0,0.62,0.15), emissive=(1.0,0.55,0.12), roughness=0.4)
+_base_st = box(0.38, 0.34, 0.10, at=(-1.80, -0.06, 0.46)) | mat("stone", color=(0.50,0.50,0.46), roughness=0.9)
+arm_r = union([_plate_r, _shackle_r, _chain_r, _hook_r, _roof, _underroof, _firebox, _windows, _base_st]) | pivot((-1.06, -0.06, 2.88))
+
+# ---- weak point: the spirit core, the inner clapper (part weak_point) ----
+# The core hangs BELOW the mouth on a gold clapper rod so it stays visible from normal
+# camera height; the rod sways through the open mouth up to its anchor under the crown.
+_clap_anchor = torus(0.055, 0.016, segs=8, rings=4) | rot(90, 0, 0) | move(0, 0, 1.98) | mat("gold", color=(0.78,0.60,0.20), metallic=0.9, roughness=0.32)
+_clap_rod = tube([(0, 0, 2.00), (0.025, 0, 1.70), (-0.025, 0, 1.30), (0, 0, 0.88)], r=0.022) | mat("gold", color=(0.78,0.60,0.20), metallic=0.9, roughness=0.32)
+_orb = icosphere(0.19, subdiv=2, at=(0, 0, 0.72)) | mat("emit_violet", color=(0.55,0.20,0.95), emissive=(0.60,0.25,1.0), roughness=0.3)
+_orb_collar = torus(0.205, 0.024, segs=14, rings=5) | rot(90, 0, 0) | move(0, 0, 0.72) | mat("gold", color=(0.78,0.60,0.20), metallic=0.9, roughness=0.32)
+_orb_knob = icosphere(0.05, subdiv=0, at=(0, 0, 0.49)) | mat("gold", color=(0.78,0.60,0.20), metallic=0.9, roughness=0.32)
+weak_point = union([_clap_anchor, _clap_rod, _orb, _orb_collar, _orb_knob]) | pivot((0, 0, 2.04))

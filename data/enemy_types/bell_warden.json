@@ -1,0 +1,86 @@
+{
+  "id": "bell_warden",
+  "name": "The Unstruck Bell",
+  "faction": "construct",
+  "tier": 4,
+  "behaviour": "boss",
+  "description": "A colossal bronze bell of a mountain sect, cast to toll for dawn meditation and left unstruck since the sect fell. It walks the temple ruins on the two iron chains that once hung it, and when it drops its whole mass upon a trespasser the spirit core swings bare inside its mouth.",
+  "health": 900,
+  "damage": 34,
+  "move_speed": 2.2,
+  "sight_range": 26,
+  "attack_range": 4.2,
+  "attack_cooldown": 2.4,
+  "windup": 1.2,
+  "pack_size": [1, 1],
+  "spawn": {
+    "groups": 1,
+    "where": ["ruin", "open"]
+  },
+  "body": {
+    "build": "bell_warden",
+    "height": 4.0,
+    "color": "#8c6a34",
+    "accent": "#4f8a68",
+    "features": [
+      "verdigris shoulders patched with gold-sealed cracks",
+      "carved bands of scripture worn smooth by mountain wind",
+      "two stone-lantern finials perched on its shoulder",
+      "iron chains ending in a wooden striking beam and a stone-lantern weight",
+      "violet spirit core burning inside the mouth"
+    ]
+  },
+  "loot": [
+    {"id": "tarnished_brass_candlestick", "chance": 1.0, "count": [2, 3]},
+    {"id": "copper_wire_spool", "chance": 0.5, "count": [1, 2]},
+    {"id": "twisted_scrap_metal", "chance": 0.6, "count": [2, 4]}
+  ],
+  "weak_point": {
+    "part": "weak_point",
+    "multiplier": 2.5,
+    "exposed": "after:drop"
+  },
+  "attacks": [
+    {
+      "name": "chain_slam",
+      "windup": 1.1,
+      "active": 0.2,
+      "recover": 1.0,
+      "damage": 30,
+      "range": 5.0,
+      "telegraph": "The stone-lantern weight whirls up on its chain until the iron sings taut, violet light pooling under it, then smashes the flagstones and throws a ring of dust and gravel.",
+      "counter": "The weight falls only in the narrow arc before it: back out of five metres as the chain sings tight, or circle behind its raised shoulder while it drags the weight up again."
+    },
+    {
+      "name": "beam_thrust",
+      "windup": 0.7,
+      "active": 0.15,
+      "recover": 0.6,
+      "damage": 22,
+      "range": 4.0,
+      "telegraph": "The wooden striking beam snaps level with the mouth and shudders like a pilgrim's ram drawn back for the first blow.",
+      "counter": "A straight thrust with no sweep: one sidestep inside the beam's arc, then strike the chain while the beam drags itself back up."
+    },
+    {
+      "name": "toll",
+      "windup": 1.5,
+      "active": 0.8,
+      "recover": 1.2,
+      "damage": 26,
+      "range": 8.0,
+      "telegraph": "The bell heaves on its chains, the scripture bands flash violet, and an expanding ring of sound rolls outward through air and stone alike.",
+      "counter": "The ring crawls along the ground and cannot climb: jump or dash over the crest as it passes, and close in while the bell is still swaying from the toll."
+    },
+    {
+      "name": "drop",
+      "windup": 1.5,
+      "active": 0.25,
+      "recover": 1.6,
+      "damage": 40,
+      "range": 3.5,
+      "telegraph": "It rises on its chains until they hang dead straight, dust sifting from its mouth, then falls bodily onto the marked circle where you stood; the landing leaves its mouth agape.",
+      "counter": "Leave the marked circle before the chains go taut; after the landing the exposed core in its mouth takes heavy damage for a few breaths."
+    }
+  ],
+  "death_fx": "bell_warden"
+}
