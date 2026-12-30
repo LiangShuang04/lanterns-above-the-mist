@@ -5,6 +5,10 @@ signal combat_intensity(value: float)
 signal attack_hit(kind: String, count: int)
 signal hit_landed(target: Node, point: Vector3, kind: String)
 
+const HITSTOP_MIN := 0.05
+const HITSTOP_HEAVY := 0.10
+const HITSTOP_KILL := 0.16
+
 static var movesets: Dictionary = {}
 
 var player: CharacterBody3D
@@ -117,14 +121,19 @@ func begin_attack(kind: String) -> bool:
 	attack_forward = -model.global_basis.z if model else -player.global_basis.z
 	attack_forward.y = 0
 	attack_forward = attack_forward.normalized()
-	Game.sfx(str(moveset.swing), player.global_position)
+	Game.sfx("swing_heavy" if kind == "heavy" else str(moveset.swing), player.global_position)
 	return true
 
 func land_attack(kind: String) -> void:
 	var amount := float(weapon_stats.get("damage", 5)) * (1.8 if kind == "heavy" else 1.0)
+	var gp := get_node_or_null("/root/Progression")
+	if gp:
+		amount *= gp.mult("heavy_damage" if kind == "heavy" else "melee_damage")
 	var reach := float(moveset.reach)
 	var arc_cos := cos(deg_to_rad(clampf(float(moveset.arc), 0, 360) * 0.5))
-	var stop := maxf(0, float(attack_move.hitstop))
+	var stop := maxf(maxf(0.0, float(attack_move.hitstop)), HITSTOP_MIN)
+	var swing_stop := 0.0
+	var force_mult := 1.35 if kind == "heavy" else 1.0
 	var hits := 0
 	for enemy in get_tree().get_nodes_in_group("enemy"):
 		if enemy.health <= 0 or swing_hits.has(enemy.get_instance_id()):
@@ -141,14 +150,24 @@ func land_attack(kind: String) -> void:
 			continue
 		swing_hits[enemy.get_instance_id()] = true
 		var contact: Vector3 = enemy.global_position + Vector3.UP * 0.8 - offset.normalized() * 0.25
-		enemy.take_hit(amount, player.global_position, offset.normalized() * float(attack_move.knockback), contact)
-		enemy.hit_pause = stop
+		var impulse_force: Vector3 = offset.normalized() * float(attack_move.knockback) * force_mult
+		if takes_hit_point(enemy):
+			enemy.take_hit(amount, player.global_position, impulse_force, contact)
+		else:
+			enemy.take_hit(amount, player.global_position, impulse_force)
+		var hit_stop := stop
+		if kind == "heavy":
+			hit_stop = maxf(hit_stop, HITSTOP_HEAVY)
+		if enemy.health <= 0:
+			hit_stop = maxf(hit_stop, HITSTOP_KILL)
+		enemy.hit_pause = maxf(float(enemy.hit_pause), hit_stop)
+		swing_stop = maxf(swing_stop, hit_stop)
 		Game.sfx(str(moveset.hit_sound), enemy.global_position)
-		hit_landed.emit(enemy, contact, kind)
+		hit_landed.emit(enemy, contact, str(moveset.hit_sound))
 		hits += 1
-	if hits > 0 and stop > 0:
+	if hits > 0 and swing_stop > 0:
 		# Authored local freeze; UI/camera/audio keep running.
-		hitstop_until = Time.get_ticks_msec() + roundi(stop * 1000)
+		hitstop_until = Time.get_ticks_msec() + roundi(swing_stop * 1000)
 		for node in [player, player.get_node_or_null("Model")]:
 			if node and node.is_physics_processing():
 				node.set_physics_process(false)
@@ -164,6 +183,15 @@ func _release_hitstop() -> void:
 
 func _exit_tree() -> void:
 	_release_hitstop()
+
+func is_attack_active() -> bool:
+	return not active_kind.is_empty()
+
+static func takes_hit_point(enemy: Node) -> bool:
+	for method in enemy.get_method_list():
+		if str(method.get("name", "")) == "take_hit":
+			return (method.get("args", []) as Array).size() >= 4
+	return false
 
 func mouse_captured() -> bool:
 	return Input.mouse_mode == Input.MOUSE_MODE_CAPTURED

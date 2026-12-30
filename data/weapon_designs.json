@@ -1,0 +1,3819 @@
+{
+  "cauterizing_torch_lance": {
+    "grip_length": 0.22,
+    "hold": "two_hand",
+    "impact": "flesh",
+    "length": 1.2,
+    "notes": "A two-handed vermilion flame spirit lance: crimson silk grip and tassel, black lacquer shaft, bronze flame-crown socket, glowing spirit-flame core and a jade ring.",
+    "parts": [
+      {
+        "color": "#a3262b",
+        "material": "silk",
+        "name": "grip_wrap",
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.044,
+          0.22,
+          0.044
+        ],
+        "wear": 0.25
+      },
+      {
+        "color": "#a97432",
+        "material": "bronze",
+        "name": "butt_cap",
+        "offset": [
+          0,
+          -0.105,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.05,
+          0.03,
+          0.05
+        ],
+        "wear": 0.3
+      },
+      {
+        "color": "#d9c27a",
+        "material": "silk",
+        "name": "tassel_silk",
+        "offset": [
+          0.009,
+          -0.055,
+          0.014
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.012,
+          0.08,
+          0.012
+        ],
+        "wear": 0.3
+      },
+      {
+        "color": "#22252b",
+        "material": "lacquer",
+        "name": "shaft_lacquer",
+        "offset": [
+          0,
+          0.42,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.034,
+          1.0,
+          0.034
+        ],
+        "wear": 0.2
+      },
+      {
+        "color": "#d9c27a",
+        "material": "silk",
+        "name": "offhand_wrap",
+        "offset": [
+          0,
+          0.4,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.042,
+          0.16,
+          0.042
+        ],
+        "wear": 0.25
+      },
+      {
+        "color": "#b9853f",
+        "material": "bronze",
+        "name": "mid_band",
+        "offset": [
+          0,
+          0.2,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.042,
+          0.04,
+          0.042
+        ],
+        "wear": 0.25
+      },
+      {
+        "color": "#58b58a",
+        "material": "jade",
+        "name": "jade_ring",
+        "offset": [
+          0,
+          0.8,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "torus",
+        "size": [
+          0.055,
+          0.016,
+          0.055
+        ],
+        "wear": 0.15
+      },
+      {
+        "color": "#ff9a54",
+        "material": "spirit",
+        "name": "spirit_inlay",
+        "offset": [
+          0,
+          0.3,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.038,
+          0.022,
+          0.038
+        ],
+        "wear": 0.1
+      },
+      {
+        "color": "#a97432",
+        "material": "bronze",
+        "name": "flame_socket",
+        "offset": [
+          0,
+          0.94,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.05,
+          0.08,
+          0.05
+        ],
+        "wear": 0.25
+      },
+      {
+        "color": "#b9853f",
+        "material": "bronze",
+        "name": "flame_crown",
+        "offset": [
+          0,
+          1.02,
+          0.01
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "torus",
+        "size": [
+          0.078,
+          0.02,
+          0.078
+        ],
+        "wear": 0.25
+      },
+      {
+        "color": "#ff9a54",
+        "material": "spirit",
+        "name": "flame_core",
+        "offset": [
+          0,
+          1.0,
+          0.01
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "sphere",
+        "size": [
+          0.068,
+          0.11,
+          0.068
+        ],
+        "wear": 0.1
+      },
+      {
+        "color": "#d8b35a",
+        "material": "gold",
+        "name": "flame_tip",
+        "offset": [
+          0,
+          1.06,
+          0.01
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cone",
+        "size": [
+          0.045,
+          0.11,
+          0.045
+        ],
+        "wear": 0.2
+      }
+    ],
+    "second_grip": 0.4,
+    "trail_color": "#ff9a54"
+  },
+  "glass_shard_spear": {
+    "grip_length": 0.2,
+    "hold": "two_hand",
+    "impact": "flesh",
+    "length": 1.4,
+    "notes": "A jade-crystal spear: blue silk grips, lacquer shaft, gold bound jade socket, translucent jade crystal blade and glowing spirit-teal edge inlay.",
+    "parts": [
+      {
+        "color": "#2e5fa3",
+        "material": "silk",
+        "name": "grip_wrap",
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.04,
+          0.2,
+          0.04
+        ],
+        "wear": 0.25
+      },
+      {
+        "color": "#a97432",
+        "material": "bronze",
+        "name": "butt_cap",
+        "offset": [
+          0,
+          -0.1,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.048,
+          0.03,
+          0.048
+        ],
+        "wear": 0.3
+      },
+      {
+        "color": "#e8e2d2",
+        "material": "silk",
+        "name": "tassel_silk",
+        "offset": [
+          0.009,
+          -0.05,
+          0.014
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.012,
+          0.08,
+          0.012
+        ],
+        "wear": 0.3
+      },
+      {
+        "color": "#22252b",
+        "material": "lacquer",
+        "name": "shaft_lacquer",
+        "offset": [
+          0,
+          0.43,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.032,
+          1.05,
+          0.032
+        ],
+        "wear": 0.2
+      },
+      {
+        "color": "#e8e2d2",
+        "material": "silk",
+        "name": "offhand_wrap",
+        "offset": [
+          0,
+          0.5,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.04,
+          0.16,
+          0.04
+        ],
+        "wear": 0.25
+      },
+      {
+        "color": "#b9853f",
+        "material": "bronze",
+        "name": "mid_band",
+        "offset": [
+          0,
+          0.28,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.04,
+          0.035,
+          0.04
+        ],
+        "wear": 0.25
+      },
+      {
+        "color": "#7dffd6",
+        "material": "spirit",
+        "name": "spirit_inlay",
+        "offset": [
+          0,
+          0.84,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.036,
+          0.03,
+          0.036
+        ],
+        "wear": 0.1
+      },
+      {
+        "color": "#66c79a",
+        "material": "jade",
+        "name": "socket_jade",
+        "offset": [
+          0,
+          1.01,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.054,
+          0.15,
+          0.054
+        ],
+        "wear": 0.15
+      },
+      {
+        "color": "#d8b35a",
+        "material": "gold",
+        "name": "binding_gold",
+        "offset": [
+          0,
+          1.05,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "torus",
+        "size": [
+          0.064,
+          0.018,
+          0.064
+        ],
+        "wear": 0.2
+      },
+      {
+        "color": "#a8ead0",
+        "material": "jade",
+        "name": "crystal_blade",
+        "offset": [
+          0,
+          1.19,
+          0.025
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "blade",
+        "size": [
+          0.02,
+          0.24,
+          0.085
+        ],
+        "wear": 0.12
+      },
+      {
+        "color": "#7dffd6",
+        "material": "spirit",
+        "name": "crystal_edge",
+        "offset": [
+          0,
+          1.18,
+          0.075
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "wedge",
+        "size": [
+          0.012,
+          0.2,
+          0.03
+        ],
+        "wear": 0.1
+      }
+    ],
+    "second_grip": 0.5,
+    "trail_color": "#9ff0d0"
+  },
+  "improvised_hammer": {
+    "grip_length": 0.14,
+    "hold": "one_hand",
+    "impact": "wood",
+    "length": 0.62,
+    "notes": "A short jade gourd mace: blue silk grip and gold tassel, lacquer handle, bronze collar, glowing spirit-gold band and a double gourd head of polished jade and gold.",
+    "parts": [
+      {
+        "color": "#2e4f6e",
+        "material": "silk",
+        "name": "grip_wrap",
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.036,
+          0.14,
+          0.036
+        ],
+        "wear": 0.25
+      },
+      {
+        "color": "#58b58a",
+        "material": "jade",
+        "name": "pommel_jade",
+        "offset": [
+          0,
+          -0.1,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "sphere",
+        "size": [
+          0.044,
+          0.04,
+          0.044
+        ],
+        "wear": 0.15
+      },
+      {
+        "color": "#d9c27a",
+        "material": "silk",
+        "name": "tassel_silk",
+        "offset": [
+          0.009,
+          -0.075,
+          0.014
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.01,
+          0.07,
+          0.01
+        ],
+        "wear": 0.3
+      },
+      {
+        "color": "#22252b",
+        "material": "lacquer",
+        "name": "handle_lacquer",
+        "offset": [
+          0,
+          0.16,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.03,
+          0.44,
+          0.03
+        ],
+        "wear": 0.2
+      },
+      {
+        "color": "#b9853f",
+        "material": "bronze",
+        "name": "band_bronze",
+        "offset": [
+          0,
+          0.34,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.04,
+          0.03,
+          0.04
+        ],
+        "wear": 0.25
+      },
+      {
+        "color": "#ffd27a",
+        "material": "spirit",
+        "name": "spirit_inlay",
+        "offset": [
+          0,
+          0.38,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.034,
+          0.022,
+          0.034
+        ],
+        "wear": 0.1
+      },
+      {
+        "color": "#66c79a",
+        "material": "jade",
+        "name": "gourd_lower",
+        "offset": [
+          0,
+          0.43,
+          0.01
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "sphere",
+        "size": [
+          0.12,
+          0.12,
+          0.12
+        ],
+        "wear": 0.15
+      },
+      {
+        "color": "#d8b35a",
+        "material": "gold",
+        "name": "gourd_neck",
+        "offset": [
+          0,
+          0.455,
+          0.015
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "torus",
+        "size": [
+          0.12,
+          0.016,
+          0.12
+        ],
+        "wear": 0.2
+      },
+      {
+        "color": "#d8b35a",
+        "material": "gold",
+        "name": "gourd_upper",
+        "offset": [
+          0,
+          0.47,
+          0.025
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "sphere",
+        "size": [
+          0.085,
+          0.07,
+          0.085
+        ],
+        "wear": 0.2
+      },
+      {
+        "color": "#58b58a",
+        "material": "jade",
+        "name": "gourd_cap",
+        "offset": [
+          0,
+          0.5,
+          0.025
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cone",
+        "size": [
+          0.03,
+          0.04,
+          0.03
+        ],
+        "wear": 0.15
+      }
+    ],
+    "second_grip": null,
+    "trail_color": "#ffd27a"
+  },
+  "junk_sledgehammer": {
+    "grip_length": 0.3,
+    "hold": "two_hand",
+    "impact": "metal",
+    "length": 0.87,
+    "notes": "A two-handed dragon-gourd great hammer: crimson and gold silk grips, lacquer haft, bronze head block with gold striking faces, jade band, spirit-flame core and a hanging tassel.",
+    "parts": [
+      {
+        "color": "#8f2228",
+        "material": "silk",
+        "name": "grip_wrap",
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.048,
+          0.3,
+          0.048
+        ],
+        "wear": 0.25
+      },
+      {
+        "color": "#d9c27a",
+        "material": "silk",
+        "name": "offhand_wrap",
+        "offset": [
+          0,
+          0.2,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.05,
+          0.16,
+          0.05
+        ],
+        "wear": 0.25
+      },
+      {
+        "color": "#3c2a1f",
+        "material": "lacquer",
+        "name": "handle_lacquer",
+        "offset": [
+          0,
+          0.1,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.038,
+          0.82,
+          0.038
+        ],
+        "wear": 0.2
+      },
+      {
+        "color": "#a97432",
+        "material": "bronze",
+        "name": "butt_cap",
+        "offset": [
+          0,
+          -0.305,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.05,
+          0.04,
+          0.05
+        ],
+        "wear": 0.3
+      },
+      {
+        "color": "#8f2228",
+        "material": "silk",
+        "name": "tassel_silk",
+        "offset": [
+          0.009,
+          -0.26,
+          0.014
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.012,
+          0.08,
+          0.012
+        ],
+        "wear": 0.3
+      },
+      {
+        "color": "#b9853f",
+        "material": "bronze",
+        "name": "collar_bronze",
+        "offset": [
+          0,
+          0.4,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.07,
+          0.07,
+          0.07
+        ],
+        "wear": 0.25
+      },
+      {
+        "color": "#ff9a54",
+        "material": "spirit",
+        "name": "spirit_inlay",
+        "offset": [
+          0,
+          0.45,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.052,
+          0.03,
+          0.052
+        ],
+        "wear": 0.1
+      },
+      {
+        "color": "#b9853f",
+        "material": "bronze",
+        "name": "head_block",
+        "offset": [
+          0,
+          0.46,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "box",
+        "size": [
+          0.14,
+          0.16,
+          0.3
+        ],
+        "wear": 0.25
+      },
+      {
+        "color": "#d8b35a",
+        "material": "gold",
+        "name": "face_front",
+        "offset": [
+          0,
+          0.46,
+          0.16
+        ],
+        "rot": [
+          90,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.15,
+          0.04,
+          0.15
+        ],
+        "wear": 0.2
+      },
+      {
+        "color": "#d8b35a",
+        "material": "gold",
+        "name": "face_back",
+        "offset": [
+          0,
+          0.46,
+          -0.16
+        ],
+        "rot": [
+          90,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.15,
+          0.04,
+          0.15
+        ],
+        "wear": 0.2
+      },
+      {
+        "color": "#66c79a",
+        "material": "jade",
+        "name": "jade_band",
+        "offset": [
+          0,
+          0.54,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "box",
+        "size": [
+          0.15,
+          0.03,
+          0.31
+        ],
+        "wear": 0.15
+      },
+      {
+        "color": "#ff9a54",
+        "material": "spirit",
+        "name": "spirit_core",
+        "offset": [
+          0,
+          0.46,
+          0.185
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "sphere",
+        "size": [
+          0.06,
+          0.06,
+          0.06
+        ],
+        "wear": 0.1
+      }
+    ],
+    "second_grip": 0.2,
+    "trail_color": "#ff9a54"
+  },
+  "pipe_cleaver": {
+    "grip_length": 0.14,
+    "hold": "one_hand",
+    "impact": "flesh",
+    "length": 0.62,
+    "notes": "A bronze-ring broad sabre: crimson silk grip and gold tassel, bronze guard with jade stud, spirit-teal fuller and a clean forged steel dao blade.",
+    "parts": [
+      {
+        "color": "#a3262b",
+        "material": "silk",
+        "name": "grip_wrap",
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.04,
+          0.14,
+          0.04
+        ],
+        "wear": 0.25
+      },
+      {
+        "color": "#a97432",
+        "material": "bronze",
+        "name": "pommel_ring",
+        "offset": [
+          0,
+          -0.135,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          90
+        ],
+        "shape": "torus",
+        "size": [
+          0.052,
+          0.014,
+          0.014
+        ],
+        "wear": 0.25
+      },
+      {
+        "color": "#d9c27a",
+        "material": "silk",
+        "name": "tassel_silk",
+        "offset": [
+          0.009,
+          -0.105,
+          0.014
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.01,
+          0.07,
+          0.01
+        ],
+        "wear": 0.3
+      },
+      {
+        "color": "#22252b",
+        "material": "lacquer",
+        "name": "handle_core",
+        "offset": [
+          0,
+          -0.02,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.028,
+          0.21,
+          0.028
+        ],
+        "wear": 0.2
+      },
+      {
+        "color": "#b9853f",
+        "material": "bronze",
+        "name": "guard_bronze",
+        "offset": [
+          0,
+          0.085,
+          0.01
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "box",
+        "size": [
+          0.06,
+          0.03,
+          0.08
+        ],
+        "wear": 0.25
+      },
+      {
+        "color": "#66c79a",
+        "material": "jade",
+        "name": "guard_jade",
+        "offset": [
+          0,
+          0.085,
+          0.045
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "sphere",
+        "size": [
+          0.032,
+          0.03,
+          0.032
+        ],
+        "wear": 0.15
+      },
+      {
+        "color": "#7dffd6",
+        "material": "spirit",
+        "name": "spirit_inlay",
+        "offset": [
+          0,
+          0.115,
+          0.01
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.022,
+          0.04,
+          0.022
+        ],
+        "wear": 0.1
+      },
+      {
+        "color": "#c2ccd3",
+        "material": "steel",
+        "name": "blade",
+        "offset": [
+          0,
+          0.265,
+          0.04
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "blade",
+        "size": [
+          0.01,
+          0.35,
+          0.09
+        ],
+        "wear": 0.18
+      },
+      {
+        "color": "#e5edf2",
+        "material": "steel",
+        "name": "cutting_edge",
+        "offset": [
+          0,
+          0.265,
+          0.09
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "wedge",
+        "size": [
+          0.007,
+          0.3,
+          0.03
+        ],
+        "wear": 0.1
+      },
+      {
+        "color": "#7dffd6",
+        "material": "spirit",
+        "name": "spine_inlay",
+        "offset": [
+          0,
+          0.24,
+          0.015
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "box",
+        "size": [
+          0.014,
+          0.16,
+          0.012
+        ],
+        "wear": 0.1
+      }
+    ],
+    "second_grip": null,
+    "trail_color": "#9ff0d0"
+  },
+  "pipe_wrench_club": {
+    "grip_length": 0.18,
+    "hold": "one_hand",
+    "impact": "flesh",
+    "length": 0.7,
+    "notes": "A bronze tiger-tooth mace: lacquer shaft, blue silk grip and gold tassel, jade head plate and spirit-gold inlay between two forged steel fangs.",
+    "parts": [
+      {
+        "color": "#2e4f6e",
+        "material": "silk",
+        "name": "grip_wrap",
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.044,
+          0.18,
+          0.044
+        ],
+        "wear": 0.25
+      },
+      {
+        "color": "#b9853f",
+        "material": "bronze",
+        "name": "pommel_bronze",
+        "offset": [
+          0,
+          -0.09,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.05,
+          0.035,
+          0.05
+        ],
+        "wear": 0.25
+      },
+      {
+        "color": "#d9c27a",
+        "material": "silk",
+        "name": "tassel_silk",
+        "offset": [
+          0.009,
+          -0.055,
+          0.014
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.012,
+          0.08,
+          0.012
+        ],
+        "wear": 0.3
+      },
+      {
+        "color": "#3c2a1f",
+        "material": "lacquer",
+        "name": "shaft_lacquer",
+        "offset": [
+          0,
+          0.2,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.032,
+          0.56,
+          0.032
+        ],
+        "wear": 0.2
+      },
+      {
+        "color": "#a97432",
+        "material": "bronze",
+        "name": "band_bronze",
+        "offset": [
+          0,
+          0.06,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.044,
+          0.03,
+          0.044
+        ],
+        "wear": 0.25
+      },
+      {
+        "color": "#ffd27a",
+        "material": "spirit",
+        "name": "spirit_inlay",
+        "offset": [
+          0,
+          0.42,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.036,
+          0.025,
+          0.036
+        ],
+        "wear": 0.1
+      },
+      {
+        "color": "#b9853f",
+        "material": "bronze",
+        "name": "head_core",
+        "offset": [
+          0,
+          0.54,
+          0.03
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "box",
+        "size": [
+          0.075,
+          0.14,
+          0.12
+        ],
+        "wear": 0.25
+      },
+      {
+        "color": "#66c79a",
+        "material": "jade",
+        "name": "head_jade",
+        "offset": [
+          0,
+          0.54,
+          0.095
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "box",
+        "size": [
+          0.082,
+          0.06,
+          0.03
+        ],
+        "wear": 0.15
+      },
+      {
+        "color": "#c2ccd3",
+        "material": "steel",
+        "name": "tooth_lower",
+        "offset": [
+          0,
+          0.48,
+          0.06
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "box",
+        "size": [
+          0.06,
+          0.025,
+          0.08
+        ],
+        "wear": 0.15
+      },
+      {
+        "color": "#e5edf2",
+        "material": "steel",
+        "name": "tooth_upper",
+        "offset": [
+          0,
+          0.6,
+          0.06
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "box",
+        "size": [
+          0.06,
+          0.025,
+          0.08
+        ],
+        "wear": 0.12
+      }
+    ],
+    "second_grip": null,
+    "trail_color": "#ffd27a"
+  },
+  "radiator_axe": {
+    "grip_length": 0.16,
+    "hold": "one_hand",
+    "impact": "flesh",
+    "length": 0.8,
+    "notes": "A bronze crescent axe: red lacquer haft, crimson silk grip and gold tassel, jade pommel, spirit-gold collar and a broad steel crescent with bronze poll.",
+    "parts": [
+      {
+        "color": "#8f2228",
+        "material": "silk",
+        "name": "grip_wrap",
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.042,
+          0.16,
+          0.042
+        ],
+        "wear": 0.25
+      },
+      {
+        "color": "#58b58a",
+        "material": "jade",
+        "name": "pommel_jade",
+        "offset": [
+          0,
+          -0.145,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "sphere",
+        "size": [
+          0.046,
+          0.04,
+          0.046
+        ],
+        "wear": 0.15
+      },
+      {
+        "color": "#d9c27a",
+        "material": "silk",
+        "name": "tassel_silk",
+        "offset": [
+          0.009,
+          -0.095,
+          0.014
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.012,
+          0.08,
+          0.012
+        ],
+        "wear": 0.3
+      },
+      {
+        "color": "#5e1f1f",
+        "material": "lacquer",
+        "name": "haft_lacquer",
+        "offset": [
+          0,
+          0.19,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.036,
+          0.7,
+          0.036
+        ],
+        "wear": 0.2
+      },
+      {
+        "color": "#b9853f",
+        "material": "bronze",
+        "name": "band_lower",
+        "offset": [
+          0,
+          0.12,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.046,
+          0.035,
+          0.046
+        ],
+        "wear": 0.25
+      },
+      {
+        "color": "#ffd27a",
+        "material": "spirit",
+        "name": "spirit_inlay",
+        "offset": [
+          0,
+          0.46,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.04,
+          0.025,
+          0.04
+        ],
+        "wear": 0.1
+      },
+      {
+        "color": "#a97432",
+        "material": "bronze",
+        "name": "axe_collar",
+        "offset": [
+          0,
+          0.53,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.062,
+          0.06,
+          0.062
+        ],
+        "wear": 0.25
+      },
+      {
+        "color": "#c2ccd3",
+        "material": "steel",
+        "name": "axe_blade",
+        "offset": [
+          0,
+          0.55,
+          0.09
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "blade",
+        "size": [
+          0.035,
+          0.2,
+          0.16
+        ],
+        "wear": 0.18
+      },
+      {
+        "color": "#e5edf2",
+        "material": "steel",
+        "name": "edge_plate",
+        "offset": [
+          0,
+          0.55,
+          0.16
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "wedge",
+        "size": [
+          0.02,
+          0.18,
+          0.04
+        ],
+        "wear": 0.1
+      },
+      {
+        "color": "#b9853f",
+        "material": "bronze",
+        "name": "poll_bronze",
+        "offset": [
+          0,
+          0.55,
+          -0.045
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "box",
+        "size": [
+          0.05,
+          0.08,
+          0.05
+        ],
+        "wear": 0.25
+      },
+      {
+        "color": "#66c79a",
+        "material": "jade",
+        "name": "jade_pin",
+        "offset": [
+          0,
+          0.55,
+          0.11
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.03,
+          0.06,
+          0.03
+        ],
+        "wear": 0.15
+      }
+    ],
+    "second_grip": null,
+    "trail_color": "#ffd27a"
+  },
+  "rail_spike_maul": {
+    "grip_length": 0.2,
+    "hold": "two_hand",
+    "impact": "metal",
+    "length": 0.88,
+    "notes": "A two-handed mountain-splitting bronze maul: blue silk grip, lacquer haft, gold bands, jade face block, forged steel spike and a glowing spirit-gold band.",
+    "parts": [
+      {
+        "color": "#2e4f6e",
+        "material": "silk",
+        "name": "grip_wrap",
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.054,
+          0.2,
+          0.054
+        ],
+        "wear": 0.25
+      },
+      {
+        "color": "#3c2a1f",
+        "material": "lacquer",
+        "name": "haft_lacquer",
+        "offset": [
+          0,
+          0.22,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.046,
+          0.78,
+          0.046
+        ],
+        "wear": 0.2
+      },
+      {
+        "color": "#d9c27a",
+        "material": "silk",
+        "name": "offhand_wrap",
+        "offset": [
+          0,
+          0.28,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.052,
+          0.12,
+          0.052
+        ],
+        "wear": 0.25
+      },
+      {
+        "color": "#a97432",
+        "material": "bronze",
+        "name": "butt_cap",
+        "offset": [
+          0,
+          -0.16,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.056,
+          0.03,
+          0.056
+        ],
+        "wear": 0.3
+      },
+      {
+        "color": "#2e4f6e",
+        "material": "silk",
+        "name": "tassel_silk",
+        "offset": [
+          0.009,
+          -0.12,
+          0.014
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.012,
+          0.1,
+          0.012
+        ],
+        "wear": 0.3
+      },
+      {
+        "color": "#b9853f",
+        "material": "bronze",
+        "name": "collar_bronze",
+        "offset": [
+          0,
+          0.55,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.07,
+          0.06,
+          0.07
+        ],
+        "wear": 0.25
+      },
+      {
+        "color": "#ffd27a",
+        "material": "spirit",
+        "name": "spirit_inlay",
+        "offset": [
+          0,
+          0.52,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.05,
+          0.03,
+          0.05
+        ],
+        "wear": 0.1
+      },
+      {
+        "color": "#b9853f",
+        "material": "bronze",
+        "name": "head_block",
+        "offset": [
+          0,
+          0.63,
+          0.02
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "box",
+        "size": [
+          0.09,
+          0.15,
+          0.18
+        ],
+        "wear": 0.25
+      },
+      {
+        "color": "#d8b35a",
+        "material": "gold",
+        "name": "band_gold_lower",
+        "offset": [
+          0,
+          0.56,
+          0.02
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "box",
+        "size": [
+          0.095,
+          0.025,
+          0.19
+        ],
+        "wear": 0.2
+      },
+      {
+        "color": "#d8b35a",
+        "material": "gold",
+        "name": "band_gold_upper",
+        "offset": [
+          0,
+          0.7,
+          0.02
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "box",
+        "size": [
+          0.095,
+          0.025,
+          0.19
+        ],
+        "wear": 0.2
+      },
+      {
+        "color": "#66c79a",
+        "material": "jade",
+        "name": "head_jade",
+        "offset": [
+          0,
+          0.63,
+          0.1
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "box",
+        "size": [
+          0.098,
+          0.06,
+          0.06
+        ],
+        "wear": 0.15
+      },
+      {
+        "color": "#e5edf2",
+        "material": "steel",
+        "name": "head_spike",
+        "offset": [
+          0,
+          0.63,
+          0.16
+        ],
+        "rot": [
+          90,
+          0,
+          0
+        ],
+        "shape": "cone",
+        "size": [
+          0.045,
+          0.12,
+          0.045
+        ],
+        "wear": 0.12
+      }
+    ],
+    "second_grip": 0.28,
+    "trail_color": "#ffd27a"
+  },
+  "rebar_cudgel": {
+    "grip_length": 0.16,
+    "hold": "one_hand",
+    "impact": "flesh",
+    "length": 0.6,
+    "notes": "A short bronze gourd mace: red lacquer shaft, crimson silk grip and tassel, jade ring and a golden capped double gourd head with a spirit-gold inlay.",
+    "parts": [
+      {
+        "color": "#8f2228",
+        "material": "silk",
+        "name": "grip_wrap",
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.04,
+          0.16,
+          0.04
+        ],
+        "wear": 0.25
+      },
+      {
+        "color": "#58b58a",
+        "material": "jade",
+        "name": "pommel_jade",
+        "offset": [
+          0,
+          -0.085,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "sphere",
+        "size": [
+          0.045,
+          0.04,
+          0.045
+        ],
+        "wear": 0.15
+      },
+      {
+        "color": "#a3262b",
+        "material": "silk",
+        "name": "tassel_silk",
+        "offset": [
+          0.009,
+          -0.055,
+          0.014
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.012,
+          0.08,
+          0.012
+        ],
+        "wear": 0.3
+      },
+      {
+        "color": "#5e1f1f",
+        "material": "lacquer",
+        "name": "shaft_lacquer",
+        "offset": [
+          0,
+          0.19,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.03,
+          0.4,
+          0.03
+        ],
+        "wear": 0.2
+      },
+      {
+        "color": "#b9853f",
+        "material": "bronze",
+        "name": "bronze_band",
+        "offset": [
+          0,
+          0.05,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.044,
+          0.03,
+          0.044
+        ],
+        "wear": 0.25
+      },
+      {
+        "color": "#ffd27a",
+        "material": "spirit",
+        "name": "spirit_inlay",
+        "offset": [
+          0,
+          0.395,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.034,
+          0.02,
+          0.034
+        ],
+        "wear": 0.1
+      },
+      {
+        "color": "#a97432",
+        "material": "bronze",
+        "name": "gourd_neck",
+        "offset": [
+          0,
+          0.42,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.036,
+          0.06,
+          0.036
+        ],
+        "wear": 0.3
+      },
+      {
+        "color": "#b9853f",
+        "material": "bronze",
+        "name": "gourd_lower",
+        "offset": [
+          0,
+          0.445,
+          0.015
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "sphere",
+        "size": [
+          0.085,
+          0.075,
+          0.085
+        ],
+        "wear": 0.25
+      },
+      {
+        "color": "#58b58a",
+        "material": "jade",
+        "name": "jade_ring",
+        "offset": [
+          0,
+          0.445,
+          0.015
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "torus",
+        "size": [
+          0.082,
+          0.016,
+          0.082
+        ],
+        "wear": 0.15
+      },
+      {
+        "color": "#d8b35a",
+        "material": "gold",
+        "name": "gourd_upper",
+        "offset": [
+          0,
+          0.485,
+          0.03
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "sphere",
+        "size": [
+          0.07,
+          0.065,
+          0.07
+        ],
+        "wear": 0.2
+      },
+      {
+        "color": "#58b58a",
+        "material": "jade",
+        "name": "gourd_cap",
+        "offset": [
+          0,
+          0.518,
+          0.03
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cone",
+        "size": [
+          0.032,
+          0.035,
+          0.032
+        ],
+        "wear": 0.15
+      }
+    ],
+    "second_grip": null,
+    "trail_color": "#ffd27a"
+  },
+  "rebar_trident": {
+    "grip_length": 0.2,
+    "hold": "two_hand",
+    "impact": "flesh",
+    "length": 1.5,
+    "notes": "A two-handed three-tine bronze fork: blue silk grips and crimson tassel, lacquer shaft, gold crossbar, jade centre boss and three forged steel prongs with a spirit-teal collar.",
+    "parts": [
+      {
+        "color": "#2e4f6e",
+        "material": "silk",
+        "name": "grip_wrap",
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.045,
+          0.2,
+          0.045
+        ],
+        "wear": 0.25
+      },
+      {
+        "color": "#a97432",
+        "material": "bronze",
+        "name": "butt_cap",
+        "offset": [
+          0,
+          -0.27,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.05,
+          0.04,
+          0.05
+        ],
+        "wear": 0.3
+      },
+      {
+        "color": "#a3262b",
+        "material": "silk",
+        "name": "tassel_silk",
+        "offset": [
+          0.009,
+          -0.21,
+          0.014
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.012,
+          0.1,
+          0.012
+        ],
+        "wear": 0.3
+      },
+      {
+        "color": "#22252b",
+        "material": "lacquer",
+        "name": "shaft_lacquer",
+        "offset": [
+          0,
+          0.24,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.036,
+          1.05,
+          0.036
+        ],
+        "wear": 0.2
+      },
+      {
+        "color": "#d9c27a",
+        "material": "silk",
+        "name": "offhand_wrap",
+        "offset": [
+          0,
+          0.38,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.045,
+          0.16,
+          0.045
+        ],
+        "wear": 0.25
+      },
+      {
+        "color": "#b9853f",
+        "material": "bronze",
+        "name": "band_bronze",
+        "offset": [
+          0,
+          0.6,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.045,
+          0.04,
+          0.045
+        ],
+        "wear": 0.25
+      },
+      {
+        "color": "#7dffd6",
+        "material": "spirit",
+        "name": "spirit_inlay",
+        "offset": [
+          0,
+          0.7,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.042,
+          0.03,
+          0.042
+        ],
+        "wear": 0.1
+      },
+      {
+        "color": "#a97432",
+        "material": "bronze",
+        "name": "yoke_bronze",
+        "offset": [
+          0,
+          0.76,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.062,
+          0.06,
+          0.062
+        ],
+        "wear": 0.25
+      },
+      {
+        "color": "#d8b35a",
+        "material": "gold",
+        "name": "crossbar_gold",
+        "offset": [
+          0,
+          0.8,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "box",
+        "size": [
+          0.27,
+          0.045,
+          0.04
+        ],
+        "wear": 0.2
+      },
+      {
+        "color": "#66c79a",
+        "material": "jade",
+        "name": "jade_boss",
+        "offset": [
+          0,
+          0.82,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "sphere",
+        "size": [
+          0.055,
+          0.05,
+          0.045
+        ],
+        "wear": 0.15
+      },
+      {
+        "color": "#c2ccd3",
+        "material": "steel",
+        "name": "prong_center",
+        "offset": [
+          0,
+          0.98,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.026,
+          0.44,
+          0.026
+        ],
+        "wear": 0.15
+      },
+      {
+        "color": "#e5edf2",
+        "material": "steel",
+        "name": "tip_center",
+        "offset": [
+          0,
+          1.2,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cone",
+        "size": [
+          0.032,
+          0.12,
+          0.032
+        ],
+        "wear": 0.12
+      },
+      {
+        "color": "#c2ccd3",
+        "material": "steel",
+        "name": "prong_left",
+        "offset": [
+          0.1,
+          0.96,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.022,
+          0.4,
+          0.022
+        ],
+        "wear": 0.15
+      },
+      {
+        "color": "#e5edf2",
+        "material": "steel",
+        "name": "tip_left",
+        "offset": [
+          0.1,
+          1.16,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cone",
+        "size": [
+          0.026,
+          0.1,
+          0.026
+        ],
+        "wear": 0.12
+      },
+      {
+        "color": "#c2ccd3",
+        "material": "steel",
+        "name": "prong_right",
+        "offset": [
+          -0.1,
+          0.96,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.022,
+          0.4,
+          0.022
+        ],
+        "wear": 0.15
+      },
+      {
+        "color": "#e5edf2",
+        "material": "steel",
+        "name": "tip_right",
+        "offset": [
+          -0.1,
+          1.16,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cone",
+        "size": [
+          0.026,
+          0.1,
+          0.026
+        ],
+        "wear": 0.12
+      }
+    ],
+    "second_grip": 0.38,
+    "trail_color": "#9ff0d0"
+  },
+  "rusty_machete": {
+    "grip_length": 0.14,
+    "hold": "one_hand",
+    "impact": "flesh",
+    "length": 0.5,
+    "notes": "A jade-hilted ring-pommel sabre: blue silk cord grip and gold tassel, bronze guard with jade stud, spirit-teal fuller and a broad polished steel dao blade.",
+    "parts": [
+      {
+        "color": "#2e4f6e",
+        "material": "silk",
+        "name": "grip_wrap",
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.036,
+          0.14,
+          0.036
+        ],
+        "wear": 0.25
+      },
+      {
+        "color": "#b9853f",
+        "material": "bronze",
+        "name": "pommel_ring",
+        "offset": [
+          0,
+          -0.075,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          90
+        ],
+        "shape": "torus",
+        "size": [
+          0.05,
+          0.012,
+          0.012
+        ],
+        "wear": 0.25
+      },
+      {
+        "color": "#d9c27a",
+        "material": "silk",
+        "name": "tassel_silk",
+        "offset": [
+          0.009,
+          -0.055,
+          0.014
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.01,
+          0.07,
+          0.01
+        ],
+        "wear": 0.3
+      },
+      {
+        "color": "#a97432",
+        "material": "bronze",
+        "name": "guard_bronze",
+        "offset": [
+          0,
+          0.08,
+          0.01
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "box",
+        "size": [
+          0.055,
+          0.025,
+          0.075
+        ],
+        "wear": 0.3
+      },
+      {
+        "color": "#66c79a",
+        "material": "jade",
+        "name": "guard_jade",
+        "offset": [
+          0,
+          0.08,
+          0.045
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "sphere",
+        "size": [
+          0.03,
+          0.028,
+          0.03
+        ],
+        "wear": 0.15
+      },
+      {
+        "color": "#7dffd6",
+        "material": "spirit",
+        "name": "spirit_inlay",
+        "offset": [
+          0,
+          0.105,
+          0.01
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.02,
+          0.055,
+          0.02
+        ],
+        "wear": 0.1
+      },
+      {
+        "color": "#c2ccd3",
+        "material": "steel",
+        "name": "sabre_blade",
+        "offset": [
+          0,
+          0.255,
+          0.045
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "blade",
+        "size": [
+          0.008,
+          0.29,
+          0.095
+        ],
+        "wear": 0.18
+      },
+      {
+        "color": "#e5edf2",
+        "material": "steel",
+        "name": "cutting_edge",
+        "offset": [
+          0,
+          0.255,
+          0.095
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "wedge",
+        "size": [
+          0.005,
+          0.25,
+          0.028
+        ],
+        "wear": 0.1
+      },
+      {
+        "color": "#7dffd6",
+        "material": "spirit",
+        "name": "spine_inlay",
+        "offset": [
+          0,
+          0.235,
+          0.02
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "box",
+        "size": [
+          0.012,
+          0.15,
+          0.012
+        ],
+        "wear": 0.1
+      }
+    ],
+    "second_grip": null,
+    "trail_color": "#9ff0d0"
+  },
+  "rusty_rapier": {
+    "grip_length": 0.12,
+    "hold": "one_hand",
+    "impact": "flesh",
+    "length": 0.63,
+    "notes": "A flying jian sword: blue silk grip with crimson tassel, bronze winged guard with jade pin, gold collar, spirit-teal blade inlay and a long straight double-edged steel jian blade.",
+    "parts": [
+      {
+        "color": "#2e4f6e",
+        "material": "silk",
+        "name": "grip_wrap",
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.03,
+          0.12,
+          0.03
+        ],
+        "wear": 0.25
+      },
+      {
+        "color": "#b9853f",
+        "material": "bronze",
+        "name": "pommel_bronze",
+        "offset": [
+          0,
+          -0.078,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "sphere",
+        "size": [
+          0.05,
+          0.05,
+          0.05
+        ],
+        "wear": 0.25
+      },
+      {
+        "color": "#a3262b",
+        "material": "silk",
+        "name": "tassel_silk",
+        "offset": [
+          0.009,
+          -0.06,
+          0.014
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.01,
+          0.08,
+          0.01
+        ],
+        "wear": 0.3
+      },
+      {
+        "color": "#a97432",
+        "material": "bronze",
+        "name": "guard_bronze",
+        "offset": [
+          0,
+          0.068,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "box",
+        "size": [
+          0.1,
+          0.032,
+          0.075
+        ],
+        "wear": 0.25
+      },
+      {
+        "color": "#66c79a",
+        "material": "jade",
+        "name": "guard_jade",
+        "offset": [
+          0,
+          0.08,
+          0.035
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.032,
+          0.04,
+          0.032
+        ],
+        "wear": 0.15
+      },
+      {
+        "color": "#7dffd6",
+        "material": "spirit",
+        "name": "spirit_inlay",
+        "offset": [
+          0,
+          0.1,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.022,
+          0.05,
+          0.022
+        ],
+        "wear": 0.1
+      },
+      {
+        "color": "#d8b35a",
+        "material": "gold",
+        "name": "blade_collar",
+        "offset": [
+          0,
+          0.14,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.032,
+          0.05,
+          0.032
+        ],
+        "wear": 0.2
+      },
+      {
+        "color": "#d7e2ea",
+        "material": "steel",
+        "name": "jian_blade",
+        "offset": [
+          0,
+          0.33,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "blade",
+        "size": [
+          0.01,
+          0.38,
+          0.045
+        ],
+        "wear": 0.15
+      },
+      {
+        "color": "#7dffd6",
+        "material": "spirit",
+        "name": "spirit_fullers",
+        "offset": [
+          0,
+          0.33,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "box",
+        "size": [
+          0.012,
+          0.26,
+          0.006
+        ],
+        "wear": 0.1
+      }
+    ],
+    "second_grip": null,
+    "trail_color": "#9ff0d0"
+  },
+  "salvaged_spear": {
+    "grip_length": 0.22,
+    "hold": "two_hand",
+    "impact": "flesh",
+    "length": 1.4,
+    "notes": "A two-handed phoenix-feather spear: crimson grip, gold silk off-hand wrap, lacquer shaft, gold-bound bronze socket, flame-shaped spirit inlay and two swept bronze feather guards.",
+    "parts": [
+      {
+        "color": "#8f2228",
+        "material": "silk",
+        "name": "grip_wrap",
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.044,
+          0.22,
+          0.044
+        ],
+        "wear": 0.25
+      },
+      {
+        "color": "#a97432",
+        "material": "bronze",
+        "name": "butt_cap",
+        "offset": [
+          0,
+          -0.105,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.05,
+          0.03,
+          0.05
+        ],
+        "wear": 0.3
+      },
+      {
+        "color": "#d9c27a",
+        "material": "silk",
+        "name": "tassel_silk",
+        "offset": [
+          0.009,
+          -0.05,
+          0.014
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.012,
+          0.09,
+          0.012
+        ],
+        "wear": 0.3
+      },
+      {
+        "color": "#5e1f1f",
+        "material": "lacquer",
+        "name": "shaft_lacquer",
+        "offset": [
+          0,
+          0.43,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.036,
+          1.08,
+          0.036
+        ],
+        "wear": 0.2
+      },
+      {
+        "color": "#d9c27a",
+        "material": "silk",
+        "name": "offhand_wrap",
+        "offset": [
+          0,
+          0.55,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.042,
+          0.16,
+          0.042
+        ],
+        "wear": 0.25
+      },
+      {
+        "color": "#b9853f",
+        "material": "bronze",
+        "name": "band_bronze",
+        "offset": [
+          0,
+          0.3,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.042,
+          0.04,
+          0.042
+        ],
+        "wear": 0.25
+      },
+      {
+        "color": "#ff9a54",
+        "material": "spirit",
+        "name": "spirit_inlay",
+        "offset": [
+          0,
+          0.86,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.039,
+          0.03,
+          0.039
+        ],
+        "wear": 0.1
+      },
+      {
+        "color": "#a97432",
+        "material": "bronze",
+        "name": "collar_bronze",
+        "offset": [
+          0,
+          0.975,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.05,
+          0.05,
+          0.05
+        ],
+        "wear": 0.25
+      },
+      {
+        "color": "#b9853f",
+        "material": "bronze",
+        "name": "spear_socket",
+        "offset": [
+          0,
+          1.06,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.048,
+          0.14,
+          0.048
+        ],
+        "wear": 0.25
+      },
+      {
+        "color": "#d8b35a",
+        "material": "gold",
+        "name": "binding_gold",
+        "offset": [
+          0,
+          1.04,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "torus",
+        "size": [
+          0.056,
+          0.018,
+          0.056
+        ],
+        "wear": 0.2
+      },
+      {
+        "color": "#b9853f",
+        "material": "bronze",
+        "name": "feather_left",
+        "offset": [
+          0.055,
+          1.1,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          -25
+        ],
+        "shape": "box",
+        "size": [
+          0.03,
+          0.12,
+          0.02
+        ],
+        "wear": 0.25
+      },
+      {
+        "color": "#b9853f",
+        "material": "bronze",
+        "name": "feather_right",
+        "offset": [
+          -0.055,
+          1.1,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          25
+        ],
+        "shape": "box",
+        "size": [
+          0.03,
+          0.12,
+          0.02
+        ],
+        "wear": 0.25
+      },
+      {
+        "color": "#d7e2ea",
+        "material": "steel",
+        "name": "phoenix_blade",
+        "offset": [
+          0,
+          1.2,
+          0.02
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "blade",
+        "size": [
+          0.014,
+          0.26,
+          0.08
+        ],
+        "wear": 0.15
+      },
+      {
+        "color": "#e5edf2",
+        "material": "steel",
+        "name": "phoenix_edge",
+        "offset": [
+          0,
+          1.19,
+          0.065
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "wedge",
+        "size": [
+          0.008,
+          0.22,
+          0.032
+        ],
+        "wear": 0.1
+      },
+      {
+        "color": "#ff9a54",
+        "material": "spirit",
+        "name": "blade_inlay",
+        "offset": [
+          0,
+          1.19,
+          0.02
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "box",
+        "size": [
+          0.016,
+          0.16,
+          0.01
+        ],
+        "wear": 0.1
+      }
+    ],
+    "second_grip": 0.55,
+    "trail_color": "#ff9a54"
+  },
+  "scavenger_tomahawk": {
+    "grip_length": 0.15,
+    "hold": "one_hand",
+    "impact": "flesh",
+    "length": 0.68,
+    "notes": "A crimson silk war fan: lacquered handle, jade pivot with spirit-gold gem, bronze guard ring and gilded bronze ribs over a red silk fan leaf.",
+    "parts": [
+      {
+        "color": "#8f2228",
+        "material": "silk",
+        "name": "grip_wrap",
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.038,
+          0.15,
+          0.038
+        ],
+        "wear": 0.25
+      },
+      {
+        "color": "#58b58a",
+        "material": "jade",
+        "name": "pommel_jade",
+        "offset": [
+          0,
+          -0.075,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "sphere",
+        "size": [
+          0.04,
+          0.035,
+          0.04
+        ],
+        "wear": 0.15
+      },
+      {
+        "color": "#d9c27a",
+        "material": "silk",
+        "name": "tassel_silk",
+        "offset": [
+          0.009,
+          -0.04,
+          0.014
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.011,
+          0.08,
+          0.011
+        ],
+        "wear": 0.3
+      },
+      {
+        "color": "#22252b",
+        "material": "lacquer",
+        "name": "handle_lacquer",
+        "offset": [
+          0,
+          0.07,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.03,
+          0.26,
+          0.03
+        ],
+        "wear": 0.2
+      },
+      {
+        "color": "#66c79a",
+        "material": "jade",
+        "name": "fan_pivot_jade",
+        "offset": [
+          0,
+          0.17,
+          0.005
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "sphere",
+        "size": [
+          0.035,
+          0.035,
+          0.035
+        ],
+        "wear": 0.15
+      },
+      {
+        "color": "#b9853f",
+        "material": "bronze",
+        "name": "fan_guard",
+        "offset": [
+          0,
+          0.19,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "torus",
+        "size": [
+          0.052,
+          0.016,
+          0.052
+        ],
+        "wear": 0.25
+      },
+      {
+        "color": "#a3262b",
+        "material": "silk",
+        "name": "fan_leaf",
+        "offset": [
+          0,
+          0.385,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "fan",
+        "size": [
+          0.008,
+          0.43,
+          0.5
+        ],
+        "wear": 0.25
+      },
+      {
+        "color": "#b9853f",
+        "material": "bronze",
+        "name": "fan_ribs",
+        "offset": [
+          0,
+          0.39,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "fan_ribs",
+        "size": [
+          0.012,
+          0.44,
+          0.51
+        ],
+        "wear": 0.25
+      },
+      {
+        "color": "#ffd27a",
+        "material": "spirit",
+        "name": "spirit_gem",
+        "offset": [
+          0,
+          0.17,
+          0.025
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "sphere",
+        "size": [
+          0.026,
+          0.026,
+          0.026
+        ],
+        "wear": 0.1
+      }
+    ],
+    "second_grip": null,
+    "trail_color": "#f0d9a0"
+  },
+  "scrap_knife": {
+    "grip_length": 0.1,
+    "hold": "one_hand",
+    "impact": "flesh",
+    "length": 0.26,
+    "notes": "A short jade fang dagger: blue silk wrap, bronze pommel and guard, jade guard stud, spirit-teal inlay and a bright forged steel clip blade.",
+    "parts": [
+      {
+        "color": "#2e4f6e",
+        "material": "silk",
+        "name": "grip_wrap",
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.032,
+          0.1,
+          0.032
+        ],
+        "wear": 0.25
+      },
+      {
+        "color": "#b9853f",
+        "material": "bronze",
+        "name": "pommel_bronze",
+        "offset": [
+          0,
+          -0.055,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.04,
+          0.025,
+          0.04
+        ],
+        "wear": 0.25
+      },
+      {
+        "color": "#d9c27a",
+        "material": "silk",
+        "name": "tassel_silk",
+        "offset": [
+          0.009,
+          -0.04,
+          0.014
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.009,
+          0.05,
+          0.009
+        ],
+        "wear": 0.3
+      },
+      {
+        "color": "#a97432",
+        "material": "bronze",
+        "name": "guard_bronze",
+        "offset": [
+          0,
+          0.055,
+          0.005
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "box",
+        "size": [
+          0.05,
+          0.026,
+          0.065
+        ],
+        "wear": 0.25
+      },
+      {
+        "color": "#66c79a",
+        "material": "jade",
+        "name": "guard_jade",
+        "offset": [
+          0,
+          0.055,
+          0.035
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "sphere",
+        "size": [
+          0.026,
+          0.024,
+          0.026
+        ],
+        "wear": 0.15
+      },
+      {
+        "color": "#7dffd6",
+        "material": "spirit",
+        "name": "spirit_inlay",
+        "offset": [
+          0,
+          0.075,
+          0.005
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "cylinder",
+        "size": [
+          0.018,
+          0.03,
+          0.018
+        ],
+        "wear": 0.1
+      },
+      {
+        "color": "#d7e2ea",
+        "material": "steel",
+        "name": "blade",
+        "offset": [
+          0,
+          0.126,
+          0.008
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "blade",
+        "size": [
+          0.008,
+          0.13,
+          0.052
+        ],
+        "wear": 0.18
+      },
+      {
+        "color": "#e5edf2",
+        "material": "steel",
+        "name": "cutting_edge",
+        "offset": [
+          0,
+          0.126,
+          0.033
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "wedge",
+        "size": [
+          0.005,
+          0.11,
+          0.018
+        ],
+        "wear": 0.1
+      },
+      {
+        "color": "#7dffd6",
+        "material": "spirit",
+        "name": "spine_inlay",
+        "offset": [
+          0,
+          0.11,
+          0.01
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "shape": "box",
+        "size": [
+          0.011,
+          0.07,
+          0.008
+        ],
+        "wear": 0.1
+      }
+    ],
+    "second_grip": null,
+    "trail_color": "#9ff0d0"
+  }
+}

@@ -1,19 +1,23 @@
 class_name UiTheme
-## The one Theme every screen shares (HUD, pack, pause, death, loading): dark translucent
-## panels with warm thin borders, SystemFont weight 600. Sizes are for a 1280×720 design
-## area; UiRoot scales that area up to the real window (4K = ×3).
-## Also the UI text from data/ui_text.json, and the shared colours.
+## The one Theme every screen shares (HUD, pack, pause, death, loading, title): dark ink
+## panels with jade and pale-gold accents, SystemFont weight 600. Sizes are for a 1280×720
+## design area; UiRoot scales that area up to the real window (4K = ×3).
+## Also the UI text from data/ui_text.json, the game title, and the shared colours.
 
-const BG := Color(0.09, 0.08, 0.07, 0.86)
-const BORDER := Color(0.45, 0.38, 0.30, 0.9)
-const WARM := Color(0.86, 0.68, 0.42)
-const TEXT := Color(0.90, 0.87, 0.82)
-const DIM := Color(0.66, 0.62, 0.56)
-const HEALTH := Color(0.80, 0.30, 0.24)
-const WATER := Color(0.36, 0.62, 0.82)
-const FOOD := Color(0.82, 0.62, 0.30)
-const RADS := Color(0.62, 0.80, 0.26)
+const BG := Color(0.065, 0.080, 0.074, 0.88)
+const BORDER := Color(0.42, 0.50, 0.42, 0.9)
+const WARM := Color(0.85, 0.76, 0.52)
+const TEXT := Color(0.92, 0.91, 0.85)
+const DIM := Color(0.64, 0.68, 0.62)
+const HEALTH := Color(0.76, 0.34, 0.27)
+const WATER := Color(0.38, 0.60, 0.62)
+const FOOD := Color(0.80, 0.64, 0.36)
+const RADS := Color(0.48, 0.68, 0.52)
+const JADE := Color(0.36, 0.56, 0.46)
+const INK := Color(0.045, 0.060, 0.055)
 const TEXT_PATH := "res://data/ui_text.json"
+const DEFAULT_TITLE := "Lanterns Above the Mist"
+const DEFAULT_SUBTITLE := "Nine lanterns. One last disciple."
 
 static var _theme: Theme
 static var _font: SystemFont
@@ -44,24 +48,24 @@ static func theme() -> Theme:
 	var panel := box(BG, BORDER)
 	t.set_stylebox("panel", "PanelContainer", panel)
 	t.set_stylebox("panel", "Panel", panel)
-	# Label: warm white with a soft shadow, readable over bright sand
+	# Label: rice paper white with a soft ink shadow, readable over bright mist
 	t.set_color("font_color", "Label", TEXT)
-	t.set_color("font_shadow_color", "Label", Color(0, 0, 0, 0.55))
+	t.set_color("font_shadow_color", "Label", Color(0.02, 0.04, 0.03, 0.6))
 	t.set_constant("shadow_offset_x", "Label", 0)
 	t.set_constant("shadow_offset_y", "Label", 1)
-	# Button
-	var normal := box(Color(0.15, 0.13, 0.11, 0.92), Color(0.45, 0.38, 0.30, 0.75), 1, 6.0)
+	# Button: ink plaque with a jade edge, pale gold on hover and press
+	var normal := box(Color(0.10, 0.135, 0.12, 0.92), Color(0.42, 0.50, 0.42, 0.65), 1, 6.0)
 	normal.content_margin_left = 12
 	normal.content_margin_right = 12
 	var hover: StyleBoxFlat = normal.duplicate()
-	hover.bg_color = Color(0.21, 0.18, 0.14, 0.95)
+	hover.bg_color = Color(0.15, 0.19, 0.16, 0.95)
 	hover.border_color = WARM
 	var pressed: StyleBoxFlat = normal.duplicate()
-	pressed.bg_color = Color(0.08, 0.07, 0.06, 0.95)
+	pressed.bg_color = Color(0.05, 0.07, 0.06, 0.95)
 	pressed.border_color = WARM
 	var disabled: StyleBoxFlat = normal.duplicate()
-	disabled.bg_color = Color(0.12, 0.11, 0.10, 0.6)
-	disabled.border_color = Color(0.35, 0.31, 0.26, 0.4)
+	disabled.bg_color = Color(0.09, 0.11, 0.10, 0.6)
+	disabled.border_color = Color(0.30, 0.34, 0.31, 0.4)
 	for kind in ["Button", "OptionButton"]:
 		t.set_stylebox("normal", kind, normal)
 		t.set_stylebox("hover", kind, hover)
@@ -70,21 +74,21 @@ static func theme() -> Theme:
 		t.set_stylebox("disabled", kind, disabled)
 		t.set_stylebox("focus", kind, StyleBoxEmpty.new())
 		t.set_color("font_color", kind, TEXT)
-		t.set_color("font_hover_color", kind, Color(1.0, 0.94, 0.82))
+		t.set_color("font_hover_color", kind, Color(1.0, 0.96, 0.86))
 		t.set_color("font_pressed_color", kind, WARM)
 		t.set_color("font_hover_pressed_color", kind, WARM)
-		t.set_color("font_disabled_color", kind, Color(0.5, 0.47, 0.43))
-	# ProgressBar: a thin dark trough; each bar overrides its own fill colour
-	t.set_stylebox("background", "ProgressBar", box(Color(0.03, 0.03, 0.02, 0.7), Color(0.45, 0.38, 0.30, 0.45), 1, 0.0, 1))
+		t.set_color("font_disabled_color", kind, Color(0.48, 0.52, 0.47))
+	# ProgressBar: a thin ink trough; each bar overrides its own fill colour
+	t.set_stylebox("background", "ProgressBar", box(Color(0.03, 0.045, 0.04, 0.7), Color(0.42, 0.50, 0.42, 0.45), 1, 0.0, 1))
 	t.set_stylebox("fill", "ProgressBar", box(TEXT, Color(0, 0, 0, 0), 0, 0.0, 1))
-	# HSlider
-	t.set_stylebox("slider", "HSlider", box(Color(0.03, 0.03, 0.02, 0.8), Color(0.45, 0.38, 0.30, 0.6), 1, 2.0, 2))
-	t.set_stylebox("grabber_area", "HSlider", box(Color(0.55, 0.43, 0.28), Color(0, 0, 0, 0), 0, 2.0, 2))
+	# HSlider: jade track, pale gold grabber
+	t.set_stylebox("slider", "HSlider", box(Color(0.03, 0.045, 0.04, 0.8), Color(0.42, 0.50, 0.42, 0.6), 1, 2.0, 2))
+	t.set_stylebox("grabber_area", "HSlider", box(Color(0.32, 0.50, 0.42), Color(0, 0, 0, 0), 0, 2.0, 2))
 	t.set_stylebox("grabber_area_highlight", "HSlider", box(WARM, Color(0, 0, 0, 0), 0, 2.0, 2))
-	t.set_icon("grabber", "HSlider", _grabber(Color(0.92, 0.80, 0.60)))
-	t.set_icon("grabber_highlight", "HSlider", _grabber(Color(1.0, 0.9, 0.72)))
-	# Tooltips in the same panel style
-	t.set_stylebox("panel", "TooltipPanel", box(Color(0.07, 0.06, 0.05, 0.95), BORDER, 1, 8.0))
+	t.set_icon("grabber", "HSlider", _grabber(Color(0.90, 0.82, 0.58)))
+	t.set_icon("grabber_highlight", "HSlider", _grabber(Color(1.0, 0.94, 0.72)))
+	# Tooltips in the same ink panel style
+	t.set_stylebox("panel", "TooltipPanel", box(Color(0.05, 0.07, 0.06, 0.95), BORDER, 1, 8.0))
 	t.set_color("font_color", "TooltipLabel", TEXT)
 	t.set_font_size("font_size", "TooltipLabel", 14)
 	_theme = t
@@ -148,6 +152,18 @@ static func level_name(id := "wasteland") -> String:
 	lines("_")
 	var names = _text.get("level_names", {})
 	return str(names.get(id, "The Wasteland")) if names is Dictionary else "The Wasteland"
+
+## The game's title from data/ui_text.json (key "game_title"), or the fallback when missing.
+static func game_title() -> String:
+	lines("_")
+	var t = _text.get("game_title", "")
+	return str(t).strip_edges() if t is String and str(t).strip_edges() != "" else DEFAULT_TITLE
+
+## The one-line subtitle from data/ui_text.json (key "game_subtitle"), or the fallback.
+static func game_subtitle() -> String:
+	lines("_")
+	var t = _text.get("game_subtitle", "")
+	return str(t).strip_edges() if t is String and str(t).strip_edges() != "" else DEFAULT_SUBTITLE
 
 ## A line from a nested list in ui_text.json, e.g. pick_in("quest_ui", "done").
 static func pick_in(group: String, key: String, fallback := "") -> String:

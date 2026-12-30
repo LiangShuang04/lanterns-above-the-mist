@@ -492,7 +492,7 @@ func moveset_tests(main: Node3D, player: CharacterBody3D, nav: EnemyNavigation) 
 	check(dummy.health == 100 - float(Game.inventory().equipped_item("weapon").stats.damage) and is_equal_approx(dummy.impacts[0].length(), float(authored.light.knockback)), "Moveset hit uses equipped damage and authored knockback")
 	check(is_equal_approx(dummy.hit_pause, float(authored.light.hitstop)) and absi(combat.hitstop_until - Time.get_ticks_msec() - roundi(float(authored.light.hitstop) * 1000)) <= 5, "Moveset hitstop duration reaches victim and attacker")
 	check(str(authored.hit_sound) in spy.events, "Hit sound comes from the moveset even on a construct")
-	check(contacts.size() == 1 and contacts[0].target == dummy and contacts[0].kind == "light" and contacts[0].point.distance_to(dummy.global_position) < 1.0, "Hit signal supplies the victim, nearby world contact and attack kind")
+	check(contacts.size() == 1 and contacts[0].target == dummy and contacts[0].kind == str(authored.hit_sound) and contacts[0].point.distance_to(dummy.global_position) < 1.0, "Hit signal supplies the victim, nearby world contact and authored sound kind")
 	combat._release_hitstop()
 	var after_hit := dummy.health
 	combat._physics_process(0.02)
@@ -887,30 +887,34 @@ func spawner_tests(main: Node3D, player: CharacterBody3D, nav: EnemyNavigation) 
 		bell.free()
 
 	var enc_path := "res://data/encounters.json"
-	if not FileAccess.file_exists(enc_path):
-		var enc := FileAccess.open(enc_path, FileAccess.WRITE)
-		if enc:
-			enc.store_string(JSON.stringify({"replace_random_spawns": true}))
-			enc.close()
-		var flags_ok := Spawner.encounters_replace_random_spawns()
-		var alt := load("res://scenes/main.tscn").instantiate() as Node3D
-		root.add_child(alt)
-		current_scene = alt
-		await frames(4)
-		var alt_enemies := alt.get_node_or_null("Enemies")
-		var alt_had := alt_enemies != null
-		var alt_count := 0
-		if alt_had:
-			for child in alt_enemies.get_children():
-				if child.is_in_group("enemy"):
-					alt_count += 1
-		alt.queue_free()
-		await frames(2)
-		current_scene = main
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(enc_path))
-		check(flags_ok and alt_had and alt_count == 0, "encounters.json replace_random_spawns skips the random spawn loop")
+	var saved_enc := FileAccess.get_file_as_string(enc_path) if FileAccess.file_exists(enc_path) else ""
+	var enc := FileAccess.open(enc_path, FileAccess.WRITE)
+	if enc:
+		enc.store_string(JSON.stringify({"replace_random_spawns": true}))
+		enc.close()
+	var flags_ok := Spawner.encounters_replace_random_spawns()
+	var alt := load("res://scenes/main.tscn").instantiate() as Node3D
+	root.add_child(alt)
+	current_scene = alt
+	await frames(4)
+	var alt_enemies := alt.get_node_or_null("Enemies")
+	var alt_had := alt_enemies != null
+	var alt_count := 0
+	if alt_had:
+		for child in alt_enemies.get_children():
+			if child.is_in_group("enemy"):
+				alt_count += 1
+	alt.queue_free()
+	await frames(2)
+	current_scene = main
+	if not saved_enc.is_empty():
+		var restore := FileAccess.open(enc_path, FileAccess.WRITE)
+		if restore:
+			restore.store_string(saved_enc)
+			restore.close()
 	else:
-		check(Spawner.encounters_replace_random_spawns(), "encounters.json replace_random_spawns flag is read")
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(enc_path))
+	check(flags_ok and alt_had and alt_count == 0, "encounters.json replace_random_spawns skips the random spawn loop")
 
 	var custom: Dictionary = base.duplicate(true)
 	custom.id = "custom_body_test"

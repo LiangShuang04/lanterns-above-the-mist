@@ -1,43 +1,43 @@
 {
-  "_about": "Map layout: region names placed over the map (x, z in metres), scribbled notes tied to an anchor (a RuinNN, carN / barrelsN from Dressing.spots, 'track' or 'edge'). Names and notes from data/map_markers.json; matching by deepseek, validated.",
+  "_about": "Map layout: region names placed over the map (x, z in metres), brushed notes tied to an anchor (a RuinNN, carN / barrelsN from Dressing.spots, 'track' or 'edge'). Names and notes from an original cultivation world; matching by deepseek, validated.",
   "regions": [
     {
-      "name": "Cinder Junction",
+      "name": "Cloudrift Terrace",
       "at": [
         -38,
         -40
       ]
     },
     {
-      "name": "Bone Orchard",
+      "name": "Bamboo Hush Hollow",
       "at": [
         32,
         -44
       ]
     },
     {
-      "name": "Ashfall Ridge",
+      "name": "Pine-Lantern Ridge",
       "at": [
         -40,
         18
       ]
     },
     {
-      "name": "Dead Signal Mesa",
+      "name": "Bellwater Plateau",
       "at": [
         36,
         -16
       ]
     },
     {
-      "name": "Slag Hollow",
+      "name": "Cranesleep Basin",
       "at": [
         -30,
         48
       ]
     },
     {
-      "name": "Rustwater Flats",
+      "name": "Frostreed Marsh",
       "at": [
         30,
         44
@@ -46,35 +46,35 @@
   ],
   "notes": [
     {
-      "text": "Track raiders still pay toll in teeth.",
+      "text": "Pilgrims still leave spirit-stones along the old stone road.",
       "anchor": "track"
     },
     {
-      "text": "Ghouls nest under the old depot.",
+      "text": "A sealed scripture vault sleeps beneath this shrine.",
       "anchor": "Ruin01"
     },
     {
-      "text": "Water here. Tastes like rust.",
+      "text": "Sweet spring water here. Let it settle before drinking.",
       "anchor": "Ruin18"
     },
     {
-      "text": "Do not trust the flag signals.",
+      "text": "Do not follow the spirit lights after dusk.",
       "anchor": "Ruin15"
     },
     {
-      "text": "Car graveyard picked clean. Mostly.",
+      "text": "An abandoned offering cart, picked clean by wanderers.",
       "anchor": "car0"
     },
     {
-      "text": "Barrel dump glows at night. Avoid.",
+      "text": "Cinnabar jars buried here. Breathe lightly.",
       "anchor": "barrels0"
     },
     {
-      "text": "Found a workbench. Left it running.",
+      "text": "An old mortar still holds warmth. A pill furnace, perhaps.",
       "anchor": "Ruin16"
     },
     {
-      "text": "Whoever reads this: turn back.",
+      "text": "Turn back, wanderer. The mist thickens beyond.",
       "anchor": "edge"
     }
   ]
