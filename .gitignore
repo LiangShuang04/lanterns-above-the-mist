@@ -1,5 +1,3 @@
-node_modules/
-dist/
 # Godot
 .godot/
 build/
@@ -7,3 +5,5 @@ build/
 /addons/terrain_3d/
 /addons/zylann.voxel/
 /addons/effekseer/
+# graphify output (local; rebuild with /graphify . --update)
+graphify-out/

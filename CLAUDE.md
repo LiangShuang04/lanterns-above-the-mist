@@ -22,13 +22,13 @@ opencode run --dir ~/dev/rpg --model soclaas/deepseek-v4.1-flash "<task + JSON s
 Every delegated task must state:
 1. **Files** — which files it creates or touches (and which it must not touch).
 2. **Interfaces** — the types, function signatures, events or data shapes it must expose or consume.
-3. **Check** — a concrete command or observable behavior that proves it works (e.g. `npm run build` passes and the player moves with arrow keys at `localhost:5173`).
+3. **Check** — a concrete command or observable behavior that proves it works (e.g. `tests/run_tests.gd` passes and the player moves with WASD in the running game).
 
 ## Parallel work
 - Each parallel coding agent gets its **own git worktree** (`git worktree add ../rpg-<task> -b <task>`). No two agents share a working tree.
 
 ## Merging
-- Nothing merges until Claude has **read the full diff** and **run the game** (`npm run build` + play it in the browser).
+- Nothing merges until Claude has **read the full diff** and **run the game** (the checks under Stack, plus playing it in a window).
 - Commit and merge only after the user has seen the result when they have asked to.
 
 ## Game design
@@ -37,10 +37,18 @@ Every delegated task must state:
 - **View:** 3D, third-person camera following behind the player.
 
 ## Stack
-- Three.js + TypeScript + Vite. `npm run dev` to play, `npm run build` to type-check and bundle.
+- Godot 4.8 + GDScript, Jolt physics. Addons: Terrain3D, Voxel Tools (godot_voxel), Effekseer. Built in: navigation (Recast), FastNoiseLite, meshoptimizer LODs.
+- After cloning: `tools/install_addons.sh` (addon binaries are not committed). APIs, CLI and gotchas: the `godot-game-stack` skill.
+- Layout: `scenes/`, `scripts/`, `assets/models/`, `data/` (game content JSON), `tests/`.
+- **Check before merging** (the "run the game" rule):
+  1. `godot --headless --path . --import` twice (the first run on a fresh checkout may crash on exit; known Godot 4.8 bug).
+  2. `godot --headless --path . --check-only --script res://scripts/<file>.gd` for each changed script.
+  3. `godot --headless --path . --script res://tests/run_tests.gd`: all PASS, exit 0.
+  4. Run the game in a window (`godot --path .`) and look at it. Screenshot it for the user when they need to see it.
+- Known harmless log noise: an Effekseer `frame_pre_draw` disconnect error on `--check-only`, and "RID allocations ... leaked at exit" on shutdown.
 
 ## 3D models (Sculta)
 - Models are made with Sculta (`sculta` CLI, installed globally from npm `sculta-3d`; repo github.com/wrong-nebula/sculta).
-- Source scripts live in `assets/models/<name>.sculta`; exported `.glb` files go in `public/models/<name>.glb`. Always commit the `.sculta` source with its `.glb`.
-- Build: `sculta eval --out public/models/<name>.glb --render <scratch>/<name>.png assets/models/<name>.sculta`. Look at the render and check the report (`WT=ok`, no defects) before saving.
-- Sculta is Z-up, in metres; characters are ~1.8 m tall and face +y in the script.
+- Source scripts live in `assets/models/<name>.sculta`; exported `.glb` files sit next to it as `assets/models/<name>.glb`. Always commit the `.sculta` source with its `.glb`.
+- Build: `sculta eval --out assets/models/<name>.glb --render <scratch>/<name>.png assets/models/<name>.sculta`. Look at the render and check the report (`WT=ok`, no defects) before saving.
+- Sculta is Z-up, in metres; characters are ~1.8 m tall and face +y in the script. In Godot that front ends up on -Z (the scavenger's goggles); check facing after import.

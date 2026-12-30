@@ -40,7 +40,7 @@ cp -R "$tmp/vox/src/project/addons/zylann.voxel/editor" "$dest/editor"
 # GDExtensions; the second import succeeds. Import twice so the project is ready to open/run.
 if command -v godot >/dev/null && [ -f "$PROJECT/project.godot" ]; then
   echo "Importing project (twice, see note above)"
-  (godot --headless --path "$PROJECT" --import) >/dev/null 2>&1 || true
+  bash -c 'godot --headless --path "$1" --import' _ "$PROJECT" >/dev/null 2>&1 || true
   godot --headless --path "$PROJECT" --import >/dev/null 2>&1
 fi
 
