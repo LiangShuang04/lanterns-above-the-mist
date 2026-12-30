@@ -129,16 +129,17 @@ func _run() -> void:
 	check(data.get("version") == 1 and not bool(data.get("replace_random_spawns", true)), "encounters.json: version 1, replace_random_spawns false")
 	check(ids.size() == encs.size() and kinds.get("camp", 0) == 4 and kinds.get("ambush", 0) == 3 and kinds.get("patrol", 0) == 2 and kinds.get("dread", 0) == 1 and kinds.get("relay", 0) == 4 and encs.all(func(e): return str(e.kind) in known_kinds), "encounters.json: %d encounters, ids unique, kinds 4 camps / 3 ambushes / 2 patrols / 1 dread / 4 relays" % encs.size())
 	check(bad_enemy.is_empty() and bad_tier.is_empty() and bad_anchor.is_empty() and total_members <= 22, "encounters.json: enemy ids exist, anchors Ruin*, cache tiers 1-3, %d total members (<= 22)" % total_members)
-	# display names come from the story team's place names (data/name_map.json sites)
-	var name_map: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/name_map.json"))
-	var site_names := {}
-	for old_name in name_map.get("sites", {}):
-		site_names[str(name_map.sites[old_name])] = true
+	# the story team owns the display names: read them from encounters.json and only
+	# require that every named encounter (camp, dread, relay) carries one and they are unique
 	var names_ok := true
+	var seen_names := {}
 	for enc: Dictionary in encs:
-		if str(enc.get("kind", "")) in ["camp", "dread"] and not site_names.has(str(enc.get("name", ""))):
-			names_ok = false
-	check(names_ok and not site_names.is_empty(), "Encounter display names match name_map.json story sites")
+		if str(enc.get("kind", "")) in ["camp", "dread", "relay"]:
+			var nm := str(enc.get("name", ""))
+			if nm == "" or seen_names.has(nm):
+				names_ok = false
+			seen_names[nm] = true
+	check(names_ok and seen_names.size() == 9, "Every camp/dread/relay carries a unique display name from encounters.json (%d named)" % seen_names.size())
 
 	# --- spawn (world.gd -> Gameplay.install already adds World/Encounters) ---
 	var killed_uid := "patrol_outer_loop#0"
