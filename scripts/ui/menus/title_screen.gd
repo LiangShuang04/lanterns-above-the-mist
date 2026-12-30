@@ -385,9 +385,17 @@ func _start_loading() -> void:
 func _input(event: InputEvent) -> void:
 	if loading != null:
 		return
+	if settings_panel != null and settings_panel.visible and settings_panel.has_method("is_capturing") and settings_panel.call("is_capturing"):
+		return
 	if not event.is_action_pressed("ui_cancel"):
 		return
-	if confirm_panel.visible:
+	if settings_panel != null and settings_panel.visible:
+		if settings_panel.has_method("close"):
+			settings_panel.call("close")
+		else:
+			_close_settings()
+		get_viewport().set_input_as_handled()
+	elif confirm_panel.visible:
 		_close_confirm()
 		get_viewport().set_input_as_handled()
 	elif credits_panel.visible:
