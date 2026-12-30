@@ -6,7 +6,7 @@ class_name Atmosphere
 
 const SKY_DOME_PATH := "res://scripts/graphics/sky_dome.gd"
 const USE_TAA := true
-const USE_SDFGI := true
+const USE_SDFGI := false  # default off: ~3 ms for little outdoor gain; ultra preset can turn it on
 
 static func install(world: Node3D, env: Environment, sun: DirectionalLight3D) -> Node:
 	grade(env)

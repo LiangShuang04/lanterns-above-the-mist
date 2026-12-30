@@ -91,6 +91,31 @@ func _run() -> void:
 		dn.set_hour(h)
 		periods[dn.period()] = true
 	check(periods.has("dawn") and periods.has("day") and periods.has("dusk") and periods.has("night"), "period() visits dawn/day/dusk/night: %s" % [periods.keys()])
+	# exposure, mist and night readability targets (day/night clearly separated)
+	dn.set_hour(13.0)
+	var day_exposure: float = env.tonemap_exposure
+	var day_sun: float = sun.light_energy
+	var day_ambient: float = env.ambient_light_energy
+	var day_fog_density: float = env.volumetric_fog_density
+	var day_fog_albedo := _lum(env.volumetric_fog_albedo)
+	var fog_share := 1.0 - exp(-day_fog_density * 40.0)
+	check(day_exposure <= 1.1, "day 13h exposure is lowered (%.2f <= 1.1, was 1.35)" % day_exposure)
+	check(day_sun <= 2.6, "day 13h sun energy is not overexposed (%.2f)" % day_sun)
+	check(day_fog_density <= 0.006, "day 13h volumetric mist is light (%.4f)" % day_fog_density)
+	check(fog_share <= 0.25, "mist does not whiten 40 m (fog share %.1f%% at 40 m)" % [100.0 * fog_share])
+	check(day_fog_albedo < 0.70, "day mist albedo is cool, not white (lum %.3f)" % day_fog_albedo)
+	check(env.ambient_light_source == Environment.AMBIENT_SOURCE_COLOR, "ambient is explicit colour, readable without SDFGI")
+	check(not env.sdfgi_enabled, "SDFGI is off by default (ultra preset flag in Atmosphere)")
+	dn.set_hour(18.3)
+	check(sun.light_energy > day_sun and env.tonemap_exposure > day_exposure, "18.3h golden hour keeps a strong warm low sun (%.2f, exposure %.2f)" % [sun.light_energy, env.tonemap_exposure])
+	check(sun.light_color.r > sun.light_color.b * 1.3, "18.3h sun is warm (r %.2f > b %.2f)" % [sun.light_color.r, sun.light_color.b])
+	dn.set_hour(23.0)
+	check(moon.light_energy >= 1.0, "night 23h moon is stronger (%.2f)" % moon.light_energy)
+	check(env.ambient_light_energy > day_ambient, "night 23h ambient is stronger than day (%.2f > %.2f)" % [env.ambient_light_energy, day_ambient])
+	check(env.tonemap_exposure > day_exposure, "night 23h exposure is lifted (%.2f)" % env.tonemap_exposure)
+	check(env.ambient_light_color.b > env.ambient_light_color.r * 2.0, "night ambient is cool blue (b %.2f > r %.2f)" % [env.ambient_light_color.b, env.ambient_light_color.r])
+	check(moon.light_color.b > moon.light_color.r * 1.5, "moonlight is cool blue (b %.2f > r %.2f)" % [moon.light_color.b, moon.light_color.r])
+	check(env.volumetric_fog_albedo.b > env.volumetric_fog_albedo.r * 1.5, "night mist albedo is cool blue (b %.2f > r %.2f)" % [env.volumetric_fog_albedo.b, env.volumetric_fog_albedo.r])
 	# the sky shader (when SkyDome is installed) carries its uniforms
 	var sky_mat: Material = env.sky.sky_material
 	if sky_mat is ShaderMaterial:

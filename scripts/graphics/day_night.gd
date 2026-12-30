@@ -18,19 +18,26 @@ const REFRESH_SEC := 0.1
 const REFRESH_HOUR := 0.02
 const PEAK_ELEV_DEG := 65.0               # noon elevation
 const NOON_HALF_SPAN := 6.5               # hours from noon to sunrise/sunset (5.5 .. 18.5)
-const SUN_ENERGY := 3.4
-const MOON_ENERGY := 0.35                 # full moonlight at night
-const AMBIENT_DAY := 0.6
-const AMBIENT_NIGHT := 0.28
-## Volumetric mist: soft cool blue-white pooling low, far ridges fade, the 25 m play area
+const SUN_ENERGY := 2.25
+const MOON_ENERGY := 1.5                  # strong moon so night stays readable
+const AMBIENT_DAY := 0.68
+const AMBIENT_NIGHT := 0.85
+const DAY_EXPOSURE := 1.05
+const NIGHT_EXPOSURE := 1.47
+const GOLDEN_BOOST := 2.9                 # warm low sun keeps the 18.3 golden mood lit
+const GOLDEN_EXPOSURE := 1.46
+const GOLDEN_EL_MAX := 27.0
+const DAY_AMBIENT_COL := Color(0.60, 0.72, 0.88)
+const NIGHT_AMBIENT_COL := Color(0.12, 0.38, 1.0)
+## Volumetric mist: soft cool blue pooling low, far ridges fade, the 25 m play area
 ## stays crisp; a mist surge multiplies it.
-const FOG_DENSITY := 0.011
+const FOG_DENSITY := 0.0045
 const STORM_FOG_MULT := 7.0
-const EXP_FOG_DENSITY := 0.0005           # the old exponential/height fog, lowered
-const HEIGHT_FOG_DENSITY := 0.012
+const EXP_FOG_DENSITY := 0.0004           # the old exponential/height fog, lowered
+const HEIGHT_FOG_DENSITY := 0.003
 const SUN_DAY_COL := Color(1.0, 0.94, 0.85)
 const SUN_HORIZON_COL := Color(1.0, 0.70, 0.48)   # warm peach at dawn and dusk
-const MOON_COL := Color(0.78, 0.86, 1.0)
+const MOON_COL := Color(0.50, 0.68, 1.0)
 const MOON_DIR := Vector3(0.3785, 0.7671, -0.5180) # pre-normalised, the moon's direction
 const SKY_DAY_TOP := Color(0.30, 0.44, 0.58)
 const SKY_DAY_HORIZON := Color(0.74, 0.80, 0.84)
@@ -40,9 +47,9 @@ const SKY_NIGHT_TOP := Color(0.015, 0.03, 0.08)
 const SKY_NIGHT_HORIZON := Color(0.09, 0.15, 0.24)
 const SKY_STORM_TOP := Color(0.50, 0.56, 0.62)
 const SKY_STORM_HORIZON := Color(0.60, 0.66, 0.71)
-const FOG_DAY_ALBEDO := Color(0.78, 0.84, 0.89)   # cool blue-white mist
-const FOG_STORM_ALBEDO := Color(0.64, 0.70, 0.76)
-const FOG_NIGHT_ALBEDO := Color(0.30, 0.38, 0.50) # moonlit, so night never stays bright
+const FOG_DAY_ALBEDO := Color(0.56, 0.64, 0.74)   # cool blue mist, not white
+const FOG_STORM_ALBEDO := Color(0.48, 0.54, 0.62)
+const FOG_NIGHT_ALBEDO := Color(0.22, 0.30, 0.46) # moonlit, so night never stays bright
 
 var _env: Environment
 var _sun: DirectionalLight3D
@@ -137,7 +144,8 @@ func _refresh() -> void:
 	var night := _night_factor()
 	var dir := sun_direction()
 	var sun_fade := smoothstep(0.0, 3.0, el)
-	var sun_energy := SUN_ENERGY * sun_fade * (1.0 - 0.65 * _storm)
+	var low_sun := (1.0 - smoothstep(0.0, GOLDEN_EL_MAX, el)) * (1.0 - night)
+	var sun_energy := SUN_ENERGY * sun_fade * lerpf(1.0, GOLDEN_BOOST, low_sun) * (1.0 - 0.65 * _storm)
 	_sun.light_energy = sun_energy
 	_sun.light_color = SUN_HORIZON_COL.lerp(SUN_DAY_COL, smoothstep(0.0, 25.0, el))
 	_sun.visible = sun_energy > 0.001
@@ -145,7 +153,13 @@ func _refresh() -> void:
 		_sun.look_at_from_position(Vector3.ZERO, -dir, Vector3.UP)
 	_moon.visible = night > 0.02
 	_moon.light_energy = MOON_ENERGY * night * (1.0 - 0.5 * _storm)
+	_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	_env.ambient_light_sky_contribution = 0.0
+	_env.ambient_light_color = DAY_AMBIENT_COL.lerp(NIGHT_AMBIENT_COL, night)
 	_env.ambient_light_energy = lerpf(AMBIENT_DAY, AMBIENT_NIGHT, night)
+	var expo := lerpf(DAY_EXPOSURE, NIGHT_EXPOSURE, night)
+	expo = lerpf(expo, maxf(expo, GOLDEN_EXPOSURE), low_sun)
+	_env.tonemap_exposure = expo
 	_apply_sky(dir, el, night)
 	_apply_fog(el, night)
 	var p := period()
@@ -157,7 +171,7 @@ func _apply_sky(dir: Vector3, el: float, night: float) -> void:
 	if _sky_mat != null:
 		_sky_mat.set_shader_parameter("sun_direction", dir)
 		_sky_mat.set_shader_parameter("sun_color", _sun.light_color)
-		_sky_mat.set_shader_parameter("sun_energy", _sun.light_energy)
+		_sky_mat.set_shader_parameter("sun_energy", clampf(_sun.light_energy / SUN_ENERGY, 0.0, 1.0))
 		_sky_mat.set_shader_parameter("night", night)
 		_sky_mat.set_shader_parameter("storm", _storm)
 		_sky_mat.set_shader_parameter("belt_glow", night)  # SkyDome API name; now the moon's glow
@@ -174,7 +188,7 @@ func _apply_fog(el: float, night: float) -> void:
 	# fog light and aerial colour follow the sky horizon, so terrain and far ridges
 	# go moonlit blue at night instead of staying bright
 	_env.fog_light_color = _horizon_color()
-	_env.fog_light_energy = lerpf(0.9, 0.35, night) * (1.0 - 0.35 * _storm)
+	_env.fog_light_energy = 0.45 * (1.0 - 0.35 * _storm)
 	_env.fog_density = EXP_FOG_DENSITY * (1.0 + 2.0 * _storm)
 	_env.fog_height_density = HEIGHT_FOG_DENSITY * (1.0 + 2.0 * _storm)
 	_env.volumetric_fog_density = FOG_DENSITY * (1.0 + (STORM_FOG_MULT - 1.0) * _storm)
