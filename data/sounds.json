@@ -1,0 +1,2834 @@
+{
+ "step_sand": {
+  "duration": 0.16,
+  "variants": 4,
+  "gain": 0.45,
+  "layers": [
+   {
+    "wave": "noise",
+    "freq": [
+     300,
+     300
+    ],
+    "filter": {
+     "type": "bandpass",
+     "hz": [
+      1000,
+      380
+     ],
+     "q": 0.9
+    },
+    "attack": 0.004,
+    "decay": 0.13,
+    "gain": 1.0,
+    "delay": 0.0,
+    "pitch_jitter": 0.12
+   },
+   {
+    "wave": "brown",
+    "freq": [
+     90,
+     60
+    ],
+    "filter": {
+     "type": "lowpass",
+     "hz": [
+      300,
+      150
+     ],
+     "q": 0.7
+    },
+    "attack": 0.005,
+    "decay": 0.12,
+    "gain": 0.3,
+    "delay": 0.0,
+    "pitch_jitter": 0.08
+   }
+  ]
+ },
+ "step_concrete": {
+  "duration": 0.14,
+  "variants": 4,
+  "gain": 0.4,
+  "layers": [
+   {
+    "wave": "noise",
+    "freq": [
+     900,
+     900
+    ],
+    "filter": {
+     "type": "bandpass",
+     "hz": [
+      2600,
+      1100
+     ],
+     "q": 1.2
+    },
+    "attack": 0.002,
+    "decay": 0.06,
+    "gain": 0.9,
+    "delay": 0.0,
+    "pitch_jitter": 0.1
+   },
+   {
+    "wave": "sine",
+    "freq": [
+     170,
+     95
+    ],
+    "filter": {
+     "type": "lowpass",
+     "hz": [
+      400,
+      180
+     ],
+     "q": 0.8
+    },
+    "attack": 0.002,
+    "decay": 0.1,
+    "gain": 0.35,
+    "delay": 0.0,
+    "pitch_jitter": 0.05
+   }
+  ]
+ },
+ "step_metal": {
+  "duration": 0.24,
+  "variants": 4,
+  "gain": 0.42,
+  "layers": [
+   {
+    "wave": "noise",
+    "freq": [
+     1800,
+     1800
+    ],
+    "filter": {
+     "type": "bandpass",
+     "hz": [
+      3400,
+      1400
+     ],
+     "q": 3.5
+    },
+    "attack": 0.002,
+    "decay": 0.14,
+    "gain": 0.55,
+    "delay": 0.0,
+    "pitch_jitter": 0.1
+   },
+   {
+    "wave": "sine",
+    "freq": [
+     640,
+     590
+    ],
+    "filter": {
+     "type": "bandpass",
+     "hz": [
+      1200,
+      800
+     ],
+     "q": 5.0
+    },
+    "attack": 0.002,
+    "decay": 0.2,
+    "gain": 0.45,
+    "delay": 0.0,
+    "pitch_jitter": 0.06
+   },
+   {
+    "wave": "triangle",
+    "freq": [
+     1580,
+     1500
+    ],
+    "filter": {
+     "type": "highpass",
+     "hz": [
+      1000,
+      900
+     ],
+     "q": 2.0
+    },
+    "attack": 0.001,
+    "decay": 0.11,
+    "gain": 0.22,
+    "delay": 0.01,
+    "pitch_jitter": 0.08
+   }
+  ]
+ },
+ "jump": {
+  "duration": 0.26,
+  "variants": 3,
+  "gain": 0.3,
+  "layers": [
+   {
+    "wave": "noise",
+    "freq": [
+     600,
+     600
+    ],
+    "filter": {
+     "type": "bandpass",
+     "hz": [
+      700,
+      1800
+     ],
+     "q": 1.0
+    },
+    "attack": 0.02,
+    "decay": 0.2,
+    "gain": 0.6,
+    "delay": 0.0,
+    "pitch_jitter": 0.1
+   },
+   {
+    "wave": "sine",
+    "freq": [
+     150,
+     260
+    ],
+    "filter": {
+     "type": "lowpass",
+     "hz": [
+      500,
+      900
+     ],
+     "q": 0.7
+    },
+    "attack": 0.01,
+    "decay": 0.18,
+    "gain": 0.45,
+    "delay": 0.0,
+    "pitch_jitter": 0.06
+   }
+  ]
+ },
+ "land_soft": {
+  "duration": 0.22,
+  "variants": 3,
+  "gain": 0.36,
+  "layers": [
+   {
+    "wave": "sine",
+    "freq": [
+     110,
+     55
+    ],
+    "filter": {
+     "type": "lowpass",
+     "hz": [
+      260,
+      120
+     ],
+     "q": 0.8
+    },
+    "attack": 0.004,
+    "decay": 0.18,
+    "gain": 0.75,
+    "delay": 0.0,
+    "pitch_jitter": 0.06
+   },
+   {
+    "wave": "noise",
+    "freq": [
+     400,
+     400
+    ],
+    "filter": {
+     "type": "bandpass",
+     "hz": [
+      800,
+      350
+     ],
+     "q": 0.9
+    },
+    "attack": 0.003,
+    "decay": 0.13,
+    "gain": 0.7,
+    "delay": 0.0,
+    "pitch_jitter": 0.1
+   }
+  ]
+ },
+ "land_hard": {
+  "duration": 0.38,
+  "variants": 3,
+  "gain": 0.55,
+  "layers": [
+   {
+    "wave": "sine",
+    "freq": [
+     95,
+     40
+    ],
+    "filter": {
+     "type": "lowpass",
+     "hz": [
+      300,
+      100
+     ],
+     "q": 1.0
+    },
+    "attack": 0.002,
+    "decay": 0.34,
+    "gain": 0.85,
+    "delay": 0.0,
+    "pitch_jitter": 0.05
+   },
+   {
+    "wave": "noise",
+    "freq": [
+     1400,
+     1400
+    ],
+    "filter": {
+     "type": "bandpass",
+     "hz": [
+      2600,
+      700
+     ],
+     "q": 1.4
+    },
+    "attack": 0.002,
+    "decay": 0.18,
+    "gain": 0.8,
+    "delay": 0.0,
+    "pitch_jitter": 0.1
+   },
+   {
+    "wave": "square",
+    "freq": [
+     160,
+     70
+    ],
+    "filter": {
+     "type": "lowpass",
+     "hz": [
+      500,
+      180
+     ],
+     "q": 1.2
+    },
+    "attack": 0.002,
+    "decay": 0.12,
+    "gain": 0.28,
+    "delay": 0.0,
+    "pitch_jitter": 0.04
+   }
+  ]
+ },
+ "pickup": {
+  "duration": 0.3,
+  "variants": 2,
+  "gain": 0.4,
+  "layers": [
+   {
+    "wave": "sine",
+    "freq": [
+     520,
+     880
+    ],
+    "filter": {
+     "type": "lowpass",
+     "hz": [
+      1800,
+      2600
+     ],
+     "q": 1.0
+    },
+    "attack": 0.005,
+    "decay": 0.16,
+    "gain": 0.55,
+    "delay": 0.0,
+    "pitch_jitter": 0.08
+   },
+   {
+    "wave": "triangle",
+    "freq": [
+     1040,
+     1760
+    ],
+    "filter": {
+     "type": "highpass",
+     "hz": [
+      600,
+      800
+     ],
+     "q": 1.2
+    },
+    "attack": 0.003,
+    "decay": 0.1,
+    "gain": 0.28,
+    "delay": 0.03,
+    "pitch_jitter": 0.1
+   },
+   {
+    "wave": "noise",
+    "freq": [
+     2500,
+     2500
+    ],
+    "filter": {
+     "type": "bandpass",
+     "hz": [
+      3200,
+      4200
+     ],
+     "q": 2.5
+    },
+    "attack": 0.002,
+    "decay": 0.07,
+    "gain": 0.22,
+    "delay": 0.0,
+    "pitch_jitter": 0.15
+   }
+  ]
+ },
+ "drop": {
+  "duration": 0.28,
+  "variants": 3,
+  "gain": 0.38,
+  "layers": [
+   {
+    "wave": "sine",
+    "freq": [
+     180,
+     70
+    ],
+    "filter": {
+     "type": "lowpass",
+     "hz": [
+      420,
+      160
+     ],
+     "q": 0.9
+    },
+    "attack": 0.002,
+    "decay": 0.16,
+    "gain": 0.65,
+    "delay": 0.0,
+    "pitch_jitter": 0.07
+   },
+   {
+    "wave": "noise",
+    "freq": [
+     1300,
+     1300
+    ],
+    "filter": {
+     "type": "bandpass",
+     "hz": [
+      2500,
+      800
+     ],
+     "q": 1.6
+    },
+    "attack": 0.002,
+    "decay": 0.11,
+    "gain": 0.5,
+    "delay": 0.0,
+    "pitch_jitter": 0.12
+   },
+   {
+    "wave": "triangle",
+    "freq": [
+     560,
+     480
+    ],
+    "filter": {
+     "type": "bandpass",
+     "hz": [
+      900,
+      700
+     ],
+     "q": 3.5
+    },
+    "attack": 0.002,
+    "decay": 0.14,
+    "gain": 0.2,
+    "delay": 0.04,
+    "pitch_jitter": 0.1
+   }
+  ]
+ },
+ "equip": {
+  "duration": 0.34,
+  "variants": 3,
+  "gain": 0.42,
+  "layers": [
+   {
+    "wave": "noise",
+    "freq": [
+     1700,
+     1700
+    ],
+    "filter": {
+     "type": "bandpass",
+     "hz": [
+      2800,
+      1100
+     ],
+     "q": 2.2
+    },
+    "attack": 0.004,
+    "decay": 0.2,
+    "gain": 0.55,
+    "delay": 0.0,
+    "pitch_jitter": 0.1
+   },
+   {
+    "wave": "sine",
+    "freq": [
+     760,
+     620
+    ],
+    "filter": {
+     "type": "bandpass",
+     "hz": [
+      1400,
+      900
+     ],
+     "q": 5.5
+    },
+    "attack": 0.002,
+    "decay": 0.22,
+    "gain": 0.38,
+    "delay": 0.03,
+    "pitch_jitter": 0.08
+   },
+   {
+    "wave": "brown",
+    "freq": [
+     140,
+     100
+    ],
+    "filter": {
+     "type": "lowpass",
+     "hz": [
+      300,
+      200
+     ],
+     "q": 0.7
+    },
+    "attack": 0.01,
+    "decay": 0.18,
+    "gain": 0.25,
+    "delay": 0.0,
+    "pitch_jitter": 0.05
+   }
+  ]
+ },
+ "ui_open": {
+  "duration": 0.18,
+  "variants": 1,
+  "gain": 0.35,
+  "layers": [
+   {
+    "wave": "triangle",
+    "freq": [
+     330,
+     620
+    ],
+    "filter": {
+     "type": "lowpass",
+     "hz": [
+      1600,
+      2600
+     ],
+     "q": 1.2
+    },
+    "attack": 0.006,
+    "decay": 0.14,
+    "gain": 0.55,
+    "delay": 0.0,
+    "pitch_jitter": 0.0
+   },
+   {
+    "wave": "sine",
+    "freq": [
+     660,
+     1240
+    ],
+    "filter": {
+     "type": "highpass",
+     "hz": [
+      500,
+      700
+     ],
+     "q": 1.0
+    },
+    "attack": 0.004,
+    "decay": 0.1,
+    "gain": 0.2,
+    "delay": 0.02,
+    "pitch_jitter": 0.0
+   }
+  ]
+ },
+ "ui_close": {
+  "duration": 0.16,
+  "variants": 1,
+  "gain": 0.33,
+  "layers": [
+   {
+    "wave": "triangle",
+    "freq": [
+     620,
+     300
+    ],
+    "filter": {
+     "type": "lowpass",
+     "hz": [
+      2400,
+      1300
+     ],
+     "q": 1.2
+    },
+    "attack": 0.004,
+    "decay": 0.12,
+    "gain": 0.55,
+    "delay": 0.0,
+    "pitch_jitter": 0.0
+   },
+   {
+    "wave": "sine",
+    "freq": [
+     1240,
+     600
+    ],
+    "filter": {
+     "type": "highpass",
+     "hz": [
+      600,
+      450
+     ],
+     "q": 1.0
+    },
+    "attack": 0.003,
+    "decay": 0.08,
+    "gain": 0.18,
+    "delay": 0.01,
+    "pitch_jitter": 0.0
+   }
+  ]
+ },
+ "ui_click": {
+  "duration": 0.055,
+  "variants": 1,
+  "gain": 0.5,
+  "layers": [
+   {
+    "wave": "square",
+    "freq": [
+     1250,
+     800
+    ],
+    "filter": {
+     "type": "bandpass",
+     "hz": [
+      2100,
+      1400
+     ],
+     "q": 3.0
+    },
+    "attack": 0.001,
+    "decay": 0.045,
+    "gain": 0.5,
+    "delay": 0.0,
+    "pitch_jitter": 0.0
+   },
+   {
+    "wave": "noise",
+    "freq": [
+     3000,
+     3000
+    ],
+    "filter": {
+     "type": "highpass",
+     "hz": [
+      2800,
+      2400
+     ],
+     "q": 1.5
+    },
+    "attack": 0.001,
+    "decay": 0.024,
+    "gain": 0.25,
+    "delay": 0.0,
+    "pitch_jitter": 0.0
+   }
+  ]
+ },
+ "ui_error": {
+  "duration": 0.34,
+  "variants": 1,
+  "gain": 0.42,
+  "layers": [
+   {
+    "wave": "square",
+    "freq": [
+     210,
+     190
+    ],
+    "filter": {
+     "type": "lowpass",
+     "hz": [
+      900,
+      700
+     ],
+     "q": 1.8
+    },
+    "attack": 0.004,
+    "decay": 0.12,
+    "gain": 0.5,
+    "delay": 0.0,
+    "pitch_jitter": 0.0
+   },
+   {
+    "wave": "square",
+    "freq": [
+     150,
+     132
+    ],
+    "filter": {
+     "type": "lowpass",
+     "hz": [
+      700,
+      520
+     ],
+     "q": 1.8
+    },
+    "attack": 0.004,
+    "decay": 0.14,
+    "gain": 0.45,
+    "delay": 0.13,
+    "pitch_jitter": 0.0
+   },
+   {
+    "wave": "saw",
+    "freq": [
+     300,
+     260
+    ],
+    "filter": {
+     "type": "bandpass",
+     "hz": [
+      620,
+      480
+     ],
+     "q": 4.0
+    },
+    "attack": 0.003,
+    "decay": 0.09,
+    "gain": 0.18,
+    "delay": 0.0,
+    "pitch_jitter": 0.0
+   }
+  ]
+ },
+ "use_item": {
+  "duration": 0.45,
+  "variants": 3,
+  "gain": 0.4,
+  "layers": [
+   {
+    "wave": "noise",
+    "freq": [
+     900,
+     900
+    ],
+    "filter": {
+     "type": "bandpass",
+     "hz": [
+      900,
+      2400
+     ],
+     "q": 1.4
+    },
+    "attack": 0.02,
+    "decay": 0.24,
+    "gain": 0.5,
+    "delay": 0.0,
+    "pitch_jitter": 0.12
+   },
+   {
+    "wave": "triangle",
+    "freq": [
+     280,
+     420
+    ],
+    "filter": {
+     "type": "lowpass",
+     "hz": [
+      1100,
+      1700
+     ],
+     "q": 1.6
+    },
+    "attack": 0.02,
+    "decay": 0.22,
+    "gain": 0.35,
+    "delay": 0.06,
+    "pitch_jitter": 0.08
+   },
+   {
+    "wave": "sine",
+    "freq": [
+     140,
+     190
+    ],
+    "filter": {
+     "type": "lowpass",
+     "hz": [
+      420,
+      520
+     ],
+     "q": 1.0
+    },
+    "attack": 0.015,
+    "decay": 0.2,
+    "gain": 0.25,
+    "delay": 0.02,
+    "pitch_jitter": 0.05
+   }
+  ]
+ },
+ "swing_light": {
+  "duration": 0.24,
+  "variants": 3,
+  "gain": 0.55,
+  "layers": [
+   {
+    "wave": "noise",
+    "freq": [
+     1500,
+     1500
+    ],
+    "filter": {
+     "type": "bandpass",
+     "hz": [
+      900,
+      3200
+     ],
+     "q": 1.3
+    },
+    "attack": 0.03,
+    "decay": 0.18,
+    "gain": 0.75,
+    "delay": 0.0,
+    "pitch_jitter": 0.12
+   },
+   {
+    "wave": "triangle",
+    "freq": [
+     220,
+     440
+    ],
+    "filter": {
+     "type": "bandpass",
+     "hz": [
+      500,
+      1200
+     ],
+     "q": 2.0
+    },
+    "attack": 0.02,
+    "decay": 0.14,
+    "gain": 0.25,
+    "delay": 0.01,
+    "pitch_jitter": 0.1
+   }
+  ]
+ },
+ "swing_heavy": {
+  "duration": 0.52,
+  "variants": 3,
+  "gain": 0.7,
+  "layers": [
+   {
+    "wave": "noise",
+    "freq": [
+     1200,
+     1200
+    ],
+    "filter": {
+     "type": "bandpass",
+     "hz": [
+      500,
+      2400
+     ],
+     "q": 1.1
+    },
+    "attack": 0.06,
+    "decay": 0.42,
+    "gain": 0.95,
+    "delay": 0.0,
+    "pitch_jitter": 0.1
+   },
+   {
+    "wave": "saw",
+    "freq": [
+     110,
+     55
+    ],
+    "filter": {
+     "type": "lowpass",
+     "hz": [
+      420,
+      180
+     ],
+     "q": 1.5
+    },
+    "attack": 0.05,
+    "decay": 0.38,
+    "gain": 0.18,
+    "delay": 0.02,
+    "pitch_jitter": 0.08
+   },
+   {
+    "wave": "brown",
+    "freq": [
+     80,
+     60
+    ],
+    "filter": {
+     "type": "lowpass",
+     "hz": [
+      180,
+      100
+     ],
+     "q": 0.8
+    },
+    "attack": 0.05,
+    "decay": 0.4,
+    "gain": 0.12,
+    "delay": 0.0,
+    "pitch_jitter": 0.05
+   }
+  ]
+ },
+ "hit_flesh": {
+  "duration": 0.26,
+  "variants": 3,
+  "gain": 0.68,
+  "layers": [
+   {
+    "wave": "sine",
+    "freq": [
+     190,
+     70
+    ],
+    "filter": {
+     "type": "lowpass",
+     "hz": [
+      500,
+      160
+     ],
+     "q": 1.1
+    },
+    "attack": 0.002,
+    "decay": 0.18,
+    "gain": 0.6,
+    "delay": 0.0,
+    "pitch_jitter": 0.07
+   },
+   {
+    "wave": "noise",
+    "freq": [
+     700,
+     700
+    ],
+    "filter": {
+     "type": "bandpass",
+     "hz": [
+      1500,
+      500
+     ],
+     "q": 1.2
+    },
+    "attack": 0.002,
+    "decay": 0.14,
+    "gain": 0.95,
+    "delay": 0.0,
+    "pitch_jitter": 0.14
+   },
+   {
+    "wave": "brown",
+    "freq": [
+     90,
+     55
+    ],
+    "filter": {
+     "type": "lowpass",
+     "hz": [
+      220,
+      110
+     ],
+     "q": 0.8
+    },
+    "attack": 0.003,
+    "decay": 0.2,
+    "gain": 0.2,
+    "delay": 0.0,
+    "pitch_jitter": 0.05
+   }
+  ]
+ },
+ "hit_metal": {
+  "duration": 0.48,
+  "variants": 3,
+  "gain": 0.62,
+  "layers": [
+   {
+    "wave": "noise",
+    "freq": [
+     2500,
+     2500
+    ],
+    "filter": {
+     "type": "bandpass",
+     "hz": [
+      3600,
+      1800
+     ],
+     "q": 3.0
+    },
+    "attack": 0.001,
+    "decay": 0.16,
+    "gain": 0.6,
+    "delay": 0.0,
+    "pitch_jitter": 0.12
+   },
+   {
+    "wave": "sine",
+    "freq": [
+     880,
+     820
+    ],
+    "filter": {
+     "type": "bandpass",
+     "hz": [
+      1500,
+      1100
+     ],
+     "q": 6.0
+    },
+    "attack": 0.001,
+    "decay": 0.42,
+    "gain": 0.45,
+    "delay": 0.0,
+    "pitch_jitter": 0.08
+   },
+   {
+    "wave": "triangle",
+    "freq": [
+     1860,
+     1720
+    ],
+    "filter": {
+     "type": "highpass",
+     "hz": [
+      1200,
+      1000
+     ],
+     "q": 3.5
+    },
+    "attack": 0.001,
+    "decay": 0.3,
+    "gain": 0.28,
+    "delay": 0.005,
+    "pitch_jitter": 0.1
+   },
+   {
+    "wave": "square",
+    "freq": [
+     440,
+     400
+    ],
+    "filter": {
+     "type": "bandpass",
+     "hz": [
+      800,
+      600
+     ],
+     "q": 5.0
+    },
+    "attack": 0.001,
+    "decay": 0.22,
+    "gain": 0.15,
+    "delay": 0.0,
+    "pitch_jitter": 0.07
+   }
+  ]
+ },
+ "hit_block": {
+  "duration": 0.34,
+  "variants": 3,
+  "gain": 0.65,
+  "layers": [
+   {
+    "wave": "noise",
+    "freq": [
+     1500,
+     1500
+    ],
+    "filter": {
+     "type": "bandpass",
+     "hz": [
+      2400,
+      900
+     ],
+     "q": 1.2
+    },
+    "attack": 0.002,
+    "decay": 0.14,
+    "gain": 0.7,
+    "delay": 0.0,
+    "pitch_jitter": 0.1
+   },
+   {
+    "wave": "square",
+    "freq": [
+     230,
+     120
+    ],
+    "filter": {
+     "type": "lowpass",
+     "hz": [
+      1000,
+      320
+     ],
+     "q": 1.6
+    },
+    "attack": 0.002,
+    "decay": 0.26,
+    "gain": 0.35,
+    "delay": 0.0,
+    "pitch_jitter": 0.05
+   },
+   {
+    "wave": "sine",
+    "freq": [
+     430,
+     310
+    ],
+    "filter": {
+     "type": "bandpass",
+     "hz": [
+      700,
+      460
+     ],
+     "q": 2.8
+    },
+    "attack": 0.002,
+    "decay": 0.18,
+    "gain": 0.45,
+    "delay": 0.01,
+    "pitch_jitter": 0.09
+   }
+  ]
+ },
+ "player_hurt": {
+  "duration": 0.4,
+  "variants": 3,
+  "gain": 0.5,
+  "layers": [
+   {
+    "wave": "saw",
+    "freq": [
+     240,
+     110
+    ],
+    "filter": {
+     "type": "bandpass",
+     "hz": [
+      800,
+      400
+     ],
+     "q": 2.2
+    },
+    "attack": 0.004,
+    "decay": 0.3,
+    "gain": 0.55,
+    "delay": 0.0,
+    "pitch_jitter": 0.1
+   },
+   {
+    "wave": "noise",
+    "freq": [
+     1000,
+     1000
+    ],
+    "filter": {
+     "type": "bandpass",
+     "hz": [
+      1800,
+      700
+     ],
+     "q": 1.4
+    },
+    "attack": 0.003,
+    "decay": 0.2,
+    "gain": 0.45,
+    "delay": 0.0,
+    "pitch_jitter": 0.15
+   },
+   {
+    "wave": "sine",
+    "freq": [
+     110,
+     60
+    ],
+    "filter": {
+     "type": "lowpass",
+     "hz": [
+      300,
+      150
+     ],
+     "q": 1.0
+    },
+    "attack": 0.003,
+    "decay": 0.28,
+    "gain": 0.45,
+    "delay": 0.0,
+    "pitch_jitter": 0.06
+   }
+  ]
+ },
+ "player_death": {
+  "duration": 1.4,
+  "variants": 1,
+  "gain": 0.75,
+  "layers": [
+   {
+    "wave": "saw",
+    "freq": [
+     260,
+     55
+    ],
+    "filter": {
+     "type": "lowpass",
+     "hz": [
+      1400,
+      240
+     ],
+     "q": 2.0
+    },
+    "attack": 0.01,
+    "decay": 1.2,
+    "gain": 0.65,
+    "delay": 0.0,
+    "pitch_jitter": 0.08
+   },
+   {
+    "wave": "brown",
+    "freq": [
+     90,
+     45
+    ],
+    "filter": {
+     "type": "lowpass",
+     "hz": [
+      320,
+      90
+     ],
+     "q": 0.9
+    },
+    "attack": 0.02,
+    "decay": 1.25,
+    "gain": 0.3,
+    "delay": 0.05,
+    "pitch_jitter": 0.05
+   },
+   {
+    "wave": "noise",
+    "freq": [
+     800,
+     800
+    ],
+    "filter": {
+     "type": "bandpass",
+     "hz": [
+      700,
+      180
+     ],
+     "q": 1.1
+    },
+    "attack": 0.03,
+    "decay": 1.0,
+    "gain": 0.3,
+    "delay": 0.1,
+    "pitch_jitter": 0.12
+   }
+  ]
+ },
+ "enemy_alert": {
+  "duration": 0.62,
+  "variants": 3,
+  "gain": 0.5,
+  "layers": [
+   {
+    "wave": "square",
+    "freq": [
+     180,
+     320
+    ],
+    "filter": {
+     "type": "bandpass",
+     "hz": [
+      600,
+      1200
+     ],
+     "q": 2.6
+    },
+    "attack": 0.02,
+    "decay": 0.5,
+    "gain": 0.5,
+    "delay": 0.0,
+    "pitch_jitter": 0.12
+   },
+   {
+    "wave": "saw",
+    "freq": [
+     90,
+     160
+    ],
+    "filter": {
+     "type": "lowpass",
+     "hz": [
+      500,
+      900
+     ],
+     "q": 1.6
+    },
+    "attack": 0.03,
+    "decay": 0.5,
+    "gain": 0.45,
+    "delay": 0.02,
+    "pitch_jitter": 0.1
+   },
+   {
+    "wave": "noise",
+    "freq": [
+     900,
+     900
+    ],
+    "filter": {
+     "type": "bandpass",
+     "hz": [
+      1400,
+      2200
+     ],
+     "q": 1.5
+    },
+    "attack": 0.02,
+    "decay": 0.4,
+    "gain": 0.3,
+    "delay": 0.04,
+    "pitch_jitter": 0.15
+   }
+  ]
+ },
+ "enemy_attack": {
+  "duration": 0.45,
+  "variants": 3,
+  "gain": 0.52,
+  "layers": [
+   {
+    "wave": "saw",
+    "freq": [
+     170,
+     95
+    ],
+    "filter": {
+     "type": "bandpass",
+     "hz": [
+      700,
+      380
+     ],
+     "q": 2.0
+    },
+    "attack": 0.03,
+    "decay": 0.34,
+    "gain": 0.6,
+    "delay": 0.0,
+    "pitch_jitter": 0.12
+   },
+   {
+    "wave": "noise",
+    "freq": [
+     1300,
+     1300
+    ],
+    "filter": {
+     "type": "bandpass",
+     "hz": [
+      2200,
+      900
+     ],
+     "q": 1.3
+    },
+    "attack": 0.04,
+    "decay": 0.3,
+    "gain": 0.45,
+    "delay": 0.02,
+    "pitch_jitter": 0.16
+   },
+   {
+    "wave": "square",
+    "freq": [
+     110,
+     70
+    ],
+    "filter": {
+     "type": "lowpass",
+     "hz": [
+      420,
+      220
+     ],
+     "q": 1.4
+    },
+    "attack": 0.02,
+    "decay": 0.32,
+    "gain": 0.3,
+    "delay": 0.0,
+    "pitch_jitter": 0.08
+   }
+  ]
+ },
+ "enemy_hurt": {
+  "duration": 0.32,
+  "variants": 4,
+  "gain": 0.6,
+  "layers": [
+   {
+    "wave": "saw",
+    "freq": [
+     320,
+     150
+    ],
+    "filter": {
+     "type": "bandpass",
+     "hz": [
+      900,
+      480
+     ],
+     "q": 2.4
+    },
+    "attack": 0.004,
+    "decay": 0.24,
+    "gain": 0.6,
+    "delay": 0.0,
+    "pitch_jitter": 0.12
+   },
+   {
+    "wave": "noise",
+    "freq": [
+     1200,
+     1200
+    ],
+    "filter": {
+     "type": "bandpass",
+     "hz": [
+      2000,
+      800
+     ],
+     "q": 1.4
+    },
+    "attack": 0.003,
+    "decay": 0.16,
+    "gain": 0.4,
+    "delay": 0.0,
+    "pitch_jitter": 0.16
+   },
+   {
+    "wave": "triangle",
+    "freq": [
+     180,
+     90
+    ],
+    "filter": {
+     "type": "lowpass",
+     "hz": [
+      500,
+      250
+     ],
+     "q": 1.2
+    },
+    "attack": 0.003,
+    "decay": 0.22,
+    "gain": 0.28,
+    "delay": 0.01,
+    "pitch_jitter": 0.08
+   }
+  ]
+ },
+ "enemy_death": {
+  "duration": 0.95,
+  "variants": 3,
+  "gain": 0.56,
+  "layers": [
+   {
+    "wave": "saw",
+    "freq": [
+     300,
+     60
+    ],
+    "filter": {
+     "type": "lowpass",
+     "hz": [
+      1500,
+      260
+     ],
+     "q": 2.2
+    },
+    "attack": 0.008,
+    "decay": 0.82,
+    "gain": 0.65,
+    "delay": 0.0,
+    "pitch_jitter": 0.12
+   },
+   {
+    "wave": "noise",
+    "freq": [
+     900,
+     900
+    ],
+    "filter": {
+     "type": "bandpass",
+     "hz": [
+      1600,
+      500
+     ],
+     "q": 1.2
+    },
+    "attack": 0.02,
+    "decay": 0.7,
+    "gain": 0.4,
+    "delay": 0.04,
+    "pitch_jitter": 0.16
+   },
+   {
+    "wave": "brown",
+    "freq": [
+     80,
+     45
+    ],
+    "filter": {
+     "type": "lowpass",
+     "hz": [
+      240,
+      100
+     ],
+     "q": 0.9
+    },
+    "attack": 0.02,
+    "decay": 0.78,
+    "gain": 0.42,
+    "delay": 0.08,
+    "pitch_jitter": 0.06
+   }
+  ]
+ },
+ "beast_growl": {
+  "duration": 1.7,
+  "variants": 3,
+  "gain": 0.52,
+  "layers": [
+   {
+    "wave": "saw",
+    "freq": [
+     72,
+     58
+    ],
+    "filter": {
+     "type": "bandpass",
+     "hz": [
+      260,
+      180
+     ],
+     "q": 3.0
+    },
+    "attack": 0.12,
+    "decay": 1.45,
+    "gain": 0.6,
+    "delay": 0.0,
+    "pitch_jitter": 0.18
+   },
+   {
+    "wave": "saw",
+    "freq": [
+     79,
+     63
+    ],
+    "filter": {
+     "type": "bandpass",
+     "hz": [
+      320,
+      200
+     ],
+     "q": 3.0
+    },
+    "attack": 0.12,
+    "decay": 1.45,
+    "gain": 0.5,
+    "delay": 0.0,
+    "pitch_jitter": 0.1
+   },
+   {
+    "wave": "brown",
+    "freq": [
+     200,
+     200
+    ],
+    "filter": {
+     "type": "bandpass",
+     "hz": [
+      420,
+      240
+     ],
+     "q": 1.1
+    },
+    "attack": 0.1,
+    "decay": 1.5,
+    "gain": 0.38,
+    "delay": 0.0,
+    "pitch_jitter": 0.14
+   },
+   {
+    "wave": "noise",
+    "freq": [
+     700,
+     700
+    ],
+    "filter": {
+     "type": "bandpass",
+     "hz": [
+      900,
+      600
+     ],
+     "q": 2.2
+    },
+    "attack": 0.2,
+    "decay": 1.2,
+    "gain": 0.2,
+    "delay": 0.15,
+    "pitch_jitter": 0.2
+   }
+  ]
+ },
+ "construct_whir": {
+  "duration": 2.0,
+  "variants": 3,
+  "gain": 0.45,
+  "layers": [
+   {
+    "wave": "saw",
+    "freq": [
+     140,
+     230
+    ],
+    "filter": {
+     "type": "bandpass",
+     "hz": [
+      700,
+      1500
+     ],
+     "q": 4.0
+    },
+    "attack": 0.18,
+    "decay": 1.7,
+    "gain": 0.45,
+    "delay": 0.0,
+    "pitch_jitter": 0.06
+   },
+   {
+    "wave": "sine",
+    "freq": [
+     58,
+     96
+    ],
+    "filter": {
+     "type": "lowpass",
+     "hz": [
+      280,
+      480
+     ],
+     "q": 1.6
+    },
+    "attack": 0.15,
+    "decay": 1.8,
+    "gain": 0.42,
+    "delay": 0.0,
+    "pitch_jitter": 0.04
+   },
+   {
+    "wave": "noise",
+    "freq": [
+     1600,
+     1600
+    ],
+    "filter": {
+     "type": "bandpass",
+     "hz": [
+      2400,
+      3600
+     ],
+     "q": 3.5
+    },
+    "attack": 0.2,
+    "decay": 1.6,
+    "gain": 0.22,
+    "delay": 0.05,
+    "pitch_jitter": 0.08
+   }
+  ]
+ },
+ "gust": {
+  "duration": 2.4,
+  "variants": 3,
+  "gain": 0.48,
+  "layers": [
+   {
+    "wave": "noise",
+    "freq": [
+     800,
+     800
+    ],
+    "filter": {
+     "type": "bandpass",
+     "hz": [
+      320,
+      1400
+     ],
+     "q": 0.9
+    },
+    "attack": 0.3,
+    "decay": 1.9,
+    "gain": 0.7,
+    "delay": 0.0,
+    "pitch_jitter": 0.15
+   },
+   {
+    "wave": "brown",
+    "freq": [
+     120,
+     90
+    ],
+    "filter": {
+     "type": "lowpass",
+     "hz": [
+      260,
+      160
+     ],
+     "q": 0.8
+    },
+    "attack": 0.25,
+    "decay": 2.0,
+    "gain": 0.5,
+    "delay": 0.05,
+    "pitch_jitter": 0.08
+   },
+   {
+    "wave": "noise",
+    "freq": [
+     2000,
+     2000
+    ],
+    "filter": {
+     "type": "bandpass",
+     "hz": [
+      1800,
+      3200
+     ],
+     "q": 1.6
+    },
+    "attack": 0.3,
+    "decay": 1.4,
+    "gain": 0.24,
+    "delay": 0.2,
+    "pitch_jitter": 0.2
+   }
+  ]
+ },
+ "craft_start": {
+  "duration": 0.18,
+  "variants": 2,
+  "gain": 0.35,
+  "layers": [
+   {
+    "wave": "triangle",
+    "freq": [
+     320,
+     240
+    ],
+    "filter": {
+     "type": "lowpass",
+     "hz": [
+      1800,
+      900
+     ],
+     "q": 1.0
+    },
+    "attack": 0.0,
+    "decay": 0.12,
+    "gain": 0.8,
+    "delay": 0.0,
+    "pitch_jitter": 0.05
+   },
+   {
+    "wave": "noise",
+    "filter": {
+     "type": "lowpass",
+     "hz": [
+      2400,
+      1200
+     ],
+     "q": 0.7
+    },
+    "attack": 0.0,
+    "decay": 0.06,
+    "gain": 0.35,
+    "delay": 0.0,
+    "pitch_jitter": 0.0
+   }
+  ]
+ },
+ "craft_done": {
+  "duration": 0.45,
+  "variants": 2,
+  "gain": 0.22,
+  "layers": [
+   {
+    "wave": "sine",
+    "freq": [
+     659,
+     659
+    ],
+    "filter": {
+     "type": "lowpass",
+     "hz": [
+      3000,
+      3000
+     ],
+     "q": 0.7
+    },
+    "attack": 0.005,
+    "decay": 0.18,
+    "gain": 0.7,
+    "delay": 0.0,
+    "pitch_jitter": 0.0
+   },
+   {
+    "wave": "sine",
+    "freq": [
+     880,
+     880
+    ],
+    "filter": {
+     "type": "lowpass",
+     "hz": [
+      3500,
+      3500
+     ],
+     "q": 0.7
+    },
+    "attack": 0.005,
+    "decay": 0.22,
+    "gain": 0.7,
+    "delay": 0.14,
+    "pitch_jitter": 0.0
+   }
+  ]
+ },
+ "quest_start": {
+  "duration": 0.35,
+  "variants": 1,
+  "gain": 0.3,
+  "layers": [
+   {
+    "wave": "square",
+    "freq": [
+     220,
+     220
+    ],
+    "filter": {
+     "type": "lowpass",
+     "hz": [
+      900,
+      500
+     ],
+     "q": 2.0
+    },
+    "attack": 0.01,
+    "decay": 0.15,
+    "gain": 0.5,
+    "delay": 0.0,
+    "pitch_jitter": 0.0
+   },
+   {
+    "wave": "triangle",
+    "freq": [
+     660,
+     880
+    ],
+    "filter": {
+     "type": "lowpass",
+     "hz": [
+      2500,
+      2500
+     ],
+     "q": 0.7
+    },
+    "attack": 0.0,
+    "decay": 0.18,
+    "gain": 0.4,
+    "delay": 0.12,
+    "pitch_jitter": 0.0
+   }
+  ]
+ },
+ "quest_step": {
+  "duration": 0.12,
+  "variants": 3,
+  "gain": 0.15,
+  "layers": [
+   {
+    "wave": "sine",
+    "freq": [
+     990,
+     990
+    ],
+    "filter": {
+     "type": "bandpass",
+     "hz": [
+      1000,
+      1000
+     ],
+     "q": 4.0
+    },
+    "attack": 0.0,
+    "decay": 0.1,
+    "gain": 1.0,
+    "delay": 0.0,
+    "pitch_jitter": 0.02
+   }
+  ]
+ },
+ "quest_done": {
+  "duration": 0.85,
+  "variants": 1,
+  "gain": 0.28,
+  "layers": [
+   {
+    "wave": "sine",
+    "freq": [
+     523,
+     523
+    ],
+    "filter": {
+     "type": "lowpass",
+     "hz": [
+      2500,
+      2500
+     ],
+     "q": 0.7
+    },
+    "attack": 0.005,
+    "decay": 0.2,
+    "gain": 0.8,
+    "delay": 0.0,
+    "pitch_jitter": 0.0
+   },
+   {
+    "wave": "sine",
+    "freq": [
+     659,
+     659
+    ],
+    "filter": {
+     "type": "lowpass",
+     "hz": [
+      2800,
+      2800
+     ],
+     "q": 0.7
+    },
+    "attack": 0.005,
+    "decay": 0.2,
+    "gain": 0.8,
+    "delay": 0.16,
+    "pitch_jitter": 0.0
+   },
+   {
+    "wave": "sine",
+    "freq": [
+     784,
+     784
+    ],
+    "filter": {
+     "type": "lowpass",
+     "hz": [
+      3200,
+      3200
+     ],
+     "q": 0.7
+    },
+    "attack": 0.005,
+    "decay": 0.35,
+    "gain": 0.9,
+    "delay": 0.32,
+    "pitch_jitter": 0.0
+   }
+  ]
+ },
+ "note_open": {
+  "duration": 0.28,
+  "variants": 3,
+  "gain": 0.22,
+  "layers": [
+   {
+    "wave": "noise",
+    "filter": {
+     "type": "highpass",
+     "hz": [
+      2000,
+      5000
+     ],
+     "q": 0.8
+    },
+    "attack": 0.04,
+    "decay": 0.22,
+    "gain": 0.9,
+    "delay": 0.0,
+    "pitch_jitter": 0.15
+   },
+   {
+    "wave": "noise",
+    "filter": {
+     "type": "lowpass",
+     "hz": [
+      1500,
+      700
+     ],
+     "q": 0.7
+    },
+    "attack": 0.02,
+    "decay": 0.2,
+    "gain": 0.4,
+    "delay": 0.08,
+    "pitch_jitter": 0.1
+   }
+  ]
+ },
+ "note_close": {
+  "duration": 0.22,
+  "variants": 3,
+  "gain": 0.25,
+  "layers": [
+   {
+    "wave": "noise",
+    "filter": {
+     "type": "bandpass",
+     "hz": [
+      2800,
+      900
+     ],
+     "q": 1.2
+    },
+    "attack": 0.01,
+    "decay": 0.18,
+    "gain": 0.9,
+    "delay": 0.0,
+    "pitch_jitter": 0.18
+   },
+   {
+    "wave": "noise",
+    "filter": {
+     "type": "lowpass",
+     "hz": [
+      1200,
+      400
+     ],
+     "q": 0.7
+    },
+    "attack": 0.05,
+    "decay": 0.14,
+    "gain": 0.5,
+    "delay": 0.06,
+    "pitch_jitter": 0.08
+   }
+  ]
+ },
+ "elite_spawn": {
+  "duration": 1.4,
+  "variants": 2,
+  "gain": 0.34,
+  "layers": [
+   {
+    "wave": "brown",
+    "filter": {
+     "type": "lowpass",
+     "hz": [
+      250,
+      90
+     ],
+     "q": 0.7
+    },
+    "attack": 0.05,
+    "decay": 1.2,
+    "gain": 0.9,
+    "delay": 0.0,
+    "pitch_jitter": 0.08
+   },
+   {
+    "wave": "saw",
+    "freq": [
+     90,
+     55
+    ],
+    "filter": {
+     "type": "lowpass",
+     "hz": [
+      800,
+      260
+     ],
+     "q": 3.0
+    },
+    "attack": 0.08,
+    "decay": 1.1,
+    "gain": 0.85,
+    "delay": 0.15,
+    "pitch_jitter": 0.12
+   },
+   {
+    "wave": "sine",
+    "freq": [
+     55,
+     40
+    ],
+    "filter": {
+     "type": "lowpass",
+     "hz": [
+      120,
+      60
+     ],
+     "q": 1.0
+    },
+    "attack": 0.02,
+    "decay": 0.8,
+    "gain": 0.7,
+    "delay": 0.0,
+    "pitch_jitter": 0.05
+   }
+  ]
+ },
+ "burning_loop": {
+  "duration": 2.0,
+  "variants": 3,
+  "gain": 0.288,
+  "layers": [
+   {
+    "wave": "brown",
+    "filter": {
+     "type": "lowpass",
+     "hz": [
+      420,
+      420
+     ],
+     "q": 0.7
+    },
+    "attack": 0.15,
+    "decay": 2.5,
+    "gain": 0.1944,
+    "delay": 0.0,
+    "pitch_jitter": 0.05
+   },
+   {
+    "wave": "noise",
+    "filter": {
+     "type": "bandpass",
+     "hz": [
+      1400,
+      1700
+     ],
+     "q": 1.5
+    },
+    "attack": 0.1,
+    "decay": 2.5,
+    "gain": 0.1944,
+    "delay": 0.0,
+    "pitch_jitter": 0.25
+   },
+   {
+    "wave": "noise",
+    "filter": {
+     "type": "highpass",
+     "hz": [
+      4500,
+      4800
+     ],
+     "q": 0.8
+    },
+    "attack": 0.1,
+    "decay": 2.5,
+    "gain": 0.0833,
+    "delay": 0.0,
+    "pitch_jitter": 0.3
+   },
+   {
+    "wave": "noise",
+    "filter": {
+     "type": "bandpass",
+     "hz": [
+      2600,
+      1600
+     ],
+     "q": 1.2
+    },
+    "attack": 0.0005,
+    "decay": 0.018,
+    "gain": 1.0,
+    "delay": 0.0,
+    "pitch_jitter": 0.3
+   }
+  ]
+ },
+ "irradiated_hum": {
+  "duration": 2.0,
+  "variants": 2,
+  "gain": 0.1,
+  "layers": [
+   {
+    "wave": "sine",
+    "freq": [
+     110,
+     110
+    ],
+    "filter": {
+     "type": "lowpass",
+     "hz": [
+      300,
+      300
+     ],
+     "q": 0.7
+    },
+    "attack": 0.3,
+    "decay": 2.5,
+    "gain": 0.8,
+    "delay": 0.0,
+    "pitch_jitter": 0.02
+   },
+   {
+    "wave": "square",
+    "freq": [
+     220,
+     220
+    ],
+    "filter": {
+     "type": "lowpass",
+     "hz": [
+      500,
+      500
+     ],
+     "q": 2.0
+    },
+    "attack": 0.3,
+    "decay": 2.5,
+    "gain": 0.5,
+    "delay": 0.0,
+    "pitch_jitter": 0.02
+   },
+   {
+    "wave": "sine",
+    "freq": [
+     55,
+     55
+    ],
+    "filter": {
+     "type": "lowpass",
+     "hz": [
+      120,
+      120
+     ],
+     "q": 0.7
+    },
+    "attack": 0.3,
+    "decay": 2.5,
+    "gain": 0.2,
+    "delay": 0.0,
+    "pitch_jitter": 0.01
+   },
+   {
+    "wave": "noise",
+    "filter": {
+     "type": "highpass",
+     "hz": [
+      3000,
+      3000
+     ],
+     "q": 0.8
+    },
+    "attack": 0.0005,
+    "decay": 0.012,
+    "gain": 0.9,
+    "delay": 0.0,
+    "pitch_jitter": 0.1
+   }
+  ]
+ },
+ "shield_hit": {
+  "duration": 0.5,
+  "variants": 3,
+  "gain": 0.36,
+  "layers": [
+   {
+    "wave": "triangle",
+    "freq": [
+     820,
+     620
+    ],
+    "filter": {
+     "type": "bandpass",
+     "hz": [
+      750,
+      600
+     ],
+     "q": 8.0
+    },
+    "attack": 0.002,
+    "decay": 0.4,
+    "gain": 0.7,
+    "delay": 0.0,
+    "pitch_jitter": 0.05
+   },
+   {
+    "wave": "noise",
+    "filter": {
+     "type": "lowpass",
+     "hz": [
+      5000,
+      2000
+     ],
+     "q": 0.7
+    },
+    "attack": 0.0,
+    "decay": 0.08,
+    "gain": 0.5,
+    "delay": 0.0,
+    "pitch_jitter": 0.0
+   },
+   {
+    "wave": "sine",
+    "freq": [
+     1650,
+     1400
+    ],
+    "filter": {
+     "type": "bandpass",
+     "hz": [
+      1600,
+      1300
+     ],
+     "q": 10.0
+    },
+    "attack": 0.002,
+    "decay": 0.25,
+    "gain": 0.35,
+    "delay": 0.005,
+    "pitch_jitter": 0.04
+   }
+  ]
+ },
+ "explosion": {
+  "duration": 2.5,
+  "variants": 2,
+  "gain": 0.6,
+  "layers": [
+   {
+    "wave": "brown",
+    "filter": {
+     "type": "lowpass",
+     "hz": [
+      320,
+      70
+     ],
+     "q": 0.7
+    },
+    "attack": 0.01,
+    "decay": 2.4,
+    "gain": 0.45,
+    "delay": 0.0,
+    "pitch_jitter": 0.05
+   },
+   {
+    "wave": "sine",
+    "freq": [
+     65,
+     26
+    ],
+    "filter": {
+     "type": "lowpass",
+     "hz": [
+      150,
+      50
+     ],
+     "q": 1.0
+    },
+    "attack": 0.005,
+    "decay": 2.2,
+    "gain": 0.4,
+    "delay": 0.0,
+    "pitch_jitter": 0.03
+   },
+   {
+    "wave": "noise",
+    "filter": {
+     "type": "lowpass",
+     "hz": [
+      3500,
+      250
+     ],
+     "q": 0.8
+    },
+    "attack": 0.0,
+    "decay": 1.2,
+    "gain": 1.0,
+    "delay": 0.0,
+    "pitch_jitter": 0.0
+   },
+   {
+    "wave": "noise",
+    "filter": {
+     "type": "highpass",
+     "hz": [
+      3000,
+      5000
+     ],
+     "q": 0.7
+    },
+    "attack": 0.0,
+    "decay": 0.3,
+    "gain": 0.25,
+    "delay": 0.0,
+    "pitch_jitter": 0.1
+   }
+  ]
+ },
+ "regen_tick": {
+  "duration": 0.16,
+  "variants": 3,
+  "gain": 0.12,
+  "layers": [
+   {
+    "wave": "sine",
+    "freq": [
+     1180,
+     980
+    ],
+    "filter": {
+     "type": "lowpass",
+     "hz": [
+      2500,
+      2500
+     ],
+     "q": 0.7
+    },
+    "attack": 0.005,
+    "decay": 0.13,
+    "gain": 1.0,
+    "delay": 0.0,
+    "pitch_jitter": 0.02
+   }
+  ]
+ },
+ "dodge_whoosh": {
+  "duration": 0.35,
+  "variants": 3,
+  "gain": 0.4,
+  "layers": [
+   {
+    "wave": "noise",
+    "filter": {
+     "type": "bandpass",
+     "hz": [
+      3200,
+      700
+     ],
+     "q": 1.8
+    },
+    "attack": 0.02,
+    "decay": 0.3,
+    "gain": 0.9,
+    "delay": 0.0,
+    "pitch_jitter": 0.1
+   },
+   {
+    "wave": "noise",
+    "filter": {
+     "type": "lowpass",
+     "hz": [
+      900,
+      300
+     ],
+     "q": 0.7
+    },
+    "attack": 0.03,
+    "decay": 0.25,
+    "gain": 0.4,
+    "delay": 0.05,
+    "pitch_jitter": 0.05
+   }
+  ]
+ },
+ "stamina_empty": {
+  "duration": 0.55,
+  "variants": 2,
+  "gain": 0.4,
+  "layers": [
+   {
+    "wave": "noise",
+    "filter": {
+     "type": "lowpass",
+     "hz": [
+      1900,
+      500
+     ],
+     "q": 0.8
+    },
+    "attack": 0.01,
+    "decay": 0.45,
+    "gain": 1.0,
+    "delay": 0.0,
+    "pitch_jitter": 0.08
+   },
+   {
+    "wave": "sine",
+    "freq": [
+     95,
+     48
+    ],
+    "filter": {
+     "type": "lowpass",
+     "hz": [
+      200,
+      80
+     ],
+     "q": 1.0
+    },
+    "attack": 0.02,
+    "decay": 0.4,
+    "gain": 0.25,
+    "delay": 0.08,
+    "pitch_jitter": 0.04
+   }
+  ]
+ },
+ "heartbeat_low": {
+  "duration": 0.9,
+  "variants": 1,
+  "gain": 0.4,
+  "layers": [
+   {
+    "wave": "sine",
+    "freq": [
+     78,
+     48
+    ],
+    "filter": {
+     "type": "lowpass",
+     "hz": [
+      280,
+      130
+     ],
+     "q": 1.0
+    },
+    "attack": 0.008,
+    "decay": 0.22,
+    "gain": 1.0,
+    "delay": 0.0,
+    "pitch_jitter": 0.02
+   },
+   {
+    "wave": "sine",
+    "freq": [
+     64,
+     42
+    ],
+    "filter": {
+     "type": "lowpass",
+     "hz": [
+      240,
+      110
+     ],
+     "q": 1.0
+    },
+    "attack": 0.008,
+    "decay": 0.18,
+    "gain": 0.75,
+    "delay": 0.3,
+    "pitch_jitter": 0.02
+   },
+   {
+    "wave": "brown",
+    "filter": {
+     "type": "lowpass",
+     "hz": [
+      320,
+      150
+     ],
+     "q": 0.7
+    },
+    "attack": 0.01,
+    "decay": 0.25,
+    "gain": 0.5,
+    "delay": 0.0,
+    "pitch_jitter": 0.03
+   }
+  ]
+ },
+ "caps_coin": {
+  "duration": 0.3,
+  "variants": 3,
+  "gain": 0.25,
+  "layers": [
+   {
+    "wave": "triangle",
+    "freq": [
+     2100,
+     2300
+    ],
+    "filter": {
+     "type": "bandpass",
+     "hz": [
+      2100,
+      2200
+     ],
+     "q": 6.0
+    },
+    "attack": 0.002,
+    "decay": 0.18,
+    "gain": 0.6,
+    "delay": 0.0,
+    "pitch_jitter": 0.03
+   },
+   {
+    "wave": "sine",
+    "freq": [
+     3400,
+     3600
+    ],
+    "filter": {
+     "type": "bandpass",
+     "hz": [
+      3400,
+      3500
+     ],
+     "q": 8.0
+    },
+    "attack": 0.002,
+    "decay": 0.12,
+    "gain": 0.4,
+    "delay": 0.02,
+    "pitch_jitter": 0.04
+   },
+   {
+    "wave": "noise",
+    "filter": {
+     "type": "highpass",
+     "hz": [
+      6000,
+      8000
+     ],
+     "q": 0.8
+    },
+    "attack": 0.0,
+    "decay": 0.05,
+    "gain": 0.25,
+    "delay": 0.0,
+    "pitch_jitter": 0.0
+   }
+  ]
+ },
+ "radio_static": {
+  "duration": 2.0,
+  "variants": 3,
+  "gain": 0.22,
+  "layers": [
+   {
+    "wave": "noise",
+    "filter": {
+     "type": "bandpass",
+     "hz": [
+      1800,
+      2200
+     ],
+     "q": 0.9
+    },
+    "attack": 0.25,
+    "decay": 2.5,
+    "gain": 0.6,
+    "delay": 0.0,
+    "pitch_jitter": 0.2
+   },
+   {
+    "wave": "noise",
+    "filter": {
+     "type": "highpass",
+     "hz": [
+      5500,
+      5800
+     ],
+     "q": 0.7
+    },
+    "attack": 0.25,
+    "decay": 2.5,
+    "gain": 0.25,
+    "delay": 0.0,
+    "pitch_jitter": 0.25
+   },
+   {
+    "wave": "square",
+    "freq": [
+     980,
+     1040
+    ],
+    "filter": {
+     "type": "bandpass",
+     "hz": [
+      1000,
+      1000
+     ],
+     "q": 10.0
+    },
+    "attack": 0.25,
+    "decay": 2.5,
+    "gain": 0.06,
+    "delay": 0.0,
+    "pitch_jitter": 0.15
+   }
+  ]
+ },
+ "workbench_hammer": {
+  "duration": 0.3,
+  "variants": 3,
+  "gain": 0.35,
+  "layers": [
+   {
+    "wave": "sine",
+    "freq": [
+     220,
+     110
+    ],
+    "filter": {
+     "type": "lowpass",
+     "hz": [
+      400,
+      150
+     ],
+     "q": 1.0
+    },
+    "attack": 0.003,
+    "decay": 0.18,
+    "gain": 0.6,
+    "delay": 0.0,
+    "pitch_jitter": 0.06
+   },
+   {
+    "wave": "noise",
+    "filter": {
+     "type": "bandpass",
+     "hz": [
+      2200,
+      1400
+     ],
+     "q": 2.0
+    },
+    "attack": 0.0,
+    "decay": 0.06,
+    "gain": 0.5,
+    "delay": 0.0,
+    "pitch_jitter": 0.0
+   },
+   {
+    "wave": "triangle",
+    "freq": [
+     1250,
+     1190
+    ],
+    "filter": {
+     "type": "bandpass",
+     "hz": [
+      1300,
+      1200
+     ],
+     "q": 6.0
+    },
+    "attack": 0.003,
+    "decay": 0.26,
+    "gain": 0.55,
+    "delay": 0.0,
+    "pitch_jitter": 0.05
+   }
+  ]
+ },
+ "campfire_crackle": {
+  "duration": 2.0,
+  "variants": 3,
+  "gain": 0.5,
+  "layers": [
+   {
+    "wave": "brown",
+    "filter": {
+     "type": "lowpass",
+     "hz": [
+      300,
+      300
+     ],
+     "q": 0.7
+    },
+    "attack": 0.3,
+    "decay": 2.5,
+    "gain": 0.09,
+    "delay": 0.0,
+    "pitch_jitter": 0.06
+   },
+   {
+    "wave": "noise",
+    "filter": {
+     "type": "bandpass",
+     "hz": [
+      3200,
+      2400
+     ],
+     "q": 2.5
+    },
+    "attack": 0.3,
+    "decay": 2.5,
+    "gain": 0.075,
+    "delay": 0.0,
+    "pitch_jitter": 0.3
+   },
+   {
+    "wave": "noise",
+    "filter": {
+     "type": "bandpass",
+     "hz": [
+      3200,
+      1800
+     ],
+     "q": 1.0
+    },
+    "attack": 0.0005,
+    "decay": 0.02,
+    "gain": 1.0,
+    "delay": 0.0,
+    "pitch_jitter": 0.3
+   }
+  ]
+ }
+}
