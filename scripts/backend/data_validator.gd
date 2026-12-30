@@ -19,7 +19,7 @@ const EFFECTS := ["none", "burning", "irradiated", "armored", "frenzied", "regen
 const RUIN_COUNT := 20
 const ENEMY_BARK_KINDS := ["alert", "attack", "hurt", "death", "idle", "player_low_health"]
 const ENEMY_BARK_OPTIONAL := ["flee"]
-const GIVERS := ["radio", "note"]
+const GIVERS := ["radio", "note", "npc"]
 const STEP_TYPES := ["collect", "kill", "visit", "read"]
 const STATIONS := ["hands", "workbench", "campfire"]
 const UNLOCKS := ["start", "found_note", "quest"]
@@ -79,9 +79,30 @@ static func validate_dir(dir := "res://data") -> Array[String]:
 	if data.has("recipes"):
 		v._where = "recipes.json"
 		crafted = v.check_recipes(data.recipes, item_ids)
+	var story_notes := {}
+	var notes_path := "%s/notes_story.json" % dir
+	if FileAccess.file_exists(notes_path):
+		v._where = "notes_story.json"
+		var nj := JSON.new()
+		if nj.parse(FileAccess.get_file_as_string(notes_path)) != OK:
+			v._err("not valid JSON, line %d: %s" % [nj.get_error_line(), nj.get_error_message()])
+		elif not nj.data is Array:
+			v._err("expected an array of story notes")
+		else:
+			for n in nj.data:
+				if n is Dictionary and n.get("id") is String:
+					story_notes[n.id] = true
+	var bestiary_ids := {}
+	var bestiary_path := "%s/bestiary.json" % dir
+	if FileAccess.file_exists(bestiary_path):
+		var bj := JSON.new()
+		if bj.parse(FileAccess.get_file_as_string(bestiary_path)) == OK and bj.data is Array:
+			for e in bj.data:
+				if e is Dictionary and e.get("id") is String:
+					bestiary_ids[e.id] = true
 	if data.has("quests"):
 		v._where = "quests.json"
-		v.check_quests(data.quests, item_ids, enemy_ids, sites, crafted, data.get("enemies", []))
+		v.check_quests(data.quests, item_ids, enemy_ids, sites, crafted, data.get("enemies", []), story_notes, bestiary_ids)
 	if data.has("movesets"):
 		v._where = "movesets.json"
 		v.check_movesets(data.movesets, item_ids, data.get("sounds", {}))
@@ -395,7 +416,7 @@ func check_recipes(d: Variant, items: Dictionary) -> Dictionary:
 
 # --- quests ----------------------------------------------------------------------
 
-func check_quests(d: Variant, items: Dictionary, enemies: Dictionary, sites: Dictionary, crafted: Dictionary, enemy_list: Variant) -> void:
+func check_quests(d: Variant, items: Dictionary, enemies: Dictionary, sites: Dictionary, crafted: Dictionary, enemy_list: Variant, story_notes := {}, bestiary_ids := {}) -> void:
 	if not d is Array or d.is_empty():
 		_err("expected a non-empty array of quests")
 		return
@@ -432,8 +453,8 @@ func check_quests(d: Variant, items: Dictionary, enemies: Dictionary, sites: Dic
 		_str(q, "summary", at)
 		_str(q, "complete_text", at)
 		if _enum(q, "giver", GIVERS, at):
-			if q.giver == "radio" and q.get("start_note") != null:
-				_err("%s: a radio quest has start_note null" % at)
+			if q.giver in ["radio", "npc"] and q.get("start_note") != null:
+				_err("%s: a %s quest has start_note null" % [at, q.giver])
 			elif q.giver == "note":
 				if not q.get("start_note") is String or not _readable(items, q.start_note):
 					_err("%s: start_note '%s' is not a readable item" % [at, q.get("start_note")])
@@ -463,14 +484,14 @@ func check_quests(d: Variant, items: Dictionary, enemies: Dictionary, sites: Dic
 						elif counted and items.has(st.target) and int(st.count) > 24 * int(items[st.target].get("stack", 1)):
 							_err("%s: count %d cannot fit in the pack" % [sa, int(st.count)])
 					"kill":
-						if not enemies.is_empty() and not enemies.has(st.target):
+						if not enemies.is_empty() and not enemies.has(st.target) and not bestiary_ids.has(st.target):
 							_err("%s: unknown enemy '%s'" % [sa, st.target])
 					"visit":
 						if not sites.has(st.target):
 							_err("%s: unknown landmarks site '%s'" % [sa, st.target])
 					"read":
-						if not _readable(items, st.target):
-							_err("%s: '%s' is not a readable item" % [sa, st.target])
+						if not _readable(items, st.target) and not story_notes.has(st.target) and not _talk_flag(st.target):
+							_err("%s: '%s' is not a readable item, story note or talk_ flag" % [sa, st.target])
 				if st.type in ["visit", "read"] and counted and int(st.count) != 1:
 					_err("%s: a %s step has count 1" % [sa, st.type])
 		if _dict(q, "reward", at):
@@ -488,6 +509,16 @@ func check_quests(d: Variant, items: Dictionary, enemies: Dictionary, sites: Dic
 
 func _readable(items: Dictionary, id: Variant) -> bool:
 	return id is String and items.get(id) is Dictionary and items[id].get("readable", false) == true
+
+func _talk_flag(id: Variant) -> bool:
+	if not id is String or not id.begins_with("talk_") or id.length() <= 5:
+		return false
+	var s: String = id
+	for i in range(5, s.length()):
+		var code: int = s.unicode_at(i)
+		if not ((code >= 97 and code <= 122) or code == 95):
+			return false
+	return true
 
 # --- movesets: {weapon id | "fists": {archetype, reach, arc, light, heavy, combo, hit_sound, swing, special}}
 
@@ -596,6 +627,9 @@ func check_ui_text(d: Variant) -> void:
 		return
 	for k in UI_LISTS:
 		_str_list(d, k, "ui_text", true, 200)
+	for k in ["game_title", "game_subtitle"]:
+		if d.has(k) and (not d[k] is String or d[k].strip_edges().is_empty()):
+			_err("ui_text.%s: expected a non-empty string" % k)
 	if _dict(d, "level_names", "ui_text"):
 		for k in d.level_names:
 			if not d.level_names[k] is String or d.level_names[k].strip_edges().is_empty():

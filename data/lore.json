@@ -1,0 +1,340 @@
+{
+  "title": "Lanterns Above the Mist",
+  "premise": "Above the Mistsea the mountains rise like islands, and the spirit fog that fills the valleys below is both bread and poison to those who live on the peaks. Breathing it feeds cultivation; drowning in it strips a person or beast of self. Every year the sea should ebb, but for thirteen years it has only climbed. Nine stone Tide Lanterns on nine peaks once governed that ebb, tended by the Lantern Hall. One night thirteen years ago the lanterns went dark and the Hall was destroyed; only you, an outer disciple who carried lamp-oil and was thought worth no blade, remain. Above the ninth lantern waits the Hall's Warden, a stone guardian called The Unstruck Bell, keeping its oath against everyone, including you. The Quiet Tide, lamp-tenders who quenched the lamps to spare the Mistsea's heart, believe they were right; the valleys below are still waiting to breathe.",
+  "currency": {
+    "name": "spirit shards",
+    "description": "Spirit shards are chips of pale crystal cut from the peaks where spirit fog condenses into stone. They are traded by weight and by the word of the Mistgrange stalls; no seal backs them, only the agreement of everyone who needs lamp-oil, herbs and a warm meal."
+  },
+  "old_world_term": "Before the Nine",
+  "timeline": [
+    {
+      "year": -160,
+      "event": "Mountain settlers climb above the rising spirit fog and find that breathing it slows age and kindles strange power in the body. They name the sea of fog below them the Mistsea."
+    },
+    {
+      "year": -120,
+      "event": "Stone-masons and early cultivators raise the nine Tide Lanterns on nine peaks, fed by lamp-oil pressed from mountain herbs, and the sea begins to ebb and flow each year."
+    },
+    {
+      "year": -112,
+      "event": "The Lantern Hall is founded to tend the nine lanterns and keep the yearly ebb, and the valleys below grow green again."
+    },
+    {
+      "year": -60,
+      "event": "The Hall notices that the ebbs grow stronger as more lamp-oil is burned, and begins pressing oil from rarer herbs and from the fog itself."
+    },
+    {
+      "year": -18,
+      "event": "A Hall lamp-tender discovers that the lanterns draw their ebb from the living heart of the Mistsea, a great gentle spirit; each lighting pulls at its breath."
+    },
+    {
+      "year": -15,
+      "event": "The Quiet Tide forms among lamp-tenders and herb-wives who believe the lanterns must go dark so the Mistsea's heart can rest."
+    },
+    {
+      "year": -13,
+      "event": "On the Long Night the Quiet Tide quenches eight lanterns and reaches the ninth. The Hall's Warden, The Unstruck Bell, wakes; in one night the Hall and the first circle of the Quiet Tide destroy each other."
+    },
+    {
+      "year": -13,
+      "event": "The mist does not ebb again. For thirteen years it climbs, drowning the lower paths and filling the valleys with fog-drowned beasts and husks."
+    },
+    {
+      "year": -7,
+      "event": "Mistgrange grows around the old ticket yard where survivors trade herbs, lamp-oil and spirit shards. The Quiet Tide retreats into the fog, still quenching any lantern that is relit."
+    },
+    {
+      "year": -2,
+      "event": "Cranecliff Pavilion sends disciples to the peaks, offering to light the lanterns for their own purposes."
+    },
+    {
+      "year": 0,
+      "event": "You, the last outer disciple and a lamp-oil carrier nobody thought worth killing, climb toward the Hall's ruins with the last flask of living oil."
+    }
+  ],
+  "places": [
+    {
+      "id": "mistsea",
+      "name": "The Mistsea",
+      "site": null,
+      "description": "A sea of spirit fog filling every valley below the peaks. Breathing it feeds cultivation; drowning in it makes beasts and people lose themselves. It should ebb each year, but for thirteen years it has only climbed."
+    },
+    {
+      "id": "tide_lanterns",
+      "name": "The Tide Lanterns",
+      "site": null,
+      "description": "Nine stone lanterns on nine peaks, each tall as a watchtower, built to govern the ebb of the Mistsea. All nine went dark on the Long Night and only the ninth still holds a guarded ember."
+    },
+    {
+      "id": "lantern_hall",
+      "name": "Lantern Hall",
+      "site": null,
+      "description": "The mountain sect that tended the nine Tide Lanterns for a century. Its halls were broken in one night and its outer disciples scattered; its stone wards, the Pillar Sentinels, Cliff Scarecrows and Stele-wardens, still pace the empty terraces."
+    },
+    {
+      "id": "ninth_lantern",
+      "name": "The Ninth Lantern",
+      "site": null,
+      "description": "The highest of the nine Tide Lanterns, at the top of the Lantern Stair. The Hall's Warden, a stone guardian called The Unstruck Bell, stands before it and lets no one pass, keeping an oath it can no longer question."
+    },
+    {
+      "id": "mistgrange",
+      "name": "Mistgrange",
+      "site": null,
+      "description": "A market village of herb gardens, pill huts and guest rooms gathered where the lower paths meet. Survivors trade spirit shards, lamp-oil and news here, and the Mistgrange Compact keeps the gates open to anyone who climbs honestly."
+    },
+    {
+      "id": "shardgate_market",
+      "name": "Shardgate Market",
+      "site": "Depot Ticket Yard",
+      "description": "The market square at the old ticket terrace, where grower stalls, a pill hut and the shard-changers crowd between cracked pillars. Herbalist Lin's hut stands where tickets were once counted."
+    },
+    {
+      "id": "pilgrims_rest",
+      "name": "Pilgrim's Rest",
+      "site": "Passenger Platform",
+      "description": "A raised terrace where pilgrims once waited to watch the nine lanterns kindle. A weathered stele stands among the bench stubs, and travellers still leave rill-mint at its foot."
+    },
+    {
+      "id": "tidewatch_terrace",
+      "name": "Tidewatch Terrace",
+      "site": "Dispatch Quarter",
+      "description": "The Hall's old watch terrace, where lamp-tenders read the fog and kept the tide ledger. Its cupola wall still stands, and the Quiet Tide's last words are carved into the stone table."
+    },
+    {
+      "id": "old_weirs",
+      "name": "The Old Weirs",
+      "site": "Freight Switchyard",
+      "description": "Stone weirs and sluice gates built to measure the spirit springs. The gates stand open now and the ward-posts around them are thick with Gloomcap Mushrooms and hungry Oil-mire Crawlers."
+    },
+    {
+      "id": "eastwind_shrine",
+      "name": "Eastwind Shrine",
+      "site": "East Freight Platform",
+      "description": "A small wayside shrine on the eastern terrace, built where the first wind off the Mistsea meets the peak. Its little lamp niche is still swept, though the Cliff Scarecrows nest in the rafters above."
+    },
+    {
+      "id": "lantern_stair",
+      "name": "The Lantern Stair",
+      "site": "Northern Loading Docks",
+      "description": "The great stone stair climbing to the ninth lantern, its landings carved with the Hall's oaths. Pillar Sentinels pace the lower steps and the air grows thin and cold near the top."
+    }
+  ],
+  "factions": [
+    {
+      "id": "lantern_hall",
+      "name": "The Lantern Hall",
+      "short_name": "Hall",
+      "description": "The shattered sect that tended the nine Tide Lanterns. Its few surviving outer disciples, including Elder Mu, keep the old rites in memory. Its stone wards still obey their last orders: Pillar Sentinels and Cliff Scarecrows pace the terraces, Stele-wardens guard the boundary stones, and the Warden itself, The Unstruck Bell, holds the ninth lantern.",
+      "belief": "The nine lanterns were lit to keep the valleys alive; a keeper who abandons the lamps abandons the people below.",
+      "look": "Soot-grey robes with a brass wick clasp, oil-stained sleeves, and stone wards carved with the Hall's oath marks.",
+      "attitude_to_player": "As the last outer disciple you are family to the survivors and a stray to the wards; the old constructs do not recognise your rank.",
+      "enemies": [
+        "scrap_sentinel",
+        "rail_scarecrow",
+        "stele_warden",
+        "bell_warden"
+      ]
+    },
+    {
+      "id": "mistgrange",
+      "name": "The Mistgrange Compact",
+      "short_name": "Mistgrange",
+      "description": "Herb growers, pill-makers, innkeepers and traders who keep the market village running. They set fair prices, settle disputes at the shard table and feed any climber who reaches the gate. Herbalist Lin Zhaoyu and the young trader An Xiao both speak for the Compact.",
+      "belief": "An open gate and a fair scale outlast any sword; if the valleys are to breathe again, the village must hold while others climb.",
+      "look": "Layered mountain coats in moss green and clay brown, herb pouches on the belt, shard scales hanging from the stall posts.",
+      "attitude_to_player": "Warm to anyone who trades honestly and does not bring trouble through the gate; they remember an old debt and an old kindness alike.",
+      "enemies": []
+    },
+    {
+      "id": "quiet_tide",
+      "name": "The Quiet Tide",
+      "short_name": "Quiet Tide",
+      "description": "Lamp-tenders, herb-wives and their descendants who quenched the lanterns on the Long Night. They believe the Tide Lanterns were draining the life of the Mistsea's heart, a gentle spirit beneath the fog, and that the rising sea is the price of ending that harm. A few stragglers still move through the fog, putting out any lamp that is relit, and the fog-drowned husks follow them.",
+      "belief": "The lanterns burn a living heart to push back the fog; better the sea rise honestly than the peaks live on stolen breath.",
+      "look": "Grey-blue wraps soaked in cold water, wicks worn as charms, and hands stained with the pale oil that quenches flame.",
+      "attitude_to_player": "Pities you as a loyal carrier of a cruel flame; they will speak to you before they strike, and they will not strike first.",
+      "enemies": [
+        "cinder_ghoul",
+        "bloated_penitent"
+      ]
+    },
+    {
+      "id": "cranecliff_pavilion",
+      "name": "Cranecliff Pavilion",
+      "short_name": "Cranecliff",
+      "description": "A rival sect from a farther peak that sends disciples to the Lantern Hall with offers of help and hidden ledgers. They are disciplined, polite and patient, and they want the lantern fire under their own control. Their disciple Shu Yunqi is a rival and something close to a friend; a demonic cultivator known as the Abacus Adept works for their hidden aims, counting lives as if they were beads.",
+      "belief": "Power that governs the fog should belong to those strong enough to govern it; the old orders have had their turn.",
+      "look": "White-and-slate robes with a silver crane crest, crane-feather talismans, and calm, unhurried hands.",
+      "attitude_to_player": "Correct and courteous; they will test you, hire you and measure you, and never quite tell you which side of the ledger you are on.",
+      "enemies": [
+        "dust_reaver",
+        "scrap_slinger",
+        "abacus_adept"
+      ]
+    },
+    {
+      "id": "mist_touched",
+      "name": "The Mist-touched",
+      "short_name": "Mist-touched",
+      "description": "Beasts and drowned folk shaped by the rising spirit fog. Mistgaunt Hounds and Oil-mire Crawlers haunt the low paths, while Glazeback Pangolins, Lantern-craw Herons, Sleeve-silk Weavers, Slagtusk boars, Cairnback Mimics, Thousand-Wick Motes, Petal-gill Serpents, Cinderbills, Rime-belly Toads and Stormknot Elders claim the springs and groves. Two Beast Kings rule the high mist: Mistsea Ray Sovereign below the highest peak and Hollow-Antler King above the clouds.",
+      "belief": "No creed; only the next breath of fog and the instinct to keep a territory against all comers.",
+      "look": "Fog-dulled eyes, hides and scales beaded with moisture, and patches of mist crystal growing where the spirit fog gathers longest.",
+      "attitude_to_player": "Sees you as prey first and rival second; some species only attack when their young or territory are threatened.",
+      "enemies": [
+        "rust_hound",
+        "sump_crawler",
+        "pangolin",
+        "heron",
+        "sleeve_silk_weaver",
+        "slagtusk",
+        "cairnback_mimic",
+        "thousandwick_motes",
+        "petalgill_serpent",
+        "cinderbill",
+        "rimebelly_toad",
+        "stormknot_elder",
+        "mistsea_ray",
+        "hollow_antler_king"
+      ]
+    }
+  ],
+  "characters": [
+    {
+      "id": "elder_mu",
+      "name": "Elder Mu",
+      "faction": "lantern_hall",
+      "role": "Last senior of the Lantern Hall; main quest giver",
+      "description": "An old lamp-keeper who survived the Long Night with one blind eye and a stubborn grip on the Hall's last flask of oil. He lives in a low room above Mistgrange, keeping the old rites and listening to the fog. He knows the lanterns were draining the Mistsea's heart, and it is a knowledge that cost him every companion he had.",
+      "voice": "Slow, plain and patient; asks short questions, answers them himself, and speaks of the lanterns as if they were tired people he once knew."
+    },
+    {
+      "id": "rival_shu",
+      "name": "Shu Yunqi",
+      "faction": "cranecliff_pavilion",
+      "role": "Rival sect disciple of Cranecliff Pavilion",
+      "description": "A composed young cultivator of Cranecliff Pavilion, sent to the peaks to watch the Hall's ruins and report what the fog leaves behind. Shu is courteous to a fault and ambitious in a quiet way, and treats you as both an opponent and the only person on the mountain who is worth talking to.",
+      "voice": "Measured and formal, with a dry edge; never raises their voice and never answers a question without asking a sharper one back."
+    },
+    {
+      "id": "herbalist_lin",
+      "name": "Lin Zhaoyu",
+      "faction": "mistgrange",
+      "role": "Herbalist and alchemist of Mistgrange",
+      "description": "A sharp-eyed grower who runs the pill hut at Shardgate Market. Lin pressed the first flask of living lamp-oil, oil that asks the Mistsea's heart instead of taking from it, and she is the only person alive who knows the full recipe. She keeps a cellar of herbs and a kettle that is always on.",
+      "voice": "Brisk and practical, with a teacher's habit of turning every question into a lesson about roots and patience."
+    },
+    {
+      "id": "trader_an",
+      "name": "An Xiao",
+      "faction": "mistgrange",
+      "role": "Young trader and courier of Mistgrange",
+      "description": "A quick-tongued young trader who knows every stall in Shardgate Market and every path between them. An carries orders, gossip and small goods up and down the mountain, and is always halfway through a bargain with someone. They are loyal to Mistgrange the way a cat is loyal to a warm hearth.",
+      "voice": "Fast and cheerful, full of side remarks and half-finished sentences; prices everything, including compliments."
+    }
+  ],
+  "terms": [
+    {
+      "term": "Mistsea",
+      "meaning": "The sea of spirit fog filling the valleys below the peaks. Breathing it feeds cultivation; drowning in it strips a person or beast of self."
+    },
+    {
+      "term": "spirit fog",
+      "meaning": "The thick grey-silver fog of the Mistsea. A little in the lungs feeds a cultivator's progress; too much drowns the mind."
+    },
+    {
+      "term": "Tide Lantern",
+      "meaning": "One of nine great stone lanterns on nine peaks, built to govern the yearly ebb and flow of the Mistsea."
+    },
+    {
+      "term": "Lantern Hall",
+      "meaning": "The mountain sect that tended the Tide Lanterns. It was destroyed in one night thirteen years ago, on the Long Night."
+    },
+    {
+      "term": "spirit shards",
+      "meaning": "Pale crystal chips cut where spirit fog condenses into stone; the common currency of the peaks."
+    },
+    {
+      "term": "cultivation",
+      "meaning": "The lifelong work of gathering spirit fog, refining it in the body and rising through the nine realms."
+    },
+    {
+      "term": "realm",
+      "meaning": "One of nine stages of cultivation, each with Low, Middle and Full degrees, from Dew Gathering to Sky Sea."
+    },
+    {
+      "term": "lamp-oil",
+      "meaning": "Oil pressed from mountain herbs that feeds the Tide Lanterns. Ordinary lamp-oil feeds on the Mistsea's heart; living oil asks instead of taking."
+    },
+    {
+      "term": "living oil",
+      "meaning": "Lin Zhaoyu's lamp-oil, pressed with springwater and rill-mint, which kindles a lantern without draining the Mistsea's heart."
+    },
+    {
+      "term": "The Quiet Tide",
+      "meaning": "The lamp-tenders and herb-wives who quenched the lanterns on the Long Night, believing the lamps were draining the living heart of the Mistsea."
+    },
+    {
+      "term": "The Unstruck Bell",
+      "meaning": "The Hall's stone Warden, which guards the ninth lantern and carries a great bell that never sounds. It obeys its oath to keep the lamp and lets no one pass."
+    },
+    {
+      "term": "Mistgrange",
+      "meaning": "The market village of herb growers, pill-makers and traders where the last survivors of the valleys gather."
+    },
+    {
+      "term": "mist-touched",
+      "meaning": "Beasts and people changed by the rising spirit fog, from Mistgaunt Hounds to the two Beast Kings of the high mist."
+    },
+    {
+      "term": "the Long Night",
+      "meaning": "The night thirteen years ago when the lanterns went dark, the Lantern Hall fell and the Mistsea stopped ebbing."
+    },
+    {
+      "term": "breakthrough",
+      "meaning": "The moment a cultivator crosses from one realm or stage to the next, when gathered spirit reshapes body and channels."
+    },
+    {
+      "term": "Beast King",
+      "meaning": "One of two ancient beasts that rule the high mist: the Mistsea Ray Sovereign and the Hollow-Antler King, both of the fourth tier."
+    }
+  ],
+  "rename_suggestions": [
+    {
+      "file": "data/items.json",
+      "old": "Bottle Cap Brew",
+      "new": "Shard-Ale",
+      "why": "Spirit shards are the currency of the Mistsea peaks, so the drink's name should follow it."
+    },
+    {
+      "file": "data/enemies.json",
+      "old": "Rust Hound",
+      "new": "Mistgaunt Hound",
+      "why": "The old flats creatures become mist-touched beasts; see data/name_map.json for every enemy."
+    },
+    {
+      "file": "data/landmarks.json",
+      "old": "Depot Ticket Yard",
+      "new": "Shardgate Market",
+      "why": "Every landmarks site has a new name in data/name_map.json sites."
+    },
+    {
+      "file": "data/items.json",
+      "old": "Pre-War Trauma Kit",
+      "new": "Field-wound Kit",
+      "why": "The old world is called Before the Nine; medical goods get mountain equivalents."
+    },
+    {
+      "file": "data/items.json",
+      "old": "Charred Radroach Jerky",
+      "new": "Smoked Gloomcap Strips",
+      "why": "Replace the old creature name with a mushroom that grows in our world."
+    },
+    {
+      "file": "data/items.json",
+      "old": "Bottle Cap Collection",
+      "new": "Spirit Shard Pouch",
+      "why": "The collectible currency should be spirit shards, the common money of the peaks."
+    }
+  ]
+}
