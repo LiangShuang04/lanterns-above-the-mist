@@ -14,6 +14,14 @@ signal period_changed(period: String)     # "dawn", "day", "dusk", "night"
 var hour: float = 16.5                    # 0..24
 var paused := false
 
+## Public hook for the ending cinematic: blends a warm mist/ambient over every computed
+## sky refresh, so the warmth persists after the ending while day/night and weather run.
+var mist_warmth := 0.0
+var mist_warm_color := Color(1.0, 0.76, 0.50)
+var mist_warm_energy := 1.5
+var mist_ambient_color := Color(0.85, 0.74, 0.58)
+var mist_ambient_energy := 0.72
+
 const REFRESH_SEC := 0.1
 const REFRESH_HOUR := 0.02
 const PEAK_ELEV_DEG := 65.0               # noon elevation
@@ -95,6 +103,15 @@ func set_hour(h: float) -> void:
 	_last_emit_min = int(hour * 60.0)
 	_refresh()
 
+func set_mist_warmth(amount: float, fog_color: Color, fog_energy: float, ambient_color: Color, ambient_energy: float) -> void:
+	## 0 = normal sky, 1 = fully warm ending mist. Survives _refresh() (day/night, weather).
+	mist_warmth = clampf(amount, 0.0, 1.0)
+	mist_warm_color = fog_color
+	mist_warm_energy = fog_energy
+	mist_ambient_color = ambient_color
+	mist_ambient_energy = ambient_energy
+	_refresh()
+
 func sun_direction() -> Vector3:
 	## Unit vector TO the sun. Azimuth turns 15 deg per hour (continuous over 24 h) and is
 	## placed so hour 16.5 stands exactly 55 deg left of the start view (yaw 55 in world.gd).
@@ -155,8 +172,8 @@ func _refresh() -> void:
 	_moon.light_energy = MOON_ENERGY * night * (1.0 - 0.5 * _storm)
 	_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	_env.ambient_light_sky_contribution = 0.0
-	_env.ambient_light_color = DAY_AMBIENT_COL.lerp(NIGHT_AMBIENT_COL, night)
-	_env.ambient_light_energy = lerpf(AMBIENT_DAY, AMBIENT_NIGHT, night)
+	_env.ambient_light_color = DAY_AMBIENT_COL.lerp(NIGHT_AMBIENT_COL, night).lerp(mist_ambient_color, mist_warmth)
+	_env.ambient_light_energy = lerpf(lerpf(AMBIENT_DAY, AMBIENT_NIGHT, night), mist_ambient_energy, mist_warmth)
 	var expo := lerpf(DAY_EXPOSURE, NIGHT_EXPOSURE, night)
 	expo = lerpf(expo, maxf(expo, GOLDEN_EXPOSURE), low_sun)
 	_env.tonemap_exposure = expo
@@ -187,8 +204,8 @@ func _apply_sky(dir: Vector3, el: float, night: float) -> void:
 func _apply_fog(el: float, night: float) -> void:
 	# fog light and aerial colour follow the sky horizon, so terrain and far ridges
 	# go moonlit blue at night instead of staying bright
-	_env.fog_light_color = _horizon_color()
-	_env.fog_light_energy = 0.45 * (1.0 - 0.35 * _storm)
+	_env.fog_light_color = _horizon_color().lerp(mist_warm_color, mist_warmth)
+	_env.fog_light_energy = lerpf(0.45 * (1.0 - 0.35 * _storm), mist_warm_energy, mist_warmth)
 	_env.fog_density = EXP_FOG_DENSITY * (1.0 + 2.0 * _storm)
 	_env.fog_height_density = HEIGHT_FOG_DENSITY * (1.0 + 2.0 * _storm)
 	_env.volumetric_fog_density = FOG_DENSITY * (1.0 + (STORM_FOG_MULT - 1.0) * _storm)

@@ -242,6 +242,33 @@ static func _build_glyphs() -> void:
 		Vector2(-0.36, 0.04), Vector2(-0.48, 0.04), Vector2(-0.9, -0.16), Vector2(-0.26, -0.3),
 		Vector2(-0.26, -0.52), Vector2(-0.3, -0.52), Vector2(-0.62, -0.72), Vector2(-0.36, -0.8),
 		Vector2(-0.06, -0.86)]), [_dot(Vector2(0, -0.41), 0.09), _dot(Vector2(0, 0.24), 0.15)])
+	# Spirit spring: a stone basin with a rising jet and spray, two ripple dots
+	add.call("spring", PackedVector2Array([
+		Vector2(-0.9, 0.55), Vector2(-0.45, 0.62), Vector2(-0.22, 0.35), Vector2(-0.28, -0.1),
+		Vector2(-0.18, -0.55), Vector2(-0.45, -0.95), Vector2(0.0, -0.78), Vector2(0.45, -0.95),
+		Vector2(0.18, -0.55), Vector2(0.28, -0.1), Vector2(0.22, 0.35), Vector2(0.45, 0.62),
+		Vector2(0.9, 0.55), Vector2(0.85, 0.82), Vector2(0.45, 1.0), Vector2(0.0, 1.05),
+		Vector2(-0.45, 1.0), Vector2(-0.85, 0.82)]), [_dot(Vector2(-0.42, 0.8), 0.09), _dot(Vector2(0.42, 0.8), 0.09)])
+	# Mist cave: a rough peak with a dark arched mouth
+	add.call("cave", PackedVector2Array([
+		Vector2(-1.0, 0.9), Vector2(-0.78, 0.15), Vector2(-0.46, -0.5), Vector2(-0.12, -0.98),
+		Vector2(0.18, -0.72), Vector2(0.44, -0.56), Vector2(0.76, 0.1), Vector2(1.0, 0.9)]),
+		[_patch(PackedVector2Array([Vector2(-0.3, 0.9), Vector2(-0.32, 0.22), Vector2(-0.16, 0.02), Vector2(0.14, 0.02), Vector2(0.32, 0.22), Vector2(0.3, 0.9)]))])
+	# Sect site: a mountain gate, upturned lintel and stepped base, dark inner doorway
+	add.call("sect", PackedVector2Array([
+		Vector2(-1.0, -0.8), Vector2(-0.5, -0.55), Vector2(0.5, -0.55), Vector2(1.0, -0.8),
+		Vector2(1.0, -0.42), Vector2(0.62, -0.32), Vector2(0.62, 0.55), Vector2(1.0, 0.62),
+		Vector2(1.0, 0.95), Vector2(-1.0, 0.95), Vector2(-1.0, 0.62), Vector2(-0.62, 0.55),
+		Vector2(-0.62, -0.32), Vector2(-1.0, -0.42)]),
+		[_patch(PackedVector2Array([Vector2(-0.28, -0.18), Vector2(0.28, -0.18), Vector2(0.28, 0.55), Vector2(-0.28, 0.55)])),
+		_stroke(Vector2(-0.55, 0.75), Vector2(0.55, 0.75), 0.07)])
+	# Undiscovered place: a brushed question mark, filled dot below
+	add.call("query", PackedVector2Array([
+		Vector2(-0.55, -0.2), Vector2(-0.5, -0.62), Vector2(-0.18, -0.9), Vector2(0.22, -0.9),
+		Vector2(0.55, -0.62), Vector2(0.58, -0.22), Vector2(0.35, 0.08), Vector2(0.12, 0.28),
+		Vector2(0.1, 0.45), Vector2(-0.12, 0.45), Vector2(-0.14, 0.18), Vector2(0.1, -0.08),
+		Vector2(0.3, -0.3), Vector2(0.28, -0.55), Vector2(0.08, -0.68), Vector2(-0.18, -0.68),
+		Vector2(-0.35, -0.5), Vector2(-0.35, -0.2)]), [_dot(Vector2(0, 0.78), 0.2, 1)])
 
 # ---------------------------------------------------------------- fonts
 

@@ -1,0 +1,47 @@
+{
+  "_about": "Points of interest for the map: spirit springs, caves and sect sites. Hand-placed sites (x, z in metres, names fitting data/lore.json). Points the graphics world actually builds (nodes in groups spring/cave/temple/water or named Spring, Cave, Temple...) are found automatically too. Undiscovered sites stay hidden until the player comes within discover_radius, or Spirit Sense shows a faint ? over them.",
+  "discover_radius": 12.0,
+  "spring_radius": 2.0,
+  "rest_cooldown": 8.0,
+  "spring_heal": 8.0,
+  "spring_qi": 12.0,
+  "insight": 15,
+  "hint_time": 60.0,
+  "default_names": {
+    "spring": "Spirit Spring",
+    "cave": "Fog-worn Cave",
+    "sect": "Wayside Shrine"
+  },
+  "places": [
+    {
+      "id": "rillmint_spring",
+      "kind": "spring",
+      "name": "Rill-mint Spring",
+      "position": [-18, 30]
+    },
+    {
+      "id": "gloomcap_hollow",
+      "kind": "cave",
+      "name": "Gloomcap Hollow",
+      "position": [-34, -20]
+    },
+    {
+      "id": "mistmouth_cavern",
+      "kind": "cave",
+      "name": "Mistmouth Cavern",
+      "position": [-20, -36]
+    },
+    {
+      "id": "quiet_tide_hermitage",
+      "kind": "sect",
+      "name": "Quiet Tide Hermitage",
+      "position": [40, 10]
+    },
+    {
+      "id": "lantern_ward_shrine",
+      "kind": "sect",
+      "name": "Lantern-Ward Shrine",
+      "position": [-10, 46]
+    }
+  ]
+}

@@ -7,6 +7,8 @@ extends Node3D
 
 const WORLD_SCENE := "res://scenes/main.tscn"
 const SETTINGS_PANEL := "res://scripts/settings/settings_panel.gd"
+const SMOKE_WORLD_ARG := "--smoke-world"
+const SMOKE_WORLD_MARKER := "SMOKE_WORLD_READY"
 const CREDITS := [
 	["Godot Engine 4.8", "MIT License", "engine, Control focus, threaded loading"],
 	["Terrain3D", "MIT License", "terrain system addon"],
@@ -24,9 +26,11 @@ var logo: TitleLogo
 var menu: VBoxContainer
 var buttons := {}
 var continue_button: Button
+var load_button: Button
 var settings_button: Button
 var note: Label
 var hint: Label
+var save_slots: SaveSlots
 
 var confirm_dim: ColorRect
 var confirm_panel: PanelContainer
@@ -49,9 +53,40 @@ func _ready() -> void:
 	_build_ui()
 	_build_confirm()
 	_build_credits()
+	_build_slots()
 	_ensure_settings()
 	_refresh()
+	if OS.get_cmdline_user_args().has(SMOKE_WORLD_ARG):
+		_smoke_world.call_deferred()
+		return
 	_focus_default.call_deferred()
+
+## Export smoke mode (<app> ... -- --smoke-world): go straight to the loading screen and the
+## main world without touching any save, then print SMOKE_WORLD_READY once the world is up.
+func _smoke_world() -> void:
+	var st := Game.state()
+	if st:
+		st.set("continue_on_start", false)
+		st.set("autosave_enabled", false)
+	var tree := get_tree()
+	tree.current_scene = null  # keep this node alive to watch the load (change_scene frees the old scene)
+	_start_loading()
+	var world: Node = await _wait_for_world()
+	if world == null:
+		return
+	for i in 5:
+		await tree.process_frame
+	print(SMOKE_WORLD_MARKER)
+	queue_free()
+
+func _wait_for_world() -> Node:
+	var tree := get_tree()
+	while is_inside_tree():
+		await tree.process_frame
+		var current := tree.current_scene
+		if current != null and current != self and current.has_node("Player") and current.has_node("HUD"):
+			return current
+	return null
 
 func _atmosphere() -> void:
 	var env: Environment = get_node("WorldEnvironment").environment
@@ -123,23 +158,25 @@ func _build_ui() -> void:
 	menu = VBoxContainer.new()
 	menu.name = "Menu"
 	menu.position = Vector2(82, 392)
-	menu.add_theme_constant_override("separation", 8)
+	menu.add_theme_constant_override("separation", 6)
 	root.add_child(menu)
 	continue_button = _menu_button("Continue", _on_continue)
 	buttons["continue"] = continue_button
 	buttons["new"] = _menu_button("New Game", _on_new_game)
+	load_button = _menu_button("Load Game", _on_load_game)
+	buttons["load"] = load_button
 	settings_button = _menu_button("Settings", _on_settings)
 	buttons["settings"] = settings_button
 	buttons["credits"] = _menu_button("Credits", _open_credits)
 	buttons["quit"] = _menu_button("Quit", _on_quit)
 	note = UiTheme.label(root, 14, UiTheme.WARM)
-	note.position = Vector2(84, 668)
+	note.position = Vector2(84, 660)
 	note.visible = false
 	hint = UiTheme.label(root, 12, UiTheme.DIM)
-	hint.position = Vector2(84, 692)
+	hint.position = Vector2(84, 684)
 	hint.text = "Arrows / D-pad to choose  ·  Enter / A to confirm"
 
-func _menu_button(label: String, action: Callable, width := 300.0, height := 44.0) -> Button:
+func _menu_button(label: String, action: Callable, width := 300.0, height := 38.0) -> Button:
 	var b := UiTheme.button(menu, label, action, Vector2(width, height))
 	b.focus_mode = Control.FOCUS_ALL
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -246,6 +283,15 @@ func _build_credits() -> void:
 	credits_back = _dialog_button(foot, "Back", _close_credits)
 	credits_back.name = "CreditsBack"
 
+func _build_slots() -> void:
+	save_slots = SaveSlots.new()
+	save_slots.name = "SaveSlots"
+	save_slots.visible = false
+	root.add_child(save_slots)
+	save_slots.slot_chosen.connect(_on_slot_chosen)
+	save_slots.slot_deleted.connect(func(_slot): _refresh())
+	save_slots.closed.connect(_on_slots_closed)
+
 func _ensure_settings() -> void:
 	settings_panel = null
 	if not ResourceLoader.exists(SETTINGS_PANEL):
@@ -267,18 +313,38 @@ func _ensure_settings() -> void:
 
 func _has_save() -> bool:
 	var st := Game.state()
-	return st != null and st.has_method("has_save") and bool(st.call("has_save", "auto"))
+	if st == null:
+		return false
+	if st.has_method("any_save"):
+		return bool(st.call("any_save"))
+	return st.has_method("has_save") and bool(st.call("has_save", "auto"))
+
+func _newest_save() -> String:
+	var st := Game.state()
+	if st == null:
+		return ""
+	if st.has_method("newest_slot"):
+		return str(st.call("newest_slot"))
+	if st.has_method("has_save") and bool(st.call("has_save", "auto")):
+		return "auto"
+	return ""
 
 func _refresh() -> void:
-	continue_button.visible = _has_save()
+	var any := _has_save()
+	continue_button.visible = _newest_save() != ""
+	load_button.visible = any
 	if not buttons.is_empty():
 		_focus_default()
 
 func _focus_default() -> void:
 	if loading != null or confirm_panel.visible or credits_panel.visible:
 		return
+	if save_slots != null and save_slots.visible:
+		return
+	if settings_panel != null and settings_panel.visible:
+		return
 	var target: Button = continue_button if continue_button.visible else buttons["new"]
-	if is_instance_valid(target) and target.visible:
+	if is_instance_valid(target) and target.visible and not target.disabled:
 		target.grab_focus()
 
 func _menu_locked(locked: bool) -> void:
@@ -293,11 +359,42 @@ func _on_continue() -> void:
 	var st := Game.state()
 	if st == null or not st.has_method("load_game"):
 		return
-	if bool(st.call("load_game", "auto")):
+	var slot := _newest_save()
+	if slot == "":
+		_say("No save to continue.")
+		_refresh()
+		return
+	if bool(st.call("load_game", slot)):
 		_start_loading()
 	else:
 		_say("That save could not be read.")
 		_refresh()
+
+func _on_load_game() -> void:
+	if loading != null or save_slots == null:
+		return
+	_say("")
+	_menu_locked(true)
+	save_slots.open("load")
+
+func _on_slot_chosen(slot: String, mode: String) -> void:
+	if mode != "load":
+		return
+	var st := Game.state()
+	if st == null or not st.has_method("load_game"):
+		return
+	if bool(st.call("load_game", slot)):
+		if save_slots != null:
+			save_slots.visible = false
+		_start_loading()
+	elif save_slots != null:
+		save_slots.show_error("That save could not be read.")
+
+func _on_slots_closed() -> void:
+	_menu_locked(false)
+	if save_slots != null:
+		save_slots.visible = false
+	_refresh()
 
 func _on_new_game() -> void:
 	if _has_save():
@@ -384,6 +481,8 @@ func _start_loading() -> void:
 
 func _input(event: InputEvent) -> void:
 	if loading != null:
+		return
+	if save_slots != null and save_slots.visible:
 		return
 	if settings_panel != null and settings_panel.visible and settings_panel.has_method("is_capturing") and settings_panel.call("is_capturing"):
 		return
