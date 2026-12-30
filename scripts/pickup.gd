@@ -49,6 +49,8 @@ func highlight(on: bool) -> void:
 		mat.rim = 0.6
 
 func _build(look: Dictionary) -> void:
+	if item.get("category") == "weapon" and WeaponVisuals.build_pickup(self, item_id, _meshes):
+		return
 	var size := Vector3(look.size[0], look.size[1], look.size[2])
 	var shape: String = look.shape
 	var mat := _material(look)
