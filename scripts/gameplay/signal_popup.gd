@@ -1,14 +1,14 @@
 class_name SignalPopup
 extends Label3D
-## The "+20 SIGNAL" that floats up from where a kill landed: a billboard Label3D with no
-## depth test, cyan with an outline, rising 0.8 m and fading over 1.1 s, then freeing
+## The "+20 CULTIVATION" that floats up from where a kill landed: a billboard Label3D with no
+## depth test, jade with an outline, rising 0.8 m and fading over 1.1 s, then freeing
 ## itself. The ProgressionHud keeps at most six alive and expires the oldest first.
 ## The text and world position are set before adding to the tree and applied in _ready
 ## (setting a Node3D's global transform needs it to be inside the tree).
 
 const RISE := 0.8
 const LIFE := 1.1
-const TINT := Color("#7fd4ff")   # the Signal colour (Arc cyan); re-skin point
+const TINT := Color("#7fd4ff")   # the cultivation colour; re-skin point
 
 var popup_text := ""
 var popup_at := Vector3.ZERO

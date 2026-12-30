@@ -129,6 +129,16 @@ func _run() -> void:
 	check(data.get("version") == 1 and not bool(data.get("replace_random_spawns", true)), "encounters.json: version 1, replace_random_spawns false")
 	check(ids.size() == encs.size() and kinds.get("camp", 0) == 4 and kinds.get("ambush", 0) == 3 and kinds.get("patrol", 0) == 2 and kinds.get("dread", 0) == 1 and kinds.get("relay", 0) == 4 and encs.all(func(e): return str(e.kind) in known_kinds), "encounters.json: %d encounters, ids unique, kinds 4 camps / 3 ambushes / 2 patrols / 1 dread / 4 relays" % encs.size())
 	check(bad_enemy.is_empty() and bad_tier.is_empty() and bad_anchor.is_empty() and total_members <= 22, "encounters.json: enemy ids exist, anchors Ruin*, cache tiers 1-3, %d total members (<= 22)" % total_members)
+	# display names come from the story team's place names (data/name_map.json sites)
+	var name_map: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/name_map.json"))
+	var site_names := {}
+	for old_name in name_map.get("sites", {}):
+		site_names[str(name_map.sites[old_name])] = true
+	var names_ok := true
+	for enc: Dictionary in encs:
+		if str(enc.get("kind", "")) in ["camp", "dread"] and not site_names.has(str(enc.get("name", ""))):
+			names_ok = false
+	check(names_ok and not site_names.is_empty(), "Encounter display names match name_map.json story sites")
 
 	# --- spawn (world.gd -> Gameplay.install already adds World/Encounters) ---
 	var killed_uid := "patrol_outer_loop#0"
@@ -226,6 +236,39 @@ func _run() -> void:
 	check(missing.is_empty() and by_uid.has(killed_uid) == false, "Every member spawns under Encounters with its uid (%d spawned), killed uid '%s' not respawned" % [expected.size(), killed_uid])
 	check(parent_ok and ground_ok and ruin_ok, "Members live under World/Enemies, on the ground, outside ruin rects (parent %s, ground %s, ruin %s)" % [parent_ok, ground_ok, ruin_ok])
 	check(hidden_ok, "Ambush members start hidden underground, invisible and disabled")
+	# safe start: every encounter member, cache and patrol waypoint we own is >= 40 m
+	# from the start point, and none of them has engaged before the player moves
+	var closest_member := 999.0
+	var closest_uid := ""
+	var members_far := true
+	var engaged := []
+	for uid in expected:
+		var e: Node3D = by_uid[uid]
+		var d := Vector2(e.global_position.x, e.global_position.z).length()
+		if d < closest_member:
+			closest_member = d
+			closest_uid = uid
+		if d < 40.0:
+			members_far = false
+		var st := str(e.get("state"))
+		if st in ["alert", "chase", "attack", "windup", "recover"]:
+			engaged.append("%s:%s" % [uid, st])
+	var waypoints_far := true
+	var closest_wp := 999.0
+	for entry: Dictionary in encs:
+		if str(entry.kind) == "patrol":
+			for wp: Vector3 in enc.records[str(entry.id)].route:
+				var wd := Vector2(wp.x, wp.z).length()
+				closest_wp = minf(closest_wp, wd)
+				if wd < 40.0:
+					waypoints_far = false
+	var caches_far := true
+	for id in enc.caches:
+		var c: Node3D = enc.caches[id]
+		if Vector2(c.global_position.x, c.global_position.z).length() < 40.0:
+			caches_far = false
+	check(members_far and waypoints_far and caches_far, "Safe start: every encounter member (closest %s@%.1f), cache and patrol waypoint (closest %.1f) is >= 40 m from start" % [closest_uid, closest_member, closest_wp])
+	check(engaged.is_empty(), "Safe start: no encounter enemy has engaged before the player moves %s" % str(engaged))
 	var dread_enemy: Node = by_uid.get("dread_penitents_dock#0")
 	check(dread_enemy != null and not (dread_enemy.elite as Dictionary).is_empty() and dread_enemy.enemy_id == "bloated_penitent", "Dread site spawns a forced-elite bloated_penitent")
 
@@ -238,13 +281,13 @@ func _run() -> void:
 	var camp_id := "camp_ticket_yard"
 	var camp_rec: Dictionary = enc.records[camp_id]
 	var cache: SalvageCache = enc.caches[camp_id]
-	check(not cache.unlocked and not cache.is_open and cache.lamp_mat.emission.is_equal_approx(SalvageCache.LOCKED_COLOR), "Camp cache starts locked with a red lamp")
+	check(not cache.unlocked and not cache.is_open and cache.lamp_mat.emission.is_equal_approx(SalvageCache.LOCKED_COLOR), "Sealed chest starts bound with a crimson seal")
 	var camp_uids := _uid_list(encs.filter(func(e): return e.id == camp_id)[0])
 	for uid in camp_uids:
 		by_uid[uid].take_hit(999999.0, by_uid[uid].global_position)
 	await frames(2)
 	var xp_camp: bool = gains.any(func(g): return str(g[1]) == "camp" and int(g[0]) == int(camp_rec.xp_bonus))
-	check(cache.unlocked and not cache.is_open and cache.lamp_mat.emission.is_equal_approx(SalvageCache.OPEN_COLOR) and xp_camp, "Killing every camp member unlocks the cache (lamp cyan) and awards %d camp xp through real Progression" % int(camp_rec.xp_bonus))
+	check(cache.unlocked and not cache.is_open and cache.lamp_mat.emission.is_equal_approx(SalvageCache.OPEN_COLOR) and xp_camp, "Defeating every guardian unseals the chest (jade seal) and awards %d waystation xp through real Progression" % int(camp_rec.xp_bonus))
 	var before_open := get_nodes_in_group("pickup").size()
 	var opened_ok: bool = cache.open(main, terrain)
 	await frames(2)
@@ -328,12 +371,12 @@ func _run() -> void:
 	player.velocity = Vector3.ZERO
 	vitals.health = 50.0
 	await frames(14)
-	var prompt_ok: bool = enc._prompt != null and "Rewire" in enc._prompt.text and enc._nearest_interactable() == relay_a
+	var prompt_ok: bool = enc._prompt != null and "Awaken spirit beacon" in enc._prompt.text and enc._nearest_interactable() == relay_a
 	await _key_interact()
 	var near_ok: bool = gs.start_position.distance_to(relay_a.global_position) < 0.1
 	var xp_relay: bool = gains.any(func(g): return str(g[1]) == "relay" and int(g[0]) == relay_a.xp_bonus)
-	check(prompt_ok and relay_a.lit and relay_a.current and enc.current_relay_id == "relay_platform", "Looking at a relay shows the prompt; E rewires it and makes it current")
-	check(near_ok and vitals.health >= 64.9 and vitals.health <= 66.0 and xp_relay, "Rewiring sets start_position to the relay, +15 health (%.1f) and %d Signal/xp through real Progression" % [vitals.health, relay_a.xp_bonus])
+	check(prompt_ok and relay_a.lit and relay_a.current and enc.current_relay_id == "relay_platform", "Looking at a spirit beacon shows the prompt; E awakens it and makes it current")
+	check(near_ok and vitals.health >= 64.9 and vitals.health <= 66.0 and xp_relay, "Awakening sets start_position to the beacon, +15 health (%.1f) and %d cultivation xp through real Progression" % [vitals.health, relay_a.xp_bonus])
 
 	var at_b := relay_b.global_position + Vector3(1.4, 0, 0)
 	at_b.y = terrain.data.get_height(at_b) + 0.05
@@ -342,8 +385,8 @@ func _run() -> void:
 	vitals.health = 70.0
 	await frames(14)
 	await _key_interact()
-	check(relay_b.lit and relay_b.current and relay_a.lit and not relay_a.current and enc.current_relay_id == "relay_north", "Rewiring a second relay makes it current; the old one stays lit, dim")
-	check(relay_b.lamp_mat.emission_energy_multiplier > relay_a.lamp_mat.emission_energy_multiplier and gs.start_position.distance_to(relay_b.global_position) < 0.1, "Current relay lamp is brighter cyan and start_position moved to it")
+	check(relay_b.lit and relay_b.current and relay_a.lit and not relay_a.current and enc.current_relay_id == "relay_north", "Awakening a second beacon makes it current; the old one stays lit, dim")
+	check(relay_b.lamp_mat.emission_energy_multiplier > relay_a.lamp_mat.emission_energy_multiplier and gs.start_position.distance_to(relay_b.global_position) < 0.1, "Current beacon pearl is brighter jade and start_position moved to it")
 
 	# --- save sidecar round trip ---
 	var ok_save: bool = gs.save_game("enc1")

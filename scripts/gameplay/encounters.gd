@@ -1,20 +1,23 @@
 class_name Encounters
 extends Node3D
-## Authored encounters from data/encounters.json: scrap camps with locked salvage caches,
-## sand-trap ambushes, rail patrols, a dread site and respawn relay masts. Spawned by
-## Encounters.spawn(world) as World/Encounters; all timers tick from one 5 Hz loop here.
+## Authored encounters from data/encounters.json: guardian waystations with sealed spirit
+## chests, earth-trap ambushes, mountain patrols, a cursed shrine and respawn spirit
+## beacons. Spawned by Encounters.spawn(world) as World/Encounters; all timers tick from
+## one 5 Hz loop here. Every encounter member, waypoint and cache stays at least
+## SAFE_START_RADIUS from the start point and nothing here engages before the player moves.
 
 const DATA_PATH := "res://data/encounters.json"
 const TICK := 0.2
 const PATROL_STEP := 4.0
 const RISE_TIME := 0.4
 const RELAY_REACH := 2.4
+const SAFE_START_RADIUS := 40.0
 const FIGHTING := ["alert", "chase", "attack", "windup", "recover", "flee"]
-const TOAST_CACHE_OPENED := "Salvage cache opened"
-const TOAST_RELAY_REWIRED := "Relay rewired — you'll wake here"
-const BANNER_CAMP_CLEARED := "CAMP CLEARED"
-const BANNER_DREAD_SITE := "DREAD SITE"
-const BANNER_DREAD_CLEARED := "DREAD CLEARED"
+const TOAST_CACHE_OPENED := "Sealed chest opened"
+const TOAST_BEACON_LIT := "Spirit beacon lit — you'll return here"
+const BANNER_CAMP_CLEARED := "GUARDIANS DEFEATED"
+const BANNER_DREAD_SITE := "CURSED SITE"
+const BANNER_DREAD_CLEARED := "SITE PURIFIED"
 
 static var _has_make_enemy_cache := -1
 
@@ -46,6 +49,8 @@ var _rng := RandomNumberGenerator.new()
 var _prompt: Label
 var _pending_sidecar: Dictionary = {}
 var _has_pending_sidecar := false
+var _start_point := Vector2.ZERO
+var _player_moved := false
 
 static func spawn(target_world: Node3D) -> Node3D:
 	if target_world == null:
@@ -107,6 +112,8 @@ func _build(target_world: Node3D) -> void:
 	var start := Vector2.ZERO
 	if player and is_instance_valid(player):
 		start = Vector2(player.global_position.x, player.global_position.z)
+	_start_point = start
+	_player_moved = false
 	for enc in data.get("encounters", []):
 		if not enc is Dictionary:
 			continue
@@ -159,17 +166,26 @@ func _resolve_point(enc: Dictionary, start: Vector2) -> Vector2:
 func _free_spot(base: Vector2, start: Vector2, min_danger: int) -> Vector2:
 	if _spot_ok(base, start, min_danger):
 		return base
-	for step in range(1, 17):
-		var radius := step * 0.5
-		var phase := step * 0.7
+	var center := base
+	if base.distance_to(start) < SAFE_START_RADIUS + 0.5:
+		var dir := base - start
+		dir = dir.normalized() if dir.length() > 0.05 else Vector2.RIGHT
+		center = start + dir * (SAFE_START_RADIUS + 0.5)
+		if _spot_ok(center, start, min_danger):
+			return center
+	for step in range(1, 41):
+		var radius := float(step) * 0.5
+		var phase := float(step) * 0.7
 		for k in 8:
 			var angle := phase + TAU * float(k) / 8.0
-			var c := base + Vector2(cos(angle), sin(angle)) * radius
+			var c := center + Vector2(cos(angle), sin(angle)) * radius
 			if _spot_ok(c, start, min_danger):
 				return c
-	return base
+	return center
 
 func _spot_ok(p: Vector2, start: Vector2, min_danger: int) -> bool:
+	if p.distance_to(start) < SAFE_START_RADIUS:
+		return false
 	if not Spawner.valid_location(p, rects, start):
 		return false
 	if min_danger > 0 and _ring_danger(p) < min_danger:
@@ -475,6 +491,12 @@ func _tick() -> void:
 	if player == null or not is_instance_valid(player):
 		return
 	var ppos := player.global_position
+	if not _player_moved:
+		if Vector2(ppos.x - _start_point.x, ppos.z - _start_point.y).length() > 1.0:
+			_player_moved = true
+		else:
+			_update_prompt()
+			return
 	for rec in ambushes:
 		if bool(rec.triggered):
 			continue
@@ -676,7 +698,7 @@ func _rewire_relay(relay: RelayMast) -> void:
 	current_relay_id = relay.relay_id
 	relay.set_lit(true, true)
 	_set_respawn(relay, NAN)
-	_toast(TOAST_RELAY_REWIRED)
+	_toast(TOAST_BEACON_LIT)
 	_reach(relay.global_position + Vector3.UP * 1.5)
 	Game.sfx("ui_click")
 
