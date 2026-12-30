@@ -91,12 +91,24 @@ static func grade(env: Environment) -> void:
 	env.volumetric_fog_detail_spread = 2.0
 	env.volumetric_fog_gi_inject = 0.5
 	env.volumetric_fog_temporal_reprojection_enabled = true
+	# SDFGI is switched on by GraphicsOptions for the ultra (and high) presets. Tuned for
+	# daylight balance: no sky light injection, moderate bounce energy and a capped cascade
+	# range so day/night stay as graded and the cost stays small.
+	env.sdfgi_use_occlusion = true
+	env.sdfgi_read_sky_light = true
+	env.sdfgi_cascades = 4
+	env.sdfgi_min_cell_size = 0.3
+	env.sdfgi_cascade0_distance = 14.0
+	env.sdfgi_max_distance = 180.0
+	env.sdfgi_y_scale = Environment.SDFGI_Y_SCALE_75_PERCENT
+	env.sdfgi_bounce_feedback = 0.5
+	env.sdfgi_energy = 1.15
+	env.sdfgi_normal_bias = 1.1
+	env.sdfgi_probe_bias = 1.1
+	RenderingServer.environment_set_sdfgi_ray_count(RenderingServer.ENV_SDFGI_RAY_COUNT_32)
+	RenderingServer.environment_set_sdfgi_frames_to_converge(RenderingServer.ENV_SDFGI_CONVERGE_IN_10_FRAMES)
+	RenderingServer.environment_set_sdfgi_frames_to_update_light(RenderingServer.ENV_SDFGI_UPDATE_LIGHT_IN_4_FRAMES)
 	env.sdfgi_enabled = USE_SDFGI
-	if USE_SDFGI:
-		env.sdfgi_use_occlusion = true
-		env.sdfgi_cascades = 4
-		env.sdfgi_min_cell_size = 0.4
-		RenderingServer.environment_set_sdfgi_ray_count(RenderingServer.ENV_SDFGI_RAY_COUNT_32)
 
 static func _grade_lut() -> ImageTexture:
 	var img := Image.create(256, 1, false, Image.FORMAT_RGB8)

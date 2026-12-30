@@ -86,11 +86,11 @@ func _ground_height(x: float, z: float) -> float:
 
 func _terrain_textures() -> void:
 	var layers := [
-		["forest floor", "forrest_ground_01", 4.0, Color(0.78, 0.88, 0.76), "coast_sand_01"],
-		["rocky", "rock_face_03", 4.0, Color(0.86, 0.94, 1.00), "dry_ground_rocks"],
-		["grass", "leafy_grass", 3.0, Color(0.74, 0.88, 0.74), ""],
-		["mud", "brown_mud_leaves_01", 3.0, Color(1.04, 1.02, 0.98), ""],
-		["paving", "monastery_stone_floor", 3.0, Color(1.00, 1.05, 1.08), ""],
+		["forest floor", "forrest_ground_01", 4.0, Color(0.87, 0.99, 0.85), "coast_sand_01"],
+		["rocky", "rock_face_03", 4.0, Color(0.96, 1.05, 1.12), "dry_ground_rocks"],
+		["grass", "leafy_grass", 3.0, Color(0.82, 0.98, 0.82), ""],
+		["mud", "brown_mud_leaves_01", 3.0, Color(1.17, 1.15, 1.10), ""],
+		["paving", "monastery_stone_floor", 3.0, Color(1.12, 1.18, 1.21), ""],
 	]
 	var missing: PackedStringArray = []
 	var slot := 0
@@ -116,8 +116,8 @@ func _terrain_textures() -> void:
 		t.albedo_color = l[3]
 		t.uv_scale = 1.0 / l[2]
 		t.roughness = 0.0
-		t.detiling_rotation = 0.3
-		t.detiling_shift = 0.3
+		t.detiling_rotation = 0.36
+		t.detiling_shift = 0.45
 		terrain.assets.set_texture_asset(slot, t)
 		slot += 1
 	if missing.size() > 0:
@@ -131,6 +131,25 @@ func _terrain_textures() -> void:
 	terrain.material.macro_variation_enabled = true
 	terrain.material.world_background = Terrain3DMaterial.FLAT
 	terrain.material.set_shader_param("blend_sharpness", 0.85)
+	var macro_noise := FastNoiseLite.new()
+	macro_noise.seed = 17
+	macro_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	macro_noise.frequency = 0.012
+	macro_noise.fractal_octaves = 4
+	var macro_img := macro_noise.get_seamless_image(512, 512)
+	macro_img.convert(Image.FORMAT_RGBA8)
+	macro_img.generate_mipmaps()
+	terrain.material.set_shader_param("noise_texture", ImageTexture.create_from_image(macro_img))
+	terrain.material.set_shader_param("macro_variation1", Color(0.88, 0.91, 0.84))
+	terrain.material.set_shader_param("macro_variation2", Color(0.95, 0.96, 0.92))
+	terrain.material.set_shader_param("macro_variation_slope", 0.5)
+	terrain.material.set_shader_param("noise1_scale", 0.031)
+	terrain.material.set_shader_param("noise1_angle", 0.9)
+	terrain.material.set_shader_param("noise1_offset", Vector2(0.37, 0.61))
+	terrain.material.set_shader_param("noise2_scale", 0.095)
+	terrain.material.set_shader_param("bias_distance", 0.0)
+	terrain.material.set_shader_param("mipmap_bias", 1.0)
+	terrain.material.set_shader_param("depth_blur", 5.0)
 
 # Terrain3D wants every layer in one format with mipmaps; imported PNGs may differ, so rebuild.
 func _runtime_texture(path: String) -> ImageTexture:
