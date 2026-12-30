@@ -96,8 +96,8 @@ func _gameplay_checks(main: Node3D) -> void:
 	check(visuals != null, "WeaponVisuals attached to the player")
 	if visuals == null:
 		return
-	var right_hand := player.call("get_hand", "right") as Node3D
-	check(right_hand != null, "player.get_hand(right) returns the right hand")
+	var right_hand := _hand(player, "right")
+	check(right_hand != null, "Right hand node is reachable")
 	# equip / unequip
 	inv.clear()
 	inv.add("rusty_machete")
@@ -144,21 +144,24 @@ func _gameplay_checks(main: Node3D) -> void:
 			if child is MeshInstance3D and str(child.name).begins_with("u_"):
 				after_clear += 1
 	check(after_clear == 0, "Removing slot upgrades removes their meshes")
-	# two-handed weapon: off hand grips second_grip
+	# two-handed weapon: OffHandGrip marker at second_grip, released on unequip
 	inv.clear()
 	inv.add("salvaged_spear")
 	slot = inv.slots.find_custom(func(s): return s.get("id") == "salvaged_spear")
 	inv.equip(slot)
 	await frames(5)
-	var left_hand := player.call("get_hand", "left") as Node3D
 	var spear_design := WeaponVisuals.get_design("salvaged_spear")
 	var second: Variant = spear_design.get("second_grip", 0.4)
 	var second_vec: Vector3 = Vector3(float(second[0]), float(second[1]), float(second[2])) if second is Array else Vector3(0, float(second), 0)
-	var grip_target: Vector3 = visuals.weapon.to_global(second_vec) if visuals.weapon else Vector3.ZERO
-	var grip_error := left_hand.global_position.distance_to(grip_target) if visuals.weapon else INF
-	check(grip_error < 0.06, "Two-handed left hand grips second_grip (error %.3f m)" % grip_error)
+	var marker := visuals.weapon.get_node_or_null("OffHandGrip") as Marker3D if visuals.weapon else null
+	var marker_error := marker.position.distance_to(second_vec) if marker else INF
+	check(marker != null and marker_error <= 0.01, "OffHandGrip marker is at second_grip (error %.4f m)" % marker_error)
+	if player.has_method("set_off_hand_target"):
+		check(player.get("off_hand_target") == marker, "Player off_hand_target is the OffHandGrip marker")
 	# attack: trail only during active frames, a hit spawns pool particles that return
 	inv.clear()
+	if player.has_method("set_off_hand_target"):
+		check(player.get("off_hand_target") == null, "Unequip releases the off-hand target")
 	inv.add("rusty_machete")
 	slot = inv.slots.find_custom(func(s): return s.get("id") == "rusty_machete")
 	inv.equip(slot)
@@ -189,9 +192,15 @@ func _gameplay_checks(main: Node3D) -> void:
 	dummy.global_position = player.global_position + Vector3(0, 0.1, -0.8)
 	verify_handedness(player, visuals, combat, dummy)
 	await frames(2)
-	var trail: WeaponTrail = visuals.trail
+	var trail: Trail3D = visuals.trail
 	var impacts: WeaponImpacts = visuals.impacts
-	check(trail != null and impacts != null and not trail.visible and trail.samples.is_empty(), "Trail is hidden before the attack")
+	var machete_len := float(visuals.design.get("length", 0.5))
+	var machete_grip := float(visuals.design.get("grip_length", 0.14))
+	var tip_expected := Vector3(0, machete_len - machete_grip * 0.5, 0)
+	var grad := trail.color_gradient if trail else null
+	var trail_shape_ok := trail != null and trail.get_parent() == visuals.weapon and trail.name == "SwingTrail" and is_equal_approx(trail.lifetime, 0.15) and absf(trail.width - 0.28 * machete_len) < 0.001 and trail.position.distance_to(tip_expected) < 0.001 and trail.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	check(trail_shape_ok and grad != null and grad.get_color(0).a > 0.55 and grad.get_color(grad.get_point_count() - 1).a < 0.05, "SwingTrail is a Trail3D at the tip (0.15 s, 0.28 x length, fading gradient, no shadows)")
+	check(trail != null and impacts != null and not trail.emitting, "Trail is not emitting before the attack")
 	var hp_before: float = dummy.health
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	check(combat.begin_attack("light"), "Equipped light attack starts")
@@ -200,12 +209,17 @@ func _gameplay_checks(main: Node3D) -> void:
 	var trail_outside := false
 	var hit_spawned := false
 	var effect_kind := ""
+	var contact := {"point": null, "kind": ""}
+	test_combat.hit_landed.connect(func(_target: Node, point: Vector3, kind: String):
+		contact.point = point
+		contact.kind = kind
+	)
 	for i in 100:
 		await frames(1)
 		var active_now: bool = bool(combat.call("is_attack_active")) and player.state == "attack"
 		if active_now:
 			saw_active = true
-		if trail.visible:
+		if trail and trail.emitting:
 			if active_now:
 				saw_trail = true
 			else:
@@ -215,21 +229,59 @@ func _gameplay_checks(main: Node3D) -> void:
 			for p in impacts.pool:
 				if p.emitting and p.has_meta("effect_kind"):
 					effect_kind = str(p.get_meta("effect_kind"))
-		if i > 20 and not bool(combat.call("is_attack_active")) and combat.pending.is_empty() and impacts.active_count() == 0 and not trail.visible:
+		if i > 20 and not bool(combat.call("is_attack_active")) and combat.pending.is_empty() and impacts.active_count() == 0 and not trail.emitting:
 			break
-	check(saw_active and saw_trail and not trail_outside, "Trail exists only during active frames (active=%s, trail=%s, outside=%s)" % [saw_active, saw_trail, trail_outside])
-	check(not trail.visible and trail.samples.is_empty(), "Trail is cleared when the swing ends")
+	check(saw_active and saw_trail and not trail_outside, "Trail emits only during active frames (active=%s, trail=%s, outside=%s)" % [saw_active, saw_trail, trail_outside])
+	check(not trail.emitting, "Trail is not emitting when the swing ends")
 	check(dummy.health < hp_before, "Light attack landed on the dummy (%.0f -> %.0f)" % [hp_before, dummy.health])
+	var toward := player.global_position - dummy.global_position
+	toward.y = 0.0
+	var expected_point := dummy.global_position + Vector3.UP * 0.8 + toward.normalized() * 0.25
+	var point_error: float = (contact.point as Vector3).distance_to(expected_point) if contact.point != null else INF
+	check(contact.kind == "light" and point_error < 0.01, "hit_landed carries the attack kind and enemy-side contact point (error %.4f m)" % point_error)
 	check(hit_spawned and effect_kind == "blood", "A hit spawned blood particles from the pool (kind=%s)" % effect_kind)
 	check(impacts.active_count() == 0 and impacts.pool.size() == WeaponImpacts.POOL_SIZE and impacts.pool.all(func(p): return not p.emitting), "Impact pool returns all particles after their lifetime")
-	# camera kick stays tiny and decays
+	# readable effect kinds: own draw pass/size, spec tuning, pooled spark flash, no node allocation
+	var spark = impacts.burst(Vector3(1, 0.8, 0), "metal", "construct")
+	var blood = impacts.burst(Vector3(1, 0.8, 0), "wood", "ghoul")
+	var dust = impacts.burst(Vector3(1, 0.8, 0), "wood", "")
+	var spark_mesh := spark.draw_pass_1 as QuadMesh if spark else null
+	var spark_proc := spark.process_material as ParticleProcessMaterial if spark else null
+	var spark_mat := spark_mesh.material as StandardMaterial3D if spark_mesh else null
+	check(spark != null and str(spark.get_meta("effect_kind")) == "sparks" and spark.amount == 24 and is_equal_approx(spark.lifetime, 0.35) and spark_mesh != null and spark_mesh.size.distance_to(Vector2(0.012, 0.09)) < 0.001 and spark_proc != null and spark_proc.particle_flag_align_y and is_equal_approx(spark_proc.spread, 70.0) and is_equal_approx(spark_proc.initial_velocity_min, 3.0) and is_equal_approx(spark_proc.initial_velocity_max, 7.0) and is_equal_approx(spark_proc.gravity.y, -9.0) and spark_proc.scale_curve != null and spark_mat != null and spark_mat.emission_enabled and spark_mat.emission_energy_multiplier >= 4.0, "Sparks: 24 aligned streaks, 3-7 m/s, 70deg, gravity -9, HDR emission")
+	var blood_mesh := blood.draw_pass_1 as SphereMesh if blood else null
+	var blood_proc := blood.process_material as ParticleProcessMaterial if blood else null
+	var blood_mat := blood_mesh.material as StandardMaterial3D if blood_mesh else null
+	var blood_min := blood_mesh.height * blood_proc.scale_min if blood_mesh and blood_proc else 0.0
+	var blood_max := blood_mesh.height * blood_proc.scale_max if blood_mesh and blood_proc else 0.0
+	check(blood != null and str(blood.get_meta("effect_kind")) == "blood" and blood.amount == 16 and is_equal_approx(blood.lifetime, 0.5) and blood_min >= 0.019 and blood_max <= 0.041 and blood_proc != null and is_equal_approx(blood_proc.gravity.y, -9.0) and blood_mat != null and blood_mat.albedo_color.r < 0.5 and not blood_mat.emission_enabled, "Blood: 16 dark 0.02-0.04 m droplets, gravity -9, nothing glowing")
+	var dust_mesh := dust.draw_pass_1 as QuadMesh if dust else null
+	var dust_proc := dust.process_material as ParticleProcessMaterial if dust else null
+	var dust_mat := dust_mesh.material as StandardMaterial3D if dust_mesh else null
+	var dust_min := dust_mesh.size.x * dust_proc.scale_min if dust_mesh and dust_proc else 0.0
+	var dust_max := dust_mesh.size.x * dust_proc.scale_max if dust_mesh and dust_proc else 0.0
+	check(dust != null and str(dust.get_meta("effect_kind")) == "dust" and dust.amount == 10 and is_equal_approx(dust.lifetime, 0.6) and dust_min >= 0.149 and dust_max <= 0.351 and dust_proc != null and dust_proc.alpha_curve != null and dust_proc.gravity.y >= 0.0 and dust_mat != null and dust_mat.billboard_mode == BaseMaterial3D.BILLBOARD_ENABLED and dust_mat.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA, "Dust: 10 fading billboard puffs 0.15-0.35 m drifting up")
+	check(spark != null and blood != null and dust != null and spark.draw_pass_1 != blood.draw_pass_1 and blood.draw_pass_1 != dust.draw_pass_1 and spark.draw_pass_1 != dust.draw_pass_1, "Each effect kind uses its own draw pass/size")
+	check(impacts.flash_left > 0.0 and impacts.flash_light.visible and is_equal_approx(impacts.flash_light.light_energy, 2.0) and is_equal_approx(impacts.flash_light.omni_range, 2.0) and not impacts.flash_light.shadow_enabled, "Sparks flash one pooled 2 m / energy 2 / no-shadow OmniLight")
+	await frames(8)
+	check(not impacts.flash_light.visible, "Spark flash lasts only ~0.06 s")
+	var blood2 = impacts.burst(Vector3(1, 0.8, 0), "wood", "beast")
+	check(blood2 != null and not impacts.flash_light.visible, "Blood and dust never trigger the flash light")
+	var children_before := impacts.get_child_count()
+	for i in 30:
+		impacts.burst(Vector3.ZERO, ["metal", "flesh", "wood"][i % 3], ["construct", "raider", ""][i % 3])
+	check(impacts.get_child_count() == children_before and impacts.pool.size() == WeaponImpacts.POOL_SIZE, "30 bursts create no new nodes (%d children)" % impacts.get_child_count())
+	await frames(50)
+	check(impacts.active_count() == 0 and impacts.pool.all(func(p): return not p.emitting), "Effect pool returns all particles after the bursts")
+	# camera kick stays tiny (<= 0.5 deg) and only heavy hits trigger it
 	var camera := player.get_node_or_null("CameraRig/SpringArm3D/Camera3D") as Camera3D
 	if camera:
 		var base_x := camera.rotation.x
+		check(visuals.kick_left == 0.0 and WeaponVisuals.MAX_KICK <= deg_to_rad(0.5) + 0.0001, "Light hits leave the camera still; max kick <= 0.5 degrees")
 		combat.hit_landed.emit(dummy, dummy.global_position, "heavy")
 		await frames(1)
 		var peak := absf(camera.rotation.x - base_x)
-		check(peak > 0.0 and peak <= deg_to_rad(0.6) + 0.0005, "Heavy hit camera kick %.3f degrees (<= 0.6)" % rad_to_deg(peak))
+		check(peak > 0.0 and peak <= deg_to_rad(0.5) + 0.0005, "Heavy hit camera kick %.3f degrees (<= 0.5)" % rad_to_deg(peak))
 		await frames(25)
 		check(absf(camera.rotation.x - base_x) < 0.0005, "Camera kick decays back to the base view")
 	# weapon pickups use the model
@@ -249,7 +301,16 @@ func _gameplay_checks(main: Node3D) -> void:
 	dummy.queue_free()
 	await frames(2)
 
+func _hand(player: CharacterBody3D, side: String) -> Node3D:
+	if player.has_method("get_hand"):
+		return player.call("get_hand", side) as Node3D
+	var parts = player.get("parts")
+	if parts is Dictionary:
+		var key := "hand_l" if side in ["l", "left"] else "hand_r"
+		return parts.get(key) as Node3D
+	return null
+
 func verify_handedness(player: CharacterBody3D, visuals: WeaponVisuals, combat: Node, _dummy: Node3D) -> void:
-	var right_hand := player.call("get_hand", "right") as Node3D
+	var right_hand := _hand(player, "right")
 	check(visuals.weapon != null and visuals.weapon.get_parent() == right_hand, "Weapon remains in the right hand through combat checks")
 	check(combat.has_signal("hit_landed") and combat.has_method("is_attack_active"), "PlayerCombat exposes hit_landed and is_attack_active")

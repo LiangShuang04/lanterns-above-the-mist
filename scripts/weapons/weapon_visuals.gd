@@ -1,6 +1,6 @@
 class_name WeaponVisuals
 extends Node3D
-## Public character API only: get_hand, set_weapon_grip, clear_weapon_grip.
+## Public character API only: get_hand, set_off_hand_target.
 const MODEL_PATH := "res://assets/models/weapon_%s.glb"
 const MAX_KICK := deg_to_rad(0.5)
 static var designs: Dictionary = {}
@@ -10,7 +10,7 @@ var weapon: Node3D
 var weapon_id := ""
 var design: Dictionary = {}
 var upgrades: Array = []
-var trail: WeaponTrail
+var trail: Trail3D
 var impacts: WeaponImpacts
 var camera: Camera3D
 var kick_left := 0.0
@@ -88,11 +88,6 @@ static func _split_pickup_surfaces(node: Node, meshes: Array[MeshInstance3D]) ->
 func _ready() -> void:
 	player = get_parent() as Node3D
 	process_physics_priority = 10
-	trail = WeaponTrail.new()
-	trail.name = "SwingTrail"
-	add_child(trail)
-	trail.top_level = true
-	trail.global_transform = Transform3D.IDENTITY
 	impacts = WeaponImpacts.new()
 	impacts.name = "Impacts"
 	add_child(impacts)
@@ -131,9 +126,9 @@ func refresh() -> void:
 	weapon_id = id
 	upgrades = installed
 	design = get_design(id)
-	if id.is_empty() or not player.has_method("get_hand"):
+	if id.is_empty():
 		return
-	var hand := player.call("get_hand", "right") as Node3D
+	var hand := _get_hand("right")
 	if not hand:
 		return
 	weapon = model(id)
@@ -142,10 +137,52 @@ func refresh() -> void:
 	weapon.name = "EquippedWeapon"
 	hand.add_child(weapon)
 	weapon.transform = _grip_transform(design.get("hold", "one_hand") == "two_hand")
+	trail = _make_trail(weapon, design)
 	for upgrade in upgrades:
 		var mesh := WeaponUpgrades.create(str(upgrade), design)
 		if mesh:
 			weapon.add_child(mesh)
+	if design.get("hold", "one_hand") == "two_hand":
+		var grip: Variant = design.get("second_grip", 0.25)
+		var second := Vector3(float(grip[0]), float(grip[1]), float(grip[2])) if grip is Array else Vector3(0, float(grip), 0)
+		var marker := Marker3D.new()
+		marker.name = "OffHandGrip"
+		marker.position = second
+		weapon.add_child(marker)
+		if player.has_method("set_off_hand_target"):
+			player.call("set_off_hand_target", marker)
+
+func _get_hand(side: String) -> Node3D:
+	if player.has_method("get_hand"):
+		return player.call("get_hand", side) as Node3D
+	var parts = player.get("parts")
+	if parts is Dictionary:
+		var key := "hand_l" if side in ["l", "left"] else "hand_r"
+		return parts.get(key) as Node3D
+	return null
+
+func _make_trail(held: Node3D, held_design: Dictionary) -> Trail3D:
+	var length := float(held_design.get("length", 0.7))
+	var tip_y := length - float(held_design.get("grip_length", 0.15)) * 0.5
+	var t := Trail3D.new()
+	t.name = "SwingTrail"
+	t.position = Vector3(0, tip_y, 0)
+	t.lifetime = 0.15
+	t.width = 0.28 * length
+	t.min_section_length = 0.05
+	t.limit_mode = Trail3D.LIMIT_MODE_LIFETIME
+	t.mesh_alignment = 1 # Billboard
+	t.material_mode = 1 # Default Additive (unshaded)
+	t.tiling_mode = 0 # Stretch the gradient along the trail
+	t.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var tint := Color(str(held_design.get("trail_color", "#b9b0a0")))
+	var grad := Gradient.new()
+	grad.offsets = PackedFloat32Array([0.0, 1.0])
+	grad.colors = PackedColorArray([Color(tint.r, tint.g, tint.b, 0.6), Color(tint.r, tint.g, tint.b, 0.0)])
+	t.color_gradient = grad
+	t.emitting = false
+	held.add_child(t)
+	return t
 
 ## Grip sits in the palm; one-hand weapons stand upright with the striking side forward,
 ## two-hand weapons angle across the body so the off-hand reaches the second grip.
@@ -162,27 +199,23 @@ func _remove_weapon() -> void:
 		weapon.queue_free()
 	weapon = null
 	if trail:
+		trail.emitting = false
 		trail.clear()
-	if player and player.has_method("clear_weapon_grip"):
-		player.call("clear_weapon_grip")
+	trail = null
+	if player and player.has_method("set_off_hand_target"):
+		player.call("set_off_hand_target", null)
 
-func _physics_process(delta: float) -> void:
+func _physics_process(_delta: float) -> void:
 	if not combat:
 		_connect_combat()
-	if not weapon:
+	if not weapon or not trail:
 		return
 	var active := false
 	if combat and combat.has_method("is_attack_active"):
 		active = bool(combat.call("is_attack_active")) and player.get("state") == "attack"
-	var length := float(design.get("length", 0.7))
-	var tip_y := length - float(design.get("grip_length", 0.15)) * 0.5
-	trail.sample(delta, active, weapon.to_global(Vector3(0, tip_y, 0)), weapon.to_global(Vector3(0, tip_y * 0.72, 0)), Color(str(design.get("trail_color", "#b9b0a0"))))
-	if design.get("hold", "one_hand") == "two_hand" and player.has_method("set_weapon_grip"):
-		var grip = design.get("second_grip", [0, 0.25, 0])
-		var point := Vector3(float(grip[0]), float(grip[1]), float(grip[2])) if grip is Array else Vector3(0, float(grip), 0)
-		player.call("set_weapon_grip", weapon.to_global(point))
+	trail.emitting = active
 
-func _hit_landed(target: Node3D, point: Vector3, kind: String) -> void:
+func _hit_landed(target: Node, point: Vector3, kind: String) -> void:
 	var faction := str(target.get("faction")) if is_instance_valid(target) else ""
 	impacts.burst(point, str(design.get("impact", "dust")), faction)
 	if kind == "heavy":

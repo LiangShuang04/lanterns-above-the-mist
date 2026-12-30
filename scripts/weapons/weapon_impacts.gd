@@ -1,62 +1,155 @@
 class_name WeaponImpacts
 extends Node3D
-## Fixed pool: no nodes allocated on hit, deterministic return even headless.
+## Fixed pools (no nodes/resources allocated on hit): 12 particle emitters reconfigured per
+## effect kind (sparks / blood / dust) plus one pooled OmniLight3D flash for sparks.
 const POOL_SIZE := 12
-const LIFETIME := 0.38
+const LIFETIME := 0.6
+const FLASH_TIME := 0.06
 var pool: Array[GPUParticles3D] = []
 var remaining: Array[float] = []
+var flash_light: OmniLight3D
+var flash_left := 0.0
+var _meshes := {}
+var _processes := {}
+const _AMOUNTS := {"sparks": 24, "blood": 16, "dust": 10}
+const _LIFETIMES := {"sparks": 0.35, "blood": 0.5, "dust": 0.6}
 
 func _ready() -> void:
 	top_level = true
 	global_transform = Transform3D.IDENTITY
+	_build_effects()
 	for i in POOL_SIZE:
 		var p := GPUParticles3D.new()
 		p.name = "Impact%02d" % i
 		p.emitting = false
 		p.one_shot = true
 		p.explosiveness = 1.0
-		p.amount = 18
-		p.lifetime = LIFETIME
 		p.local_coords = false
-		p.visibility_aabb = AABB(Vector3.ONE * -2, Vector3.ONE * 4)
-		var process := ParticleProcessMaterial.new()
-		process.direction = Vector3.UP
-		process.spread = 65.0
-		process.initial_velocity_min = 0.6
-		process.initial_velocity_max = 2.3
-		process.gravity = Vector3(0, -4, 0)
-		p.process_material = process
-		var shape := SphereMesh.new()
-		shape.radius = 0.008
-		shape.height = 0.016
-		shape.radial_segments = 6
-		shape.rings = 3
-		var mat := StandardMaterial3D.new()
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		mat.vertex_color_use_as_albedo = true
-		shape.material = mat
-		p.draw_pass_1 = shape
+		p.visibility_aabb = AABB(Vector3.ONE * -4.0, Vector3.ONE * 8.0)
+		p.process_material = _processes["dust"]
+		p.draw_pass_1 = _meshes["dust"]
+		p.amount = int(_AMOUNTS["dust"])
+		p.lifetime = float(_LIFETIMES["dust"])
 		add_child(p)
 		pool.append(p)
 		remaining.append(0.0)
+	flash_light = OmniLight3D.new()
+	flash_light.name = "ImpactFlash"
+	flash_light.light_color = Color(1.0, 0.72, 0.38)
+	flash_light.light_energy = 2.0
+	flash_light.omni_range = 2.0
+	flash_light.shadow_enabled = false
+	flash_light.visible = false
+	add_child(flash_light)
+
+func _build_effects() -> void:
+	# --- sparks: 24 aligned streaks, hot HDR orange-white
+	var spark_material := StandardMaterial3D.new()
+	spark_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	spark_material.albedo_color = Color(1.0, 0.78, 0.42)
+	spark_material.emission_enabled = true
+	spark_material.emission = Color(1.0, 0.62, 0.22)
+	spark_material.emission_energy_multiplier = 5.0
+	spark_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var spark_mesh := QuadMesh.new()
+	spark_mesh.size = Vector2(0.012, 0.09)
+	spark_mesh.material = spark_material
+	var spark_process := ParticleProcessMaterial.new()
+	spark_process.direction = Vector3.UP
+	spark_process.spread = 70.0
+	spark_process.initial_velocity_min = 3.0
+	spark_process.initial_velocity_max = 7.0
+	spark_process.gravity = Vector3(0, -9, 0)
+	spark_process.particle_flag_align_y = true
+	spark_process.scale_min = 0.8
+	spark_process.scale_max = 1.2
+	spark_process.scale_curve = _curve_texture([Vector2(0, 1), Vector2(1, 0)])
+	_meshes["sparks"] = spark_mesh
+	_processes["sparks"] = spark_process
+
+	# --- blood: 16 dark, non-glowing droplets 0.02-0.04 m across
+	var blood_material := StandardMaterial3D.new()
+	blood_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	blood_material.albedo_color = Color(0.34, 0.035, 0.02)
+	blood_material.emission_enabled = false
+	blood_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var blood_mesh := SphereMesh.new()
+	blood_mesh.radius = 0.015
+	blood_mesh.height = 0.03
+	blood_mesh.radial_segments = 6
+	blood_mesh.rings = 3
+	blood_mesh.material = blood_material
+	var blood_process := ParticleProcessMaterial.new()
+	blood_process.direction = Vector3.UP
+	blood_process.spread = 55.0
+	blood_process.initial_velocity_min = 1.2
+	blood_process.initial_velocity_max = 3.0
+	blood_process.gravity = Vector3(0, -9, 0)
+	blood_process.scale_min = 0.7
+	blood_process.scale_max = 1.3
+	_meshes["blood"] = blood_mesh
+	_processes["blood"] = blood_process
+
+	# --- dust: 10 soft billboard puffs 0.15-0.35 m, drifting up and fading out
+	var dust_material := StandardMaterial3D.new()
+	dust_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	dust_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	dust_material.albedo_color = Color(0.47, 0.39, 0.27, 0.55)
+	dust_material.vertex_color_use_as_albedo = true
+	dust_material.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	dust_material.billboard_keep_scale = true
+	dust_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var dust_mesh := QuadMesh.new()
+	dust_mesh.size = Vector2(0.25, 0.25)
+	dust_mesh.material = dust_material
+	var dust_process := ParticleProcessMaterial.new()
+	dust_process.direction = Vector3.UP
+	dust_process.spread = 35.0
+	dust_process.initial_velocity_min = 0.2
+	dust_process.initial_velocity_max = 0.5
+	dust_process.gravity = Vector3(0, 0.18, 0)
+	dust_process.scale_min = 0.6
+	dust_process.scale_max = 1.4
+	dust_process.alpha_curve = _curve_texture([Vector2(0, 1), Vector2(0.55, 0.7), Vector2(1, 0)])
+	_meshes["dust"] = dust_mesh
+	_processes["dust"] = dust_process
+
+func _curve_texture(points: Array) -> CurveTexture:
+	var curve := Curve.new()
+	curve.min_value = 0.0
+	curve.max_value = 1.0
+	for p in points:
+		var point: Vector2 = p
+		curve.add_point(point)
+	var tex := CurveTexture.new()
+	tex.curve = curve
+	return tex
+
+func effect_kind(impact: String, faction: String) -> String:
+	if faction == "construct" or impact in ["metal", "spark", "sparks", "shock"]:
+		return "sparks"
+	if faction in ["raider", "ghoul", "beast"] or impact in ["flesh", "blood", "slash", "pierce"]:
+		return "blood"
+	return "dust"
 
 func burst(point: Vector3, impact: String, faction: String) -> GPUParticles3D:
 	var index := remaining.find(0.0)
 	if index < 0:
 		return null # Saturation drops a burst instead of stealing a visible one.
-	var effect := "dust"
-	if faction in ["construct", "machine", "robot"] or impact in ["metal", "spark", "sparks", "shock"]:
-		effect = "sparks"
-	elif faction in ["raider", "human", "mutant", "beast", "feral", "wildlife"] or impact in ["flesh", "blood", "slash", "pierce"]:
-		effect = "blood"
+	var effect := effect_kind(impact, faction)
 	var p := pool[index]
-	var mat := p.process_material as ParticleProcessMaterial
-	mat.color = Color(1, 0.63, 0.17) if effect == "sparks" else (Color(0.34, 0.035, 0.02) if effect == "blood" else Color(0.47, 0.39, 0.27))
-	mat.scale_min = 0.7 if effect == "sparks" else 1.2
-	mat.scale_max = 1.3 if effect == "sparks" else 2.7
+	p.draw_pass_1 = _meshes[effect]
+	p.process_material = _processes[effect]
+	p.amount = int(_AMOUNTS[effect])
+	p.lifetime = float(_LIFETIMES[effect])
 	p.set_meta("effect_kind", effect)
 	p.global_position = point
-	remaining[index] = LIFETIME + 0.08
+	remaining[index] = float(_LIFETIMES[effect]) + 0.08
+	if effect == "sparks":
+		flash_light.global_position = point
+		flash_light.light_energy = 2.0
+		flash_light.visible = true
+		flash_left = FLASH_TIME
 	p.restart()
 	p.emitting = true
 	return p
@@ -67,6 +160,10 @@ func _process(delta: float) -> void:
 			remaining[i] = maxf(0, remaining[i] - delta)
 			if remaining[i] == 0:
 				pool[i].emitting = false
+	if flash_left > 0:
+		flash_left = maxf(0, flash_left - delta)
+		if flash_left == 0:
+			flash_light.visible = false
 
 func active_count() -> int:
 	var count := 0
