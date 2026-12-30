@@ -30,22 +30,24 @@ extends RefCounted
 ##   glass        lenses / visors: low roughness, slight emission (cotton_jersey)
 ##
 ## Name rules for kind_for() (lower-case substring match, first hit wins):
-##   lens | eye | visor | goggle                                  -> glass
+##   eyes                                                      -> spirit_glow (spirit-beast eyes glow; dark ones demote to stone in dress())
+##   lens | eye | visor                                         -> glass (plural "eyes" above wins first)
 ##   glow | light | core | led | sign | qi | spirit | rune | talisman -> spirit_glow (dress uses stone if the colour is not bright)
-##   roof | tile | shingle                                        -> roof_tile
-##   bamboo | stalk | cane | reed | tube                          -> bamboo
-##   jade | gem | jewel | pendant | ring                           -> jade
-##   bronze | copper | brass | bell | ornament | medallion | buckle -> bronze
+##   roof | tile | shingle                                     -> roof_tile
+##   bamboo | stalk | cane | reed | tube                       -> bamboo
+##   jade | gem | jewel | pendant | ring                       -> jade
+##   bronze | copper | brass | bell | ornament | medallion | buckle | canteen -> bronze (a canteen is a bronze gourd)
 ##   plate | armor | armour | knee | shoulder | shield | helmet | gauntlet -> iron
-##   rim | vent | bolt | pipe | gun | blade | metal | grille | rivet | chain | canteen -> iron or bronze (alternates by hash of the name)
+##   rim | vent | bolt | pipe | gun | blade | metal | grille | rivet | chain | goggle -> iron or bronze (alternates by hash of the name)
 ##   wood | plank | timber | lacquer | beam | door | staff | bow | handle | frame -> wood
 ##   stone | rock | marble | brick | wall | floor | pillar | column | statue -> stone
-##   silk | robe | sash | ribbon | tassel                           -> silk
-##   cloth | coat | scarf | wrap | pants | shirt | cape | trousers | canvas | tarp | bedroll | rope | thread -> cloth
-##   strap | belt | boot | glove | pack | bag | pouch | sheath | saddle -> leather
-##   hide | skin | flesh | scale | fur | beast                      -> hide
-##   teeth | claw | bone | horn                                    -> bone
-##   anything else                                                 -> cloth (dress() promotes dark desaturated unknowns to stone)
+##   silk | robe | sash | ribbon | tassel                      -> silk
+##   cloth | coat | scarf | wrap | pants | shirt | cape | trousers | canvas | tarp | bedroll | rope | thread | lace -> cloth
+##   strap | belt | boot | glove | pack | bag | pouch | sheath | saddle | leather | sole | welt | respirator -> leather
+##   hide | skin | flesh | scale | fur | beast | hair | sinew  -> hide
+##   teeth | claw | bone | horn | rib                          -> bone
+##   accent (last resort: a beast's accent skin when nothing above matched) -> hide
+##   anything else                                             -> cloth (dress() promotes dark desaturated unknowns to stone)
 
 const TEX_ROOT := "res://assets/polyhaven/textures/%s/%s_%s_1k.%s"
 const DETAIL_MUL := 3
@@ -126,7 +128,8 @@ const KINDS: Dictionary = {
 }
 
 const _RULES := [
-	["lens", "glass"], ["eye", "glass"], ["visor", "glass"], ["goggle", "glass"],
+	["eyes", "spirit_glow"],
+	["lens", "glass"], ["eye", "glass"], ["visor", "glass"],
 	["glow", "spirit_glow"], ["light", "spirit_glow"], ["core", "spirit_glow"],
 	["led", "spirit_glow"], ["sign", "spirit_glow"], ["qi", "spirit_glow"],
 	["spirit", "spirit_glow"], ["rune", "spirit_glow"], ["talisman", "spirit_glow"],
@@ -134,12 +137,12 @@ const _RULES := [
 	["bamboo", "bamboo"], ["stalk", "bamboo"], ["cane", "bamboo"], ["reed", "bamboo"], ["tube", "bamboo"],
 	["jade", "jade"], ["gem", "jade"], ["jewel", "jade"], ["pendant", "jade"], ["ring", "jade"],
 	["bronze", "bronze"], ["copper", "bronze"], ["brass", "bronze"], ["bell", "bronze"],
-	["ornament", "bronze"], ["medallion", "bronze"], ["buckle", "bronze"],
+	["ornament", "bronze"], ["medallion", "bronze"], ["buckle", "bronze"], ["canteen", "bronze"],
 	["plate", "iron"], ["armor", "iron"], ["armour", "iron"], ["knee", "iron"],
 	["shoulder", "iron"], ["shield", "iron"], ["helmet", "iron"], ["gauntlet", "iron"],
 	["rim", "metal"], ["vent", "metal"], ["bolt", "metal"], ["pipe", "metal"], ["gun", "metal"],
 	["blade", "metal"], ["metal", "metal"], ["grille", "metal"], ["rivet", "metal"],
-	["chain", "metal"], ["canteen", "metal"],
+	["chain", "metal"], ["goggle", "metal"],
 	["wood", "wood"], ["plank", "wood"], ["timber", "wood"], ["lacquer", "wood"], ["beam", "wood"],
 	["door", "wood"], ["staff", "wood"], ["bow", "wood"], ["handle", "wood"], ["frame", "wood"],
 	["stone", "stone"], ["rock", "stone"], ["marble", "stone"], ["brick", "stone"], ["wall", "stone"],
@@ -147,11 +150,14 @@ const _RULES := [
 	["silk", "silk"], ["robe", "silk"], ["sash", "silk"], ["ribbon", "silk"], ["tassel", "silk"],
 	["cloth", "cloth"], ["coat", "cloth"], ["scarf", "cloth"], ["wrap", "cloth"], ["pants", "cloth"],
 	["shirt", "cloth"], ["cape", "cloth"], ["trousers", "cloth"], ["canvas", "cloth"], ["tarp", "cloth"],
-	["bedroll", "cloth"], ["rope", "cloth"], ["thread", "cloth"],
+	["bedroll", "cloth"], ["rope", "cloth"], ["thread", "cloth"], ["lace", "cloth"],
 	["strap", "leather"], ["belt", "leather"], ["boot", "leather"], ["glove", "leather"],
 	["pack", "leather"], ["bag", "leather"], ["pouch", "leather"], ["sheath", "leather"], ["saddle", "leather"],
+	["leather", "leather"], ["sole", "leather"], ["welt", "leather"], ["respirator", "leather"],
 	["hide", "hide"], ["skin", "hide"], ["flesh", "hide"], ["scale", "hide"], ["fur", "hide"], ["beast", "hide"],
-	["teeth", "bone"], ["claw", "bone"], ["bone", "bone"], ["horn", "bone"],
+	["hair", "hide"], ["sinew", "hide"],
+	["teeth", "bone"], ["claw", "bone"], ["bone", "bone"], ["horn", "bone"], ["rib", "bone"],
+	["accent", "hide"],
 ]
 
 static var _cache: Dictionary = {}
@@ -315,6 +321,10 @@ static func kind_for(material_name: String) -> String:
 				return "iron" if _hash(name) % 2 == 0 else "bronze"
 			return rule[1]
 	return "cloth"
+
+## True when no name rule matches, i.e. kind_for() falls through to its default kind ("cloth").
+static func is_unmatched(material_name: String) -> bool:
+	return not _has_keyword(material_name.to_lower())
 
 ## Table of kind -> {texture, tile, roughness, metallic, fallback} for docs/tests.
 static func kind_table() -> Dictionary:
