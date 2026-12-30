@@ -9,9 +9,11 @@ extends Node3D
 ## Frozen-team interface: static build(world) -> Node3D (child "AmbientLife").
 
 const SEED := 9100
-const CLOUD_Y := 5.5
+const CLOUD_Y := -6.0
 const CLOUD_INNER := 108.0
 const CLOUD_OUTER := 720.0
+const CLOUD_SHELLS := 6
+const CLOUD_SEGS := 72
 const LEAF_GROVE_MAX := 8
 const NIGHT_REFRESH_SEC := 0.25
 
@@ -545,22 +547,27 @@ func _build_cloud_sea() -> void:
 	add_child(mi)
 
 static func _cloud_ring_mesh(inner: float, outer: float, y: float) -> ArrayMesh:
+	# Several concentric vertical mist shells of varying height, so the bank reads as a thick,
+	# irregular volume rather than a flat line seen edge-on from eye height. UV.y = 0 at the
+	# foot and 1 at the shell top (heights vary per shell and azimuth) for the vertical fades.
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var rows := 10
-	var segs := 72
-	for j in rows:
-		var f0 := float(j) / float(rows)
-		var f1 := float(j + 1) / float(rows)
-		var r0 := lerpf(inner, outer, f0 * f0 * 0.35 + f0 * 0.65)
-		var r1 := lerpf(inner, outer, f1 * f1 * 0.35 + f1 * 0.65)
-		for i in segs:
-			var a0 := TAU * float(i) / float(segs)
-			var a1 := TAU * float(i + 1) / float(segs)
-			var p00 := Vector3(cos(a0) * r0, y, sin(a0) * r0)
-			var p01 := Vector3(cos(a1) * r0, y, sin(a1) * r0)
-			var p10 := Vector3(cos(a0) * r1, y, sin(a0) * r1)
-			var p11 := Vector3(cos(a1) * r1, y, sin(a1) * r1)
-			var n := Vector3.UP
-			_quad_uv(st, p00, Vector2(0, 0), p01, Vector2(1, 0), p11, Vector2(1, 1), p10, Vector2(0, 1), n)
+	for s in CLOUD_SHELLS:
+		var t := float(s) / float(CLOUD_SHELLS - 1)
+		var r := lerpf(inner, outer, pow(t, 1.25))
+		for i in CLOUD_SEGS:
+			var a0 := TAU * float(i) / float(CLOUD_SEGS)
+			var a1 := TAU * float(i + 1) / float(CLOUD_SEGS)
+			var top0 := _cloud_top(a0, t)
+			var top1 := _cloud_top(a1, t)
+			var p00 := Vector3(cos(a0) * r, y, sin(a0) * r)
+			var p01 := Vector3(cos(a1) * r, y, sin(a1) * r)
+			var p10 := Vector3(cos(a0) * r, top0, sin(a0) * r)
+			var p11 := Vector3(cos(a1) * r, top1, sin(a1) * r)
+			var am := (a0 + a1) * 0.5
+			var n := Vector3(-cos(am), 0.0, -sin(am))
+			_quad_uv(st, p00, Vector2(0.0, 0.0), p01, Vector2(1.0, 0.0), p11, Vector2(1.0, 1.0), p10, Vector2(0.0, 1.0), n)
 	return st.commit()
+
+static func _cloud_top(a: float, t: float) -> float:
+	return 13.0 + 5.0 * (1.0 - t) + 3.5 * sin(a * 3.0 + t * 5.0) + 2.0 * sin(a * 5.0 - t * 9.0 + 1.3) + 1.2 * sin(a * 9.0 + t * 17.0)

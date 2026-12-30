@@ -25,6 +25,7 @@ var spring_water_mat: ShaderMaterial = null
 var spring_light: OmniLight3D = null
 var spring_mote_mat: StandardMaterial3D = null
 var _floaters: Array = []  # [node, base_y, phase, amp, speed]
+var _peak_mats: Array = []
 var _clock := 0.0
 var _night := -1.0
 
@@ -69,6 +70,9 @@ func _process(delta: float) -> void:
 			spring_light.light_energy = lerpf(0.25, 2.6, night)
 		if spring_mote_mat:
 			spring_mote_mat.albedo_color = Color(lerpf(0.55, 0.9, night), 1.0, lerpf(0.8, 0.95, night), 0.9)
+		for pm in _peak_mats:
+			if pm is ShaderMaterial:
+				(pm as ShaderMaterial).set_shader_parameter("night", night)
 
 # ------------------------------------------------------------------ helpers
 
@@ -1177,7 +1181,7 @@ static func _add_karst(st: SurfaceTool, noise: FastNoiseLite, cx: float, cz: flo
 			var yy := y + 0.7 * noise.get_noise_2d(cos(a) * 2.4 + phase, y * 0.16) * (0.15 + t * 0.85)
 			var lead := t * t
 			var p := Vector3(cx + cos(a) * r + lean_x * lead, yy, cz + sin(a) * r + lean_z * lead)
-			var veg := clampf(smoothstep(0.88, 0.99, t) * 0.90 + 0.28 * shelf * smoothstep(0.35, 0.65, t), 0.0, 0.90)
+			var veg := clampf(smoothstep(0.86, 0.99, t) * 0.90 + 0.46 * shelf * smoothstep(0.30, 0.65, t), 0.0, 0.90)
 			row.append([p, veg])
 		grid.append(row)
 	# normals from the grid, oriented outward (and upward on ledges)
@@ -1264,15 +1268,15 @@ static func _add_karst(st: SurfaceTool, noise: FastNoiseLite, cx: float, cz: flo
 	var n_trees := 1
 	match kind:
 		0, 1:
-			n_trees = 1 + int(absf(phase * 3.1)) % 2
+			n_trees = 2 + int(absf(phase * 3.1)) % 2
 		2:
-			n_trees = 2
+			n_trees = 3
 		3:
-			n_trees = 1 if absf(sin(phase * 2.1)) > 0.55 else 0
+			n_trees = 2 if absf(sin(phase * 2.1)) > 0.45 else 1
 		4:
-			n_trees = 1 if absf(sin(phase * 1.7)) > 0.65 else 0
+			n_trees = 2 if absf(sin(phase * 1.7)) > 0.55 else 1
 		5:
-			n_trees = 2
+			n_trees = 3
 	for k in n_trees:
 		var rim_idx := int(floor(fposmod(phase * 2.3 + float(k) * 2.1, TAU) / TAU * float(cols))) % cols
 		var tp: Vector3 = top_row[rim_idx][0]
@@ -1475,11 +1479,17 @@ static func _peak_material(haze := 0.0) -> ShaderMaterial:
 	m.shader = load("res://shaders/karst_stone.gdshader")
 	m.set_shader_parameter("stone_tex", _peak_stone_texture())
 	m.set_shader_parameter("moss_tex", _moss_texture())
-	m.set_shader_parameter("stone_scale", 0.045)
+	m.set_shader_parameter("stone_scale", 0.04)
 	m.set_shader_parameter("moss_scale", 0.12)
+	m.set_shader_parameter("stone_tint", Color(0.58, 0.52, 0.42))
+	m.set_shader_parameter("grey_tint", Color(0.48, 0.47, 0.44))
+	m.set_shader_parameter("dark_tint", Color(0.27, 0.26, 0.24))
+	m.set_shader_parameter("moss_tint", Color(0.13, 0.23, 0.10))
+	m.set_shader_parameter("grass_tint", Color(0.20, 0.31, 0.13))
 	m.set_shader_parameter("veg_coverage", 0.36)
 	m.set_shader_parameter("haze", haze)
-	m.set_shader_parameter("haze_color", Vector3(0.56, 0.66, 0.80))
+	m.set_shader_parameter("haze_color", Vector3(0.24, 0.29, 0.36))
+	m.set_shader_parameter("night", 0.0)
 	return m
 
 func _build_peaks() -> void:
@@ -1491,10 +1501,10 @@ func _build_peaks() -> void:
 	# Wider height and width ranges than before; smin/smax are the tower radius / height ratio
 	# (slender spires up to broad massifs). haze grows with distance for aerial perspective.
 	var rings := [
-		{"name": "KarstNear", "count": 11, "rmin": 122.0, "rmax": 164.0, "hmin": 20.0, "hmax": 58.0, "smin": 0.16, "smax": 0.46, "sides": 20, "segs": 10, "sats": [1, 2], "sky_gap": true, "haze": 0.08},
-		{"name": "KarstMid", "count": 10, "rmin": 186.0, "rmax": 290.0, "hmin": 42.0, "hmax": 108.0, "smin": 0.14, "smax": 0.44, "sides": 18, "segs": 9, "sats": [1, 2], "sky_gap": true, "haze": 0.24},
-		{"name": "KarstFar", "count": 10, "rmin": 330.0, "rmax": 480.0, "hmin": 70.0, "hmax": 180.0, "smin": 0.13, "smax": 0.40, "sides": 16, "segs": 8, "sats": [0, 2], "sky_gap": false, "haze": 0.42},
-		{"name": "KarstHorizon", "count": 9, "rmin": 540.0, "rmax": 730.0, "hmin": 100.0, "hmax": 250.0, "smin": 0.12, "smax": 0.36, "sides": 14, "segs": 7, "sats": [0, 1], "sky_gap": false, "haze": 0.60},
+		{"name": "KarstNear", "count": 11, "rmin": 122.0, "rmax": 164.0, "hmin": 20.0, "hmax": 58.0, "smin": 0.16, "smax": 0.46, "sides": 20, "segs": 10, "sats": [1, 2], "sky_gap": true, "haze": 0.04},
+		{"name": "KarstMid", "count": 10, "rmin": 186.0, "rmax": 290.0, "hmin": 42.0, "hmax": 108.0, "smin": 0.14, "smax": 0.44, "sides": 18, "segs": 9, "sats": [1, 2], "sky_gap": true, "haze": 0.14},
+		{"name": "KarstFar", "count": 10, "rmin": 330.0, "rmax": 480.0, "hmin": 70.0, "hmax": 180.0, "smin": 0.13, "smax": 0.40, "sides": 16, "segs": 8, "sats": [0, 2], "sky_gap": false, "haze": 0.27},
+		{"name": "KarstHorizon", "count": 9, "rmin": 540.0, "rmax": 730.0, "hmin": 100.0, "hmax": 250.0, "smin": 0.12, "smax": 0.36, "sides": 14, "segs": 7, "sats": [0, 1], "sky_gap": false, "haze": 0.40},
 	]
 	# azimuth of the start view's forward direction (camera yaw 0 looks down -Z)
 	var forward := -PI * 0.5
@@ -1502,6 +1512,7 @@ func _build_peaks() -> void:
 	for ri in rings.size():
 		var spec: Dictionary = rings[ri]
 		var ring_mat := _peak_material(float(spec["haze"]))
+		_peak_mats.append(ring_mat)
 		var noise := FastNoiseLite.new()
 		noise.seed = SEED + 70 + ri
 		noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
@@ -1579,7 +1590,7 @@ func _build_peaks() -> void:
 			var sc: float = sp[1]
 			var rngc := RandomNumberGenerator.new()
 			rngc.seed = int(absf(base.x * 13.7 + base.z * 7.3 + base.y * 3.1)) + 17
-			var clump := 1 + rngc.randi() % 2
+			var clump := 2 + rngc.randi() % 2
 			for k in clump:
 				var off := Vector3.ZERO
 				if k > 0:
@@ -1617,7 +1628,8 @@ func _build_peaks() -> void:
 
 	# floating mountains: low enough to peek into the top of the opening view down -Z,
 	# rocky plateau with green patches, tiny trees and a ragged rock root bobbing slowly
-	var float_mat := _peak_material(0.10)
+	var float_mat := _peak_material(0.06)
+	_peak_mats.append(float_mat)
 	var float_holder := Node3D.new()
 	float_holder.name = "FloatingPeaks"
 	add_child(float_holder)
