@@ -20,6 +20,28 @@ float vnoise(vec2 p) {
 	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
 }
+// Smooth multi-octave value noise: continuous cloud bands, no hard cells.
+float fbm(vec2 p) {
+	float v = 0.0;
+	float a = 0.5;
+	for (int i = 0; i < 4; i++) {
+		v += a * vnoise(p);
+		p = p * 2.03 + vec2(17.0, 9.0);
+		a *= 0.5;
+	}
+	return v;
+}
+// Wide linear-filtered fog sample: a soft cross blur hides the 64x64 cell grid.
+float fog_at(vec2 u) {
+	vec2 d = vec2(1.0 / 64.0);
+	vec2 c = clamp(u, 0.0, 1.0);
+	float s = texture(fog, c).r * 0.4;
+	s += texture(fog, clamp(c + vec2(d.x, 0.0), 0.0, 1.0)).r * 0.15;
+	s += texture(fog, clamp(c - vec2(d.x, 0.0), 0.0, 1.0)).r * 0.15;
+	s += texture(fog, clamp(c + vec2(0.0, d.y), 0.0, 1.0)).r * 0.15;
+	s += texture(fog, clamp(c - vec2(0.0, d.y), 0.0, 1.0)).r * 0.15;
+	return s;
+}
 
 vec3 roller_paint(vec2 px) {
 	float rn = (px.x < ROLLER_W ? px.x : size.x - px.x) / ROLLER_W;
@@ -78,18 +100,18 @@ void fragment() {
 	ripple = smoothstep(0.80, 0.96, ripple);
 	col = mix(col, vec3(0.28, 0.42, 0.43), water * ripple * 0.42);
 
-	// mountains: layered ink washes and soft brushy contour strokes
+	// mountains: soft ink washes and a few quiet contour strokes
 	float mount = smoothstep(-0.35, 1.05, h) * inside;
 	float wash = clamp((1.0 - shade) * 1.05 + (1.0 - tone) * 0.55, 0.0, 1.0);
-	col = mix(col, col * vec3(0.70, 0.67, 0.62), wash * (0.30 + 0.48 * mount) * inside);
-	float hb = (h + (vnoise(w * 2.4) - 0.5) * 0.10) / 0.24;
+	col = mix(col, col * vec3(0.74, 0.71, 0.66), wash * (0.22 + 0.34 * mount) * inside);
+	float hb = (h + (vnoise(w * 1.5) - 0.5) * 0.05) / 0.78;
 	float cl = abs(fract(hb + 0.5) - 0.5) / max(fwidth(hb), 1e-4);
-	float contour = 1.0 - smoothstep(0.0, 1.15, cl);
-	float brush = 0.55 + 0.45 * vnoise(w * 1.7 + vec2(5.0, 1.0));
-	col = mix(col, ink, contour * brush * (0.28 + 0.48 * smoothstep(-0.1, 0.9, h)) * inside * (1.0 - water * 0.85));
+	float contour = 1.0 - smoothstep(0.0, 1.5, cl);
+	float brush = 0.65 + 0.35 * vnoise(w * 1.2 + vec2(5.0, 1.0));
+	col = mix(col, ink, contour * brush * (0.14 + 0.17 * smoothstep(0.0, 1.0, h)) * inside * (1.0 - water * 0.9));
 	// dark ridge crests where the land is highest
-	float crest = smoothstep(0.75, 1.45, h) * inside;
-	col = mix(col, ink, crest * 0.28);
+	float crest = smoothstep(0.85, 1.55, h) * inside;
+	col = mix(col, ink, crest * 0.18);
 
 	// the old rail, restyled as a stone pilgrim road
 	float d = w.y - track_z(w.x);
@@ -110,17 +132,18 @@ void fragment() {
 	float frame = (1.0 - smoothstep(0.55, 1.7, min(e.x, e.y))) * step(abs(w.x), 64.6) * step(abs(w.y), 64.6);
 	col = mix(col, ink, frame * 0.52 * (0.8 + 0.2 * vnoise(w * 0.8)));
 
-	// mist over unexplored ground: pale drifting cloud, no dark smudge
-	float n = vnoise(w * 0.35) * 0.62 + vnoise(w * 1.3) * 0.38;
-	float seen = texture(fog, clamp(uv + (n - 0.5) * 0.02, 0.0, 1.0)).r;
-	float fogged = 1.0 - smoothstep(0.28, 0.62, seen);
-	float clouds = clamp(0.5 * vnoise(w * 0.22 + vec2(13.0, 7.0)) + 0.3 * vnoise(w * 0.55 + vec2(3.0, 2.0)) + 0.2, 0.0, 1.0);
-	vec3 mist = mix(vec3(0.80, 0.84, 0.82), vec3(0.96, 0.95, 0.90), clouds);
-	col = mix(col, mist, fogged * 0.93 * inside);
-	float wisp = smoothstep(0.18, 0.42, seen) * (1.0 - smoothstep(0.42, 0.72, seen));
-	col = mix(col, vec3(0.97, 0.96, 0.92), wisp * 0.42 * inside);
-	float swirl = smoothstep(0.56, 0.78, vnoise(w * 0.8 + vec2(5.0, 9.0))) * fogged;
-	col = mix(col, vec3(0.58, 0.66, 0.67), swirl * 0.20 * inside);
+	// mist over unexplored ground: soft, continuous cloud bands (no blocky cells)
+	float drift_n = fbm(vec2(w.x * 0.11, w.y * 0.4) + vec2(4.0, 1.0));
+	float fine_n = fbm(vec2(w.x * 0.22, w.y * 0.82) + vec2(21.0, 9.0));
+	float seen = fog_at(uv + (drift_n - 0.5) * 0.006);
+	float fogged = 1.0 - smoothstep(0.18, 0.82, seen);
+	float bands = fbm(vec2(w.x * 0.08, w.y * 0.34) + vec2(3.0, 7.0));
+	float drift = fbm(vec2(w.x * 0.045, w.y * 0.16) + vec2(19.0, 2.0));
+	float cloud = smoothstep(0.16, 0.84, bands * 0.65 + drift * 0.35 + (fine_n - 0.5) * 0.08);
+	vec3 mist = mix(vec3(0.77, 0.82, 0.81), vec3(0.97, 0.96, 0.91), cloud);
+	col = mix(col, mist, fogged * 0.95 * inside);
+	float wisp = smoothstep(0.10, 0.40, seen) * (1.0 - smoothstep(0.40, 0.85, seen));
+	col = mix(col, vec3(0.98, 0.97, 0.93), wisp * 0.22 * inside);
 
 	// scroll structure: silk mounting and wooden rollers over the edges
 	float left_paper = ROLLER_W + SIDE_SILK;
