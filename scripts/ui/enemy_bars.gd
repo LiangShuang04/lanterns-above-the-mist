@@ -26,6 +26,18 @@ var _rescan_t := 0.0
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
+func _ready() -> void:
+	var opts := GameOptions.instance()
+	if opts != null and not opts.options_changed.is_connected(_on_options_changed):
+		opts.options_changed.connect(_on_options_changed)
+
+## Accessibility options changed: re-size every bark and re-colour elite bars.
+func _on_options_changed() -> void:
+	for w in widgets:
+		w.apply_options()
+	for w in _pool:
+		w.apply_options()
+
 func _process(delta: float) -> void:
 	_rescan_t -= delta
 	if _rescan_t <= 0.0:
@@ -74,6 +86,7 @@ static func is_elite(e: Node) -> bool:
 func _new_tag() -> Tag:
 	var w := Tag.new()
 	add_child(w)
+	w.apply_options()
 	return w
 
 func _release(i: int) -> void:
@@ -99,20 +112,37 @@ class Tag extends Control:
 		bar.position = Vector2(-35, 0)
 		bar.size = Vector2(70, 7)
 		bar.add_theme_stylebox_override("background", UiTheme.box(Color(UiTheme.INK, 0.72), Color(UiTheme.BORDER, 0.5), 1, 0.0, 1))
-		bark = UiTheme.label(self, 14)
+		bark = UiTheme.label(self, GameOptions.bark_text_size())
 		bark.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		bark.add_theme_color_override("font_color", Color(0.95, 0.91, 0.80))
 		bark.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.95))
 		bark.add_theme_constant_override("shadow_outline_size", 4)
-		bark.position = Vector2(-160, -26)
-		bark.size = Vector2(320, 22)
 		bark.visible = false
 		visible = false
 		_bark_cb = _on_bark
+		apply_bark_size()
+
+	## Bark text follows the accessibility text size (GameOptions.bark_text_size()).
+	func apply_bark_size() -> void:
+		var fs := GameOptions.bark_text_size()
+		bark.add_theme_font_size_override("font_size", fs)
+		bark.position = Vector2(-200, -4.0 - fs * 1.6)
+		bark.size = Vector2(400, fs * 1.6)
+
+	## Options changed while the widget lives: size and (elite) bar colour.
+	func apply_options() -> void:
+		apply_bark_size()
+		if is_instance_valid(enemy):
+			style_bar()
+
+	func style_bar() -> void:
+		var base := UiTheme.WARM if EnemyBars.is_elite(enemy) else UiTheme.HEALTH
+		bar.add_theme_stylebox_override("fill", UiTheme.box(GameOptions.marker_color(base), Color(0, 0, 0, 0), 0, 0.0, 1))
 
 	func attach(e: Node3D) -> void:
 		enemy = e
-		bar.add_theme_stylebox_override("fill", UiTheme.box(UiTheme.WARM if EnemyBars.is_elite(e) else UiTheme.HEALTH, Color(0, 0, 0, 0), 0, 0.0, 1))
+		style_bar()
+		apply_bark_size()
 		_ratio = -1.0
 		bark_t = 0.0
 		bark.visible = false

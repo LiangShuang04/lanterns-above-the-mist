@@ -2,6 +2,8 @@
 # Installs the pinned Godot addons into <project>/addons. Binaries are not committed (≈450 MB);
 # rerun this after cloning. Needs: gh (logged in, for the voxel CI artifact), unzip.
 set -euo pipefail
+with_templates=0
+if [ "${1:-}" = "--with-templates" ]; then with_templates=1; shift; fi
 PROJECT="${1:-$(cd "$(dirname "$0")/.." && pwd)}"
 TERRAIN3D_TAG="v1.1.0-stable"          # TokisanGames/Terrain3D, supports Godot 4.5-4.8
 EFFEKSEER_TAG="1.80.5.1"               # effekseer/EffekseerForGodot4
@@ -55,3 +57,33 @@ if command -v godot >/dev/null && [ -f "$PROJECT/project.godot" ]; then
 fi
 
 echo "Done. Addons in $PROJECT/addons"
+
+# Optional (--with-templates): install the Godot 4.8 macOS export template from the official
+# release tpz after verifying the release's SHA512-SUMS.txt; only templates/macos.zip is kept.
+if [ "$with_templates" = "1" ]; then
+  TEMPLATE_TAG="4.8-stable"
+  TEMPLATE_VERSION="4.8.stable"
+  TEMPLATE_TPZ="Godot_v${TEMPLATE_TAG}_export_templates.tpz"
+  RELEASE_URL="https://github.com/godotengine/godot/releases/download/4.8-stable"
+  case "$(uname -s)" in
+    Darwin) template_root="$HOME/Library/Application Support/Godot/export_templates" ;;
+    *) template_root="${XDG_DATA_HOME:-$HOME/.local/share}/godot/export_templates" ;;
+  esac
+  if [ -f "$template_root/$TEMPLATE_VERSION/macos.zip" ]; then
+    echo "macOS export template already installed in $template_root/$TEMPLATE_VERSION"
+  else
+    echo "Godot $TEMPLATE_TAG macOS export template"
+    mkdir -p "$tmp/templates"
+    curl -fL --retry 3 -o "$tmp/templates/$TEMPLATE_TPZ" "$RELEASE_URL/$TEMPLATE_TPZ"
+    curl -fL --retry 3 -o "$tmp/templates/SHA512-SUMS.txt" "$RELEASE_URL/SHA512-SUMS.txt"
+    expected="$(grep -E "[[:space:]]\*?${TEMPLATE_TPZ}\$" "$tmp/templates/SHA512-SUMS.txt" | awk '{print $1}' | head -n 1)"
+    if [ -z "$expected" ]; then
+      echo "  $TEMPLATE_TPZ not found in SHA512-SUMS.txt" >&2; exit 1
+    fi
+    echo "$expected  $tmp/templates/$TEMPLATE_TPZ" | shasum -a 512 -c -
+    mkdir -p "$template_root/$TEMPLATE_VERSION"
+    unzip -qo -j "$tmp/templates/$TEMPLATE_TPZ" "templates/macos.zip" -d "$template_root/$TEMPLATE_VERSION"
+    printf '%s' "$TEMPLATE_VERSION" > "$template_root/$TEMPLATE_VERSION/version.txt"
+    echo "  installed $(du -sh "$template_root/$TEMPLATE_VERSION/macos.zip" | cut -f1) macOS template in $template_root/$TEMPLATE_VERSION"
+  fi
+fi
