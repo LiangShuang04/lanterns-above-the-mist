@@ -1,0 +1,272 @@
+class_name TraceScreen
+extends UiScreen
+## The Lattice screen (K, the "perks" action): Signal progress, three Circuits (Arc,
+## Scrounge, Marrow) of four Traces each, bought with trace points and reset with Reroute.
+## Real-time like the Journal: the world keeps running, the mouse is freed while open and
+## restored after, Esc or the key closes it, and it does not open over another ui_screen.
+
+## Re-skin point: player-facing strings of the Trace screen live here; circuit/trace names,
+## colours and blurbs come from data/progression.json via the Progression autoload.
+const CYAN := Color("#7fd4ff")          # Signal bar colour (Arc cyan)
+const CARD := Vector2(240, 78)
+const TITLE := "Lattice"                # screen title
+const TIER_LABEL := "Tier %d · %d trace point%s"   # right of the title
+const SIGNAL_TEXT := "%d / %d Signal"   # under the title
+const BTN_REROUTE := "Reroute"
+const BTN_CLOSE := "Close"
+const PIP_FILLED := "●"
+const PIP_EMPTY := "○"
+const REROUTE_TOAST := "Traces rerouted"
+const REASON_NO_POINTS := "No trace points"
+const REASON_MAXED := "Maxed"
+const REASON_TIER := "Tier %d"
+const REASON_NEEDS := "Needs %s"
+
+var prog: Node
+var tier_label: Label
+var signal_bar: ProgressBar
+var signal_text: Label
+var columns: HBoxContainer
+var reroute_button: Button
+var cards: Array[Button] = []
+var reason_labels: Dictionary = {}
+var _mouse_before := Input.MOUSE_MODE_VISIBLE
+var _pulse: Tween
+var _pulse_styles: Array[StyleBoxFlat] = []
+var _flash_id := ""
+
+func _ready() -> void:
+	layer = 7
+	add_to_group("ui_screen")
+	prog = get_node_or_null("/root/Progression")
+	_build_base(Color(0, 0, 0, 0.35))
+	var p := PanelContainer.new()
+	p.set_anchors_preset(Control.PRESET_CENTER)
+	p.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	p.grow_vertical = Control.GROW_DIRECTION_BOTH
+	p.custom_minimum_size = Vector2(860, 520)
+	root.add_child(p)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 8)
+	p.add_child(col)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 12)
+	col.add_child(head)
+	var t := UiTheme.label(head, 22, UiTheme.WARM)
+	t.text = TITLE
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tier_label = UiTheme.label(head, 14)
+	reroute_button = UiTheme.button(head, BTN_REROUTE, _on_reroute, Vector2(96, 28))
+	UiTheme.button(head, BTN_CLOSE, toggle, Vector2(80, 28))
+	var srow := HBoxContainer.new()
+	srow.add_theme_constant_override("separation", 10)
+	col.add_child(srow)
+	signal_bar = UiTheme.bar(srow, CYAN, Vector2(320, 8))
+	signal_text = UiTheme.label(srow, 13, UiTheme.DIM)
+	columns = HBoxContainer.new()
+	columns.add_theme_constant_override("separation", 20)
+	columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	col.add_child(columns)
+	visible = false
+	if prog and prog.has_signal("traces_changed"):
+		prog.traces_changed.connect(_on_traces_changed)
+	refresh()
+
+func _unhandled_input(event: InputEvent) -> void:
+	if prog == null:
+		return
+	var k := InputMap.has_action("perks") and event.is_action_pressed("perks")
+	if not k and event is InputEventKey and event.pressed:
+		k = event.physical_keycode == KEY_K or event.keycode == KEY_K
+	if k:
+		if visible or not UiScreen.any_open(get_tree(), self):
+			toggle()
+		get_viewport().set_input_as_handled()
+	elif visible and event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+		toggle()
+		get_viewport().set_input_as_handled()
+
+func toggle() -> void:
+	visible = not visible
+	if visible:
+		_mouse_before = Input.mouse_mode
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		refresh()
+		Game.sfx("ui_open")
+	else:
+		Input.mouse_mode = _mouse_before
+		_stop_pulse()
+		Game.sfx("ui_close")
+
+func _on_traces_changed() -> void:
+	if visible:
+		refresh()
+
+func refresh() -> void:
+	if prog == null:
+		return
+	_stop_pulse()
+	cards.clear()
+	reason_labels.clear()
+	for c in columns.get_children():
+		columns.remove_child(c)
+		c.queue_free()
+	var pts := int(prog.points)
+	tier_label.text = TIER_LABEL % [int(prog.tier), pts, "s" if pts != 1 else ""]
+	signal_bar.value = clampf(float(prog.tier_progress()) * 100.0, 0.0, 100.0)
+	signal_text.text = SIGNAL_TEXT % [int(prog.xp), int(prog.xp_for_tier(int(prog.tier) + 1))]
+	for circuit in _circuits():
+		_build_column(circuit)
+	if _flash_id != "":
+		var bought := find_child("Trace_%s" % _flash_id, true, false) as Button
+		_flash_id = ""
+		if bought:
+			var tw := bought.create_tween()
+			tw.tween_property(bought, "modulate", Color(1.7, 1.65, 1.55, 1.0), 0.10)
+			tw.tween_property(bought, "modulate", Color.WHITE, 0.25)
+	if visible and not _pulse_styles.is_empty():
+		_pulse = create_tween().set_loops()
+		_pulse.tween_method(_set_pulse, 0.0, 1.0, 1.1)
+		_pulse.tween_method(_set_pulse, 1.0, 0.0, 1.1)
+
+func _build_column(circuit: Dictionary) -> void:
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 0)
+	columns.add_child(column)
+	var color := _circuit_color(circuit)
+	var name_l := UiTheme.label(column, 18, color)
+	name_l.text = str(circuit.get("name", circuit.get("id", "?")))
+	var blurb := UiTheme.label(column, 13, UiTheme.DIM)
+	blurb.text = str(circuit.get("blurb", ""))
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(0, 6)
+	column.add_child(gap)
+	var traces: Array = circuit.get("traces", [])
+	for i in traces.size():
+		if i > 0:
+			var upper: Dictionary = traces[i - 1]
+			var link := ColorRect.new()
+			link.color = color if int(prog.rank(str(upper.get("id", "")))) > 0 else UiTheme.DIM
+			link.custom_minimum_size = Vector2(2, 10)
+			link.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			column.add_child(link)
+		var card := _make_card(traces[i], color)
+		card.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		column.add_child(card)
+
+func _make_card(trace: Dictionary, color: Color) -> Button:
+	var id := str(trace.get("id", ""))
+	var r := clampi(int(prog.rank(id)), 0, int(trace.get("ranks", 1)))
+	var max_r := int(trace.get("ranks", 1))
+	var reason := str(prog.can_buy(id))
+	var locked := reason != "" and reason != "max_rank"
+	var b := Button.new()
+	b.name = "Trace_%s" % id
+	b.custom_minimum_size = CARD
+	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_font_size_override("font_size", 12)
+	var style := _card_style(reason, r, max_r, color)
+	b.add_theme_stylebox_override("normal", style)
+	var hover: StyleBoxFlat = style.duplicate()
+	hover.bg_color = Color(hover.bg_color, minf(1.0, hover.bg_color.a + 0.06))
+	b.add_theme_stylebox_override("hover", hover)
+	var pressed: StyleBoxFlat = style.duplicate()
+	pressed.bg_color = Color(0.05, 0.05, 0.04, 0.95)
+	b.add_theme_stylebox_override("pressed", pressed)
+	b.add_theme_stylebox_override("disabled", style)
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	if locked:
+		b.modulate.a = 0.5
+	if reason == "":
+		_pulse_styles.append(style)
+	var v := VBoxContainer.new()
+	v.set_anchors_preset(Control.PRESET_FULL_RECT)
+	v.offset_left = 10
+	v.offset_top = 5
+	v.offset_right = -10
+	v.offset_bottom = -5
+	v.add_theme_constant_override("separation", 2)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(v)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(row)
+	var nm := UiTheme.label(row, 15)
+	nm.text = str(trace.get("name", id))
+	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if locked:
+		nm.add_theme_color_override("font_color", UiTheme.DIM)
+	elif r >= max_r:
+		nm.add_theme_color_override("font_color", color)
+	var pips := UiTheme.label(row, 13, color)
+	pips.text = PIP_FILLED.repeat(r) + PIP_EMPTY.repeat(max_r - r)
+	var reason_l := UiTheme.label(v, 11, UiTheme.DIM)
+	reason_l.text = _reason_text(reason, trace)
+	reason_l.visible = reason != ""
+	reason_labels[id] = reason_l
+	var tx := UiTheme.label(v, 12, UiTheme.DIM if locked else UiTheme.TEXT)
+	tx.text = str(trace.get("text", ""))
+	tx.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	b.pressed.connect(_on_card_pressed.bind(id, reason))
+	cards.append(b)
+	return b
+
+func _card_style(reason: String, r: int, max_r: int, color: Color) -> StyleBoxFlat:
+	if r >= max_r:
+		return UiTheme.box(Color(0.12, 0.11, 0.09, 0.92), color, 2, 10.0)
+	if r > 0:
+		return UiTheme.box(Color(0.10, 0.09, 0.08, 0.90), color, 1, 10.0)
+	if reason == "":
+		return UiTheme.box(Color(0.11, 0.10, 0.08, 0.92), UiTheme.WARM, 1, 10.0)
+	return UiTheme.box(Color(0.09, 0.08, 0.07, 0.85), Color(UiTheme.BORDER, 0.5), 1, 10.0)
+
+func _on_card_pressed(id: String, reason: String) -> void:
+	if reason != "":
+		Game.sfx("ui_error")
+		return
+	_flash_id = id
+	if prog.buy(id):
+		Game.sfx("equip")
+	else:
+		_flash_id = ""
+
+func _on_reroute() -> void:
+	prog.reroute()
+	var hud := get_tree().get_first_node_in_group("hud")
+	if hud and hud.has_method("toast"):
+		hud.toast(REROUTE_TOAST)
+	refresh()
+
+func _reason_text(reason: String, trace: Dictionary) -> String:
+	if reason == "no_points":
+		return REASON_NO_POINTS
+	if reason == "max_rank":
+		return REASON_MAXED
+	if reason.begins_with("locked_tier"):
+		return REASON_TIER % int(trace.get("min_tier", 1))
+	if reason.begins_with("needs:"):
+		var need := reason.get_slice(":", 1)
+		return REASON_NEEDS % str(prog.trace(need).get("name", need))
+	return reason
+
+func _circuits() -> Array:
+	var d: Dictionary = prog.data if prog.data is Dictionary else {}
+	var cs = d.get("circuits", [])
+	return cs if cs is Array else []
+
+func _circuit_color(c: Dictionary) -> Color:
+	var s := str(c.get("color", ""))
+	if s.length() == 7 and s.begins_with("#"):
+		return Color(s)
+	return CYAN
+
+func _set_pulse(v: float) -> void:
+	for s in _pulse_styles:
+		s.border_color = UiTheme.WARM.lerp(Color(1.0, 0.88, 0.60), v)
+
+func _stop_pulse() -> void:
+	if _pulse and _pulse.is_valid():
+		_pulse.kill()
+	_pulse = null
+	_pulse_styles.clear()
