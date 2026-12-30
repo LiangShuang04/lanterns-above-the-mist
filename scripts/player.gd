@@ -1,94 +1,519 @@
 extends CharacterBody3D
-
+## Procedural rigid-part character. All targets are metres in world space.
+signal reached
+signal attack_landed(kind: String)
+var invulnerable := false
+var move_hold := 0.0
+var run_weight := 0.0
+var motion_lean := Vector3.ZERO
+var attack_kind := ""
+var attack_clock := -1.0
+var attack_contact := 0.0
+var attack_sent := false
+var dodge_clock := -1.0
+var dodge_vector := Vector3.ZERO
+var flinch := Vector3.ZERO
+var stagger := 0.0
 const SPEED := 5.0
+const RUN_SPEED := 8.0
+const IK = preload("res://scripts/character/limb_ik.gd")
+const ActiveRagdoll = preload("res://scripts/character/active_ragdoll.gd")
 @onready var model: Node3D = $Model
 @onready var camera_rig: Node3D = $CameraRig
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)
-
-# Walk with weight (upgrade 62): the cycle is tied to the distance walked so feet never slide.
+var state: String = "idle"
 var body: Node3D
 var parts := {}
+var rests := {}
+var offsets := {}
+var position_offsets := {}
+var recovery_pose := {}
+var recovering := false
+var idle_settle := 0.0
+var previous_ground_speed := 0.0
+var previous_pose := {}
+var springs := {}
+var spring_velocities := {}
+var feet := {}
 var phase := 0.0
 var walk := 0.0
-var last_cos := 1.0
 var time := 0.0
 var steps: Pool
 var rng := RandomNumberGenerator.new()
+var last_velocity := Vector3.ZERO
+var acceleration := Vector3.ZERO
+var turn_rate := 0.0
+var chain := Vector3.ZERO
+var state_age := 0.0
+var changed_state := false
+var anticipation := 0.0
+var jump_pending := false
+var landing_compression := 0.0
+var landing_penalty := 0.0
+var fall_peak := 0.0
+var reach_point := Vector3.ZERO
+var reach_time := -1.0
+var reach_duration := 0.6
+var reach_sent := false
+var reach_start := Vector3.ZERO
+var mantle_start := Vector3.ZERO
+var mantle_end := Vector3.ZERO
+var ledge := Vector3.ZERO
+var mantle_forward := Vector3.FORWARD
+var mantle_approach := Vector3.ZERO
+var ragdoll: Node3D
+var ragdoll_time := 0.0
 
 func _ready() -> void:
 	body = model.get_child(0)
-	for n in ["thigh_l", "thigh_r", "shin_l", "shin_r", "torso", "head", "arm_l", "arm_r", "fore_l", "fore_r"]:
+	for n in ["pelvis", "thigh_l", "thigh_r", "shin_l", "shin_r", "foot_l", "foot_r", "torso", "head", "arm_l", "arm_r", "fore_l", "fore_r", "hand_l", "hand_r", "backpack", "scarf"]:
 		var node := body.find_child(n, true, false) as Node3D
 		if node:
 			parts[n] = node
-	# Chain the separate pieces at their joints: knee under hip, elbow under shoulder.
-	for pair in [["shin_l", "thigh_l"], ["shin_r", "thigh_r"], ["fore_l", "arm_l"], ["fore_r", "arm_r"], ["arm_l", "torso"], ["arm_r", "torso"], ["head", "torso"]]:
+	for pair in [["shin_l", "thigh_l"], ["shin_r", "thigh_r"], ["foot_l", "shin_l"], ["foot_r", "shin_r"], ["fore_l", "arm_l"], ["fore_r", "arm_r"], ["hand_l", "fore_l"], ["hand_r", "fore_r"], ["arm_l", "torso"], ["arm_r", "torso"], ["head", "torso"], ["backpack", "torso"], ["scarf", "torso"], ["torso", "pelvis"], ["thigh_l", "pelvis"], ["thigh_r", "pelvis"]]:
 		if parts.has(pair[0]) and parts.has(pair[1]):
 			parts[pair[0]].reparent(parts[pair[1]], true)
 	for n in parts:
-		parts[n].set_meta("rest", parts[n].transform)
+		rests[n] = parts[n].transform
+		previous_pose[n] = parts[n].quaternion
+		offsets[n] = Quaternion.IDENTITY
+		position_offsets[n] = Vector3.ZERO
+	for side in ["l", "r"]:
+		feet[side] = {"planted": false, "point": Vector3.ZERO, "normal": Vector3.UP, "start": Vector3.ZERO, "was_stance": false}
 	_dress(body)
-	# four footstep voices, so a step never cuts off the one before it
 	steps = Pool.new(func():
 		var a := AudioStreamPlayer3D.new()
 		a.unit_size = 4.0
 		return a, 4)
 	add_child(steps)
+	fall_peak = global_position.y
+
+func _set_state(next: String) -> void:
+	if state == next:
+		return
+	state = next
+	state_age = 0.0
+	changed_state = true
 
 func _physics_process(delta: float) -> void:
+	time += delta
+	state_age += delta
+	if Input.is_action_just_pressed("ragdoll"):
+		set_ragdoll(state != "ragdoll")
+	if state == "ragdoll":
+		ragdoll_time += delta
+		global_position = ragdoll.bodies["pelvis"].global_position - Vector3.UP * 0.93
+		_animate(delta, 0.0)
+		ragdoll.drive(delta, parts)
+		if ragdoll_time > 3.0:
+			set_ragdoll(false)
+		return
 	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var direction := Vector3(input.x, 0.0, input.y).rotated(Vector3.UP, camera_rig.get_yaw())
-	velocity.x = direction.x * SPEED
-	velocity.z = direction.z * SPEED
-	if not is_on_floor():
-		velocity.y -= gravity * delta
+	if state == "climb":
+		_mantle(delta)
+		_animate(delta, 0.0)
+		return
+	if Input.is_action_just_pressed("jump") and is_on_floor() and not jump_pending and state not in ["attack", "dodge"]:
+		if not _try_mantle(direction if direction.length() > 0.1 else -model.global_basis.z):
+			jump_pending = true
+			anticipation = 0.13
+	if state == "climb":
+		return
+	if Input.is_action_just_pressed("dodge"):
+		dodge(direction if direction.length_squared() > 0.01 else -model.global_basis.z)
+	if state in ["attack", "dodge"]:
+		_combat_step(delta)
+		_animate(delta, 0.0)
+		return
+	move_hold = move_hold + delta if input.length() > 0.95 and not Input.is_action_pressed("sprint") else 0.0
+	run_weight = move_toward(run_weight, 1.0 if move_hold > 0.6 else 0.0, delta * 3.0)
+	stagger = move_toward(stagger, 0.0, delta)
+	landing_penalty = move_toward(landing_penalty, 0.0, delta)
+	var desired_speed := lerpf(SPEED, RUN_SPEED, run_weight)
+	if stagger > 0.0:
+		desired_speed *= 0.25
+	var penalty := 0.55 if landing_penalty > 0.0 else 1.0
+	velocity.x = direction.x * desired_speed * penalty
+	velocity.z = direction.z * desired_speed * penalty
+	if jump_pending:
+		anticipation -= delta
+		velocity.x *= 0.3
+		velocity.z *= 0.3
+		if anticipation <= 0.0:
+			jump_pending = false
+			velocity.y = 3.1
+			_set_state("jump")
+	elif not is_on_floor():
+		velocity.y -= gravity * delta * (0.42 if absf(velocity.y) < 0.4 else 1.0)
 	else:
 		velocity.y = 0.0
+	var old_yaw := model.rotation.y
 	if direction.length_squared() > 0.0001:
-		# Imported goggles point along -Z; zero rotation already faces forward.
-		var target_yaw := atan2(-direction.x, -direction.z)
-		model.rotation.y = lerp_angle(model.rotation.y, target_yaw, 1.0 - exp(-12.0 * delta))
+		model.rotation.y = lerp_angle(old_yaw, atan2(-direction.x, -direction.z), 1.0 - exp(-12.0 * delta))
+	turn_rate = wrapf(model.rotation.y - old_yaw, -PI, PI) / delta
 	var before := global_position
+	var impact_speed := -velocity.y
+	var was_floor := is_on_floor()
 	move_and_slide()
-	_animate(delta, Vector2(global_position.x - before.x, global_position.z - before.z).length())
+	var actual := (global_position - before) / delta
+	acceleration = acceleration.lerp((actual - last_velocity) / delta, 1.0 - exp(-8.0 * delta))
+	last_velocity = actual
+	var speed := Vector2(actual.x, actual.z).length()
+	if is_on_floor():
+		if not was_floor and impact_speed > 2.0:
+			landing_compression = clampf(impact_speed / 35.0, 0.04, 0.30)
+			landing_penalty = 0.55 if impact_speed > 8.0 else 0.0
+			_set_state("land")
+		fall_peak = global_position.y
+		if state != "land" or state_age > 0.26:
+			_set_state("idle" if speed < 0.1 else ("run" if speed > SPEED + 0.5 else "walk"))
+	else:
+		fall_peak = maxf(fall_peak, global_position.y)
+		_set_state("jump" if velocity.y > 0.0 else "fall")
+		if fall_peak - global_position.y > 4.0:
+			set_ragdoll(true)
+	_animate(delta, speed)
 
-func _animate(delta: float, moved: float) -> void:
-	time += delta
-	if parts.size() < 10:
+func _ray(from: Vector3, to: Vector3) -> Dictionary:
+	var query := PhysicsRayQueryParameters3D.create(from, to, 1, [get_rid()])
+	return get_world_3d().direct_space_state.intersect_ray(query)
+
+func _ground(point: Vector3) -> Dictionary:
+	return _ray(point + Vector3.UP * 0.65, point - Vector3.UP * 0.85)
+
+func _animate(delta: float, speed: float) -> void:
+	if parts.size() < 17:
 		return
-	var speed := moved / maxf(delta, 1e-5)
-	walk = move_toward(walk, clampf(speed / SPEED, 0.0, 1.0), delta / 0.25)
-	var stride := lerpf(0.7, 1.1, clampf(speed / SPEED, 0.0, 1.0)) * 2.0  # one cycle = two steps
-	phase = fmod(phase + moved / stride * TAU, TAU)
+	walk = move_toward(walk, clampf(speed / SPEED, 0.0, 1.0), delta * 5.0)
+	var run_blend := clampf((speed - SPEED) / (RUN_SPEED - SPEED), 0.0, 1.0)
+	# Distance drives the clock; cadence increases with speed, stride grows for running.
+	var cycle_distance := lerpf(1.0, 1.4, run_blend)
+	phase = fmod(phase + speed * delta / cycle_distance * TAU, TAU)
 	var s := sin(phase)
-	var c := cos(phase)
-	var b := walk
-	var breath := sin(time * 1.6) * 0.012
-	_pose("thigh_l", Vector3(s * 0.55 * b, 0, 0))
-	_pose("thigh_r", Vector3(-s * 0.55 * b, 0, 0))
-	_pose("shin_l", Vector3(-b * (0.12 + 0.95 * maxf(0.0, c)), 0, 0))
-	_pose("shin_r", Vector3(-b * (0.12 + 0.95 * maxf(0.0, -c)), 0, 0))
-	_pose("torso", Vector3(-0.11 * b + breath, s * 0.08 * b, 0))
-	_pose("head", Vector3(0.08 * b - breath, -s * 0.06 * b, 0))
-	_pose("arm_l", Vector3(-s * 0.45 * b, 0, -0.07))
-	_pose("arm_r", Vector3(s * 0.45 * b, 0, 0.07))
-	_pose("fore_l", Vector3(0.12 + b * (0.30 + 0.30 * maxf(0.0, -s)), 0, 0))
-	_pose("fore_r", Vector3(0.12 + b * (0.30 + 0.30 * maxf(0.0, s)), 0, 0))
-	# the hip drops at each contact (legs furthest apart)
-	body.position.y = -absf(s) * 0.03 * b
-	# a footstep at each contact
-	if signf(c) != signf(last_cos) and b > 0.4 and not Ambience.steps.is_empty():
-		var voice := steps.take() as AudioStreamPlayer3D
-		voice.stream = Ambience.steps[rng.randi() % Ambience.steps.size()]
-		voice.pitch_scale = rng.randf_range(0.92, 1.08)
-		voice.volume_db = -10.0 + rng.randf_range(-2.0, 2.0)
-		voice.play()
-	last_cos = c
+	landing_compression = move_toward(landing_compression, 0.0, delta * 0.9)
+	var crouch := sin(clampf((0.13 - anticipation) / 0.13, 0.0, 1.0) * PI * 0.5) * 0.15 if jump_pending else 0.0
+	if state == "climb":
+		crouch = 0.16 * sin(clampf(state_age / 0.18, 0.0, 1.0) * PI * 0.5) * (1.0 - smoothstep(0.18, 0.5, state_age))
+	if reach_time >= 0.0:
+		var reach_u := reach_time / reach_duration
+		var reach_weight := smoothstep(0.0, 0.38, reach_u) * (1.0 - smoothstep(0.7, 1.0, reach_u))
+		crouch = maxf(crouch, clampf(global_position.y + 1.12 - reach_point.y, 0.0, 0.86) * reach_weight)
+	body.position.y = -0.035 - landing_compression - crouch - absf(s) * 0.018 * walk
+	if state == "climb":
+		# Keep the shoulders within reach of the lip while the capsule lifts over it.
+		var hang_drop := minf(0.0, ledge.y + 0.29 - (global_position.y + 1.44))
+		body.position.y += hang_drop * (1.0 - smoothstep(0.70, 1.08, state_age))
+	var local_accel := model.global_basis.inverse() * acceleration
+	var lean := clampf(local_accel.z * 0.006, -0.16, 0.16) - walk * lerpf(0.0, deg_to_rad(12.0), run_blend)
+	motion_lean = motion_lean.lerp(Vector3(lean, 0, clampf(-turn_rate * speed * 0.008, -0.22, 0.22)), 1.0 - exp(-8.0 * delta))
+	lean = motion_lean.x
+	var pull_twist := sin(state_age * 5.0) * 0.18 if state == "climb" else 0.0
+	chain.x = lerpf(chain.x, clampf(-turn_rate * 0.05 + pull_twist, -0.3, 0.3), 1.0 - exp(-16.0 * delta))
+	chain.y = lerpf(chain.y, chain.x, 1.0 - exp(-9.0 * delta))
+	chain.z = lerpf(chain.z, chain.y, 1.0 - exp(-5.0 * delta))
+	body.position.z = 0.0
+	if reach_time >= 0.0 and reach_point.y < global_position.y + 0.4:
+		var u := reach_time / reach_duration
+		var weight := smoothstep(0, 0.38, u) * (1.0 - smoothstep(0.7, 1.0, u))
+		lean -= 0.95 * weight
+		body.position.z = -0.12 * weight
+	var targets := {}
+	for n in parts:
+		targets[n] = Vector3.ZERO
+	targets.pelvis = Vector3(0, s * 0.09 * walk + chain.x, 0)
+	targets.torso = Vector3(lean, -s * 0.17 * walk + chain.y - chain.x, motion_lean.z)
+	targets.head = _spring("head", Vector3(-lean * 0.6, -chain.z * 0.5, 0), delta, 55.0)
+	targets.arm_l = _spring("arm_l", Vector3(-s * 0.65 * walk, chain.z - chain.y, -0.09), delta, 100.0)
+	targets.arm_r = _spring("arm_r", Vector3(s * 0.65 * walk, chain.z - chain.y, 0.09), delta, 100.0)
+	targets.fore_l = Vector3(0.15 + run_blend * 0.65 + maxf(0, s) * walk * 0.25, 0, 0)
+	targets.fore_r = Vector3(0.15 + run_blend * 0.65 + maxf(0, -s) * walk * 0.25, 0, 0)
+	targets.backpack = _spring("backpack", Vector3(-lean * 0.7 + cos(phase * 2) * walk * 0.035, -chain.z * 0.6, -chain.x * 0.2), delta, 45.0)
+	targets.scarf = _spring("scarf", Vector3(walk * 0.28 + local_accel.z * 0.006, -chain.z, sin(time * 4) * walk * 0.07), delta, 25.0)
+	if state in ["jump", "fall", "ragdoll"]:
+		targets.thigh_l = Vector3(-0.35, 0, -0.08)
+		targets.thigh_r = Vector3(0.2, 0, 0.08)
+		targets.shin_l = Vector3(0.65, 0, 0)
+		targets.shin_r = Vector3(0.4, 0, 0)
+		targets.arm_l.x = -0.7
+		targets.arm_r.x = -0.7
+	if state == "climb":
+		targets.pelvis.y += sin(state_age * 4.0) * 0.10
+		targets.torso.x = -0.25 * sin(clampf((state_age - 0.18) / 0.9, 0, 1) * PI)
+		targets.thigh_l.x = -0.9
+		targets.shin_l.x = 1.4
+	_combat_pose(targets, delta)
+	for n in parts:
+		var p: Node3D = parts[n]
+		var rest: Transform3D = rests[n]
+		var goal := rest.basis.get_rotation_quaternion() * Quaternion.from_euler(targets[n])
+		if changed_state:
+			offsets[n] = goal.inverse() * previous_pose[n]
+		if recovery_pose.has(n):
+			var parent_pose: Transform3D = recovery_pose.get(str(p.get_parent().name), p.get_parent().global_transform)
+			var physical_local: Transform3D = parent_pose.affine_inverse() * recovery_pose[n]
+			offsets[n] = goal.inverse() * physical_local.basis.get_rotation_quaternion()
+			position_offsets[n] = physical_local.origin - rest.origin
+		var decay := 1.0 - exp(-(7.0 if recovering else 18.0) * delta)
+		var offset: Quaternion = offsets[n]
+		offset = offset.slerp(Quaternion.IDENTITY, decay)
+		offsets[n] = offset
+		position_offsets[n] = (position_offsets[n] as Vector3).lerp(Vector3.ZERO, decay)
+		p.transform = Transform3D(Basis(goal * offset), rest.origin + position_offsets[n])
+	recovery_pose.clear()
+	if recovering and state_age > 0.65:
+		recovering = false
+	changed_state = false
+	if is_on_floor() and state != "climb" and state != "ragdoll":
+		_feet(delta, speed, cycle_distance)
+	else:
+		for side in feet:
+			feet[side].planted = false
+			feet[side].was_stance = false
+	if state == "climb":
+		for side in ["l", "r"]:
+			var sign_side := -1.0 if side == "l" else 1.0
+			var grip := ledge + model.global_basis.x * sign_side * 0.19
+			var release := smoothstep(0.70, 0.92, state_age)
+			_arm_ik(side, grip.lerp(parts["hand_" + side].global_position, release))
+	_reach(delta)
+	for n in parts:
+		previous_pose[n] = parts[n].quaternion
 
-func _pose(n: String, rot: Vector3) -> void:
-	var p: Node3D = parts[n]
-	var rest: Transform3D = p.get_meta("rest")
-	p.transform = Transform3D(rest.basis * Basis.from_euler(rot), rest.origin)
+func _spring(key: String, target: Vector3, delta: float, stiffness: float) -> Vector3:
+	var value: Vector3 = springs.get(key, target)
+	var v: Vector3 = spring_velocities.get(key, Vector3.ZERO)
+	# Substeps keep the damped spring stable across low frame rates.
+	var count := maxi(1, ceili(delta / 0.008))
+	var dt := delta / count
+	for i in count:
+		v += ((target - value) * stiffness - v * sqrt(stiffness) * 1.6) * dt
+		value += v * dt
+	springs[key] = value
+	spring_velocities[key] = v
+	return value
+
+func _feet(_delta: float, speed: float, cycle_distance: float) -> void:
+	if previous_ground_speed < 0.1 and speed >= 0.1:
+		phase = 0.0
+		for side in feet:
+			feet[side].planted = false
+	previous_ground_speed = speed
+	idle_settle = idle_settle + _delta if speed < 0.1 else 0.0
+	var forward := -model.global_basis.z
+	var targets := {}
+	for side in ["l", "r"]:
+		var foot: Node3D = parts["foot_" + side]
+		var f: Dictionary = feet[side]
+		var fraction := fposmod(phase / TAU + (0.5 if side == "r" else 0.0), 1.0)
+		var stance_fraction := lerpf(0.52, 0.34, clampf((speed - SPEED) / (RUN_SPEED - SPEED), 0, 1))
+		var stance := fraction < stance_fraction or speed < 0.1
+		var lateral := -0.11 if side == "l" else 0.11
+		var neutral := global_position + model.global_basis.x * lateral
+		# A half-cycle covers one step. Shorten at low speeds and at walls.
+		var stride := cycle_distance * stance_fraction * 0.5 * clampf(speed / SPEED, 0.0, 1.0)
+		var desired := neutral + forward * stride
+		if stance and not f.planted and speed >= 0.1:
+			desired = neutral + forward * stride * (1.0 - 2.0 * fraction / stance_fraction)
+		var hit := _ground(desired)
+		var normal: Vector3 = hit.get("normal", Vector3.UP)
+		var contact: Vector3 = hit.get("position", desired)
+		var ankle := contact + normal * 0.235
+		if stance:
+			if not f.planted:
+				# Plant at the actual boot location on idle, forward contact on touchdown.
+				if speed < 0.1:
+					var idle_hit := _ground(foot.global_position - Vector3.UP * 0.235)
+					ankle = idle_hit.get("position", neutral) + Vector3.UP * 0.235
+				f.point = ankle
+				f.normal = normal
+				var contact_z := -forward.slide(normal).normalized()
+				f.basis = Basis(normal.cross(contact_z).normalized(), normal, contact_z)
+				f.planted = true
+				_footstep(speed)
+			# Teleports, sharp turns and stops may require an early toe-off.
+			if Vector2(f.point.x - neutral.x, f.point.z - neutral.z).length() > 0.55:
+				f.planted = false
+				f.point = neutral + Vector3.UP * 0.235
+			ankle = f.point
+			normal = f.normal
+		else:
+			if f.planted or f.was_stance:
+				f.start = f.point
+			f.planted = false
+			var u := (fraction - stance_fraction) / (1.0 - stance_fraction)
+			ankle = (f.start as Vector3).lerp(ankle, smoothstep(0, 1, u)) + Vector3.UP * sin(u * PI) * lerpf(0.10, 0.19, clampf(speed / RUN_SPEED, 0, 1))
+		if speed < 0.1:
+			var u := clampf((idle_settle - (0.25 if side == "r" else 0.0)) / 0.25, 0, 1)
+			var home_hit := _ground(neutral)
+			var home: Vector3 = home_hit.get("position", neutral) + Vector3.UP * 0.235
+			ankle = (f.point as Vector3).lerp(home, smoothstep(0, 1, u)) + Vector3.UP * sin(u * PI) * 0.035
+			if u >= 1.0:
+				f.point = home
+		f.was_stance = stance
+		var z_axis := -forward.slide(normal).normalized()
+		var alignment := Basis(normal.cross(z_axis).normalized(), normal, z_axis)
+		if not f.planted or not f.has("basis"):
+			f.basis = alignment
+		targets[side] = {"ankle": ankle, "basis": f.basis if f.planted else alignment}
+	# Lower the shared hip until both planted legs can reach without stretching.
+	# Solve before either limb so the second leg cannot move the first one's anchor.
+	var drop := 0.0
+	for side in targets:
+		if not feet[side].planted:
+			continue
+		var hip: Node3D = parts["thigh_" + side]
+		var knee: Node3D = parts["shin_" + side]
+		var boot: Node3D = parts["foot_" + side]
+		var length := hip.global_position.distance_to(knee.global_position) + knee.global_position.distance_to(boot.global_position) - 0.003
+		var to_foot: Vector3 = targets[side].ankle - hip.global_position
+		var planar := Vector2(to_foot.x, to_foot.z).length_squared()
+		var allowed_height := sqrt(maxf(0.01, length * length - planar))
+		drop = maxf(drop, -to_foot.y - allowed_height)
+	body.position.y -= clampf(drop, 0.0, 0.05 if speed <= SPEED else 0.085)
+	for side in targets:
+		var boot: Node3D = parts["foot_" + side]
+		IK.solve(parts["thigh_" + side], parts["shin_" + side], boot, targets[side].ankle, forward)
+		boot.global_basis = targets[side].basis
+
+func _footstep(speed: float) -> void:
+	if speed < 0.3 or Ambience.steps.is_empty():
+		return
+	var voice := steps.take() as AudioStreamPlayer3D
+	voice.stream = Ambience.steps[rng.randi() % Ambience.steps.size()]
+	voice.pitch_scale = rng.randf_range(0.92, 1.08)
+	voice.volume_db = -10.0
+	voice.play()
+
+func _arm_ik(side: String, target: Vector3) -> void:
+	var pole := model.global_basis * Vector3(-1 if side == "l" else 1, -0.5, 0.4)
+	IK.solve(parts["arm_" + side], parts["fore_" + side], parts["hand_" + side], target, pole)
+
+## Reach uses a fixed world target. Unreachable points do not emit a false success.
+func reach_for(point: Vector3, duration: float = 0.6) -> void:
+	reach_point = point
+	reach_duration = maxf(duration, 0.2)
+	reach_time = 0.0
+	reach_sent = false
+	reach_start = parts["hand_r"].global_position
+
+func _reach(delta: float) -> void:
+	if reach_time < 0.0 or state in ["ragdoll", "climb"]:
+		return
+	reach_time += delta
+	var u := reach_time / reach_duration
+	var animated: Vector3 = parts["hand_r"].global_position
+	var target := reach_start.lerp(reach_point, smoothstep(0, 0.42, u))
+	if u > 0.7:
+		target = reach_point.lerp(animated, smoothstep(0.7, 1.0, u))
+	_arm_ik("r", target)
+	if not reach_sent and u >= 0.42 and parts["hand_r"].global_position.distance_to(reach_point) < 0.05:
+		reach_sent = true
+		reached.emit()
+	if u >= 1.0:
+		reach_time = -1.0
+
+func _try_mantle(direction: Vector3) -> bool:
+	var forward := direction.normalized()
+	var wall := _ray(global_position + Vector3.UP * 0.55, global_position + Vector3.UP * 0.55 + forward * 0.9)
+	if wall.is_empty() or not wall.collider is StaticBody3D:
+		return false
+	var probe: Vector3 = wall.position + forward * 0.43
+	var top := _ray(Vector3(probe.x, global_position.y + 2.18, probe.z), Vector3(probe.x, global_position.y + 0.25, probe.z))
+	if top.is_empty() or top.normal.y < 0.75:
+		return false
+	var height: float = top.position.y - global_position.y
+	if height < 0.35 or height > 2.1:
+		return false
+	var destination: Vector3 = top.position + Vector3.UP * 0.025
+	# Test the standing capsule before committing to a root-warped arc.
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = $CollisionShape3D.shape
+	query.transform = Transform3D(Basis.IDENTITY, destination + Vector3.UP * 0.93)
+	query.exclude = [get_rid()]
+	if not get_world_3d().direct_space_state.intersect_shape(query).is_empty():
+		return false
+	mantle_start = global_position
+	mantle_approach = global_position + forward * maxf(0.0, global_position.distance_to(Vector3(wall.position.x, global_position.y, wall.position.z)) - 0.40)
+	mantle_end = destination
+	ledge = Vector3(wall.position.x, top.position.y + 0.025, wall.position.z)
+	mantle_forward = forward
+	model.rotation.y = atan2(-forward.x, -forward.z)
+	velocity = Vector3.ZERO
+	_set_state("climb")
+	return true
+
+func _mantle(_delta: float) -> void:
+	var u := smoothstep(0.18, 1.08, state_age)
+	# Lift clear of the lip before moving the capsule across it.
+	var lift := smoothstep(0.0, 0.7, u)
+	var across := smoothstep(0.42, 1.0, u)
+	var near_wall := mantle_start.lerp(mantle_approach, smoothstep(0.0, 0.18, state_age))
+	var target := near_wall.lerp(mantle_end, across)
+	target.y = lerpf(mantle_start.y, mantle_end.y + 0.08, lift)
+	if u > 0.9:
+		target.y = lerpf(mantle_end.y + 0.08, mantle_end.y, (u - 0.9) / 0.1)
+	# Sweep each increment. A new obstruction cancels, never teleports through it.
+	var collision := move_and_collide(target - global_position)
+	if collision and state_age > 0.25 and global_position.distance_to(target) > 0.08:
+		_set_state("fall")
+		return
+	if state_age >= 1.08:
+		velocity = Vector3.ZERO
+		_set_state("land")
+		landing_compression = 0.08
+
+## External combat code can pass an impulse; hard impacts activate the joint rig.
+func apply_hit(impulse: Vector3) -> void:
+	if impulse.length() >= 8.0:
+		set_ragdoll(true)
+		if ragdoll:
+			ragdoll.bodies["torso"].apply_central_impulse(impulse)
+	else:
+		velocity += impulse
+
+func set_ragdoll(on: bool) -> void:
+	if on == (state == "ragdoll"):
+		return
+	if on:
+		attack_clock = -1.0
+		dodge_clock = -1.0
+		invulnerable = false
+		_set_state("ragdoll")
+		ragdoll_time = 0.0
+		jump_pending = false
+		ragdoll = ActiveRagdoll.new()
+		get_parent().add_child(ragdoll)
+		ragdoll.build(parts, velocity, get_rid())
+		body.visible = false
+		$CollisionShape3D.set_deferred("disabled", true)
+	else:
+		var recovery: Vector3 = ragdoll.bodies["torso"].global_position
+		var hit := _ray(recovery + Vector3.UP * 1.0, recovery - Vector3.UP * 5.0)
+		if not hit.is_empty():
+			recovery = hit.position + Vector3.UP * 0.04
+		var query := PhysicsShapeQueryParameters3D.new()
+		query.shape = $CollisionShape3D.shape
+		query.collision_mask = 1
+		query.exclude = [get_rid()]
+		query.transform = Transform3D(Basis.IDENTITY, recovery + Vector3.UP * 0.9)
+		if not get_world_3d().direct_space_state.intersect_shape(query).is_empty():
+			recovery = global_position + Vector3.UP * 0.05
+		global_position = recovery
+		# Store the full physical pose before freeing it. Animation consumes these
+		# world transforms after positioning the crouched get-up root, preserving C0.
+		for n in parts:
+			recovery_pose[n] = ragdoll.bodies[n].global_transform
+		recovering = true
+		ragdoll.queue_free()
+		ragdoll = null
+		body.visible = true
+		$CollisionShape3D.set_deferred("disabled", false)
+		velocity = Vector3.ZERO
+		fall_peak = global_position.y
+		landing_compression = 0.25
+		landing_penalty = 0.6
+		_set_state("land")
 
 ## Cloth with weave (37): the sculpt's colours stay, the scanned weave gives the light
 ## something to break on.
@@ -111,3 +536,90 @@ func _dress(root: Node) -> void:
 			d.uv1_scale = Vector3.ONE / 0.3
 			d.roughness = 0.95
 			mi.set_surface_override_material(i, d)
+
+## Returns zero when busy; accepted attacks emit exactly once at the contact time.
+func play_attack(kind: String) -> float:
+	if kind not in ["light", "heavy"] or state in ["attack", "dodge", "climb", "ragdoll"] or not is_on_floor():
+		return 0.0
+	jump_pending = false
+	attack_kind = kind
+	attack_contact = 0.28 if kind == "light" else 0.52
+	attack_clock = 0.0
+	attack_sent = false
+	_set_state("attack")
+	return attack_contact
+
+func dodge(direction: Vector3) -> void:
+	if state in ["dodge", "climb", "ragdoll"] or not is_on_floor():
+		return
+	attack_clock = -1.0
+	dodge_vector = Vector3(direction.x, 0, direction.z).normalized()
+	if dodge_vector.length_squared() < 0.1:
+		dodge_vector = -model.global_basis.z
+	jump_pending = false
+	dodge_clock = 0.0
+	invulnerable = false
+	_set_state("dodge")
+
+func hit_react(from: Vector3, strength: float) -> void:
+	if invulnerable or strength <= 0.0:
+		return
+	var away := global_position - from
+	away.y = 0.0
+	if away.length_squared() < 0.01:
+		away = model.global_basis.z
+	if strength >= 8.0:
+		apply_hit(away.normalized() * strength)
+		return
+	var local := model.global_basis.inverse() * away.normalized()
+	flinch = Vector3(local.z, 0, -local.x) * minf(strength * 0.065, 0.4)
+	stagger = 0.45 if strength >= 4.0 else 0.0
+	if stagger > 0.0 and state == "attack":
+		attack_clock = -1.0
+		_set_state("idle")
+
+func _combat_step(delta: float) -> void:
+	velocity.x = 0.0
+	velocity.z = 0.0
+	velocity.y = -0.5 if is_on_floor() else velocity.y - gravity * delta
+	if state == "attack":
+		attack_clock += delta
+		if not attack_sent and attack_clock >= attack_contact:
+			attack_sent = true
+			attack_landed.emit(attack_kind)
+		if state != "attack":
+			return
+		if attack_clock >= attack_contact + 0.36:
+			attack_clock = -1.0
+			_set_state("idle")
+	else:
+		dodge_clock += delta
+		invulnerable = dodge_clock >= 0.10 and dodge_clock < 0.40
+		var speed := 7.0 * sin(clampf(dodge_clock / 0.55, 0, 1) * PI)
+		velocity.x = dodge_vector.x * speed
+		velocity.z = dodge_vector.z * speed
+		if dodge_clock >= 0.55:
+			dodge_clock = -1.0
+			invulnerable = false
+			_set_state("idle")
+	move_and_slide()
+
+func _combat_pose(targets: Dictionary, delta: float) -> void:
+	flinch = flinch.lerp(Vector3.ZERO, 1.0 - exp(-7.0 * delta))
+	targets.torso += flinch
+	if state == "attack":
+		# Proximal joints lead; distal joints arrive at the blow's contact time.
+		var names := ["pelvis", "torso", "arm_r", "fore_r"]
+		for i in names.size():
+			var t := attack_clock - i * 0.035
+			var wind := smoothstep(0, attack_contact * 0.5, t)
+			var swing := smoothstep(attack_contact * 0.5, attack_contact - 0.105, t)
+			var settle := 1.0 - smoothstep(attack_contact, attack_contact + 0.25, t)
+			var angle := (wind * -0.45 + swing * 1.3) * settle
+			targets[names[i]] += Vector3(-absf(angle) * 0.4 if i > 1 else 0.0, angle * (0.55 if i < 2 else 1.0), 0)
+	if state == "dodge":
+		var weight := sin(clampf(dodge_clock / 0.55, 0, 1) * PI)
+		body.position.y -= weight * 0.18
+		targets.torso.x -= weight * 0.3
+		targets.arm_l.x -= weight * 0.7
+		targets.arm_r.x -= weight * 0.7

@@ -46,5 +46,5 @@ theme_override_colors/font_shadow_color = Color(0, 0, 0, 1)
 theme_override_constants/shadow_offset_x = 1
 theme_override_constants/shadow_offset_y = 2
 theme_override_font_sizes/font_size = 20
-text = "Click to look around · WASD / arrows to move · Esc to release mouse"
+text = "Click to look around · WASD move · Hold move to run · Shift walk · C / Left Alt dodge · Space jump / mantle · R ragdoll · Esc release mouse"
 mouse_filter = 2
