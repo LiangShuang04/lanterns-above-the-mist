@@ -59,6 +59,9 @@ func _still_safe() -> bool:
 	var st := str(player.get("state"))
 	if st in ["ragdoll", "climb", "attack", "dodge"]:
 		return false
+	var jp: Variant = player.get("jump_pending")
+	if jp is bool and bool(jp):
+		return false
 	if progression == null or not is_instance_valid(progression):
 		return false
 	var t := _tuning()
@@ -83,6 +86,19 @@ func _meditate_held() -> bool:
 		return false
 	return Input.is_action_pressed("meditate")
 
+func _moving() -> bool:
+	if not InputMap.has_action("move_forward") or not InputMap.has_action("move_left"):
+		return false
+	return Input.get_vector("move_left", "move_right", "move_forward", "move_back").length() > 0.1
+
+func _still_meditating() -> bool:
+	if not is_instance_valid(player):
+		return false
+	var flag: Variant = player.get("meditating")
+	if flag is bool:
+		return bool(flag)
+	return str(player.get("state")) in ["meditate", "idle"]
+
 func _physics_process(delta: float) -> void:
 	if progression == null or not is_instance_valid(progression):
 		return
@@ -92,10 +108,10 @@ func _physics_process(delta: float) -> void:
 		cooldown_left = maxf(0.0, cooldown_left - delta)
 	match phase:
 		"idle":
-			if cooldown_left <= 0.0 and _ready_break() and _meditate_held() and _still_safe():
+			if cooldown_left <= 0.0 and _ready_break() and _meditate_held() and not _moving() and _still_safe():
 				_begin_channel()
 		"meditating":
-			if not _meditate_held() or not _still_safe() or not _ready_break():
+			if not _meditate_held() or _moving() or not _still_meditating() or not _still_safe() or not _ready_break():
 				cancel()
 				return
 			channel_t += delta
