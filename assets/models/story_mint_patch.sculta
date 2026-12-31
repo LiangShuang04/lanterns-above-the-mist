@@ -1,0 +1,116 @@
+# story_mint_patch - rill-mint patch left in bloom at the Old Weirs: an irregular lumpy soil
+# bed of overlapping noisy mounds with clods, pebbles and grass tufts around a ragged edge,
+# with nine leafy rill-mint sprigs (curved folded leaves with a midrib) and five pale violet
+# star blossoms. Sculta Z-up, metres; origin at base centre; ~0.62 m tall, ~1.15 m wide.
+# Exported with --scene: soil lumps, clods, tufts, stems, leaf clusters and blossoms are
+# separate shells (no boolean cutting the leaves).
+smooth(40)
+
+def _soil(base) = base | mat("stone_soil_bed", color=(0.27, 0.21, 0.15), roughness=0.96)
+def _clod(base) = base | mat("stone_soil_clod", color=(0.24, 0.18, 0.12), roughness=0.97)
+def _pebble(base) = base | mat("stone_rill_pebble", color=(0.44, 0.46, 0.44), roughness=0.90)
+def _pebble_wet(base) = base | mat("stone_rill_pebble_wet", color=(0.31, 0.34, 0.34), roughness=0.55)
+def _stem(base) = base | mat("herb_mint_stem", color=(0.55, 0.70, 0.42), roughness=0.80)
+def _leaf(base) = base | mat("herb_mint_leaf", color=(0.50, 0.80, 0.54), roughness=0.70)
+def _leaf_dark(base) = base | mat("herb_mint_leaf_dark", color=(0.36, 0.62, 0.44), roughness=0.74)
+def _tuft_blade(base) = base | mat("herb_tuft_leaf", color=(0.30, 0.50, 0.26), roughness=0.86)
+def _petal(base) = base | mat("silk_bloom_petal", color=(0.84, 0.82, 0.95), roughness=0.62)
+def _pollen(base) = base | mat("cloth_pollen_center", color=(0.95, 0.82, 0.38), roughness=0.65)
+def _spirit(base) = base | mat("spirit_bloom_dew", color=(0.62, 0.92, 0.74), emissive=(0.40, 0.82, 0.58), roughness=0.25)
+
+# --- irregular lumpy soil bed (separate noisy mounds, each with its ragged base at z=0) ---
+story_patch_soil_a = _soil(sphere(1, segs=12, rings=6) | scale(0.36, 0.31, 0.135) | deform("noise", amount=0.045, scale=0.24, seed=7) | move(-0.045, 0.030, 0.085)) | align_z0(0)
+story_patch_soil_b = _soil(sphere(1, segs=10, rings=5) | scale(0.25, 0.28, 0.105) | deform("noise", amount=0.040, scale=0.20, seed=11) | move(0.225, -0.095, 0.062)) | align_z0(0)
+story_patch_soil_c = _soil(sphere(1, segs=10, rings=5) | scale(0.24, 0.21, 0.095) | deform("noise", amount=0.035, scale=0.18, seed=13) | move(-0.235, 0.115, 0.055)) | align_z0(0)
+story_patch_soil_d = _soil(sphere(1, segs=10, rings=5) | scale(0.21, 0.23, 0.085) | deform("noise", amount=0.032, scale=0.17, seed=17) | move(0.040, 0.255, 0.050)) | align_z0(0)
+
+# Loose soil clods and a couple of wet spring pebbles around the ragged edge
+story_patch_clods = union([
+	_clod(sphere(1, segs=8, rings=4) | scale(0.075, 0.060, 0.036) | deform("noise", amount=0.014, scale=0.09, seed=19) | move(0.405, 0.165, 0.028)),
+	_clod(sphere(1, segs=8, rings=4) | scale(0.060, 0.055, 0.030) | deform("noise", amount=0.012, scale=0.08, seed=23) | move(-0.395, -0.155, 0.024)),
+	_clod(sphere(1, segs=8, rings=4) | scale(0.050, 0.045, 0.026) | deform("noise", amount=0.010, scale=0.07, seed=29) | move(0.155, -0.375, 0.022))
+])
+story_patch_pebbles = union([
+	_pebble_wet(sphere(1, segs=10, rings=5) | scale(0.088, 0.070, 0.040) | deform("noise", amount=0.010, scale=0.10, seed=31) | move(-0.285, 0.405, 0.036)),
+	_pebble(sphere(1, segs=10, rings=5) | scale(0.060, 0.050, 0.032) | deform("noise", amount=0.008, scale=0.08, seed=37) | move(0.305, 0.325, 0.028))
+])
+
+# --- curved folded mint leaf with raised midrib (sheet grid, 56 tris) ------------------
+_blade = sheet([
+	[(-0.001, -0.004, 0.000), (0.001, 0.000, 0.002), (-0.001, 0.004, 0.000)],
+	[(-0.001, -0.014, 0.035), (0.008, 0.000, 0.038), (-0.001, 0.014, 0.035)],
+	[(0.001, -0.017, 0.072), (0.011, 0.000, 0.076), (0.001, 0.017, 0.072)],
+	[(0.004, -0.011, 0.102), (0.010, 0.000, 0.106), (0.004, 0.011, 0.102)],
+	[(0.007, -0.0012, 0.114), (0.009, 0.000, 0.118), (0.007, 0.0012, 0.114)]
+], t=0.0013)
+
+# Leaf cluster built upright at the origin: 5 curved leaves (2 lower dark, 2 fresh, top)
+def _cluster_5(h=0.30) = union([
+	_leaf_dark(_blade | rot(0, 64, 25) | move(0.0, 0.0, h * 0.20)),
+	_leaf_dark(_blade | rot(0, -62, 205) | move(0.0, 0.0, h * 0.32)),
+	_leaf(_blade | rot(0, 56, 110) | move(0.0, 0.0, h * 0.46)),
+	_leaf(_blade | rot(0, -54, 290) | move(0.0, 0.0, h * 0.62)),
+	_leaf(_blade | rot(0, 44, 60) | move(0.0, 0.0, h * 0.78))
+])
+
+# --- blossoms: five-petal star (10-point extrusion) + pollen centre --------------------
+_blossom_star = extrude2d([(0.0, 0.034), (-0.00705, 0.0097), (-0.0323, 0.0105), (-0.0114, -0.0037), (-0.0200, -0.0275), (0.0, -0.012), (0.0200, -0.0275), (0.0114, -0.0037), (0.0323, 0.0105), (0.00705, 0.0097)], -0.0035, 0.0035, plane="xy")
+_blossom_center = sphere(1, segs=6, rings=3) | scale(0.012, 0.012, 0.010)
+
+# --- grass tufts around the ragged edge (3 narrow blades each) --------------------------
+_tuft_blade_mesh = extrude2d([(0.0, 0.0), (0.010, 0.034), (0.007, 0.082), (0.0, 0.118), (-0.005, 0.076), (-0.008, 0.030)], -0.0020, 0.0020, plane="xz")
+def _tuft() = union([
+	_tuft_blade(_tuft_blade_mesh | rot(0, 34, 0) | move(0.016, 0.0, 0.0)),
+	_tuft_blade(_tuft_blade_mesh | rot(0, -26, 0) | rot(0, 0, 115) | move(-0.008, 0.012, 0.0)),
+	_tuft_blade(_tuft_blade_mesh | rot(0, 6, 0) | rot(0, 0, 240) | scale(0.82, 1.0, 0.82) | move(-0.008, -0.012, 0.0))
+])
+story_patch_tufts = union([
+	_tuft() | move(0.385, 0.135, 0.012),
+	_tuft() | rot(0, 0, 70) | move(-0.405, -0.130, 0.012),
+	_tuft() | rot(0, 0, 150) | move(0.060, -0.430, 0.012)
+])
+
+# --- nine mint sprigs: stems, leaf clusters and five blossoms ----------------------------
+story_patch_stems = union([
+	_stem(cone(0.0080, 0.0045, 0.34, segs=8, z0=0.0)) | rot(0, 10, 20) | move(-0.14, -0.10, 0.165),
+	_stem(cone(0.0080, 0.0045, 0.38, segs=8, z0=0.0)) | rot(0, 14, 95) | move(0.20, 0.03, 0.150),
+	_stem(cone(0.0080, 0.0045, 0.36, segs=8, z0=0.0)) | rot(0, 12, 170) | move(-0.02, 0.24, 0.140),
+	_stem(cone(0.0080, 0.0045, 0.33, segs=8, z0=0.0)) | rot(0, 16, 245) | move(-0.22, 0.14, 0.150),
+	_stem(cone(0.0080, 0.0045, 0.40, segs=8, z0=0.0)) | rot(0, 6, 315) | move(0.10, -0.17, 0.158),
+	_stem(cone(0.0080, 0.0045, 0.30, segs=8, z0=0.0)) | rot(0, 18, 55) | move(0.06, 0.10, 0.180),
+	_stem(cone(0.0080, 0.0045, 0.32, segs=8, z0=0.0)) | rot(0, 20, 135) | move(-0.16, 0.02, 0.168),
+	_stem(cone(0.0080, 0.0045, 0.29, segs=8, z0=0.0)) | rot(0, 22, 210) | move(0.02, -0.06, 0.188),
+	_stem(cone(0.0080, 0.0045, 0.31, segs=8, z0=0.0)) | rot(0, 18, 285) | move(0.16, -0.08, 0.172)
+])
+
+story_patch_cluster_1 = _cluster_5(0.34) | rot(0, 10, 20) | move(-0.14, -0.10, 0.165)
+story_patch_cluster_2 = _cluster_5(0.38) | rot(0, 14, 95) | move(0.20, 0.03, 0.150)
+story_patch_cluster_3 = _cluster_5(0.36) | rot(0, 12, 170) | move(-0.02, 0.24, 0.140)
+story_patch_cluster_4 = _cluster_5(0.33) | rot(0, 16, 245) | move(-0.22, 0.14, 0.150)
+story_patch_cluster_5 = _cluster_5(0.40) | rot(0, 6, 315) | move(0.10, -0.17, 0.158)
+story_patch_cluster_6 = _cluster_5(0.30) | rot(0, 18, 55) | move(0.06, 0.10, 0.180)
+story_patch_cluster_7 = _cluster_5(0.32) | rot(0, 20, 135) | move(-0.16, 0.02, 0.168)
+story_patch_cluster_8 = _cluster_5(0.29) | rot(0, 22, 210) | move(0.02, -0.06, 0.188)
+story_patch_cluster_9 = _cluster_5(0.31) | rot(0, 18, 285) | move(0.16, -0.08, 0.172)
+
+# five star blossoms sitting at the tops of the five tallest sprigs (petals and centres
+# are disjoint unions so no boolean split)
+story_patch_blossoms = union([
+	_petal(_blossom_star | rot(38, 0, 20) | move(0.0, 0.0, 0.360)) | rot(0, 10, 20) | move(-0.14, -0.10, 0.165),
+	_petal(_blossom_star | rot(38, 0, 20) | move(0.0, 0.0, 0.400)) | rot(0, 14, 95) | move(0.20, 0.03, 0.150),
+	_petal(_blossom_star | rot(38, 0, 20) | move(0.0, 0.0, 0.380)) | rot(0, 12, 170) | move(-0.02, 0.24, 0.140),
+	_petal(_blossom_star | rot(38, 0, 20) | move(0.0, 0.0, 0.350)) | rot(0, 16, 245) | move(-0.22, 0.14, 0.150),
+	_petal(_blossom_star | rot(38, 0, 20) | move(0.0, 0.0, 0.420)) | rot(0, 6, 315) | move(0.10, -0.17, 0.158)
+])
+story_patch_blossom_centers = union([
+	_pollen(_blossom_center | move(0.0, 0.0, 0.364)) | rot(0, 10, 20) | move(-0.14, -0.10, 0.165),
+	_pollen(_blossom_center | move(0.0, 0.0, 0.404)) | rot(0, 14, 95) | move(0.20, 0.03, 0.150),
+	_pollen(_blossom_center | move(0.0, 0.0, 0.384)) | rot(0, 12, 170) | move(-0.02, 0.24, 0.140),
+	_pollen(_blossom_center | move(0.0, 0.0, 0.354)) | rot(0, 16, 245) | move(-0.22, 0.14, 0.150),
+	_pollen(_blossom_center | move(0.0, 0.0, 0.424)) | rot(0, 6, 315) | move(0.10, -0.17, 0.158)
+])
+
+# A bright jade dew drop on a leaf tip
+story_patch_dew = union([
+	_spirit(sphere(1, segs=8, rings=4) | scale(0.012, 0.012, 0.018) | move(-0.152, -0.165, 0.330))
+])
