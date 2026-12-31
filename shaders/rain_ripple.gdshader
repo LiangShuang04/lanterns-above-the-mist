@@ -5,7 +5,7 @@ shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled;
 
 uniform float rain = 1.0;
-uniform vec3 tint : source_color = vec3(0.70, 0.80, 0.90);
+uniform vec3 tint : source_color = vec3(0.76, 0.86, 0.96);
 
 varying vec3 wpos;
 
@@ -23,12 +23,16 @@ void fragment() {
 	if (r > 1.0 || rain < 0.01) {
 		discard;
 	}
-	float ph = ripple_hash(floor(wpos.xz * 4.0));
-	float age = fract(TIME * 1.55 + ph);
-	float radius = age * 0.86;
-	float ring = smoothstep(0.11, 0.0, abs(r - radius));
-	float echo = smoothstep(0.07, 0.0, abs(r - radius * 0.62)) * 0.35;
+	float ph = ripple_hash(floor(wpos.xz * 3.0));
+	float age = fract(TIME * 1.35 + ph);
+	float radius = age * 0.82;
+	float ring = smoothstep(0.14, 0.0, abs(r - radius));
+	float echo = smoothstep(0.09, 0.0, abs(r - radius * 0.58)) * 0.45;
 	float fade = (1.0 - age) * (1.0 - age);
-	ALBEDO = tint * (0.85 + 0.3 * ring);
-	ALPHA = clamp((ring + echo) * fade * 0.62 * rain, 0.0, 1.0) * (1.0 - smoothstep(0.86, 1.0, r));
+	float a = clamp((ring + echo) * fade * 0.95 * rain, 0.0, 1.0) * (1.0 - smoothstep(0.82, 1.0, r));
+	if (a < 0.004) {
+		discard;
+	}
+	ALBEDO = tint * (1.0 + 0.35 * ring);
+	ALPHA = a;
 }
