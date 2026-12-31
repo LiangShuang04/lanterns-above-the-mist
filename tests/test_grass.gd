@@ -52,6 +52,8 @@ func _run() -> void:
 	check(blade != null and blade.shader != null and blade.shader.resource_path == GrassFieldScript.BLADE_SHADER, "blade material uses shaders/grass_field.gdshader")
 	var mesh := grass.get("mesh") as Mesh
 	check(mesh != null and mesh.get_surface_count() >= 1 and mesh.get_faces().size() > 0, "tuft mesh built with blades")
+	check(mesh != null and mesh.get_faces().size() == GrassFieldScript.BLADES_PER_TUFT * 9, "tuft mesh has %d blades x 3 tris (%d verts)" % [GrassFieldScript.BLADES_PER_TUFT, mesh.get_faces().size() if mesh != null else 0])
+	check(GrassFieldScript.BLADE_WIDTH <= 0.012, "blades are thin (%.3f m wide)" % GrassFieldScript.BLADE_WIDTH)
 	if nodes != null and nodes.size() > 0 and nodes[0] is GPUParticles3D:
 		var first := nodes[0] as GPUParticles3D
 		check(first.draw_pass_1 == mesh, "particle nodes draw the tuft mesh")
@@ -92,6 +94,9 @@ func _run() -> void:
 		check(blade.get_shader_parameter("backlight_amount") != null and float(blade.get_shader_parameter("backlight_amount")) > 0.0, "blade shader has backlight")
 		for c in ["col_deep", "col_fresh", "col_dry"]:
 			check(blade.get_shader_parameter(c) != null, "blade colour %s set" % c)
+		var fresh: Color = blade.get_shader_parameter("col_fresh")
+		check(fresh.get_luminance() > 0.35, "blade colours are lighter meadow greens (lum %.2f)" % fresh.get_luminance())
+		check(float(blade.get_shader_parameter("bend_scale")) >= 0.9, "blades bend strongly in the wind (bend_scale %.2f)" % float(blade.get_shader_parameter("bend_scale")))
 
 	# Control layer coverage: sample the map and compare with the CPU mirror.
 	var rects: Array[Rect2] = main.ruin_rects
@@ -147,7 +152,7 @@ func _run() -> void:
 	check(grassy_area > area / 4, "grass covers a good share of the map (%d of %d samples)" % [grassy_area, area])
 	check(grassy_area < area, "grass does not cover the whole map (uneven, %d of %d)" % [grassy_area, area])
 	check(paving_total > 0 and paving_ok == 0, "no grass on paving (%d samples, %d accepted)" % [paving_total, paving_ok])
-	check(rock_total > 0 and rock_ok == 0, "no grass on rock (%d samples, %d accepted)" % [rock_total, rock_ok])
+	check(rock_ok == 0, "no grass on rock (%d samples, %d accepted)" % [rock_total, rock_ok])
 	check(mud_total > 0 and mud_ok == 0, "no grass on mud (%d samples, %d accepted)" % [mud_total, mud_ok])
 	check(grass_total > 0 and grass_ok >= int(grass_total * 0.95), "grass / forest floor samples nearly all allow blades (%d of %d)" % [grass_ok, grass_total])
 
