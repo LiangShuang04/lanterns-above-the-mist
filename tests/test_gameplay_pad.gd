@@ -83,15 +83,17 @@ func _run() -> void:
 	await frames(2)
 
 	# --- input bindings: insights has an open pad binding, the kiln bellows is context-only ---
-	check(_has_any_pad_event("perks") and _has_pad_event("perks", JOY_AXIS_TRIGGER_LEFT),
-		"Insights (perks) has an open pad binding (left trigger)")
-	var lt_clash := false
+	check(_has_any_pad_event("perks") and _has_pad_event("perks", -1, JOY_BUTTON_DPAD_DOWN),
+		"Insights (perks) has an open pad binding (D-pad Down)")
+	var lt_clash: Array = []
 	for a in InputMap.get_actions():
-		if str(a) != "perks":
-			for ev in InputMap.action_get_events(a):
-				if ev is InputEventJoypadMotion and (ev as InputEventJoypadMotion).axis == JOY_AXIS_TRIGGER_LEFT:
-					lt_clash = true
-	check(not lt_clash, "LT is bound to perks only")
+		var an := str(a)
+		if an.begins_with("spell_"):
+			continue
+		for ev in InputMap.action_get_events(a):
+			if ev is InputEventJoypadMotion and (ev as InputEventJoypadMotion).axis == JOY_AXIS_TRIGGER_LEFT:
+				lt_clash.append(an)
+	check(lt_clash.is_empty(), "LT is the spell modifier only (not on perks or other actions: %s)" % str(lt_clash))
 	check(not InputMap.has_action("kiln_stoke"),
 		"The kiln bellows has no global action (stoking is handled only inside the kiln screen)")
 	var rt_clash := false
@@ -120,10 +122,9 @@ func _run() -> void:
 	check(not screen.visible, "Insights builds closed")
 
 	if prog != null:
-		await _joy_axis(JOY_AXIS_TRIGGER_LEFT, 1.0)
-		await _joy_axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
+		await _joy_button(JOY_BUTTON_DPAD_DOWN)
 		await frames(2)
-		check(screen.visible, "Pad left trigger opens the Insights screen")
+		check(screen.visible, "Pad D-pad Down opens the Insights screen")
 		var fo := root.get_viewport().gui_get_focus_owner()
 		check(fo is Button and screen.is_ancestor_of(fo), "Insights opens with focus on a button inside it (%s)" % (str(fo.name) if fo else "none"))
 		check(fo != null and str(fo.name) == "Trace_live_wire", "Initial focus is on the first buyable insight (%s)" % (str(fo.name) if fo else "none"))
@@ -166,10 +167,9 @@ func _run() -> void:
 		await _joy_button(JOY_BUTTON_B)
 		await frames(2)
 		check(not screen.visible, "Pad B closes the Insights screen")
-		await _joy_axis(JOY_AXIS_TRIGGER_LEFT, 1.0)
-		await _joy_axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
+		await _joy_button(JOY_BUTTON_DPAD_DOWN)
 		await frames(2)
-		check(screen.visible, "Pad left trigger opens Insights again after closing")
+		check(screen.visible, "Pad D-pad Down opens Insights again after closing")
 		await _joy_button(JOY_BUTTON_B)
 		await frames(2)
 	screen.queue_free()

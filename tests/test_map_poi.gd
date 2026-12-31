@@ -291,18 +291,17 @@ func _run() -> void:
 	Game.vitals().changed.emit()
 	_advance(disc, 1.0)
 	check(is_equal_approx(float(Game.vitals().health), 20.0), "the cooldown blocks another restore while it runs")
-	# qi through a duck-typed node (Spells): same restore, qi_changed emitted
-	var spells := FakeSpells.new()
-	spells.name = "Spells"
-	root.add_child(spells)
+	# qi through the real Vitals qi API: same restore, qi_changed emitted
+	var vitals := Game.vitals()
+	vitals.qi = 10.0
 	var qi_events: Array = []
-	spells.qi_changed.connect(func(q: float, mx: float) -> void: qi_events.append([q, mx]))
+	var qi_cb := func(q: float, mx: float) -> void: qi_events.append([q, mx])
+	vitals.qi_changed.connect(qi_cb)
 	disc.rest_cooldown_left = 0.0
 	_advance(disc, 0.25)
-	check(Game.vitals().health > 20.0, "health is restored again once the cooldown ends")
-	check(is_equal_approx(spells.qi, 10.0 + disc.spring_qi) and qi_events.size() == 1 and is_equal_approx(float(qi_events[0][1]), 100.0), "a duck-typed qi API is restored too (%.1f -> %.1f)" % [10.0, spells.qi])
-	root.remove_child(spells)
-	spells.free()
+	check(vitals.health > 20.0, "health is restored again once the cooldown ends")
+	check(is_equal_approx(vitals.qi, 10.0 + disc.spring_qi) and qi_events.size() == 1 and is_equal_approx(float(qi_events[0][1]), 100.0), "a qi API is restored too (%.1f -> %.1f)" % [10.0, vitals.qi])
+	vitals.qi_changed.disconnect(qi_cb)
 	# a place 3 m from the spring does not rest
 	Game.vitals().reset()
 	Game.vitals().health = 20.0

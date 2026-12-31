@@ -89,7 +89,7 @@ func _pad_ready(action: String) -> bool:
 
 func _free_key(preferred: Array = []) -> Key:
 	var used := {}
-	for a in InputMap.get_actions():
+	for a in opts.gameplay_actions():
 		for e in InputMap.action_get_events(a):
 			if e is InputEventKey:
 				var k := e as InputEventKey

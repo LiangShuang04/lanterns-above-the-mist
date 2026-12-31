@@ -13,6 +13,7 @@ Sfx="*res://scripts/audio/sfx.gd"
 GameState="*res://scripts/backend/game_state.gd"
 Options="*res://scripts/settings/options.gd"
 Progression="*res://scripts/gameplay/progression.gd"
+Spells="*res://scripts/combat/spells.gd"
 
 [display]
 window/size/viewport_width=1280
@@ -98,7 +99,39 @@ map={
 }
 perks={
 "deadzone": 0.2,
-"events": [Object(InputEventKey,"physical_keycode":75), Object(InputEventJoypadMotion,"axis":4,"axis_value":1.0)]
+"events": [Object(InputEventKey,"physical_keycode":75), Object(InputEventJoypadButton,"button_index":12,"pressed":true)]
+}
+cast={
+"deadzone": 0.2,
+"events": [Object(InputEventMouseButton,"button_index":2,"pressed":true), Object(InputEventJoypadButton,"button_index":13,"pressed":true)]
+}
+spell_1={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":49), Object(InputEventJoypadMotion,"axis":4,"axis_value":1.0)]
+}
+spell_2={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":50), Object(InputEventJoypadMotion,"axis":4,"axis_value":1.0)]
+}
+spell_3={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":51), Object(InputEventJoypadMotion,"axis":4,"axis_value":1.0)]
+}
+spell_4={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":52), Object(InputEventJoypadMotion,"axis":4,"axis_value":1.0)]
+}
+spell_5={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":53), Object(InputEventJoypadMotion,"axis":4,"axis_value":1.0)]
+}
+spell_6={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":54), Object(InputEventJoypadMotion,"axis":4,"axis_value":1.0)]
+}
+sword_art={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":84), Object(InputEventJoypadButton,"button_index":14,"pressed":true)]
 }
 fly={
 "deadzone": 0.2,

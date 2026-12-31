@@ -1,0 +1,27 @@
+{
+  "crescent": {
+    "description": "The third blow of a light combo flings a crescent of condensed sword-qi that shears through the air a few paces ahead.",
+    "combo_step": 3,
+    "qi_cost": 14.0,
+    "damage": 32.0,
+    "range": 8.5,
+    "speed": 26.0,
+    "hit_radius": 1.1,
+    "knockback": 6.0,
+    "color": "#bfe9ff"
+  },
+  "flying_sword": {
+    "description": "With a thought the wielded weapon detaches as a streak of light, circles through nearby foes cutting each it meets, then returns to the hand.",
+    "qi_cost": 30.0,
+    "cooldown": 6.0,
+    "damage": 42.0,
+    "max_targets": 3,
+    "range": 14.0,
+    "speed": 30.0,
+    "return_speed": 34.0,
+    "hit_radius": 1.2,
+    "knockback": 7.0,
+    "color": "#d7f0ff",
+    "max_lifetime": 3.0
+  }
+}

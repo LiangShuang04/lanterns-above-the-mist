@@ -17,7 +17,8 @@ var held_time := 0.0
 var pending := ""
 var impact_in := 0.0
 var recovery := 0.0
-var hitstop_until := 0
+var hitstop_until := 0  # compatibility mirror in wall ms for older tests
+var hitstop_left := 0.0  # authoritative hit-stop time, accumulated in physics delta
 var frozen: Array[Node] = []
 var intensity_clock := 0.0
 var weapon_stats := {}
@@ -30,9 +31,11 @@ var combo_step := 0
 var combo_weapon := ""
 var combo_expires := 0.0
 var attack_forward := Vector3.FORWARD
+var sword_arts: Node
 
 func _ready() -> void:
 	player = get_parent() as CharacterBody3D
+	sword_arts = SwordArts.attach(player)
 	# _input runs before CameraRig._unhandled_input: the capture click cannot arm a blow.
 	process_physics_priority = 1
 
@@ -47,8 +50,9 @@ func _input(event: InputEvent) -> void:
 			begin_attack("heavy" if held_time >= 0.4 else "light")
 
 func _physics_process(delta: float) -> void:
-	if hitstop_until > 0:
-		if Time.get_ticks_msec() < hitstop_until:
+	if hitstop_left > 0.0:
+		hitstop_left -= delta
+		if hitstop_left > 0.0:
 			return
 		_release_hitstop()
 	if not mouse_captured() or Game.vitals().dead or player.get("state") in ["dodge", "ragdoll"]:
@@ -75,6 +79,8 @@ func _physics_process(delta: float) -> void:
 			active_kind = pending
 			pending = ""
 			active_left = float(attack_move.active)
+			if active_kind == "light" and combo_step == 3 and sword_arts and sword_arts.has_method("release_crescent"):
+				sword_arts.call("release_crescent", attack_forward)
 	if not active_kind.is_empty():
 		# Query throughout the authored active window; each victim is hit once per swing.
 		land_attack(active_kind)
@@ -167,7 +173,8 @@ func land_attack(kind: String) -> void:
 		hits += 1
 	if hits > 0 and swing_stop > 0:
 		# Authored local freeze; UI/camera/audio keep running.
-		hitstop_until = Time.get_ticks_msec() + roundi(swing_stop * 1000)
+		hitstop_left = swing_stop
+		hitstop_until = int(Time.get_ticks_usec() / 1000) + roundi(swing_stop * 1000)
 		for node in [player, player.get_node_or_null("Model")]:
 			if node and node.is_physics_processing():
 				node.set_physics_process(false)
@@ -179,6 +186,7 @@ func _release_hitstop() -> void:
 		if is_instance_valid(node):
 			node.set_physics_process(true)
 	frozen.clear()
+	hitstop_left = 0.0
 	hitstop_until = 0
 
 func _exit_tree() -> void:
