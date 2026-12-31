@@ -26,6 +26,8 @@ const LOB_RADIUS := 2.2
 const RING_START := 0.4
 const RING_REACH := 2.6
 const SFX := {"splinter_fan": "swing_light", "lodestone_lob": "gust", "shard_ring": "swing_heavy"}
+const GROUND_SHADER := preload("res://scripts/enemies/vfx/telegraph_ground.gdshader")
+static var _ground_noise: NoiseTexture2D
 
 static func telegraph(model: Node3D, attack: String, duration: float) -> Node3D:
 	var root := Node3D.new()
@@ -212,16 +214,38 @@ static func _ground_y(terrain: Terrain3D, pos: Vector3, fallback: float) -> floa
 
 # ---- ground shapes (world space, drape over terrain) ----
 
-static func _marker_material(tint: Color, alpha: float) -> StandardMaterial3D:
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.albedo_color = Color(tint.r, tint.g, tint.b, alpha)
-	mat.emission_enabled = true
-	mat.emission = tint
-	mat.emission_energy_multiplier = 1.6
-	mat.render_priority = 2
+static func _ground_noise_tex() -> NoiseTexture2D:
+	if _ground_noise == null:
+		var n := FastNoiseLite.new()
+		n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+		n.frequency = 0.045
+		n.fractal_type = FastNoiseLite.FRACTAL_FBM
+		n.fractal_octaves = 3
+		var tex := NoiseTexture2D.new()
+		tex.width = 256
+		tex.height = 256
+		tex.seamless = true
+		tex.noise = n
+		_ground_noise = tex
+	return _ground_noise
+
+static func _marker_material(tint: Color, alpha: float, shape := 0, origin := Vector3.ZERO, dir := Vector3.FORWARD, extent := 1.0, half_extent := 1.0, is_fill := false, root: Node3D = null, duration := 0.0) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = GROUND_SHADER
+	mat.set_shader_parameter("tint", tint)
+	mat.set_shader_parameter("base_alpha", alpha)
+	mat.set_shader_parameter("progress", 0.0)
+	mat.set_shader_parameter("shape", shape)
+	mat.set_shader_parameter("origin_xz", Vector2(origin.x, origin.z))
+	var axis := Vector2(dir.x, dir.z)
+	mat.set_shader_parameter("axis_xz", axis.normalized() if axis.length_squared() > 0.0001 else Vector2(0.0, -1.0))
+	mat.set_shader_parameter("extent", maxf(extent, 0.01))
+	mat.set_shader_parameter("half_extent", maxf(half_extent, 0.01))
+	mat.set_shader_parameter("is_fill", 1.0 if is_fill else 0.0)
+	mat.set_shader_parameter("noise_tex", _ground_noise_tex())
+	if root != null and root.is_inside_tree() and duration > 0.0:
+		var tw := root.create_tween()
+		tw.tween_property(mat, "shader_parameter/progress", 1.0, duration).set_trans(Tween.TRANS_LINEAR)
 	return mat
 
 static func _append_tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, terrain: Terrain3D, fallback: float, lift: float) -> void:
@@ -293,11 +317,11 @@ static func _disc_mesh(terrain: Terrain3D, center: Vector3, r_inner: float, r_ou
 			_append_tri(st, p00, p11, p10, terrain, fallback, lift)
 	return st.commit()
 
-static func _add_mesh(root: Node3D, node_name: String, mesh: Mesh, tint: Color, alpha: float) -> MeshInstance3D:
+static func _add_mesh(root: Node3D, node_name: String, mesh: Mesh, tint: Color, alpha: float, shape := 0, origin := Vector3.ZERO, dir := Vector3.FORWARD, extent := 1.0, half_extent := 1.0, is_fill := false, duration := 0.0) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.name = node_name
 	mi.mesh = mesh
-	mi.material_override = _marker_material(tint, alpha)
+	mi.material_override = _marker_material(tint, alpha, shape, origin, dir, extent, half_extent, is_fill, root, duration)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(mi)
 	return mi
@@ -340,7 +364,7 @@ static func _add_light(root: Node3D, pos: Vector3, radius: float, tint: Color, d
 # ---- attack markers ----
 
 static func _fan_mark(root: Node3D, terrain: Terrain3D, origin: Vector3, dir: Vector3, duration: float) -> void:
-	_add_mesh(root, "SplinterFanFill", _sector_mesh(terrain, origin, dir, 0.35, FAN_RANGE, FAN_ARC_DEG, 0.0), CRYSTAL, 0.20)
+	_add_mesh(root, "SplinterFanFill", _sector_mesh(terrain, origin, dir, 0.35, FAN_RANGE, FAN_ARC_DEG, 0.0), CRYSTAL, 0.20, 2, origin, dir, FAN_RANGE, deg_to_rad(FAN_ARC_DEG) * 0.5, true, duration)
 	for i in FAN_COUNT:
 		var angle := (float(i) - float(FAN_COUNT - 1) * 0.5) * FAN_SPREAD_RAD
 		var lane_dir := dir.rotated(Vector3.UP, angle)
@@ -349,7 +373,7 @@ static func _fan_mark(root: Node3D, terrain: Terrain3D, origin: Vector3, dir: Ve
 	_pulse_alpha(root, 0.20, 0.42, duration)
 
 static func _circle_mark(root: Node3D, terrain: Terrain3D, center: Vector3, radius: float, duration: float) -> void:
-	_add_mesh(root, "LodestoneCircleFill", _disc_mesh(terrain, center, 0.0, radius, 0.0), CRYSTAL, 0.24)
+	_add_mesh(root, "LodestoneCircleFill", _disc_mesh(terrain, center, 0.0, radius, 0.0), CRYSTAL, 0.24, 3, center, Vector3.FORWARD, radius, radius, true, duration)
 	_add_mesh(root, "LodestoneCircleRim", _disc_mesh(terrain, center, radius * 0.92, radius, 0.02), FROST, 0.95)
 	_add_mesh(root, "LodestoneCircleCore", _disc_mesh(terrain, center, 0.0, radius * 0.14, 0.015), FROST, 0.8)
 	for i in 4:
@@ -359,7 +383,7 @@ static func _circle_mark(root: Node3D, terrain: Terrain3D, center: Vector3, radi
 	_pulse_alpha(root, 0.24, 0.46, duration)
 
 static func _ring_mark(root: Node3D, terrain: Terrain3D, origin: Vector3, duration: float) -> void:
-	_add_mesh(root, "ShardRingFill", _disc_mesh(terrain, origin, RING_START, RING_REACH, 0.0), CRYSTAL, 0.22)
+	_add_mesh(root, "ShardRingFill", _disc_mesh(terrain, origin, RING_START, RING_REACH, 0.0), CRYSTAL, 0.22, 3, origin, Vector3.FORWARD, RING_REACH, RING_REACH, true, duration)
 	_add_mesh(root, "ShardRingRim", _disc_mesh(terrain, origin, RING_REACH - 0.16, RING_REACH, 0.02), FROST, 0.95)
 	_add_mesh(root, "ShardRingInner", _disc_mesh(terrain, origin, RING_START, RING_START + 0.1, 0.02), FROST, 0.6)
 	_add_mesh(root, "ShardRingHub", _disc_mesh(terrain, origin, 0.0, RING_START, 0.0), DEEP, 0.4)
