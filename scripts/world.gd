@@ -9,6 +9,7 @@ const SUN_YAW := deg_to_rad(55.0)  # the low sun stands 55 degrees left of the o
 var height_noise := FastNoiseLite.new()
 var detail_noise := FastNoiseLite.new()
 var ruin_rects: Array[Rect2] = []
+var _terrain_tex_size := Vector2i.ZERO  # all Terrain3D texture assets share one size
 
 func _ready() -> void:
 	Dressing.rubble.clear()
@@ -101,24 +102,38 @@ func _terrain_textures() -> void:
 	for l in layers:
 		var slug: String = l[1]
 		var fallback: String = l[4]
-		var alb := TEX % [slug, slug + "_alb_h.png"]
-		var nrm := TEX % [slug, slug + "_nrm_r.png"]
-		if not (ResourceLoader.exists(alb) and ResourceLoader.exists(nrm)) and fallback != "":
-			var fb_alb := TEX % [fallback, fallback + "_alb_h.png"]
-			var fb_nrm := TEX % [fallback, fallback + "_nrm_r.png"]
-			if ResourceLoader.exists(fb_alb) and ResourceLoader.exists(fb_nrm):
-				slug = fallback
-				alb = fb_alb
-				nrm = fb_nrm
-		if not (ResourceLoader.exists(alb) and ResourceLoader.exists(nrm)):
-			missing.append(l[1])
-			continue
+		var alb_tex: ImageTexture = null
+		var nrm_tex: ImageTexture = null
+		var uv_scale := 1.0 / float(l[2])
+		# A Megascans scan replaces the layer when it is downloaded (uv scale from size_m).
+		if ScanLibrary.has_scan(slug):
+			var s_alb := ScanLibrary.texture(slug, "alb_h")
+			var s_nrm := ScanLibrary.texture(slug, "nrm_r")
+			if s_alb != null and s_nrm != null:
+				alb_tex = _terrain_texture(s_alb)
+				nrm_tex = _terrain_texture(s_nrm)
+				uv_scale = 1.0 / ScanLibrary.size_m(slug)
+		if alb_tex == null:
+			var alb := TEX % [slug, slug + "_alb_h.png"]
+			var nrm := TEX % [slug, slug + "_nrm_r.png"]
+			if not (ResourceLoader.exists(alb) and ResourceLoader.exists(nrm)) and fallback != "":
+				var fb_alb := TEX % [fallback, fallback + "_alb_h.png"]
+				var fb_nrm := TEX % [fallback, fallback + "_nrm_r.png"]
+				if ResourceLoader.exists(fb_alb) and ResourceLoader.exists(fb_nrm):
+					slug = fallback
+					alb = fb_alb
+					nrm = fb_nrm
+			if not (ResourceLoader.exists(alb) and ResourceLoader.exists(nrm)):
+				missing.append(l[1])
+				continue
+			alb_tex = _runtime_texture(alb)
+			nrm_tex = _runtime_texture(nrm)
 		var t := Terrain3DTextureAsset.new()
 		t.name = l[0]
-		t.albedo_texture = _runtime_texture(alb)
-		t.normal_texture = _runtime_texture(nrm)
+		t.albedo_texture = alb_tex
+		t.normal_texture = nrm_tex
 		t.albedo_color = l[3]
-		t.uv_scale = 1.0 / l[2]
+		t.uv_scale = uv_scale
 		t.roughness = 0.0
 		t.detiling_rotation = 0.36
 		t.detiling_shift = 0.45
@@ -155,14 +170,22 @@ func _terrain_textures() -> void:
 	terrain.material.set_shader_param("mipmap_bias", 1.0)
 	terrain.material.set_shader_param("depth_blur", 5.0)
 
-# Terrain3D wants every layer in one format with mipmaps; imported PNGs may differ, so rebuild.
-func _runtime_texture(path: String) -> ImageTexture:
-	var img: Image = load(path).get_image()
+# Terrain3D wants every layer in one size and format with mipmaps; imported PNGs and scans may
+# differ, so rebuild each to the size of the first layer that made it here.
+func _terrain_texture(tex: Texture2D) -> ImageTexture:
+	var img: Image = tex.get_image()
 	if img.is_compressed():
 		img.decompress()
 	img.convert(Image.FORMAT_RGBA8)
+	if _terrain_tex_size == Vector2i.ZERO:
+		_terrain_tex_size = img.get_size()
+	elif img.get_size() != _terrain_tex_size:
+		img.resize(_terrain_tex_size.x, _terrain_tex_size.y, Image.INTERPOLATE_BILINEAR)
 	img.generate_mipmaps()
 	return ImageTexture.create_from_image(img)
+
+func _runtime_texture(path: String) -> ImageTexture:
+	return _terrain_texture(load(path))
 
 ## Same seed and the same order of random draws as before: ruin sizes and places are part
 ## of the game and must not move.
