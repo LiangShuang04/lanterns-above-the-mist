@@ -887,9 +887,12 @@ func extension_tests(main: Node3D, player: CharacterBody3D, nav: EnemyNavigation
 
 func spawner_tests(main: Node3D, player: CharacterBody3D, nav: EnemyNavigation) -> void:
 	var base: Dictionary = (Spawner.definitions()[0] as Dictionary).duplicate(true)
-	var dir_path := ProjectSettings.globalize_path("res://data/enemy_types")
-	DirAccess.make_dir_recursive_absolute(dir_path)
-	var probe_path := "res://data/enemy_types/_test_probe.json"
+	var temp_root := "user://enemy_tests_%d_%d" % [OS.get_process_id(), Time.get_ticks_usec()]
+	var temp_root_abs := ProjectSettings.globalize_path(temp_root)
+	var types_dir := temp_root.path_join("enemy_types")
+	var types_dir_abs := ProjectSettings.globalize_path(types_dir)
+	DirAccess.make_dir_recursive_absolute(types_dir_abs)
+	var probe_path := types_dir.path_join("_test_probe.json")
 	var probe_file := FileAccess.open(probe_path, FileAccess.WRITE)
 	if probe_file:
 		var probe := base.duplicate(true)
@@ -898,11 +901,11 @@ func spawner_tests(main: Node3D, player: CharacterBody3D, nav: EnemyNavigation) 
 		probe.spawn = {"where": ["open"], "groups": 0}
 		probe_file.store_string(JSON.stringify(probe))
 		probe_file.close()
+	Spawner.set_data_paths(Spawner.ENCOUNTERS_DATA, types_dir)
 	var loaded := Spawner.definitions()
 	var probe_count := loaded.filter(func(e): return str(e.get("id", "")) == "probe_type").size()
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(probe_path))
 	check(probe_count == 1, "Spawner.definitions loads data/enemy_types/*.json after enemies.json")
-	var override_path := "res://data/enemy_types/zz_test_override.json"
+	var override_path := types_dir.path_join("zz_test_override.json")
 	var override_file := FileAccess.open(override_path, FileAccess.WRITE)
 	if override_file:
 		var override_entry := base.duplicate(true)
@@ -915,9 +918,10 @@ func spawner_tests(main: Node3D, player: CharacterBody3D, nav: EnemyNavigation) 
 	var hound_entries := overridden.filter(func(e): return str(e.get("id", "")) == "rust_hound")
 	var bell_count := overridden.filter(func(e): return str(e.get("id", "")) == "bell_warden").size()
 	check(hound_entries.size() == 1 and str((hound_entries[0] as Dictionary).get("name", "")) == "Override Hound" and bell_count == 1, "enemy_types json with the same id overrides the enemies.json entry without duplicates")
+	Spawner.reset_data_paths()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(probe_path))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(override_path))
-	if DirAccess.dir_exists_absolute(dir_path) and DirAccess.get_files_at(dir_path).is_empty():
-		DirAccess.remove_absolute(dir_path)
+	DirAccess.remove_absolute(types_dir_abs)
 
 	var at := Vector3(2.0, 0.4, 3.0)
 	var made := Spawner.make_enemy(base, "make_test#0", at, main)
@@ -960,17 +964,23 @@ func spawner_tests(main: Node3D, player: CharacterBody3D, nav: EnemyNavigation) 
 			death_vfx.free()
 		bell.free()
 
-	var enc_path := "res://data/encounters.json"
-	var saved_enc := FileAccess.get_file_as_string(enc_path) if FileAccess.file_exists(enc_path) else ""
+	var enc_path := temp_root.path_join("encounters.json")
 	var enc := FileAccess.open(enc_path, FileAccess.WRITE)
 	if enc:
 		enc.store_string(JSON.stringify({"replace_random_spawns": true}))
 		enc.close()
+	Spawner.set_data_paths(enc_path, Spawner.ENEMY_TYPES_DIR)
 	var flags_ok := Spawner.encounters_replace_random_spawns()
 	var alt := load("res://scenes/main.tscn").instantiate() as Node3D
 	root.add_child(alt)
 	current_scene = alt
 	await frames(4)
+	var encounter_ids := {}
+	var real_encounters: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/encounters.json")) if FileAccess.file_exists("res://data/encounters.json") else null
+	if real_encounters is Dictionary:
+		for entry in (real_encounters as Dictionary).get("encounters", []):
+			if entry is Dictionary:
+				encounter_ids[str((entry as Dictionary).get("id", ""))] = true
 	var alt_enemies := alt.get_node_or_null("Enemies")
 	var alt_had := alt_enemies != null
 	var alt_count := 0
@@ -982,20 +992,18 @@ func spawner_tests(main: Node3D, player: CharacterBody3D, nav: EnemyNavigation) 
 	if alt_had:
 		for child in alt_enemies.get_children():
 			if child.is_in_group("enemy"):
-				alt_count += 1
 				var uid := str(child.get("spawn_uid"))
+				if encounter_ids.has(uid.get_slice("#", 0)):
+					continue
+				alt_count += 1
 				if not uid.begins_with("planned_") and not uid.begins_with("quest_"):
 					alt_random_packs += 1
 	alt.queue_free()
 	await frames(2)
 	current_scene = main
-	if not saved_enc.is_empty():
-		var restore := FileAccess.open(enc_path, FileAccess.WRITE)
-		if restore:
-			restore.store_string(saved_enc)
-			restore.close()
-	else:
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(enc_path))
+	Spawner.reset_data_paths()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(enc_path))
+	DirAccess.remove_absolute(temp_root_abs)
 	check(flags_ok and alt_had and alt_random_packs == 0 and alt_count <= planned_total, "encounters.json replace_random_spawns skips the random spawn loop (planned spawns only: %d of %d, %d random packs)" % [alt_count, planned_total, alt_random_packs])
 
 	var custom: Dictionary = base.duplicate(true)

@@ -35,7 +35,7 @@ void fragment() {
 """
 
 var root: UiRoot
-var health_bar: ProgressBar
+var health_bar: DamageBar
 var qi_bar: ProgressBar
 var water_bar: ProgressBar
 var food_bar: ProgressBar
@@ -89,6 +89,9 @@ const RADIO_FIRST := Vector2(45, 80)    # seconds before the first broadcast
 const RADIO_EVERY := Vector2(110, 210)  # and between broadcasts
 var _banner_tween: Tween
 var hurt_amount := 0.0
+var _hurt_pending := false
+var _dead_seen := false
+var _shown_health := -1.0
 var _was_low := false
 var _toast_tween: Tween
 var _elite_hold := 0.0
@@ -160,6 +163,11 @@ func _ready() -> void:
 		landmarks.set_process(false)
 	Game.vitals().changed.connect(_on_vitals)
 	Game.vitals().hurt.connect(_on_hurt)
+	if Game.vitals().has_signal("died"):
+		Game.vitals().connect("died", _on_died)
+	var opts := GameOptions.instance()
+	if opts != null and not opts.options_changed.is_connected(_on_options_changed):
+		opts.options_changed.connect(_on_options_changed)
 	if Game.vitals().has_signal("qi_changed"):
 		Game.vitals().connect("qi_changed", _on_qi)
 	Game.inventory().equipped_changed.connect(_on_equipped)
@@ -326,7 +334,8 @@ func _build_vitals() -> void:
 	progress_bar.max_value = 1.0
 	progress_bar.step = 0.001
 	realm_box.visible = false
-	health_bar = _row(col, "HP", UiTheme.HEALTH, 12)
+	health_bar = _row(col, "HP", UiTheme.HEALTH, 12, true) as DamageBar
+	_style_health_bar()
 	qi_bar = _row(col, "QI", QI_COLOR, 12)
 	qi_value = values[1]
 	qi_row = qi_value.get_parent() as HBoxContainer
@@ -362,14 +371,18 @@ func _need_chip(row: HBoxContainer, name: String, color: Color) -> ProgressBar:
 	need_values.append(v)
 	return b
 
-func _row(col: VBoxContainer, name: String, color: Color, height := 11.0) -> ProgressBar:
+func _row(col: VBoxContainer, name: String, color: Color, height := 11.0, damage := false) -> ProgressBar:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	col.add_child(row)
 	var l := UiTheme.label(row, 11, UiTheme.DIM)
 	l.text = name
 	l.custom_minimum_size.x = 24
-	var b := UiTheme.bar(row, color, Vector2(ROW_W, height))
+	var b: ProgressBar
+	if damage:
+		b = UiTheme.damage_bar(row, color, Vector2(ROW_W, height))
+	else:
+		b = UiTheme.bar(row, color, Vector2(ROW_W, height))
 	var v := UiTheme.label(row, 13)
 	v.custom_minimum_size.x = 32
 	v.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -422,8 +435,20 @@ func _equip_row(col: VBoxContainer) -> TextureRect:
 
 func _on_vitals() -> void:
 	var v := Game.vitals()
-	health_bar.value = v.health
-	values[0].text = str(roundi(v.health))
+	var h := float(v.health)
+	var snap := false
+	if _shown_health < 0.0:
+		snap = true
+	elif _dead_seen and not v.dead:
+		snap = true
+	elif h < _shown_health - 0.0001:
+		snap = not _hurt_pending
+	_hurt_pending = false
+	if not v.dead:
+		_dead_seen = false
+	_shown_health = h
+	health_bar.set_health(h, 100.0, snap)
+	values[0].text = str(roundi(h))
 	var wv := float(v.water)
 	var fv := float(v.food)
 	var rv := float(v.radiation)
@@ -542,7 +567,30 @@ func _on_spells_changed(_a: Variant = null) -> void:
 	if _spells != null and is_instance_valid(_spells):
 		hotbar.refresh(_spells, _qi, _has_qi)
 
+func _style_health_bar() -> void:
+	if health_bar == null:
+		return
+	health_bar.add_theme_stylebox_override("fill", UiTheme.box(GameOptions.marker_color(UiTheme.HEALTH), Color(0, 0, 0, 0), 0, 0.0, 1))
+	health_bar.refresh_options()
+
+func _on_options_changed() -> void:
+	_style_health_bar()
+
+func _on_died() -> void:
+	_dead_seen = true
+
+func _snap_health_now() -> void:
+	var v := Game.vitals()
+	_hurt_pending = false
+	_dead_seen = false
+	_shown_health = float(v.health)
+	health_bar.set_health(_shown_health, 100.0, true)
+	values[0].text = str(roundi(_shown_health))
+
 func _on_hurt(amount: float, from: Vector3) -> void:
+	var v := Game.vitals()
+	if _shown_health < 0.0 or not is_equal_approx(float(v.health), _shown_health):
+		_hurt_pending = true
 	hurt_amount = clampf(maxf(hurt_amount, 0.22 + amount / 45.0), 0.0, 0.7)
 	var dir := Vector2.ZERO
 	var cam := get_viewport().get_camera_3d()
@@ -720,6 +768,7 @@ func show_save(key: String) -> void:
 	if key == "loaded":
 		# keep the load/continue confirmation visible over a fresh rescan's elite warning
 		_elite_hold = 2.2
+		_snap_health_now()
 	save_note.text = "◆  " + UiTheme.pick_in("save_ui", key, key.capitalize())
 	save_note.modulate = Color(1, 0.75, 0.7) if key == "failed" else Color.WHITE
 	if _save_tween:

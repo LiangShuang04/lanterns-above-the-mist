@@ -98,6 +98,17 @@ static func bake_contact_shade(terrain: Terrain3D, rects: Array[Rect2], blockers
 # ---------------------------------------------------------------- ruins
 
 static func ruin_material() -> Material:
+	var scan_alb := ScanLibrary.texture("trim_ruin", "albedo")
+	if scan_alb != null:
+		var s := ShaderMaterial.new()
+		s.shader = load("res://shaders/ruin.gdshader")
+		s.set_shader_parameter("albedo_tex", scan_alb)
+		var nor := ScanLibrary.texture("trim_ruin", "normal")
+		if nor != null:
+			s.set_shader_parameter("normal_tex", nor)
+		s.set_shader_parameter("metres", ScanLibrary.size_m("trim_ruin"))
+		s.set_shader_parameter("tint", Color(0.80, 0.77, 0.72))
+		return s
 	var path := "res://assets/polyhaven/textures/trim_ruin/trim_ruin_%s.png"
 	if not ResourceLoader.exists(path % "diff"):
 		var m := StandardMaterial3D.new()
@@ -268,22 +279,31 @@ static func _find_scene(slug: String) -> PackedScene:
 			return load(p)
 	return null
 
+## True when the prop has geometry: a downloaded Megascans scan first, else the Poly Haven model.
+static func _has_model(slug: String) -> bool:
+	return not ScanLibrary.meshes(slug).is_empty() or _scene(slug) != null
+
 ## The meshes of a scan with their transform inside it (cached: each scan is opened once).
 static func _meshes(slug: String) -> Array:
 	if _mesh_cache.has(slug):
 		return _mesh_cache[slug]
 	var out := []
-	var scene := _scene(slug)
-	if scene:
-		var root: Node3D = scene.instantiate()
-		for m in root.find_children("*", "MeshInstance3D", true, false):
-			var x := Transform3D.IDENTITY
-			var node: Node = m
-			while node != root:
-				x = (node as Node3D).transform * x
-				node = node.get_parent()
-			out.append([m.mesh, x])
-		root.free()
+	var scan_meshes := ScanLibrary.meshes(slug)
+	if not scan_meshes.is_empty():
+		for e in scan_meshes:
+			out.append([e["mesh"], e["local"]])
+	else:
+		var scene := _scene(slug)
+		if scene:
+			var root: Node3D = scene.instantiate()
+			for m in root.find_children("*", "MeshInstance3D", true, false):
+				var x := Transform3D.IDENTITY
+				var node: Node = m
+				while node != root:
+					x = (node as Node3D).transform * x
+					node = node.get_parent()
+				out.append([m.mesh, x])
+			root.free()
 	_mesh_cache[slug] = out
 	return out
 
@@ -560,15 +580,15 @@ static func scatter(world: Node3D, terrain: Terrain3D, rects: Array[Rect2]) -> A
 		props.add_child(slab)
 		dress_ruin(slab, size, false, concrete, 100 + i, terrain)
 	# lying scrap that does not block: branches, logs, tyres, jerrycans
-	for i in (18 if _scene("dry_branches_medium_01") else 0):
+	for i in (18 if _has_model("dry_branches_medium_01") else 0):
 		var p := P.by_ruin(1.2) if rng.randf() < 0.6 else Vector2(rng.randf_range(-55, 55), rng.randf_range(-55, 55))
 		_place(props, B, "dry_branches_medium_01", P.lie(p, rng.randf() * TAU, 0.05, rng.randf_range(0.8, 1.3)), null, Vector3.ZERO, Color(1, 1, 1), {"range": 60.0})
-	for i in (6 if _scene("dead_tree_trunk") else 0):
+	for i in (6 if _has_model("dead_tree_trunk") else 0):
 		var p := Vector2(rng.randf_range(-52, 52), rng.randf_range(-52, 52))
 		if p.length() < 8.0:
 			continue
 		_place(props, B, "dead_tree_trunk", P.lie(p, rng.randf() * TAU, 0.08, rng.randf_range(0.8, 1.2)))
-	for i in (14 if _scene("old_tyre") else 0):
+	for i in (14 if _has_model("old_tyre") else 0):
 		var p := P.by_ruin(0.5) if rng.randf() < 0.5 else Vector2(rng.randf_range(-55, 55), rng.randf_range(-55, 55))
 		if p.length() < 3.0:
 			continue
@@ -576,7 +596,7 @@ static func scatter(world: Node3D, terrain: Terrain3D, rects: Array[Rect2]) -> A
 		# the scan stands upright; lay most of them down, half buried
 		_place(props, B, "old_tyre", P.lie(p, rng.randf() * TAU, 0.06 if flat else 0.12, 1.0, PI * 0.5 + rng.randf_range(-0.15, 0.15) if flat else rng.randf_range(-0.3, 0.3)), null, Vector3.ZERO, Color(1, 1, 1), {"range": 70.0})
 	# solid things the player walks around: boulders, a half-buried car, barrels, barriers
-	for i in (7 if _scene("namaqualand_boulder_02") else 0):
+	for i in (7 if _has_model("namaqualand_boulder_02") else 0):
 		var p := P.pick_solid(1.6)
 		if p == Vector2.INF:
 			continue
@@ -585,7 +605,7 @@ static func scatter(world: Node3D, terrain: Terrain3D, rects: Array[Rect2]) -> A
 		box.size = Vector3(2.0, 0.9, 1.0) * sc
 		_place(props, B, "namaqualand_boulder_02", P.lie(p, rng.randf() * TAU, 0.25 * sc, sc), box, Vector3(0, 0.45 * sc, 0))
 	var car_spots: Array[Vector2] = []
-	for i in (2 if _scene("covered_car") else 0):
+	for i in (2 if _has_model("covered_car") else 0):
 		var x := rng.randf_range(-40, 40) * (1 if i == 0 else -1)
 		var p := P.pick_solid(2.6, Vector2(x, track_z(x) + 5.0), 3.0)
 		if p == Vector2.INF:
@@ -595,12 +615,12 @@ static func scatter(world: Node3D, terrain: Terrain3D, rects: Array[Rect2]) -> A
 		var box := BoxShape3D.new()
 		box.size = Vector3(1.8, 1.5, 4.4)
 		_place(props, B, "covered_car", P.lie(p, rng.randf() * TAU, 0.22, 1.0, rng.randf_range(-0.04, 0.04)), box, Vector3(0, 0.75, 0))
-	for i in (6 if _scene("metal_jerrycan") else 0):
+	for i in (6 if _has_model("metal_jerrycan") else 0):
 		if car_spots.is_empty():
 			break
 		var p: Vector2 = car_spots[i % car_spots.size()] + Vector2(rng.randfn(0, 2.2), rng.randfn(0, 2.2))
 		_place(props, B, "metal_jerrycan", P.lie(p, rng.randf() * TAU, 0.02, 1.0, PI * 0.5 if rng.randf() < 0.4 else 0.0), null, Vector3.ZERO, Color(1, 1, 1), {"range": 50.0})
-	for cluster in (3 if _scene("Barrel_01") else 0):
+	for cluster in (3 if _has_model("Barrel_01") else 0):
 		var c := P.pick_solid(2.5)
 		if c == Vector2.INF:
 			continue
@@ -618,7 +638,7 @@ static func scatter(world: Node3D, terrain: Terrain3D, rects: Array[Rect2]) -> A
 			if tipped:
 				xf.origin.y += 0.26
 			_place(props, B, "Barrel_01", xf, cyl, Vector3(0, 0.44, 0), Color(0.55, 0.50, 0.46).lerp(Color(0.75, 0.62, 0.5), rng.randf()))
-	if _scene("concrete_road_barrier"):
+	if _has_model("concrete_road_barrier"):
 		var x0 := rng.randf_range(18, 30)
 		for k in 7:
 			var x := x0 + k * 1.75 + rng.randf_range(-0.2, 0.2)
@@ -676,6 +696,9 @@ static func _plants(world: Node, B: Batch, P: Placer, slug: String, count: int, 
 
 static func far_ridges(world: Node3D) -> void:
 	var path := TEX % ["rocky_terrain_02", "rocky_terrain_02", "diff", "jpg"]
+	var rock_tex: Texture2D = ScanLibrary.texture("rocky_terrain_02", "albedo")
+	if rock_tex == null and ResourceLoader.exists(path):
+		rock_tex = load(path)
 	var n := FastNoiseLite.new()
 	n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	n.fractal_type = FastNoiseLite.FRACTAL_RIDGED
@@ -717,8 +740,8 @@ static func far_ridges(world: Node3D) -> void:
 		var m := StandardMaterial3D.new()
 		m.cull_mode = BaseMaterial3D.CULL_DISABLED
 		m.albedo_color = Color(0.66, 0.56, 0.45)
-		if ResourceLoader.exists(path):
-			m.albedo_texture = load(path)
+		if rock_tex != null:
+			m.albedo_texture = rock_tex
 			m.uv1_triplanar = true
 			m.uv1_world_triplanar = true
 			m.uv1_scale = Vector3.ONE / (30.0 * ring[3])

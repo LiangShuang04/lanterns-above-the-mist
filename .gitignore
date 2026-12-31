@@ -10,3 +10,5 @@ build/
 graphify-out/
 .worktrees/
 /assets/polyhaven/
+# Megascans (Fab Standard License): never commit; the repo is public
+/assets/megascans
