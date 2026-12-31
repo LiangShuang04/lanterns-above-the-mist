@@ -263,6 +263,8 @@ static func extra_radius(type: String) -> float:
 			return 4.8
 		"poi_hint":
 			return 3.4
+		"rumor":
+			return 4.4
 	return 4.0
 
 ## The circle that clips the ground and the markers.
@@ -390,6 +392,10 @@ class MinimapMarks extends Control:
 		if t == "quest":
 			# a soft ring pulsing round the objective
 			draw_arc(c + s, r + 2.0 + _pulse * 6.0, 0.0, TAU, 20, Color(col, 0.6 * (1.0 - _pulse)), 1.5, true)
+		elif t == "rumor":
+			# a faint circle: the rumoured area, a few metres across
+			draw_circle(c + s, MapData.RUMOR_AREA_M * map.px_per_m, Color(col, 0.12))
+			draw_arc(c + s, MapData.RUMOR_AREA_M * map.px_per_m, 0.0, TAU, 20, Color(col, 0.6), 1.2, true)
 		if t == "poi_hint":
 			MapArt.draw_glyph(self, MapArt.glyph_of(d, t), c + s, r, col, Color(MapArt.OUTLINE, 0.32), 1.0)
 		else:
