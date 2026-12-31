@@ -95,6 +95,12 @@ var tint := Color(1.17, 1.15, 1.10)  # layer tint; lift it when the scan is dark
   (rock_face_01) scan meshes; the nearest peak pines use `pine_tree` (`pine_sapling_small`)
   scaled up in a MultiMesh with a visibility range. Every one of these is skipped (old
   procedural mesh/material stays) when the CC0 files are missing.
+- Conifers for the world (replacing the toy-cone pines): `conifer_small` (`fir_sapling`),
+  `conifer_medium` (`fir_sapling_medium`) and `conifer_young` (no CC0 source yet — returns
+  null/empty and callers keep their fallback). `tools/cc0_pins.json` pins the Poly Haven
+  sources and gltfpack writes `<slug>_lite.gltf` at about 8-15k triangles with the leaf
+  `alphaMode`/`alphaCutoff` copied back from the source glTF (gltfpack drops it). Models live
+  in `models/<slug>/` with their textures in `models/<slug>/textures/`.
 
 ## Rules
 

@@ -171,6 +171,48 @@
       "title": "",
       "url": ""
     },
+    "conifer_medium": {
+      "cc0": "fir_sapling_medium",
+      "kind": "model",
+      "match": [
+        "medium conifer",
+        "fir sapling medium",
+        "young fir"
+      ],
+      "priority": "B",
+      "replaces": "",
+      "size_m": 2.5,
+      "title": "",
+      "url": ""
+    },
+    "conifer_small": {
+      "cc0": "fir_sapling",
+      "kind": "model",
+      "match": [
+        "small conifer",
+        "fir sapling",
+        "young conifer"
+      ],
+      "priority": "B",
+      "replaces": "",
+      "size_m": 1.2,
+      "title": "",
+      "url": ""
+    },
+    "conifer_young": {
+      "cc0": "",
+      "kind": "model",
+      "match": [
+        "conifer young",
+        "sapling",
+        "small pine"
+      ],
+      "priority": "B",
+      "replaces": "",
+      "size_m": 0.8,
+      "title": "",
+      "url": ""
+    },
     "crack_decal": {
       "cc0": "",
       "kind": "decal",
