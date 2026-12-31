@@ -36,6 +36,7 @@ var _world_strokes: Array = []
 var _mark_visuals: Array = []
 var _indicator: Node3D
 var _indicator_strokes: Array = []
+var _spark_tex: GradientTexture2D
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -504,9 +505,12 @@ func _spark_burst(world: Node3D, at: Vector3) -> void:
 	ramp.set_color(1, Color(0.6, 1.0, 0.8, 0.0))
 	sparks.color_ramp = ramp
 	var quad := QuadMesh.new()
-	quad.size = Vector2(0.14, 0.14)
+	quad.size = Vector2(0.16, 0.16)
 	var mat := _additive_material(Color(0.86, 1.0, 0.93, 0.9))
 	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	mat.billboard_keep_scale = true
+	mat.vertex_color_use_as_albedo = true
+	mat.albedo_texture = _soft_dot()
 	quad.material = mat
 	sparks.mesh = quad
 	world.add_child(sparks)
@@ -515,6 +519,22 @@ func _spark_burst(world: Node3D, at: Vector3) -> void:
 	var tw := sparks.create_tween()
 	tw.tween_interval(0.9)
 	tw.tween_callback(sparks.queue_free)
+
+func _soft_dot() -> GradientTexture2D:
+	if _spark_tex != null:
+		return _spark_tex
+	var grad := Gradient.new()
+	grad.offsets = PackedFloat32Array([0.0, 0.5, 1.0])
+	grad.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0.55), Color(1, 1, 1, 0)])
+	var tex := GradientTexture2D.new()
+	tex.width = 64
+	tex.height = 64
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(1.0, 0.5)
+	tex.gradient = grad
+	_spark_tex = tex
+	return tex
 
 func _flare_glyph(world: Node3D, from: Vector3) -> void:
 	var base := Vector3(from.x, _ground_at(from) + 0.07, from.z)
@@ -642,7 +662,10 @@ func _paint_world_stroke(dir: Vector3) -> void:
 func _ribbon(points: PackedVector3Array, width: float, color: Color) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = _ribbon_mesh(points, width)
-	mi.material_override = _ink_material(color)
+	var mat := _ink_material(color)
+	mi.material_override = mat
+	for surface in mi.mesh.get_surface_count():
+		mi.set_surface_override_material(surface, mat)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return mi
 
