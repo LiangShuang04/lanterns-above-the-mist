@@ -36,6 +36,14 @@ const MoveKit = preload("res://scripts/character/move_kit.gd")
 const SwordFlight = preload("res://scripts/character/sword_flight.gd")
 const RobeDyes = preload("res://scripts/character/robe_dyes.gd")
 const Emotes = preload("res://scripts/character/emotes.gd")
+const CharacterFx = preload("res://scripts/character/character_fx.gd")
+const WALLRUN_TIME := 1.2
+const WALLRUN_CLIMB := 3.4
+const WALLRUN_KICK_OUT := 5.2
+const WALLRUN_KICK_UP := 3.6
+const WALLRUN_COOLDOWN := 0.35
+const SPRING_SLOW := 0.78
+const SPRING_QI_PER_SEC := 14.0
 const MATERIALS_PATH := "res://scripts/graphics/materials.gd"
 const PLAYER_MATERIALS := {
 	"coat": "cloth", "trousers": "cloth", "canvas": "cloth", "scarf": "silk",
@@ -125,6 +133,24 @@ var _robe_id := ""
 var emote_id := ""
 var emote_clock := 0.0
 var emote_duration := 0.0
+var fx: Node3D
+var wall_normal := Vector3.BACK
+var wall_tangent := Vector3.ZERO
+var wall_clock := 0.0
+var wall_cooldown := 0.0
+var wall_mode := "up"
+var wall_along_speed := 0.0
+var wall_climb_speed := 0.0
+var wall_step_clock := 0.0
+var wall_collider: Object = null
+var wallrun_weight := 0.0
+var in_spring := false
+var spring_found := false
+var spring_pos := Vector3.ZERO
+var spring_radius := 0.0
+var wade_fx_clock := 0.0
+var spring_meditate_clock := 0.0
+var spring_ripple_clock := 0.0
 
 func _ready() -> void:
 	body = model.get_child(0)
@@ -159,6 +185,9 @@ func _ready() -> void:
 		a.unit_size = 4.0
 		return a, 4)
 	add_child(steps)
+	fx = CharacterFx.new()
+	fx.name = "CharacterFX"
+	add_child(fx)
 	flight = SwordFlight.new()
 	flight.name = "SwordFlight"
 	add_child(flight)
@@ -193,6 +222,7 @@ func _set_state(next: String) -> void:
 func _physics_process(delta: float) -> void:
 	time += delta
 	state_age += delta
+	wall_cooldown = maxf(0.0, wall_cooldown - delta)
 	if flight and flight.tick(delta):
 		_animate(delta, flight.animate_speed)
 		return
@@ -230,12 +260,17 @@ func _physics_process(delta: float) -> void:
 		_mantle(delta)
 		_animate(delta, 0.0)
 		return
+	if state == "wallrun":
+		_wallrun_step(delta, direction)
+		_animate(delta, 4.2)
+		return
 	if state == "meditate":
 		if input.length() > 0.1 or Input.is_action_just_pressed("jump") or Input.is_action_just_pressed("dodge"):
 			set_meditating(false)
 		else:
 			velocity = Vector3.ZERO
 			_meditate_ground(delta)
+			_spring_meditate(delta)
 			_animate(delta, 0.0)
 			return
 	if Input.is_action_just_pressed("jump"):
@@ -273,6 +308,9 @@ func _physics_process(delta: float) -> void:
 	stagger = move_toward(stagger, 0.0, delta)
 	landing_penalty = move_toward(landing_penalty, 0.0, delta * 3.0)
 	var desired_speed := lerpf(SPEED, RUN_SPEED, run_weight)
+	in_spring = _in_spring()
+	if in_spring:
+		desired_speed *= SPRING_SLOW
 	if stagger > 0.0:
 		desired_speed *= 0.25
 	var penalty := 0.55 if landing_penalty > 0.0 else 1.0
@@ -321,12 +359,25 @@ func _physics_process(delta: float) -> void:
 		fall_peak = global_position.y
 		if state != "land" or state_age > 0.26:
 			_set_state("idle" if speed < 0.1 else ("run" if speed > SPEED + 0.5 else "walk"))
+		_try_start_wallrun(direction, input)
 	else:
 		coyote_clock = maxf(0.0, coyote_clock - delta)
 		fall_peak = maxf(fall_peak, global_position.y)
 		_set_state("jump" if velocity.y > 0.0 else "fall")
 		if fall_peak - global_position.y > 4.0:
 			set_ragdoll(true)
+		_try_start_wallrun(direction, input)
+	in_spring = _in_spring()
+	if in_spring and is_on_floor() and speed > 0.25:
+		wade_fx_clock += delta
+		if wade_fx_clock >= 0.26:
+			wade_fx_clock = 0.0
+			_wade_fx(speed)
+	else:
+		wade_fx_clock = 0.0
+	if state == "wallrun":
+		_animate(delta, 4.2)
+		return
 	_animate(delta, speed)
 
 func _update_buffers(delta: float) -> void:
@@ -381,6 +432,284 @@ func _air_gravity(delta: float) -> float:
 			scale = 0.5
 	return scale
 
+## Wall-run (qinggong): only ruin walls and pillars, never enemies or the map boundary.
+func _wallrun_allowed(collider: Object) -> bool:
+	if collider == null or not (collider is StaticBody3D):
+		return false
+	var node := collider as Node
+	var depth := 0
+	var cur: Node = node
+	while cur != null and depth < 4:
+		if cur.is_in_group("enemy"):
+			return false
+		cur = cur.get_parent()
+		depth += 1
+	var world := get_parent()
+	if world != null:
+		var bounds := world.get_node_or_null("Boundaries")
+		if bounds != null and (node == bounds or bounds.is_ancestor_of(node)):
+			return false
+		var ruins := world.get_node_or_null("Ruins")
+		if ruins != null and (node == ruins or ruins.is_ancestor_of(node)):
+			return true
+	if String(node.name).begins_with("Ruin"):
+		return true
+	return false
+
+func _try_start_wallrun(direction: Vector3, input: Vector2) -> void:
+	if state not in ["jump", "fall", "walk", "run", "land"] or wall_cooldown > 0.0:
+		return
+	if input.length() < 0.5:
+		return
+	if is_on_floor() and not Input.is_action_pressed("sprint"):
+		return
+	var flat := Vector3(direction.x, 0.0, direction.z)
+	if flat.length_squared() < 0.01:
+		return
+	flat = flat.normalized()
+	for i in get_slide_collision_count():
+		var col := get_slide_collision(i)
+		var n: Vector3 = col.get_normal()
+		if absf(n.y) > 0.35:
+			continue
+		if flat.dot(-n) < 0.18:
+			continue
+		if not _wallrun_allowed(col.get_collider()):
+			continue
+		_begin_wallrun(n.normalized(), flat, col.get_collider())
+		return
+
+func _begin_wallrun(normal: Vector3, flat_dir: Vector3, collider: Object) -> void:
+	wall_normal = normal
+	wall_collider = collider
+	wall_clock = 0.0
+	wall_step_clock = 0.0
+	var t := flat_dir - normal * flat_dir.dot(normal)
+	t.y = 0.0
+	if t.length_squared() < 0.01:
+		t = normal.cross(Vector3.UP)
+		if t.length_squared() < 0.01:
+			t = Vector3.FORWARD
+	t = t.normalized()
+	if t.dot(flat_dir) < 0.0:
+		t = -t
+	wall_tangent = t
+	var into := clampf(flat_dir.dot(-normal), 0.0, 1.0)
+	var tang := absf(flat_dir.dot(t))
+	wall_mode = "up" if into > 0.5 and into >= tang * 0.8 else "along"
+	var head_on := clampf((into - 0.2) / 0.8, 0.0, 1.0)
+	wall_climb_speed = lerpf(0.9, WALLRUN_CLIMB, head_on)
+	if wall_mode == "along":
+		wall_along_speed = maxf(tang * RUN_SPEED, 3.0)
+	else:
+		wall_along_speed = minf(tang * RUN_SPEED, 0.6)
+	jump_pending = false
+	jump_buffer = 0.0
+	air_dashing = false
+	air_leap_clock = -1.0
+	leap_float_clock = 0.0
+	if wall_mode == "along":
+		model.rotation.y = atan2(-t.x, -t.z)
+	else:
+		model.rotation.y = atan2(normal.x, normal.z)
+	velocity = -normal * 0.6 + t * wall_along_speed + Vector3.UP * wall_climb_speed
+	_set_state("wallrun")
+	if fx:
+		fx.dust_puff(global_position + Vector3.UP * 0.35 - normal * 0.05, normal)
+
+func _wallrun_step(delta: float, direction: Vector3) -> void:
+	wall_clock += delta
+	wall_step_clock += delta
+	if Input.is_action_just_pressed("jump"):
+		_kick_off_wall()
+		return
+	if wall_clock >= WALLRUN_TIME or direction.length() < 0.25:
+		_end_wallrun()
+		return
+	var normal := wall_normal
+	var desired := Vector3(direction.x, 0.0, direction.z)
+	if desired.length_squared() > 0.01:
+		var proj := desired - normal * desired.dot(normal)
+		proj.y = 0.0
+		if proj.length_squared() > 0.02:
+			var steer := proj.normalized()
+			if steer.dot(wall_tangent) > 0.15:
+				wall_tangent = wall_tangent.lerp(steer, 1.0 - exp(-6.0 * delta)).normalized()
+	var climb := wall_climb_speed * clampf(1.0 - wall_clock / (WALLRUN_TIME * 1.08), 0.35, 1.0)
+	velocity.x = wall_tangent.x * wall_along_speed - normal.x * 1.4
+	velocity.z = wall_tangent.z * wall_along_speed - normal.z * 1.4
+	velocity.y = climb
+	if wall_clock > 0.1 and _try_wall_mantle():
+		return
+	var before := global_position
+	move_and_slide()
+	var touched := false
+	for i in get_slide_collision_count():
+		var col := get_slide_collision(i)
+		var cn: Vector3 = col.get_normal()
+		if absf(cn.y) > 0.35 or not _wallrun_allowed(col.get_collider()):
+			continue
+		if wall_normal.dot(cn) > 0.0:
+			wall_normal = wall_normal.lerp(cn.normalized(), 1.0 - exp(-12.0 * delta)).normalized()
+		else:
+			wall_normal = cn.normalized()
+		var flat_t := wall_tangent - wall_normal * wall_tangent.dot(wall_normal)
+		flat_t.y = 0.0
+		if flat_t.length_squared() > 0.01:
+			wall_tangent = flat_t.normalized()
+		wall_collider = col.get_collider()
+		touched = true
+		break
+	if is_on_floor() and state_age > 0.15:
+		_end_wallrun("land")
+		return
+	if not touched and wall_clock > 0.08:
+		var probe := _ray(global_position + Vector3.UP * 0.6, global_position + Vector3.UP * 0.6 - wall_normal * 0.75)
+		if probe.is_empty() or not _wallrun_allowed(probe.collider):
+			_end_wallrun()
+			return
+		wall_normal = (probe.normal as Vector3).normalized()
+		wall_collider = probe.collider
+	if wall_clock > 0.1 and _try_wall_mantle():
+		return
+	if not touched and global_position.distance_to(before) < 0.001 and wall_clock > 0.2:
+		_end_wallrun()
+		return
+	if wall_step_clock >= 0.16:
+		wall_step_clock -= 0.16
+		var side := "l" if int(wall_clock / 0.16) % 2 == 0 else "r"
+		var foot: Vector3 = parts["foot_" + side].global_position
+		if fx:
+			fx.dust_puff(foot - wall_normal * 0.03, wall_normal)
+		_footstep(4.0)
+
+## Near the top of the wall, reuse the real mantle (hand-over-ledge) instead of flying off.
+func _try_wall_mantle() -> bool:
+	var p := global_position - wall_normal * 0.42
+	var hit := _ray(p + Vector3.UP * 1.65, p - Vector3.UP * 0.45)
+	if hit.is_empty() or float(hit.normal.y) < 0.75 or not _wallrun_allowed(hit.collider):
+		return false
+	var top: Vector3 = hit.position
+	var height := top.y - global_position.y
+	if height > 1.15 or height < -0.3:
+		return false
+	if height < 0.36:
+		wall_cooldown = WALLRUN_COOLDOWN
+		velocity = -wall_normal * 1.8 + wall_tangent * wall_along_speed * 0.4 + Vector3.UP * 1.2
+		_set_state("jump")
+		return true
+	if _try_mantle(-wall_normal):
+		return true
+	return false
+
+func _kick_off_wall() -> void:
+	wall_cooldown = WALLRUN_COOLDOWN
+	jump_buffer = 0.0
+	air_leap_available = true
+	air_leap_clock = -1.0
+	leap_float_clock = 0.0
+	air_dash_available = true
+	velocity = wall_normal * WALLRUN_KICK_OUT + wall_tangent * clampf(wall_along_speed * 0.4, 0.0, 2.4) + Vector3.UP * WALLRUN_KICK_UP
+	Game.sfx("jump", global_position)
+	if fx:
+		fx.dust_puff(global_position + Vector3.UP * 0.6 - wall_normal * 0.05, wall_normal)
+	_set_state("jump")
+
+func _end_wallrun(next_state: String = "fall") -> void:
+	wall_cooldown = WALLRUN_COOLDOWN
+	if next_state == "land":
+		velocity = Vector3(wall_tangent.x, 0.0, wall_tangent.z) * wall_along_speed * 0.4
+		fall_peak = global_position.y
+		_set_state("land")
+		return
+	velocity.x = wall_tangent.x * wall_along_speed * 0.55
+	velocity.z = wall_tangent.z * wall_along_speed * 0.55
+	velocity.y = minf(velocity.y, 1.2)
+	_set_state("jump" if velocity.y > 0.0 else "fall")
+
+# ---- spirit spring (read-only from Scenery): wading, splashes, faster qi while meditating
+
+func _refresh_spring() -> bool:
+	var world := get_parent()
+	if world == null:
+		return false
+	var sc := world.get_node_or_null("Scenery")
+	if sc == null:
+		spring_found = false
+		return false
+	var pos: Variant = sc.get("spring_position")
+	var sp := sc.get_node_or_null("Spring")
+	if pos is Vector3 and (pos as Vector3) != Vector3.ZERO:
+		spring_pos = pos
+	elif sp != null and sp is Node3D:
+		spring_pos = (sp as Node3D).global_position
+	else:
+		spring_found = false
+		return false
+	var script: Script = sc.get_script()
+	if script != null:
+		var consts: Dictionary = script.get_script_constant_map()
+		spring_radius = float(consts.get("SPRING_RADIUS", 2.4))
+	if spring_radius <= 0.0:
+		spring_radius = 2.4
+	spring_found = true
+	return true
+
+func _in_spring() -> bool:
+	if not spring_found and not _refresh_spring():
+		return false
+	var dx := global_position.x - spring_pos.x
+	var dz := global_position.z - spring_pos.z
+	if dx * dx + dz * dz > spring_radius * spring_radius:
+		return false
+	return global_position.y <= spring_pos.y + 0.55 and global_position.y >= spring_pos.y - 1.3
+
+func water_surface() -> Vector3:
+	return Vector3(global_position.x, spring_pos.y, global_position.z)
+
+func _wade_fx(speed: float) -> void:
+	if fx == null:
+		return
+	var at := water_surface()
+	fx.ripple(at)
+	if speed > 1.6:
+		fx.splash(at, Vector3.UP)
+
+## Bonus qi restoration while meditating in the spirit spring. Uses whatever qi API the
+## vitals node exposes; returns false when the node has none (the current branch).
+func _restore_qi(amount: float, node: Object = null) -> bool:
+	var v: Object = node if node != null else Game.vitals()
+	if v == null or amount <= 0.0:
+		return false
+	for method in ["restore_qi", "add_qi", "gain_qi", "recharge_qi", "refill_qi"]:
+		if v.has_method(method):
+			v.call(method, amount)
+			return true
+	var q: Variant = v.get("qi")
+	var mq: Variant = v.get("max_qi")
+	if (q is float or q is int) and (mq is float or mq is int):
+		var cap := float(mq)
+		var cur := float(q)
+		var next := minf(cap, cur + amount)
+		if next != cur:
+			v.set("qi", next)
+			if v.has_signal("qi_changed"):
+				v.emit_signal("qi_changed", next, cap)
+		return true
+	return false
+
+func _spring_meditate(delta: float) -> void:
+	if not _in_spring():
+		return
+	spring_meditate_clock += delta
+	spring_ripple_clock += delta
+	_restore_qi(SPRING_QI_PER_SEC * delta)
+	if fx and spring_ripple_clock >= 0.5:
+		spring_ripple_clock = 0.0
+		var at := water_surface()
+		fx.ripple(at)
+		fx.splash(at, Vector3.UP)
+
 func _spend_qi(amount: float) -> void:
 	var v := Game.vitals()
 	if v != null and v.has_method("spend_qi"):
@@ -416,26 +745,36 @@ func _animate(delta: float, speed: float) -> void:
 	var run_blend := clampf((speed - SPEED) / (RUN_SPEED - SPEED), 0.0, 1.0)
 	meditate_weight = move_toward(meditate_weight, 1.0 if state == "meditate" else 0.0, delta * 6.0)
 	leap_weight = move_toward(leap_weight, 1.0 if air_leap_clock >= 0.0 else 0.0, delta * 7.0)
+	wallrun_weight = move_toward(wallrun_weight, 1.0 if state == "wallrun" else 0.0, delta * 9.0)
 	# Distance drives the clock; cadence increases with speed, stride grows for running.
 	var cycle_distance := lerpf(1.0, 5.6, run_blend)
+	if state == "wallrun":
+		run_blend = 0.0
+		cycle_distance = 2.1
 	phase = fmod(phase + speed * delta / cycle_distance * TAU, TAU)
 	var s := sin(phase)
 	landing_compression = move_toward(landing_compression, 0.0, delta * 1.6)
 	var crouch := sin(clampf((0.13 - anticipation) / 0.13, 0.0, 1.0) * PI * 0.5) * 0.15 if jump_pending else 0.0
 	if state == "climb":
-		crouch = 0.16 * sin(clampf(state_age / 0.18, 0.0, 1.0) * PI * 0.5) * (1.0 - smoothstep(0.18, 0.5, state_age))
+		crouch = 0.13 * sin(clampf(state_age / 0.24, 0.0, 1.0) * PI) * (1.0 - smoothstep(0.55, 0.95, state_age))
 	if reach_time >= 0.0:
 		var reach_u := reach_time / reach_duration
 		var reach_weight := smoothstep(0.0, 0.38, reach_u) * (1.0 - smoothstep(0.7, 1.0, reach_u))
 		crouch = maxf(crouch, clampf(global_position.y + 1.12 - reach_point.y, 0.0, 0.86) * reach_weight)
 	body.position.y = -0.035 - landing_compression - crouch - absf(s) * 0.018 * walk
 	body.rotation.x = 0.0
+	body.rotation.z = 0.0
+	if wallrun_weight > 0.001:
+		# Roll and pitch toward the wall while the feet drive up it.
+		var local_normal := model.global_basis.inverse() * wall_normal
+		body.rotation.z = -local_normal.x * 0.32 * wallrun_weight
+		body.rotation.x = local_normal.z * 0.16 * wallrun_weight
 	if meditate_weight > 0.001:
 		body.position.y -= float(MoveKit.meditate_pose(time).get("drop", 0.0)) * meditate_weight
 	if state == "climb":
 		# Keep the shoulders within reach of the lip while the capsule lifts over it.
 		var hang_drop := minf(0.0, ledge.y + 0.29 - (global_position.y + 1.44))
-		body.position.y += hang_drop * (1.0 - smoothstep(0.70, 1.08, state_age))
+		body.position.y += hang_drop * (1.0 - smoothstep(0.68, 1.06, state_age))
 	var local_accel := model.global_basis.inverse() * acceleration
 	var lean := clampf(local_accel.z * 0.006, -0.16, 0.16) - walk * lerpf(0.0, RUN_LEAN, run_blend)
 	motion_lean = motion_lean.lerp(Vector3(lean, 0, clampf(-turn_rate * speed * 0.008, -0.22, 0.22)), 1.0 - exp(-8.0 * delta))
@@ -474,11 +813,36 @@ func _animate(delta: float, speed: float) -> void:
 		targets.shin_r = Vector3(0.4, 0, 0)
 		targets.arm_l.x = -0.7
 		targets.arm_r.x = -0.7
+	if wallrun_weight > 0.001:
+		var w := wallrun_weight
+		targets.torso += Vector3(-0.24, s * 0.10, 0.0) * w
+		targets.head += Vector3(-0.16, -s * 0.06, 0.0) * w
+		targets.pelvis += Vector3(0.0, -s * 0.08, 0.0) * w
+		targets.arm_l += Vector3(-0.85 + s * 0.32, 0.0, -0.62) * w
+		targets.arm_r += Vector3(-0.85 - s * 0.32, 0.0, 0.62) * w
+		targets.fore_l += Vector3(0.75 - s * 0.25, 0.0, 0.0) * w
+		targets.fore_r += Vector3(0.75 + s * 0.25, 0.0, 0.0) * w
+		targets.thigh_l += Vector3(-0.35 + s * 0.55, 0.0, -0.14) * w
+		targets.thigh_r += Vector3(-0.35 - s * 0.55, 0.0, 0.14) * w
+		targets.shin_l += Vector3(0.70 - s * 0.40, 0.0, 0.0) * w
+		targets.shin_r += Vector3(0.70 + s * 0.40, 0.0, 0.0) * w
+		targets.backpack += Vector3(0.12, 0.0, 0.0) * w
 	if state == "climb":
-		targets.pelvis.y += sin(state_age * 4.0) * 0.10
-		targets.torso.x = -0.25 * sin(clampf((state_age - 0.18) / 0.9, 0, 1) * PI)
-		targets.thigh_l.x = -0.9
-		targets.shin_l.x = 1.4
+		# Readable hand-over-ledge arc: pull up, lead knee onto the lip, swing over, settle.
+		var climb_out := 1.0 - smoothstep(0.90, 1.08, state_age)
+		var pull := sin(clampf(state_age / 1.06, 0.0, 1.0) * PI)
+		targets.pelvis.y += sin(state_age * 4.4) * 0.07 * climb_out
+		targets.torso.x = -0.32 * pull
+		targets.torso.y += sin(state_age * 4.4) * 0.06 * climb_out
+		targets.head.x = 0.12 * pull
+		var lead := smoothstep(0.46, 0.80, state_age) * climb_out
+		targets.thigh_l.x = -0.80 * climb_out
+		targets.shin_l.x = 1.28 * climb_out
+		targets.thigh_r.x = lerpf(-0.18 * climb_out, -1.22, lead)
+		targets.shin_r.x = lerpf(0.30 * climb_out, 1.62, lead)
+		targets.foot_r.x = -0.35 * lead
+		targets.arm_l.x += -0.20 * pull
+		targets.arm_r.x += -0.20 * pull
 	if leap_weight > 0.001:
 		MoveKit.blend(targets, MoveKit.leap_pose(), leap_weight)
 	if meditate_weight > 0.001:
@@ -512,7 +876,7 @@ func _animate(delta: float, speed: float) -> void:
 	if recovering and state_age > 0.65:
 		recovering = false
 	changed_state = false
-	if is_on_floor() and state not in ["climb", "ragdoll", "meditate", "emote", "fly", "plunge"]:
+	if is_on_floor() and state not in ["climb", "ragdoll", "meditate", "emote", "fly", "plunge", "wallrun"]:
 		if run_blend > 0.05:
 			_run_pose(speed, run_blend)
 		else:
@@ -522,11 +886,16 @@ func _animate(delta: float, speed: float) -> void:
 			feet[side].planted = false
 			feet[side].was_stance = false
 	if state == "climb":
+		# Both hands plant on the lip, the right hand pushes off first as the body
+		# swings across, then the left follows; the IK stays on the real ledge.
+		var grips := {}
 		for side in ["l", "r"]:
 			var sign_side := -1.0 if side == "l" else 1.0
 			var grip := ledge + model.global_basis.x * sign_side * 0.19
-			var release := smoothstep(0.70, 0.92, state_age)
-			_arm_ik(side, grip.lerp(parts["hand_" + side].global_position, release))
+			var release: float = smoothstep(0.62, 0.78, state_age) if side == "r" else smoothstep(0.74, 0.90, state_age)
+			grips[side] = grip.lerp(parts["hand_" + side].global_position, release)
+		for side in ["l", "r"]:
+			_arm_ik(side, grips[side])
 	_reach(delta)
 	_hold_weapon(delta)
 	for n in parts:
@@ -633,6 +1002,10 @@ func _feet(_delta: float, speed: float, cycle_distance: float) -> void:
 func _footstep(speed: float) -> void:
 	if speed < 0.3 or Ambience.steps.is_empty():
 		return
+	if fx and _in_spring():
+		var at := water_surface()
+		fx.ripple(at)
+		fx.splash(at, Vector3.UP)
 	var voice := steps.take() as AudioStreamPlayer3D
 	voice.stream = Ambience.steps[rng.randi() % Ambience.steps.size()]
 	voice.pitch_scale = rng.randf_range(0.92, 1.08)
@@ -715,7 +1088,7 @@ func _mantle(_delta: float) -> void:
 	if state_age >= 1.08:
 		velocity = Vector3.ZERO
 		_set_state("land")
-		landing_compression = 0.08
+		landing_compression = 0.06
 
 ## External combat code can pass an impulse; hard impacts activate the joint rig.
 func apply_hit(impulse: Vector3) -> void:
@@ -823,7 +1196,7 @@ func play_attack(kind: String) -> float:
 		attack_buffer = kind
 		attack_buffer_clock = INPUT_BUFFER
 		return 0.0
-	if state in ["attack", "dodge", "climb", "ragdoll", "meditate", "fly", "plunge"] or not is_on_floor():
+	if state in ["attack", "dodge", "climb", "ragdoll", "meditate", "fly", "plunge", "wallrun"] or not is_on_floor():
 		return 0.0
 	jump_pending = false
 	cast_clock = -1.0
@@ -836,7 +1209,7 @@ func play_attack(kind: String) -> float:
 
 ## Casting: returns seconds until the release, emits cast_released once at that time.
 func play_cast(kind: String) -> float:
-	if not MoveKit.CAST_TIMES.has(kind) or state in ["attack", "dodge", "climb", "ragdoll", "cast", "meditate", "fly", "plunge"]:
+	if not MoveKit.CAST_TIMES.has(kind) or state in ["attack", "dodge", "climb", "ragdoll", "cast", "meditate", "fly", "plunge", "wallrun"]:
 		return 0.0
 	jump_pending = false
 	jump_buffer = 0.0
@@ -855,7 +1228,7 @@ func play_cast(kind: String) -> float:
 ## Seated cross-legged cultivation pose with a slight hover and breathing.
 func set_meditating(on: bool) -> void:
 	if on:
-		if state in ["ragdoll", "climb", "fly", "plunge"]:
+		if state in ["ragdoll", "climb", "fly", "plunge", "wallrun"]:
 			return
 		meditating = true
 		jump_pending = false
@@ -870,6 +1243,8 @@ func set_meditating(on: bool) -> void:
 		dodge_buffer = Vector3.ZERO
 		dodge_buffer_clock = 0.0
 		velocity = Vector3.ZERO
+		spring_meditate_clock = 0.0
+		spring_ripple_clock = 0.0
 		_set_state("meditate")
 	else:
 		meditating = false
@@ -877,7 +1252,7 @@ func set_meditating(on: bool) -> void:
 			_set_state("idle")
 
 func dodge(direction: Vector3) -> void:
-	if state in ["climb", "ragdoll", "fly", "plunge"]:
+	if state in ["climb", "ragdoll", "fly", "plunge", "wallrun"]:
 		return
 	var dir := Vector3(direction.x, 0.0, direction.z)
 	if dir.length_squared() < 0.1:
@@ -1108,6 +1483,10 @@ func _apply_robe(id: String) -> void:
 	_robe_id = id
 	RobeDyes.apply(model, _robe_base, id)
 
+func refresh_robe() -> void:
+	_robe_base.clear()
+	_apply_robe(_robe_id)
+
 func set_robe(id: String) -> bool:
 	if not RobeDyes.has_id(id):
 		return false
@@ -1140,7 +1519,7 @@ func emote_list() -> Array:
 func play_emote(id: String) -> float:
 	if not Emotes.has_id(id):
 		return 0.0
-	if state in ["ragdoll", "climb", "fly", "plunge", "attack", "dodge", "cast"]:
+	if state in ["ragdoll", "climb", "fly", "plunge", "attack", "dodge", "cast", "wallrun"]:
 		return 0.0
 	if state != "emote" and not is_on_floor():
 		return 0.0
@@ -1170,9 +1549,9 @@ func set_off_hand_target(node: Node3D) -> void:
 	off_hand_target = node
 
 func _hold_weapon(delta: float) -> void:
-	var active := is_instance_valid(off_hand_target) and state not in ["climb", "ragdoll", "dodge", "cast", "meditate", "emote", "fly", "plunge"] and reach_time < 0.0
+	var active := is_instance_valid(off_hand_target) and state not in ["climb", "ragdoll", "dodge", "cast", "meditate", "emote", "fly", "plunge", "wallrun"] and reach_time < 0.0
 	off_hand_weight = move_toward(off_hand_weight, 1.0 if active else 0.0, delta * 8.0)
-	if off_hand_weight <= 0.0 or state in ["climb", "ragdoll", "dodge", "cast", "meditate", "emote", "fly", "plunge"]:
+	if off_hand_weight <= 0.0 or state in ["climb", "ragdoll", "dodge", "cast", "meditate", "emote", "fly", "plunge", "wallrun"]:
 		return
 	# Bring the right arm into a carrying pose before resolving the target, which
 	# may be parented to a weapon on that very hand.

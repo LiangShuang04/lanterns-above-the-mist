@@ -2956,5 +2956,145 @@
       ],
       "count": 0
     }
+  },
+  {
+    "id": "dim_fog_core",
+    "name": "Dim Fog Core",
+    "category": "material",
+    "rarity": "common",
+    "value": 6,
+    "weight": 0.05,
+    "description": "A bead of condensed fog-spirit, barely brighter than the mist it came from. The Compact buys them by the fistful and weighs them kindly.",
+    "stats": {},
+    "stack": 20,
+    "look": {
+      "shape": "sphere",
+      "size": [
+        0.12,
+        0.12,
+        0.12
+      ],
+      "color": "#8fa3a8",
+      "metal": 0.0,
+      "rough": 0.45
+    },
+    "spawn": {
+      "where": [
+        "open"
+      ],
+      "count": 0
+    }
+  },
+  {
+    "id": "cloudvein_core",
+    "name": "Cloudvein Core",
+    "category": "material",
+    "rarity": "uncommon",
+    "value": 14,
+    "weight": 0.07,
+    "description": "A core threaded with pale veins, like light caught in milk. It stays warm in the palm for hours after the beast has fallen.",
+    "stats": {},
+    "stack": 20,
+    "look": {
+      "shape": "sphere",
+      "size": [
+        0.14,
+        0.14,
+        0.14
+      ],
+      "color": "#a8d8b8",
+      "metal": 0.0,
+      "rough": 0.4
+    },
+    "spawn": {
+      "where": [
+        "open"
+      ],
+      "count": 0
+    }
+  },
+  {
+    "id": "thunderheart_core",
+    "name": "Thunderheart Core",
+    "category": "material",
+    "rarity": "rare",
+    "value": 30,
+    "weight": 0.09,
+    "description": "Hold it to the ear and it crackles faintly, as if remembering the storm that made it. The ledgers note that it must never be swallowed whole.",
+    "stats": {},
+    "stack": 20,
+    "look": {
+      "shape": "sphere",
+      "size": [
+        0.16,
+        0.16,
+        0.16
+      ],
+      "color": "#b8a8e0",
+      "metal": 0.1,
+      "rough": 0.35
+    },
+    "spawn": {
+      "where": [
+        "open"
+      ],
+      "count": 0
+    }
+  },
+  {
+    "id": "mistfire_core",
+    "name": "Mistfire Core",
+    "category": "material",
+    "rarity": "rare",
+    "value": 60,
+    "weight": 0.11,
+    "description": "A core that burns without heat, its light the colour of dawn over the Mistsea. Few beasts condense one, and fewer still survive the condensing.",
+    "stats": {},
+    "stack": 20,
+    "look": {
+      "shape": "sphere",
+      "size": [
+        0.18,
+        0.18,
+        0.18
+      ],
+      "color": "#e8a86b",
+      "metal": 0.1,
+      "rough": 0.35
+    },
+    "spawn": {
+      "where": [
+        "open"
+      ],
+      "count": 0
+    }
+  },
+  {
+    "id": "sovereign_core",
+    "name": "Sovereign Core",
+    "category": "material",
+    "rarity": "epic",
+    "value": 120,
+    "weight": 0.15,
+    "description": "The heart of a Beast King: heavy, patient and full of slow weather. The Compact's ledgers set no price for these; they are weighed, not sold.",
+    "stats": {},
+    "stack": 20,
+    "look": {
+      "shape": "sphere",
+      "size": [
+        0.22,
+        0.22,
+        0.22
+      ],
+      "color": "#f0e2b0",
+      "metal": 0.2,
+      "rough": 0.3
+    },
+    "spawn": {
+      "where": [
+        "open"
+      ],
+      "count": 0
+    }
   }
 ]
