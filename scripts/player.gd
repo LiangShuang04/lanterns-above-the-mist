@@ -1074,12 +1074,11 @@ func _ankle_clear(thigh: Node3D, shin: Node3D, boot: Node3D, ankle: Vector3, sid
 		IK.solve(thigh, shin, boot, target, forward)
 	return target
 
-## Lift a swinging boot so its sole clears the ground (story 001, AC-2). While
-## the foot is well behind or ahead of the hip, the whole leg swings rigid at
-## the hip: the knee angle and the foot's rest angle inside the shin stay
-## exactly as the gait set them, so the run keeps its straight trailing leg at
-## toe-off. With the foot under the hip that arc is horizontal, so fall back to
-## the ankle IK lift there (the swing knee is already folded and stays folded).
+## Lift a swinging boot so its sole clears the ground (story 001, AC-2). The
+## lift swings the whole leg at the hip: the knee angle and the foot's rest
+## angle inside the shin stay exactly as the gait set them, so the run keeps
+## its straight trailing leg at toe-off (story 001b). A foot that still will
+## not clear after the hip swings falls back to the ankle IK lift.
 func _lift_swing(thigh: Node3D, shin: Node3D, foot: Node3D, side: String, forward: Vector3) -> void:
 	var pelvis := thigh.get_parent() as Node3D
 	for i in SOLE_LIFT_TRIES:
@@ -1087,11 +1086,12 @@ func _lift_swing(thigh: Node3D, shin: Node3D, foot: Node3D, side: String, forwar
 		if sink <= SOLE_SINK:
 			return
 		var p: Vector3 = (pelvis.global_transform.affine_inverse() * foot.global_position) - thigh.position
-		if absf(p.z) < 0.25:
-			_ankle_clear(thigh, shin, foot, foot.global_position + Vector3.UP * (sink - SOLE_SINK), side, forward)
-			return
-		var dphi: float = clampf(-(sink - SOLE_SINK) / p.z, -0.15, 0.15)
+		var denom: float = p.z if absf(p.z) > 0.08 else (0.08 if p.z >= 0.0 else -0.08)
+		var dphi: float = clampf(-(sink - SOLE_SINK) / denom, -0.15, 0.15)
 		thigh.basis = Basis(Vector3.RIGHT, dphi) * thigh.basis
+	var last_sink := _sole_sink(side)
+	if last_sink > SOLE_SINK:
+		_ankle_clear(thigh, shin, foot, foot.global_position + Vector3.UP * (last_sink - SOLE_SINK), side, forward)
 
 func _feet(_delta: float, speed: float, cycle_distance: float) -> void:
 	if previous_ground_speed < 0.1 and speed >= 0.1:
@@ -1612,7 +1612,9 @@ func _run_hip_height(f_global: float) -> float:
 	for offset in [0.0, 0.5]:
 		var f := fposmod(f_global - offset, 1.0)
 		if f < Gait.STANCE:
-			return RUN_ANKLE + Gait.drop(Gait.hip_flex(f), Gait.knee_flex(f))
+			# Story 001b: rise onto the toe through late stance so the trailing
+			# leg extends instead of folding at the ankle lift.
+			return RUN_ANKLE + Gait.drop(Gait.hip_flex(f), Gait.knee_flex(f)) + Gait.TOE_HIP_RISE * Gait.toe_rise(f)
 	var start := 0.3 if f_global < 0.5 else 0.8
 	var u := clampf((f_global - start) / 0.2, 0.0, 1.0)
 	var h0 := RUN_ANKLE + Gait.drop(Gait.hip_flex(Gait.STANCE), Gait.knee_flex(Gait.STANCE))
@@ -1652,6 +1654,11 @@ func _run_pose(speed: float, weight: float) -> void:
 			var floor_y: float = probe.get("position", Vector3(fk.x, global_position.y, fk.z)).y
 			var ground_point := Vector3(fk.x, floor_y + RUN_ANKLE, fk.z)
 			var pinned := fk.lerp(ground_point, weight)
+			# Story 001b: the ankle path raises through late stance (less than
+			# the hip rise) so the heel leaves the ground and the toe stays the
+			# lowest sole point instead of the boot digging and the lift
+			# folding the trailing knee.
+			pinned += Vector3.UP * (Gait.TOE_ANKLE_RISE * Gait.toe_rise(f) * weight)
 			IK.solve(thigh, shin, foot, pinned, forward)
 			# Planted foot: lift the ankle in place, never swing the leg (that
 			# would slide the foot that is supposed to be gripping the ground).
