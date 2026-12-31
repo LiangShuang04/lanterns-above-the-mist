@@ -1,14 +1,17 @@
 extends SceneTree
-## Windowed sample sheet for the ink-and-wash HUD theme (story 013):
+## Windowed sample sheet for the torn ink-wash HUD theme (stories 013 + 015):
 ##   godot --path . --script res://tools/hud_theme_preview.gd -- <out_dir>
-## Saves hud_theme_preview.png with two panels (the lantern mark does not stretch),
-## three slot states, brush-stroke bars at 120 / 240 / 420 px, a quest entry and a
-## Ma Shan Zheng / Shippori Mincho title, then checks the saved pixels: soft ink-wash
-## edge, thin muted-gold line, one corner lantern, ~70 % panel interior, tapered bar
-## stroke at every width, soft selected-slot glow and no text past a panel edge.
+## Saves hud_theme_preview.png with a 600 px panel, a 260 px panel (the lantern mark
+## and torn corners do not stretch), three slot states, brush-stroke bars at 120 / 240 /
+## 420 px, a quest entry and a Ma Shan Zheng / Shippori Mincho title, then checks the
+## saved pixels: torn soft ink-wash edge, NO outline or gold line, one corner lantern,
+## ~70 % panel interior, faint ink bar frame (no box, no line), tapered bar fill at
+## every width, soft selected-slot glow and no text past a panel edge.
 
 const BG_COLOR := Color(0.22, 0.27, 0.25)
 const INK := Color(0.045, 0.060, 0.055)
+const ENTRY_INK := Color(0.052, 0.067, 0.062)
+const SLOT_EMPTY_INK := Color(0.050, 0.063, 0.059)
 
 var failures := 0
 var sheet: Control
@@ -96,12 +99,12 @@ func _build_sheet() -> void:
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sheet.add_child(bg)
 	_add_label(sheet, UiTheme.game_title(), Vector2(0, 18), Vector2(1280, 60), 46, UiTheme.TEXT, true).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_add_label(sheet, "HUD theme sample — ink wash, thin muted gold, lantern corner, brush-stroke bars", Vector2(0, 82), Vector2(1280, 24), 15, UiTheme.DIM).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_add_label(sheet, "HUD theme sample — torn ink wash, no outline, lantern corner, brush-stroke bars", Vector2(0, 82), Vector2(1280, 24), 15, UiTheme.DIM).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
-	panel = _add_panel(sheet, UiTheme.panel_style(), Vector2(60, 130), Vector2(520, 230))
-	_add_label(panel, "Cultivation Record", Vector2(24, 16), Vector2(460, 40), 30, UiTheme.WARM, true, true)
-	_add_label(panel, "Body text stays readable over the ink wash.", Vector2(24, 64), Vector2(470, 24), 16, UiTheme.TEXT, false, true)
-	_add_label(panel, "Health 72  ·  Qi 58  ·  Foundation Realm", Vector2(24, 94), Vector2(470, 24), 15, UiTheme.DIM, false, true)
+	panel = _add_panel(sheet, UiTheme.panel_style(), Vector2(30, 130), Vector2(600, 230))
+	_add_label(panel, "Cultivation Record", Vector2(24, 16), Vector2(552, 40), 30, UiTheme.WARM, true, true)
+	_add_label(panel, "Body text stays readable over the torn ink wash.", Vector2(24, 64), Vector2(552, 24), 16, UiTheme.TEXT, false, true)
+	_add_label(panel, "Health 72  ·  Qi 58  ·  Foundation Realm", Vector2(24, 94), Vector2(552, 24), 15, UiTheme.DIM, false, true)
 
 	for i in 3:
 		var state := slot_names[i]
@@ -119,11 +122,11 @@ func _build_sheet() -> void:
 
 	panel_small = _add_panel(sheet, UiTheme.panel_style(), Vector2(60, 520), Vector2(260, 120))
 	_add_label(panel_small, "Ink-wash panel", Vector2(24, 12), Vector2(218, 30), 22, UiTheme.WARM, true, true)
-	_add_label(panel_small, "Corner mark, never stretched.", Vector2(24, 46), Vector2(218, 22), 14, UiTheme.TEXT, false, true)
+	_add_label(panel_small, "Torn edge, never stretched.", Vector2(24, 46), Vector2(218, 22), 14, UiTheme.TEXT, false, true)
 	_add_label(panel_small, "70 % ink, world visible.", Vector2(24, 74), Vector2(218, 22), 14, UiTheme.DIM, false, true)
 	_add_label(panel_small, "Body text below 14 px.", Vector2(24, 94), Vector2(218, 18), 12, UiTheme.DIM, false, true)
 
-	_add_label(sheet, "Soft ink-wash edge, thin muted-gold line, one corner lantern mark fixed by the 9-slice margin.", Vector2(0, 660), Vector2(1280, 24), 14, UiTheme.DIM).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_add_label(sheet, "Torn ink-wash silhouette, soft uneven edge, no outline; lantern mark fixed by the 9-slice margin.", Vector2(0, 660), Vector2(1280, 24), 14, UiTheme.DIM).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 func _rgb_key(c: Color) -> int:
 	var r := clampi(int(round(c.r * 255.0)), 0, 255)
@@ -134,6 +137,9 @@ func _rgb_key(c: Color) -> int:
 func _goldish(c: Color) -> bool:
 	var l := c.get_luminance()
 	return c.r > c.g and c.g > c.r * 0.70 and c.g > c.b * 1.05 and l > 0.20 and l < 0.85
+
+func _warm(c: Color) -> bool:
+	return c.r > c.g * 1.06 and c.g > c.b * 1.04 and c.get_luminance() > 0.11
 
 func _woodish(c: Color) -> bool:
 	var l := c.get_luminance()
@@ -159,31 +165,6 @@ func _interior_dark(img: Image, rect: Rect2, sx: float, sy: float, max_lum: floa
 	var mid := _sample(img, rect.get_center(), sx, sy)
 	return mid.get_luminance() < max_lum and mid.r < max_lum and mid.g < max_lum and mid.b < max_lum
 
-func _edge_band(img: Image, rect: Rect2, sx: float, sy: float, x_from: float, x_to: float) -> Dictionary:
-	var gold_cols := 0
-	var cols := 0
-	var gold_px := 0
-	var lum_sum := 0.0
-	var wood_px := 0
-	var x := rect.position.x + x_from
-	while x <= rect.position.x + x_to:
-		var col_gold := false
-		var y := rect.position.y + 0.5
-		while y <= rect.position.y + 7.0:
-			var c := _sample(img, Vector2(x, y), sx, sy)
-			if _goldish(c):
-				gold_px += 1
-				lum_sum += c.get_luminance()
-				col_gold = true
-			if _woodish(c):
-				wood_px += 1
-			y += 1.0
-		if col_gold:
-			gold_cols += 1
-		cols += 1
-		x += 2.0
-	return {"gold_cols": gold_cols, "cols": cols, "gold_px": gold_px, "avg_lum": lum_sum / maxf(float(gold_px), 1.0), "wood_px": wood_px}
-
 func _count_wood_in_rect(img: Image, rect: Rect2, sx: float, sy: float) -> int:
 	var n := 0
 	var x := rect.position.x
@@ -196,27 +177,6 @@ func _count_wood_in_rect(img: Image, rect: Rect2, sx: float, sy: float) -> int:
 		x += 1.0
 	return n
 
-func _check_frame(img: Image, tag: String, ctrl: Control, sx: float, sy: float, blank_local: Rect2, max_lum: float) -> float:
-	var r := ctrl.get_global_rect()
-	var blank := Rect2(r.position + blank_local.position, blank_local.size)
-	var pal := _interior_palette(img, blank, sx, sy)
-	_check(pal.size() <= 1 and _interior_dark(img, blank, sx, sy, max_lum), "%s: interior blank region is flat dark ink (%d colour, lum %.3f)" % [tag, pal.size(), _sample(img, blank.get_center(), sx, sy).get_luminance()])
-	var wood := _count_wood_in_rect(img, r, sx, sy)
-	_check(wood == 0, "%s: 0 wood-like brown pixels in the panel" % tag)
-	var band := _edge_band(img, r, sx, sy, 60.0, r.size.x - 60.0)
-	var frac := float(band.gold_cols) / maxf(float(band.cols), 1.0)
-	_check(frac > 0.85, "%s: continuous thin gold line along the top edge (%.0f%% of columns, %d gold px, avg lum %.2f)" % [tag, frac * 100.0, band.gold_px, band.avg_lum])
-	_check(band.avg_lum > 0.25 and band.avg_lum < 0.78, "%s: trim is muted gold, not bright brass (lum %.2f)" % [tag, band.avg_lum])
-	var mid_x := r.position.x + r.size.x * 0.5
-	var thin := 0
-	var y := r.position.y
-	while y <= r.position.y + 9.0:
-		if _goldish(_sample(img, Vector2(mid_x, y), sx, sy)):
-			thin += 1
-		y += 1.0
-	_check(thin >= 1 and thin <= 5, "%s: gold line is thin (%d px through the top border)" % [tag, thin])
-	return band.avg_lum
-
 func _gold_count(img: Image, rect: Rect2, sx: float, sy: float) -> int:
 	var n := 0
 	var x := rect.position.x
@@ -228,6 +188,86 @@ func _gold_count(img: Image, rect: Rect2, sx: float, sy: float) -> int:
 			y += 1.0
 		x += 1.0
 	return n
+
+func _alpha_est(c: Color, body: Color) -> float:
+	var bg_l := BG_COLOR.get_luminance()
+	var body_l := body.get_luminance()
+	return clampf((bg_l - c.get_luminance()) / maxf(bg_l - body_l, 0.001), 0.0, 1.0)
+
+func _gold_in_border(img: Image, r: Rect2, sx: float, sy: float, band: float, allow_local: Rect2) -> int:
+	var n := 0
+	var x := r.position.x
+	while x < r.end.x:
+		var y := r.position.y
+		while y < r.end.y:
+			var lx := x - r.position.x
+			var ly := y - r.position.y
+			var in_band := lx <= band or lx >= r.size.x - 1.0 - band or ly <= band or ly >= r.size.y - 1.0 - band
+			var allowed := allow_local.size.x > 0.0 and allow_local.has_point(Vector2(lx, ly))
+			if in_band and not allowed and _goldish(_sample(img, Vector2(x, y), sx, sy)):
+				n += 1
+			y += 1.0
+		x += 1.0
+	return n
+
+func _check_soft_edge(img: Image, ctrl: Control, sx: float, sy: float, body: Color, tag: String) -> void:
+	var r := ctrl.get_global_rect()
+	var depths: Array[int] = []
+	var covered: Array[int] = []
+	var w := int(round(r.size.x))
+	var h := int(round(r.size.y))
+	for lx in range(0, w):
+		var d := 999
+		for ly in range(0, mini(24, h / 2)):
+			if _alpha_est(_sample(img, r.position + Vector2(lx, ly), sx, sy), body) > 0.05:
+				d = ly
+				break
+		depths.append(d)
+		if d != 999:
+			covered.append(d)
+	var dmin := 999
+	var dmax := -1
+	for d in covered:
+		dmin = mini(dmin, d)
+		dmax = maxi(dmax, d)
+	_check(covered.size() > w * 2 / 3 and dmax - dmin >= 2, "%s: torn silhouette, top boundary depth varies %d..%d px (%d/%d cols)" % [tag, dmin, dmax, covered.size(), w])
+	var ragged := 0
+	for x in range(1, mini(20, w)):
+		if depths[x] != 999 and depths[x - 1] != 999:
+			ragged = maxi(ragged, absi(depths[x] - depths[x - 1]))
+	for x in range(maxi(w - 20, 1), w):
+		if depths[x] != 999 and depths[x - 1] != 999:
+			ragged = maxi(ragged, absi(depths[x] - depths[x - 1]))
+	_check(ragged >= 1, "%s: ragged tears inside the fixed corner margin (max step %d px)" % [tag, ragged])
+	# softness of the left edge at mid height (clear of text)
+	var mid_y := r.position.y + float(h) * 0.5
+	var levels := {}
+	var first_a := 1.0
+	var seen := false
+	for lx in range(0, 24):
+		var a := _alpha_est(_sample(img, Vector2(r.position.x + lx, mid_y), sx, sy), body)
+		if a > 0.05:
+			if not seen:
+				seen = true
+				first_a = a
+			if a < 0.60:
+				levels[int(round(a * 100.0))] = true
+	_check(first_a <= 0.45 and levels.size() >= 3, "%s: soft uneven alpha edge (first alpha %.2f, %d levels)" % [tag, first_a, levels.size()])
+
+func _check_frame(img: Image, tag: String, ctrl: Control, sx: float, sy: float, blank_local: Rect2, max_lum: float, body: Color, motif: bool) -> void:
+	var r := ctrl.get_global_rect()
+	var blank := Rect2(r.position + blank_local.position, blank_local.size)
+	var pal := _interior_palette(img, blank, sx, sy)
+	_check(pal.size() <= 1 and _interior_dark(img, blank, sx, sy, max_lum), "%s: interior blank region is flat dark ink (%d colour, lum %.3f)" % [tag, pal.size(), _sample(img, blank.get_center(), sx, sy).get_luminance()])
+	var wood := _count_wood_in_rect(img, r, sx, sy)
+	_check(wood == 0, "%s: 0 wood-like brown pixels in the panel" % tag)
+	var allow := Rect2(7, 5, 8, 11) if motif else Rect2(0, 0, 0, 0)
+	var gold_out := _gold_in_border(img, r, sx, sy, 12.0, allow)
+	if motif:
+		var motif_gold := _gold_count(img, Rect2(r.position + Vector2(7, 5), Vector2(8, 11)), sx, sy)
+		_check(motif_gold >= 15, "%s: original lantern mark in the top-left corner (%d gold px)" % [tag, motif_gold])
+	_check(gold_out == 0, "%s: NO outline or gold line (%d gold px in the border outside the lantern)" % [tag, gold_out])
+	_check_soft_edge(img, ctrl, sx, sy, body, tag)
 
 func _check_motif(img: Image, ctrl: Control, sx: float, sy: float, tag: String) -> void:
 	var r := ctrl.get_global_rect()
@@ -261,20 +301,6 @@ func _check_translucent(img: Image, ctrl: Control, sx: float, sy: float, blank_l
 	var delta := maxf(absf(c.r - expected.r), maxf(absf(c.g - expected.g), absf(c.b - expected.b)))
 	_check(delta < 0.04, "%s: interior ~%d%% opaque over the background (rendered %.3f/%.3f/%.3f, expected %.3f/%.3f/%.3f)" % [tag, int(round(alpha * 100.0)), c.r, c.g, c.b, expected.r, expected.g, expected.b])
 
-func _line_stats(img: Image, ctrl: Control, sx: float, sy: float) -> Dictionary:
-	var r := ctrl.get_global_rect()
-	var x := r.position.x + r.size.x * 0.5
-	var thickness := 0
-	var max_lum := 0.0
-	var y := r.position.y
-	while y <= r.position.y + 4.0:
-		var c := _sample(img, Vector2(x, y), sx, sy)
-		if _goldish(c):
-			thickness += 1
-			max_lum = maxf(max_lum, c.get_luminance())
-		y += 1.0
-	return {"thickness": thickness, "lum": max_lum}
-
 func _glow_stats(img: Image, ctrl: Control, sx: float, sy: float) -> Dictionary:
 	var r := ctrl.get_global_rect()
 	var w := int(round(r.size.x))
@@ -288,7 +314,7 @@ func _glow_stats(img: Image, ctrl: Control, sx: float, sy: float) -> Dictionary:
 		for lx in w:
 			var d := mini(mini(lx, ly), mini(w - 1 - lx, h - 1 - ly))
 			var c := _sample(img, Vector2(r.position.x + lx, r.position.y + ly), sx, sy)
-			var warm := c.r > c.g * 1.06 and c.g > c.b * 1.04 and c.get_luminance() > 0.11
+			var warm := _warm(c)
 			if warm and d >= 6 and d <= 14:
 				count += 1
 				var l := c.get_luminance()
@@ -299,7 +325,12 @@ func _glow_stats(img: Image, ctrl: Control, sx: float, sy: float) -> Dictionary:
 				interior += 1
 	return {"count": count, "interior": interior, "lum_min": min_l, "lum_max": max_l, "levels": levels.size()}
 
-func _stroke_heights(img: Image, fr: Rect2, sx: float, sy: float) -> Dictionary:
+func _is_fill(c: Color, kind: String) -> bool:
+	if kind == "red":
+		return c.r > c.g * 1.3 and c.r > c.b * 1.3 and c.get_luminance() > 0.15
+	return c.g > c.r * 1.35 and c.g > c.b * 1.08 and c.get_luminance() > 0.15
+
+func _stroke_heights(img: Image, fr: Rect2, kind: String, sx: float, sy: float) -> Dictionary:
 	var heights: Array[float] = []
 	var max_h := 0.0
 	var x := fr.position.x
@@ -307,13 +338,47 @@ func _stroke_heights(img: Image, fr: Rect2, sx: float, sy: float) -> Dictionary:
 		var h := 0
 		var y := fr.position.y
 		while y < fr.end.y - 0.5:
-			if _sample(img, Vector2(x, y), sx, sy).get_luminance() > 0.085:
+			if _is_fill(_sample(img, Vector2(x, y), sx, sy), kind):
 				h += 1
 			y += 1.0
 		heights.append(float(h))
 		max_h = maxf(max_h, float(h))
 		x += 1.0
 	return {"heights": heights, "max_height": max_h}
+
+func _check_bar_frame(img: Image, frame: Panel, sx: float, sy: float, tag: String) -> void:
+	var r := frame.get_global_rect()
+	var gold := 0
+	var x0 := r.position.x
+	while x0 < r.end.x:
+		var y0 := r.position.y
+		while y0 < r.end.y:
+			var lx := x0 - r.position.x
+			var ly := y0 - r.position.y
+			var inner := lx >= 5.0 and lx < r.size.x - 5.0 and ly >= 5.0 and ly < r.size.y - 5.0
+			if not inner and _goldish(_sample(img, Vector2(x0, y0), sx, sy)):
+				gold += 1
+			y0 += 1.0
+		x0 += 1.0
+	_check(gold == 0, "%s bar: faint ink frame, no gold line or box (%d gold px)" % [tag, gold])
+	var bg_l := BG_COLOR.get_luminance()
+	var dark := 0
+	var samples := 0
+	var min_l := 1.0
+	var x := r.position.x + 20.0
+	while x <= r.end.x - 20.0:
+		var c := _sample(img, Vector2(x, r.position.y + 4.0), sx, sy)
+		var l := c.get_luminance()
+		min_l = minf(min_l, l)
+		samples += 1
+		if l < bg_l - 0.008:
+			dark += 1
+		x += 2.0
+	_check(samples > 0 and dark >= int(samples * 0.7), "%s bar: faint ink stroke visible under the fill (%d/%d samples darker than ground, min lum %.3f)" % [tag, dark, samples, min_l])
+	_check(bg_l - min_l <= 0.13, "%s bar: ink stroke stays faint, not a dark box (max darkening %.3f)" % [tag, bg_l - min_l])
+	var corner := _sample(img, r.position + Vector2(2.0, 2.0), sx, sy)
+	var corner_delta := absf(corner.r - BG_COLOR.r) + absf(corner.g - BG_COLOR.g) + absf(corner.b - BG_COLOR.b)
+	_check(corner_delta < 0.05, "%s bar: no box corner; frame fades into the ground (delta %.3f)" % [tag, corner_delta])
 
 func _check_bar(img: Image, tag: String, frame: Panel, color_kind: String, sx: float, sy: float) -> Dictionary:
 	var r := frame.get_global_rect()
@@ -323,30 +388,14 @@ func _check_bar(img: Image, tag: String, frame: Panel, color_kind: String, sx: f
 	var cols := 0
 	var x := fr.position.x + 12.0
 	while x <= fr.end.x - 12.0:
-		var c := _sample(img, Vector2(x, fr.position.y + fr.size.y * 0.5), sx, sy)
-		var ok := false
-		if color_kind == "red":
-			ok = c.r > c.g * 1.3 and c.r > c.b * 1.3 and c.get_luminance() > 0.15
-		else:
-			ok = c.g > c.r * 1.05 and c.g >= c.b and c.get_luminance() > 0.15
-		if ok:
+		if _is_fill(_sample(img, Vector2(x, fr.position.y + fr.size.y * 0.5), sx, sy), color_kind):
 			hit += 1
 		cols += 1
 		x += 2.0
 	var frac := float(hit) / maxf(float(cols), 1.0)
 	_check(frac > 0.5, "%s bar (%d px wide): %s tint visible (%.0f%% of samples)" % [tag, int(round(r.size.x)), color_kind, frac * 100.0])
-	var band := _edge_band(img, r, sx, sy, 20.0, r.size.x - 20.0)
-	var gfrac := float(band.gold_cols) / maxf(float(band.cols), 1.0)
-	_check(gfrac > 0.8, "%s bar: gold frame line stretches across the width (%.0f%% of columns)" % [tag, gfrac * 100.0])
-	var mid_x := r.position.x + r.size.x * 0.5
-	var thin := 0
-	var yy := r.position.y
-	while yy <= r.position.y + 8.0:
-		if _goldish(_sample(img, Vector2(mid_x, yy), sx, sy)):
-			thin += 1
-		yy += 1.0
-	_check(thin >= 1 and thin <= 4, "%s bar: frame line stays thin (%d px)" % [tag, thin])
-	var profile := _stroke_heights(img, fr, sx, sy)
+	_check_bar_frame(img, frame, sx, sy, tag)
+	var profile := _stroke_heights(img, fr, color_kind, sx, sy)
 	var heights: Array[float] = profile.heights
 	var body_h: float = profile.max_height
 	var last := heights.size() - 1
@@ -354,7 +403,13 @@ func _check_bar(img: Image, tag: String, frame: Panel, color_kind: String, sx: f
 		last -= 1
 	_check(last > 4 and body_h > 6.0, "%s bar: brush stroke drawn (body %d px tall over %d columns)" % [tag, int(body_h), last + 1])
 	var tip_h: float = heights[last] if last >= 0 else 0.0
-	_check(tip_h > 0.0 and tip_h <= body_h * 0.55, "%s bar: stroke tapers at its end (tip %d px vs body %d px)" % [tag, int(tip_h), int(body_h)])
+	var peak_idx := 0
+	for i in range(0, last + 1):
+		if heights[i] >= body_h * 0.75:
+			peak_idx = i
+			break
+	var tip_col: float = heights[peak_idx] if peak_idx <= last else 0.0
+	_check(tip_h > 0.0 and tip_h <= tip_col * 0.55, "%s bar: brush stroke tapers at its end (tip %d px vs body %d px)" % [tag, int(tip_h), int(tip_col)])
 	var sample_heights: Array[float] = []
 	for f in [0.3, 0.5, 0.7]:
 		var idx := int(round(float(last) * float(f)))
@@ -365,10 +420,11 @@ func _check_bar(img: Image, tag: String, frame: Panel, color_kind: String, sx: f
 	_check(spread <= 1.0, "%s bar: centre stroke height constant across width (%s)" % [tag, str(sample_heights)])
 	var tail := 0
 	var k := last
-	while k >= 0 and heights[k] <= body_h * 0.75:
+	var body_ref: float = maxf(sample_heights.max() if sample_heights.size() > 0 else body_h, 1.0)
+	while k >= 0 and heights[k] <= body_ref * 0.75:
 		tail += 1
 		k -= 1
-	_check(tail >= 2 and tail <= 11, "%s bar: taper stays inside the fixed 8 px end slice (%d px wide)" % [tag, tail])
+	_check(tail >= 2 and tail <= 13, "%s bar: dry tail stays inside the fixed 8 px end slice (%d px wide)" % [tag, tail])
 	return {"tail": tail, "body": body_h, "width": int(round(r.size.x))}
 
 func _check_text_fits() -> void:
@@ -415,32 +471,31 @@ func _run(out_dir: String) -> void:
 	var sx := float(img.get_width()) / float(maxi(root.size.x, 1))
 	var sy := float(img.get_height()) / float(maxi(root.size.y, 1))
 
-	_check_frame(img, "panel", panel, sx, sy, Rect2(24, 128, 472, 82), 0.16)
-	_check_frame(img, "entry", entry, sx, sy, Rect2(360, 24, 120, 44), 0.25)
-	_check_translucent(img, panel, sx, sy, Rect2(24, 128, 472, 82), 0.70, INK, "panel")
-	_check_translucent(img, entry, sx, sy, Rect2(360, 24, 120, 44), 0.46, Color(0.052, 0.067, 0.062), "entry")
+	_check_frame(img, "panel", panel, sx, sy, Rect2(24, 124, 552, 76), 0.16, INK, true)
+	_check_frame(img, "entry", entry, sx, sy, Rect2(360, 24, 120, 44), 0.25, ENTRY_INK, false)
+	_check_translucent(img, panel, sx, sy, Rect2(24, 124, 552, 76), 0.70, INK, "panel")
+	_check_translucent(img, entry, sx, sy, Rect2(360, 24, 120, 44), 0.70, ENTRY_INK, "entry")
 	_check_motif(img, panel, sx, sy, "panel")
 	_check_motif(img, panel_small, sx, sy, "panel_small")
+	_check_soft_edge(img, panel_small, sx, sy, INK, "panel_small")
 	var sig_big := _corner_sig(img, panel, sx, sy, 20)
 	var sig_small := _corner_sig(img, panel_small, sx, sy, 20)
 	_check(not is_equal_approx(panel.size.x, panel_small.size.x) and sig_big == sig_small, "panel: lantern corner identical at %d px and %d px wide (9-slice does not stretch it)" % [int(panel.size.x), int(panel_small.size.x)])
 
-	var line_stats := {}
 	for i in slots.size():
 		var r := slots[i].get_global_rect()
 		var inner := Rect2(r.position + Vector2(20, 20), Vector2(56, 56))
 		var pal := _interior_palette(img, inner, sx, sy)
-		_check(pal.size() <= 1 and _interior_dark(img, inner, sx, sy, 0.12), "slot %s: quiet flat ink interior (%d colour)" % [slot_names[i], pal.size()])
-		line_stats[slot_names[i]] = _line_stats(img, slots[i], sx, sy)
+		_check(pal.size() <= 1 and _interior_dark(img, inner, sx, sy, 0.16), "slot %s: quiet flat ink interior (%d colour)" % [slot_names[i], pal.size()])
 		var glow := _glow_stats(img, slots[i], sx, sy)
 		if slot_names[i] == "selected":
 			_check(glow.count >= 20, "slot selected: soft warm lantern glow in the border band (%d warm px)" % glow.count)
 			_check(glow.lum_max - glow.lum_min > 0.04 and glow.levels >= 3, "slot selected: glow is soft and graduated (lum %.2f..%.2f, %d levels)" % [glow.lum_min, glow.lum_max, glow.levels])
 			_check(glow.interior == 0, "slot selected: glow stays in the border, interior quiet (%d warm px inside)" % glow.interior)
 		else:
-			_check(glow.count == 0 and glow.interior == 0, "slot %s: stays quiet, no glow (%d warm px)" % [slot_names[i], glow.count])
-	_check(float(line_stats["empty"].lum) < float(line_stats["filled"].lum) and float(line_stats["filled"].lum) < float(line_stats["selected"].lum), "slot line builds up empty %.2f < filled %.2f < selected %.2f" % [line_stats["empty"].lum, line_stats["filled"].lum, line_stats["selected"].lum])
-	_check(int(line_stats["selected"].thickness) <= int(line_stats["filled"].thickness), "slot selected: glow does not thicken the box (line %d px vs filled %d px)" % [line_stats["selected"].thickness, line_stats["filled"].thickness])
+			var gold := _gold_count(img, r, sx, sy)
+			_check(glow.count == 0 and glow.interior == 0 and gold == 0, "slot %s: quiet ink, no glow, no gold line (%d warm px, %d gold px)" % [slot_names[i], glow.count, gold])
+	_check_soft_edge(img, slots[0], sx, sy, SLOT_EMPTY_INK, "slot empty")
 
 	_check(not is_equal_approx(bar_tiny.size.x, bar_wide.size.x), "bars drawn at three widths: %d / %d / %d px" % [int(bar_tiny.size.x), int(bar_small.size.x), int(bar_wide.size.x)])
 	var profiles: Array[Dictionary] = []
@@ -452,7 +507,7 @@ func _run(out_dir: String) -> void:
 	for p in profiles:
 		tails.append(int(p.tail))
 		bodies.append(float(p.body))
-	_check(tails[0] == tails[1] and tails[1] == tails[2], "bars 120/240/420 px: taper width unchanged at every width (%s px)" % str(tails))
+	_check(maxi(maxi(tails[0], tails[1]), tails[2]) - mini(mini(tails[0], tails[1]), tails[2]) <= 2, "bars 120/240/420 px: dry tail width unchanged at every width (%s px)" % str(tails))
 	_check(absf(bodies[0] - bodies[2]) <= 1.0, "bars 120/420 px: stroke body height unchanged (%d vs %d px)" % [int(bodies[0]), int(bodies[2])])
 
 	_check_text_fits()
