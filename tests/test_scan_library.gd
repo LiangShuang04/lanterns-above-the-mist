@@ -222,7 +222,7 @@ func _pins_and_cc0(needs: Dictionary) -> void:
 		"rock_face_04", "mud_forest", "snow_02", "dry_decay_leaves", "boulder_01", "rock_face_01",
 		"mountainside", "rock_moss_set_02", "tree_stump_01", "root_cluster_01", "moss_01",
 		"shrub_03", "grass_medium_02", "nettle_plant", "periwinkle_plant", "pine_sapling_small",
-		"wooden_lantern_01", "ceramic_vase_02", "brass_pot_01", "wooden_bucket_01", "stone_fire_pit"]
+		"ceramic_vase_02", "brass_pot_01", "wooden_bucket_01", "stone_fire_pit"]
 	var missing_assets: Array = []
 	for a in want_assets:
 		var found := false
@@ -232,7 +232,7 @@ func _pins_and_cc0(needs: Dictionary) -> void:
 				break
 		if not found:
 			missing_assets.append(a)
-	check(missing_assets.is_empty(), "all 29 new CC0 assets are pinned%s" % ["" if missing_assets.is_empty() else ": " + ", ".join(missing_assets)])
+	check(missing_assets.is_empty(), "all 28 new CC0 assets are pinned%s" % ["" if missing_assets.is_empty() else ": " + ", ".join(missing_assets)])
 	var cc0_ok := true
 	var cc0_pins_ok := true
 	var seen_cc0 := {}
@@ -276,7 +276,7 @@ func _no_scans() -> void:
 	check(not ScanLibrary.has_scan("forrest_ground_01"), "no manifest, no cc0: has_scan(slug) is false")
 	check(not ScanLibrary.has_scan("trim_ruin"), "no cc0 files: has_scan(wall need) is false")
 	check(ScanLibrary.texture("ground_forest", "albedo") == null, "no manifest: texture is null")
-	check(ScanLibrary.size_m("ground_forest") == 4.0, "no manifest: size_m falls back to the needs table (4.0)")
+	check(ScanLibrary.size_m("ground_forest") == 1.8, "no manifest: size_m falls back to the needs table (1.8)")
 	check(ScanLibrary.size_m("nonexistent_xyz") == 2.0, "no manifest: unknown need size_m is 2.0")
 	check(ScanLibrary.model_path("fern") == "", "no manifest: model_path is empty")
 	check(ScanLibrary.meshes("fern").is_empty(), "no manifest: meshes is empty")
@@ -451,7 +451,7 @@ func _cc0() -> void:
 	check(ScanLibrary.has_scan("ground_forest") and ScanLibrary.has_scan("forrest_ground_01"), "cc0: has_scan answers for need id and replaced slug")
 	check(ScanLibrary.has_scan("trim_ruin"), "cc0: a need with a replaces slug resolves its cc0 asset (trim_ruin -> wall_stone)")
 	check(not ScanLibrary.has_scan("shrub"), "cc0: a need whose cc0 files were not fetched is false")
-	check(ScanLibrary.size_m("ground_forest") == 4.0, "cc0: size_m still comes from the needs table")
+	check(ScanLibrary.size_m("ground_forest") == 1.8, "cc0: size_m still comes from the needs table")
 	var alb_h: Texture2D = ScanLibrary.texture("ground_forest", "alb_h")
 	check(alb_h != null and alb_h.get_image().get_size() == Vector2i(64, 64), "cc0: texture(alb_h) loads the packed terrain map")
 	check(ScanLibrary.texture("ground_forest", "nrm_r") != null, "cc0: texture(nrm_r) loads")

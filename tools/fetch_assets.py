@@ -48,14 +48,14 @@ LITE = {"rock_07": 0.06, "namaqualand_boulder_02": 0.05, "dead_tree_trunk": 0.04
         "boulder_01": 0.06, "rock_face_01": 0.05, "mountainside": 0.04, "rock_moss_set_02": 0.06,
         "tree_stump_01": 0.06, "root_cluster_01": 0.08, "moss_01": 0.10, "shrub_03": 0.15,
         "grass_medium_02": 0.20, "nettle_plant": 0.15, "periwinkle_plant": 0.15,
-        "pine_sapling_small": 0.04, "wooden_lantern_01": 0.15, "ceramic_vase_02": 0.15,
+        "pine_sapling_small": 0.04, "ceramic_vase_02": 0.15,
         "brass_pot_01": 0.15, "wooden_bucket_01": 0.15, "stone_fire_pit": 0.08}
 MODELS = ["rock_07", "namaqualand_boulder_02", "dead_tree_trunk", "dry_branches_medium_01", "old_tyre",
           "Barrel_01", "metal_jerrycan", "concrete_road_barrier", "covered_car", "weed_plant_02", "shrub_04", "shrub_02",
           "fern_02", "rock_moss_set_01", "namaqualand_cliff_01", "grass_medium_01",
           "boulder_01", "rock_face_01", "mountainside", "rock_moss_set_02", "tree_stump_01",
           "root_cluster_01", "moss_01", "shrub_03", "grass_medium_02", "nettle_plant",
-          "periwinkle_plant", "pine_sapling_small", "wooden_lantern_01", "ceramic_vase_02",
+          "periwinkle_plant", "pine_sapling_small", "ceramic_vase_02",
           "brass_pot_01", "wooden_bucket_01", "stone_fire_pit"]
 MAX_BYTES = 1024 * 1024 * 1024
 MD5_RE = re.compile(r"^[0-9a-f]{32}$")

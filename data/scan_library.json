@@ -284,7 +284,7 @@
       ],
       "priority": "A",
       "replaces": "forrest_ground_01",
-      "size_m": 4.0,
+      "size_m": 1.8,
       "title": "Mossy Forest Floor",
       "url": "https://www.fab.com/listings/31b154e8-dea5-49c8-9b29-6362fe1a4a8d"
     },
@@ -409,7 +409,7 @@
       "url": ""
     },
     "lantern": {
-      "cc0": "wooden_lantern_01",
+      "cc0": "",
       "kind": "model",
       "match": [
         "lantern",
