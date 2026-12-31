@@ -36,6 +36,13 @@ const SwordFlight = preload("res://scripts/character/sword_flight.gd")
 const RobeDyes = preload("res://scripts/character/robe_dyes.gd")
 const Emotes = preload("res://scripts/character/emotes.gd")
 const CharacterFx = preload("res://scripts/character/character_fx.gd")
+const JumpClips = preload("res://scripts/character/clip_pose.gd")
+const CLIP_TAKEOFF_TIME := 0.38
+const CLIP_LOOP_RATE := 2.5
+const CLIP_LAND_TIME := 0.55
+const CLIP_FADE_IN := 14.0
+const CLIP_FADE_OUT := 5.0
+const CLIP_FADE_FAST := 14.0
 const WALLRUN_TIME := 1.2
 const WALLRUN_CLIMB := 3.4
 const WALLRUN_KICK_OUT := 5.2
@@ -148,6 +155,11 @@ var spring_radius := 0.0
 var wade_fx_clock := 0.0
 var spring_meditate_clock := 0.0
 var spring_ripple_clock := 0.0
+var jump_clip_weight := 0.0
+var jump_clip_clock := 0.0
+var land_clip_clock := 0.0
+var jump_clip_local := {}
+var last_clip_state := ""
 
 func _ready() -> void:
 	body = model.get_child(0)
@@ -821,31 +833,17 @@ func _animate(delta: float, speed: float) -> void:
 	targets.fore_r = Vector3(0.15 + run_blend * 0.65 + maxf(0, -s) * walk * 0.25, 0, 0)
 	targets.backpack = _spring("backpack", Vector3(-lean * 0.7 + cos(phase * 2) * walk * 0.035, -chain.z * 0.6, -chain.x * 0.2), delta, 45.0)
 	targets.scarf = Vector3.ZERO
-	if state in ["jump", "fall", "ragdoll"]:
+	if state == "ragdoll":
 		# Positive thigh swings the leg forward; negative shin bends the knee the human way.
-		if state == "jump":
-			targets.thigh_l = Vector3(0.62, 0, -0.06)
-			targets.shin_l = Vector3(-1.05, 0, 0)
-			targets.foot_l = Vector3(0.15, 0, 0)
-			targets.thigh_r = Vector3(-0.12, 0, 0.06)
-			targets.shin_r = Vector3(-0.42, 0, 0)
-			targets.foot_r = Vector3(0.30, 0, 0)
-		elif state == "fall":
-			targets.thigh_l = Vector3(0.38, 0, -0.08)
-			targets.shin_l = Vector3(-0.72, 0, 0)
-			targets.foot_l = Vector3(0.22, 0, 0)
-			targets.thigh_r = Vector3(-0.08, 0, 0.08)
-			targets.shin_r = Vector3(-0.55, 0, 0)
-			targets.foot_r = Vector3(0.30, 0, 0)
-		else:
-			targets.thigh_l = Vector3(0.30, 0, -0.08)
-			targets.shin_l = Vector3(-0.65, 0, 0)
-			targets.foot_l = Vector3(0.20, 0, 0)
-			targets.thigh_r = Vector3(0.12, 0, 0.08)
-			targets.shin_r = Vector3(-0.50, 0, 0)
-			targets.foot_r = Vector3(0.20, 0, 0)
+		targets.thigh_l = Vector3(0.30, 0, -0.08)
+		targets.shin_l = Vector3(-0.65, 0, 0)
+		targets.foot_l = Vector3(0.20, 0, 0)
+		targets.thigh_r = Vector3(0.12, 0, 0.08)
+		targets.shin_r = Vector3(-0.50, 0, 0)
+		targets.foot_r = Vector3(0.20, 0, 0)
 		targets.arm_l.x = -0.7
 		targets.arm_r.x = -0.7
+	_update_jump_clips(delta)
 	if wallrun_weight > 0.001:
 		var w := wallrun_weight
 		targets.torso += Vector3(-0.24, s * 0.10, 0.0) * w
@@ -892,7 +890,11 @@ func _animate(delta: float, speed: float) -> void:
 	for n in parts:
 		var p: Node3D = parts[n]
 		var rest: Transform3D = rests[n]
-		var goal := rest.basis.get_rotation_quaternion() * Quaternion.from_euler(targets[n])
+		var rest_q := rest.basis.get_rotation_quaternion()
+		var local_q := Quaternion.from_euler(targets[n])
+		if jump_clip_weight > 0.001 and jump_clip_local.has(n):
+			local_q = local_q.slerp(jump_clip_local[n], jump_clip_weight)
+		var goal := rest_q * local_q
 		if changed_state:
 			offsets[n] = goal.inverse() * previous_pose[n]
 		if recovery_pose.has(n):
@@ -936,6 +938,56 @@ func _animate(delta: float, speed: float) -> void:
 		previous_pose[n] = parts[n].quaternion
 	if flight and flight.active:
 		flight.fit_blade()
+
+func _update_jump_clips(delta: float) -> void:
+	var in_air := state == "jump" or state == "fall"
+	var landing := state == "land"
+	var was_air := last_clip_state == "jump" or last_clip_state == "fall"
+	if in_air and not was_air:
+		jump_clip_clock = 0.0
+	if landing and last_clip_state != "land":
+		land_clip_clock = 0.0
+	last_clip_state = state
+	jump_clip_clock += delta
+	land_clip_clock += delta
+	var target_weight := 1.0 if (in_air or landing) else 0.0
+	var fade := CLIP_FADE_IN
+	if target_weight < jump_clip_weight:
+		fade = CLIP_FADE_OUT if state in ["idle", "walk", "run"] else CLIP_FADE_FAST
+	jump_clip_weight = move_toward(jump_clip_weight, target_weight, fade * delta)
+	if jump_clip_weight <= 0.001:
+		jump_clip_weight = 0.0
+		jump_clip_local.clear()
+		return
+	var local := {}
+	if in_air:
+		var start_len := JumpClips.length("Jump_Start")
+		var start_t := clampf(jump_clip_clock * (start_len / CLIP_TAKEOFF_TIME), 0.0, start_len)
+		var start_quats := _clip_quats(JumpClips.sample("Jump_Start", start_t))
+		var takeoff_w := smoothstep(0.0, 0.8, velocity.y)
+		if takeoff_w >= 0.999:
+			local = start_quats
+		else:
+			var loop_len := JumpClips.length("Jump_Loop")
+			var loop_t := fposmod(jump_clip_clock * CLIP_LOOP_RATE, maxf(0.0001, loop_len))
+			var loop_quats := _clip_quats(JumpClips.sample("Jump_Loop", loop_t))
+			if takeoff_w <= 0.001:
+				local = loop_quats
+			else:
+				var blend_w := 1.0 - takeoff_w
+				for n in start_quats:
+					local[n] = (start_quats[n] as Quaternion).slerp(loop_quats.get(n, start_quats[n]), blend_w)
+	else:
+		var land_len := JumpClips.length("Jump_Land")
+		var land_t := clampf(land_clip_clock * (land_len / CLIP_LAND_TIME), 0.0, land_len)
+		local = _clip_quats(JumpClips.sample("Jump_Land", land_t))
+	jump_clip_local = local
+
+func _clip_quats(pose: Dictionary) -> Dictionary:
+	var out := {}
+	for n in pose:
+		out[n] = Quaternion.from_euler(pose[n])
+	return out
 
 func _spring(key: String, target: Vector3, delta: float, stiffness: float) -> Vector3:
 	var value: Vector3 = springs.get(key, target)
