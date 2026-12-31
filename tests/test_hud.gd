@@ -112,10 +112,12 @@ func _run() -> void:
 	# --- controls hint shows at first, then fades after its time
 	check(hud.hint != null and hud.hint.visible and hud.hint.modulate.a > 0.9, "Controls hint starts visible")
 	hud._hint_t = 0.05
+	hud._hint_last_pos = hud._compass_player.global_position + Vector3(0.5, 0.0, 0.0)
+	hud._process(0.05)
 	await seconds(0.25)
 	check(hud.hint.visible and hud.hint.modulate.a < 1.0, "Controls hint starts fading after its time (alpha %.2f)" % hud.hint.modulate.a)
 	await seconds(Hud.HINT_FADE + 0.25)
-	check(hud.hint.modulate.a <= 0.01, "Controls hint is faded out after its time (alpha %.2f)" % hud.hint.modulate.a)
+	check(not hud.hint.visible and hud.hint.modulate.a <= 0.01, "Controls hint is faded out and hidden after its time (alpha %.2f)" % hud.hint.modulate.a)
 
 	# --- HP + qi bars
 	fake_vitals.health = 42.0

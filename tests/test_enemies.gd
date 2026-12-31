@@ -70,7 +70,7 @@ func has_user_flag(name: String) -> bool:
 func output_dir() -> String:
 	for arg in OS.get_cmdline_user_args():
 		var value := str(arg)
-		if value.begins_with("-") or value in ["showcase", "elites", "profile"]:
+		if value.begins_with("-") or value in ["showcase", "elites", "profile", "brawl"]:
 			continue
 		return value.rstrip("/")
 	return "/private/tmp/enemies-review"
@@ -89,6 +89,10 @@ func _run() -> void:
 		return
 	if has_user_flag("showcase"):
 		await showcase(main)
+		quit()
+		return
+	if has_user_flag("brawl"):
+		await brawl_showcase(main)
 		quit()
 		return
 	var player := main.get_node("Player") as CharacterBody3D
@@ -235,6 +239,7 @@ func _run() -> void:
 	await fight_readability_tests(main, player, nav)
 	await signature_attack_tests(main, player, nav)
 	await bark_tests(main, player, nav)
+	await infighting_tests(main, player, nav)
 	# All spawned enemies run for the performance comparison, with identical rendering.
 	player.global_position = Vector3.ZERO
 	Game.vitals().reset()
@@ -242,6 +247,7 @@ func _run() -> void:
 	var active := measure_enemy_work(enemies)
 	print("Enemy physics overhead: %.3f ms (median of 9 x 60 fixed 60 Hz ticks, off %.3f / on %.3f)" % [active - baseline, baseline, active])
 	check(active - baseline <= 1.5, "All spawned enemies add <=1.5 ms physics time")
+	main = await infight_save_load_test(main)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	main.queue_free()
 	await frames(2)
@@ -1803,6 +1809,742 @@ func bark_tests(main: Node3D, player: CharacterBody3D, nav: EnemyNavigation) -> 
 	check(bars != null and per_enemy.size() == bars.enemies.size() and duplicates == 0, "Every enemy has exactly one EnemyBars widget")
 	actor.free()
 	await frames(2)
+
+func find_brawl_spot(main: Node3D) -> Vector2:
+	for radius in [49.0, 50.0, 51.0, 52.0, 53.0, 54.0, 55.0]:
+		for k in 36:
+			var angle: float = float(k) * TAU / 36.0
+			var center: Vector2 = Vector2(cos(angle), sin(angle)) * float(radius)
+			if not Spawner.valid_location(center, main.ruin_rects, Vector2.ZERO):
+				continue
+			var tangent: Vector2 = Vector2(-sin(angle), cos(angle))
+			var a: Vector2 = center - tangent * 3.0
+			var b: Vector2 = center + tangent * 3.0
+			if not Spawner.valid_location(a, main.ruin_rects, Vector2.ZERO) or not Spawner.valid_location(b, main.ruin_rects, Vector2.ZERO):
+				continue
+			var clear := true
+			for sample in 9:
+				var p: Vector2 = a.lerp(b, float(sample) / 8.0)
+				if not Spawner.valid_location(p, main.ruin_rects, Vector2.ZERO):
+					clear = false
+					break
+			if clear and a.length() >= 45.0 and b.length() >= 45.0:
+				return center
+	return Vector2(49.0, 0.0)
+
+func spawn_live_actor(main: Node3D, player: CharacterBody3D, nav: EnemyNavigation, entry: Dictionary, uid: String, at: Vector2) -> WastelandEnemy:
+	var script := Spawner.enemy_script(str(entry.get("id", "")))
+	var actor := script.new() as WastelandEnemy
+	actor.configure(entry.duplicate(true), uid, player, nav)
+	main.get_node("Enemies").add_child(actor)
+	actor.global_position = terrain_point(main, at.x, at.y)
+	actor.home = actor.global_position
+	return actor
+
+func open_point_near(main: Node3D, at: Vector3, dist: float) -> Vector3:
+	var dir := -Vector2(at.x, at.z)
+	dir = dir.normalized() if dir.length_squared() > 0.001 else Vector2(0, 1)
+	var p := Vector2(at.x, at.z) + dir * dist
+	return terrain_point(main, p.x, p.y)
+
+func place_brawl_partner(main: Node3D, receiver: WastelandEnemy, partner: WastelandEnemy) -> bool:
+	var terrain := main.get_node("Terrain") as Terrain3D
+	for k in 8:
+		var angle := float(k) * TAU / 8.0
+		var p := receiver.global_position + Vector3(cos(angle), 0.0, sin(angle)) * 1.7
+		if terrain and terrain.data:
+			p.y = terrain.data.get_height(p) + 0.05
+		partner.global_position = p
+		partner.velocity = Vector3.ZERO
+		if CombatDamage.clear_line(receiver, p + Vector3.UP * 0.8, partner) and CombatDamage.clear_line(partner, receiver.global_position + Vector3.UP * 0.8, receiver):
+			return true
+	return false
+
+func patrol_or_home_points(enc: Encounters, enemy: WastelandEnemy) -> Array[Vector2]:
+	var points: Array[Vector2] = []
+	if enc != null:
+		for rec_id in enc.records:
+			var rec: Dictionary = enc.records[rec_id]
+			var members: Variant = rec.get("enemies", [])
+			if not members is Array:
+				continue
+			var found := false
+			for m in (members as Array):
+				if is_instance_valid(m) and m == enemy:
+					found = true
+					break
+			if not found:
+				continue
+			if str(rec.get("kind", "")) == "patrol":
+				for wp in rec.get("route", []):
+					points.append(Vector2((wp as Vector3).x, (wp as Vector3).z))
+			break
+	if points.is_empty():
+		points.append(Vector2(enemy.home.x, enemy.home.z))
+		points.append(Vector2(enemy.global_position.x, enemy.global_position.z))
+	return points
+
+func natural_brawl_tests(main: Node3D, player: CharacterBody3D, nav: EnemyNavigation, manager: Infighting) -> void:
+	player.set_physics_process(false)
+	var root_enemies := main.get_node("Enemies")
+	var enc := main.get_node_or_null("Encounters") as Encounters
+	var min_start := float(Infighting.config().get("min_start_distance", 45.0))
+	var radius := Infighting.search_radius()
+	var beasts: Array = []
+	var raiders: Array = []
+	for node in root_enemies.get_children():
+		if not node is WastelandEnemy:
+			continue
+		var e := node as WastelandEnemy
+		if e.health <= 0.0 or e.state == "dead" or not e.visible or e.process_mode == Node.PROCESS_MODE_DISABLED:
+			continue
+		if Infighting.immune(e) or Infighting.story_spawned(e):
+			continue
+		if Vector2(e.global_position.x, e.global_position.z).length() < min_start:
+			continue
+		if e.faction == "beast":
+			beasts.append(e)
+		elif e.faction == "raider":
+			raiders.append(e)
+	var meet: Array[String] = []
+	var actual: Array = []
+	for b in beasts:
+		for r in raiders:
+			var beast_e := b as WastelandEnemy
+			var raider_e := r as WastelandEnemy
+			var beast_points := patrol_or_home_points(enc, beast_e)
+			var raider_points := patrol_or_home_points(enc, raider_e)
+			var best := INF
+			for bp in beast_points:
+				for rp in raider_points:
+					best = minf(best, bp.distance_to(rp))
+			if best - 8.0 <= radius:
+				meet.append("%s(%s) <-> %s(%s) ~%.1fm" % [beast_e.enemy_id, beast_e.spawn_uid, raider_e.enemy_id, raider_e.spawn_uid, maxf(0.0, best - 8.0)])
+			var d := beast_e.global_position.distance_to(raider_e.global_position)
+			var reach := minf(minf(float(beast_e.data.sight_range), float(raider_e.data.sight_range)), radius)
+			if d <= reach:
+				actual.append([beast_e, raider_e, d])
+	print("Infighting natural meeting places (%d): %s" % [meet.size(), ", ".join(meet)])
+	check(meet.size() >= 2, "Amendment 3: at least 2 natural beast/raider meeting places exist in the unmodified world (patrols and wander included): %s" % ", ".join(meet))
+	# Prove real pairs can start a brawl while the player stands watching nearby (inside the
+	# watch radius, outside both sight ranges). Prefer distinct raider groups first.
+	var started_places := 0
+	var used_raiders := {}
+	for pass_index in 2:
+		for entry in actual:
+			if started_places >= 2:
+				break
+			var a: WastelandEnemy = entry[0]
+			var b: WastelandEnemy = entry[1]
+			if pass_index == 0 and used_raiders.has(b.spawn_uid):
+				continue
+			var saved_a_pos: Vector3 = a.global_position
+			var saved_b_pos: Vector3 = b.global_position
+			var saved_a_home: Vector3 = a.home
+			var saved_b_home: Vector3 = b.home
+			var saved_a_proc: bool = a.is_physics_processing()
+			var saved_b_proc: bool = b.is_physics_processing()
+			var mid := (a.global_position + b.global_position) * 0.5
+			var sep := Vector2(a.global_position.x - b.global_position.x, a.global_position.z - b.global_position.z)
+			var perp := Vector2(-sep.y, sep.x).normalized() if sep.length_squared() > 0.0001 else Vector2(1.0, 0.0)
+			var watch := Vector2(mid.x, mid.z) + perp * 27.5
+			player.global_position = terrain_point(main, watch.x, watch.y)
+			Game.vitals().reset()
+			for e in [a, b]:
+				if e.rival != null and is_instance_valid(e.rival) and e.rival.rival == e:
+					e.rival.rival = null
+				e.rival = null
+				e.can_see_rival = false
+				e.player_damaged = false
+				e.health = e.max_health
+				e.last_seen = 0.0
+				e.can_see_player = false
+				e.sense_clock = 0.0
+				e.infight_next_scan = 0.0
+				e.velocity = Vector3.ZERO
+				if e.state not in ["idle", "patrol"]:
+					e.transition("idle")
+				e.set_physics_process(true)
+			manager.clock = 0.0
+			var paired := false
+			for tick in 240:
+				sim_step(nav, manager, [a, b], 1.0 / 60.0)
+				if a.rival == b and b.rival == a:
+					paired = true
+					break
+			if paired:
+				started_places += 1
+				used_raiders[b.spawn_uid] = true
+			if a.rival != null:
+				a._end_rival("idle")
+			for e in [a, b]:
+				e.rival = null
+				e.can_see_rival = false
+				e.player_damaged = false
+				e.health = e.max_health
+				e.velocity = Vector3.ZERO
+				e.can_see_player = false
+				if e.state != "idle":
+					e.transition("idle")
+			a.global_position = saved_a_pos
+			b.global_position = saved_b_pos
+			a.home = saved_a_home
+			b.home = saved_b_home
+			a.set_physics_process(saved_a_proc)
+			b.set_physics_process(saved_b_proc)
+		if started_places >= 2:
+			break
+	check(started_places >= 2, "Amendment 3: at least 2 brawls can start in the unmodified world while the player stands watching nearby (%d started of %d co-located pairs)" % [started_places, actual.size()])
+	player.global_position = terrain_point(main, 0.0, 0.0)
+	Game.vitals().reset()
+
+func sim_step(nav: EnemyNavigation, manager: Infighting, actors: Array, dt := 1.0 / 60.0) -> void:
+	nav.path_queries = 0
+	nav.sight_queries = 0
+	if manager != null and is_instance_valid(manager):
+		manager._physics_process(dt)
+	for actor in actors:
+		if is_instance_valid(actor) and (actor as WastelandEnemy).is_physics_processing():
+			(actor as WastelandEnemy)._physics_process(dt)
+
+func free_actors(actors: Array) -> void:
+	for actor in actors:
+		if is_instance_valid(actor):
+			(actor as Node).free()
+
+func _restore_enemies(main: Node3D, before: Dictionary) -> void:
+	for node in get_nodes_in_group("enemy"):
+		if node is Node and main.is_ancestor_of(node) and not before.has(str(node.get("spawn_uid"))):
+			node.free()
+
+func infighting_tests(main: Node3D, player: CharacterBody3D, nav: EnemyNavigation) -> void:
+	player.set_physics_process(false)
+	var manager := main.get_node_or_null("Enemies/Infighting") as Infighting
+	check(manager != null, "World/Enemies has an Infighting manager node")
+	var cfg: Dictionary = Infighting.config()
+	check(cfg.has("factions") and cfg.has("damage_scale") and cfg.has("search_radius") and cfg.has("leash_radius") and cfg.has("min_start_distance") and cfg.has("player_watch_radius") and cfg.has("player_notice_radius") and cfg.has("encounter_health_floor") and FileAccess.file_exists("res://data/infighting.json"), "Infighting rules (hostile pairs, radii, damage scale, notice radius, encounter health floor) live in data/infighting.json")
+	if manager == null:
+		return
+	check(manager.pairings == 0, "Calm opening: no brawl started during the load and opening checks")
+	natural_brawl_tests(main, player, nav, manager)
+	var beast_def := type_def("rust_hound")
+	var raider_def := type_def("dust_reaver")
+	var dt := 1.0 / 60.0
+
+	# --- AC-5: no brawl starts within 45 m of the start, and none outside the player's sight ---
+	var spot := find_brawl_spot(main)
+	var tangent := Vector2(-spot.y, spot.x).normalized()
+	var start_radius := 40.0
+	var near_center := spot.normalized() * start_radius
+	var near_dir := -near_center.normalized()
+	var near_tangent := Vector2(-near_center.y, near_center.x).normalized()
+	var saved_killed: Array = (Game.state().get("killed") as Array).duplicate() if Game.state() else []
+	var saved_quests_active: Dictionary = {}
+	var saved_quests_done: Array = []
+	var saved_progression_xp := 0
+	var prog := root.get_node_or_null("Progression")
+	if prog:
+		saved_progression_xp = int(prog.get("xp"))
+	var qs: Variant = Game.state().get("quests") if Game.state() else null
+	if qs != null:
+		saved_quests_active = (qs.get("active") as Dictionary).duplicate(true)
+		saved_quests_done = (qs.get("done") as Array).duplicate()
+
+	player.global_position = terrain_point(main, (near_center + near_dir * 27.5).x, (near_center + near_dir * 27.5).y)
+	Game.vitals().reset()
+	var near_beast := spawn_live_actor(main, player, nav, beast_def, "infight_near_beast#0", near_center - near_tangent * 3.0)
+	var near_raider := spawn_live_actor(main, player, nav, raider_def, "infight_near_raider#0", near_center + near_tangent * 3.0)
+	for tick in 180:
+		sim_step(nav, manager, [near_beast, near_raider], dt)
+	check(not near_beast.has_rival() and not near_raider.has_rival() and near_beast.health == near_beast.max_health and near_raider.health == near_raider.max_health, "AC-5: no brawl starts within 45 m of the start (%s, %s)" % [near_beast.state, near_raider.state])
+	free_actors([near_beast, near_raider])
+
+	player.global_position = terrain_point(main, 0.0, 0.0)
+	var far_beast := spawn_live_actor(main, player, nav, beast_def, "infight_far_beast#0", spot - tangent * 3.0)
+	var far_raider := spawn_live_actor(main, player, nav, raider_def, "infight_far_raider#0", spot + tangent * 3.0)
+	for tick in 180:
+		sim_step(nav, manager, [far_beast, far_raider], dt)
+	check(not far_beast.has_rival() and not far_raider.has_rival() and far_beast.health == far_beast.max_health and far_raider.health == far_raider.max_health, "AC-5: no brawl resolves far from the player (watch radius)")
+	free_actors([far_beast, far_raider])
+
+	# --- AC-1: beast and raider within sight, player outside their sight, brawl with telegraphed attacks ---
+	var player_pos := spot + (-spot.normalized()) * 27.5
+	player.global_position = terrain_point(main, player_pos.x, player_pos.y)
+	Game.vitals().reset()
+	var player_health_before := Game.vitals().health
+	var beast := spawn_live_actor(main, player, nav, beast_def, "infight_beast#0", spot - tangent * 3.0)
+	var raider := spawn_live_actor(main, player, nav, raider_def, "infight_raider#0", spot + tangent * 3.0)
+	var actors := [beast, raider]
+	var paired := false
+	var telegraph_seen := false
+	var beast_hit_raider := false
+	var raider_hit_beast := false
+	var damage_ok := true
+	var detail := ""
+	var windup_start := {beast: -100.0, raider: -100.0}
+	var windup_len := {beast: 0.0, raider: 0.0}
+	var prev_state := {beast: beast.state, raider: raider.state}
+	var prev_health := {beast: beast.health, raider: raider.health}
+	var sim_time := 0.0
+	for tick in 2400:
+		sim_step(nav, manager, actors, dt)
+		sim_time += dt
+		if beast.rival == raider and raider.rival == beast:
+			paired = true
+		for actor in actors:
+			var st: String = actor.state
+			if st == "windup" and prev_state[actor] != "windup":
+				windup_start[actor] = sim_time
+				windup_len[actor] = actor.windup_duration()
+			if st == "windup" and actor.active_telegraph != null and is_instance_valid(actor.active_telegraph):
+				telegraph_seen = true
+		if raider.health < float(prev_health[raider]) - 0.0001:
+			var started := float(windup_start.get(beast, -100.0))
+			var duration := float(windup_len.get(beast, 0.0))
+			if duration < 0.35 or sim_time - started < duration - 0.02 or beast.state not in ["attack", "recover"]:
+				damage_ok = false
+				detail += "%s hit after %.2fs of %.2fs windup (state %s);" % [beast.spawn_uid, sim_time - started, duration, beast.state]
+			beast_hit_raider = true
+		if beast.health < float(prev_health[beast]) - 0.0001:
+			var started := float(windup_start.get(raider, -100.0))
+			var duration := float(windup_len.get(raider, 0.0))
+			if duration < 0.35 or sim_time - started < duration - 0.02 or raider.state not in ["attack", "recover"]:
+				damage_ok = false
+				detail += "%s hit after %.2fs of %.2fs windup (state %s);" % [raider.spawn_uid, sim_time - started, duration, raider.state]
+			raider_hit_beast = true
+		prev_state[beast] = beast.state
+		prev_state[raider] = raider.state
+		prev_health[beast] = beast.health
+		prev_health[raider] = raider.health
+		if paired and telegraph_seen and beast_hit_raider and raider_hit_beast:
+			break
+	check(paired, "AC-1: idle beast and raider within sight pair up to brawl (%s vs %s)" % [beast.spawn_uid, raider.spawn_uid])
+	check(telegraph_seen, "AC-1: brawl attacks show a visible windup telegraph")
+	check(beast_hit_raider and raider_hit_beast and damage_ok, "AC-1: both sides land damage on each other with normal telegraphed attacks%s" % ((" " + detail) if detail != "" else ""))
+	check(Game.vitals().health == player_health_before and not beast.player_damaged and not raider.player_damaged, "AC-1: brawling enemies ignore the player while unengaged")
+	check(beast.health > 0 and raider.health > 0 and beast.state != "dead" and raider.state != "dead", "AC-1: brawl resolved a few hits without ending the fight")
+	# Player hits one: it turns to the player, bond breaks.
+	beast.take_hit(1.0, player.global_position, Vector3.ZERO)
+	check(beast.player_damaged and beast.rival == null and raider.rival == null, "AC-1: hitting one brawler breaks the brawl bond")
+	for tick in 12:
+		sim_step(nav, manager, actors, dt)
+	var to_player := player.global_position - beast.global_position
+	to_player.y = 0.0
+	check(beast.target_node() == player and beast.state in ["alert", "chase"] and to_player.length_squared() > 0.001 and beast.attack_direction.dot(to_player.normalized()) > 0.5, "AC-1: the hit brawler turns to the player (%s)" % beast.state)
+	raider.take_hit(1.0, player.global_position, Vector3.ZERO)
+	for tick in 12:
+		sim_step(nav, manager, actors, dt)
+	var raider_to_player := player.global_position - raider.global_position
+	raider_to_player.y = 0.0
+	check(raider.player_damaged and raider.target_node() == player and raider.state in ["alert", "chase"] and raider_to_player.length_squared() > 0.001 and raider.attack_direction.dot(raider_to_player.normalized()) > 0.5, "AC-1: the other brawler turned to the player once engaged (%s)" % raider.state)
+	free_actors(actors)
+	Game.vitals().reset()
+
+	# --- Amendment 2: walking into a brawl makes both brawlers drop it and turn to the player ---
+	player.global_position = terrain_point(main, player_pos.x, player_pos.y)
+	Game.vitals().reset()
+	var notice_health_before := Game.vitals().health
+	var notice_beast := spawn_live_actor(main, player, nav, beast_def, "infight_notice_beast#0", spot - tangent * 3.0)
+	var notice_raider := spawn_live_actor(main, player, nav, raider_def, "infight_notice_raider#0", spot + tangent * 3.0)
+	var notice_pair := [notice_beast, notice_raider]
+	var notice_paired := false
+	for tick in 240:
+		sim_step(nav, manager, notice_pair, dt)
+		if notice_beast.rival == notice_raider and notice_raider.rival == notice_beast:
+			notice_paired = true
+			break
+	var notice_radius := Infighting.player_notice_radius()
+	var mid := (notice_beast.global_position + notice_raider.global_position) * 0.5
+	player.global_position = terrain_point(main, mid.x, mid.z)
+	for tick in 3:
+		sim_step(nav, manager, notice_pair, dt)
+	var notice_to_player_b := player.global_position - notice_beast.global_position
+	notice_to_player_b.y = 0.0
+	var notice_to_player_r := player.global_position - notice_raider.global_position
+	notice_to_player_r.y = 0.0
+	var notice_ok: bool = notice_beast.rival == null and notice_raider.rival == null and notice_beast.target_node() == player and notice_raider.target_node() == player and notice_beast.state in ["alert", "chase"] and notice_raider.state in ["alert", "chase"] and notice_to_player_b.length_squared() > 0.001 and notice_to_player_r.length_squared() > 0.001 and notice_beast.attack_direction.dot(notice_to_player_b.normalized()) > 0.5 and notice_raider.attack_direction.dot(notice_to_player_r.normalized()) > 0.5
+	check(notice_paired and notice_radius <= 6.0 and notice_ok and not notice_beast.player_damaged and not notice_raider.player_damaged and Game.vitals().health == notice_health_before, "Amendment 2: walking within %.1f m of a brawl makes both brawlers drop it and turn to the player" % notice_radius)
+	free_actors(notice_pair)
+	Game.vitals().reset()
+
+	# --- AC-2: constructs, beast kings, bosses and story-spawned enemies stay out unless hit ---
+	var player_watch := spot + (-spot.normalized()) * 27.5
+	player.global_position = terrain_point(main, player_watch.x, player_watch.y)
+	var immune_ids := ["scrap_sentinel", "mistsea_ray", "hollow_antler_king", "bell_warden"]
+	for immune_id in immune_ids:
+		var immune_def := type_def(immune_id)
+		var immune_actor := spawn_live_actor(main, player, nav, immune_def, "infight_immune_%s#0" % immune_id, spot)
+		var partner := spawn_live_actor(main, player, nav, raider_def, "infight_immune_partner_%s#0" % immune_id, spot + tangent * 3.0)
+		for tick in 90:
+			sim_step(nav, manager, [immune_actor, partner], dt)
+		check(not immune_actor.has_rival() and not partner.has_rival() and immune_actor.rival == null and partner.rival == null and not immune_actor.player_damaged, "AC-2: %s stays out of brawls" % immune_id)
+		free_actors([immune_actor, partner])
+	# A construct next to a real beast/raider brawl stays out.
+	var brawl_beast := spawn_live_actor(main, player, nav, beast_def, "infight_trio_beast#0", spot - tangent * 3.0)
+	var brawl_raider := spawn_live_actor(main, player, nav, raider_def, "infight_trio_raider#0", spot + tangent * 3.0)
+	var construct := spawn_live_actor(main, player, nav, type_def("scrap_sentinel"), "infight_trio_construct#0", spot)
+	for tick in 120:
+		sim_step(nav, manager, [brawl_beast, brawl_raider, construct], dt)
+	check(brawl_beast.rival == brawl_raider and brawl_raider.rival == brawl_beast and construct.rival == null and construct.state in ["idle", "patrol"] and construct.health == construct.max_health, "AC-2: a construct beside a beast/raider brawl stays out")
+	construct.take_hit(1.0, player.global_position, Vector3.ZERO)
+	check(construct.player_damaged and construct.target_node() == player and construct.state in ["alert", "chase"], "AC-2: an immune enemy still turns on the player when hit")
+	free_actors([brawl_beast, brawl_raider, construct])
+
+	# --- AC-3: enemy-caused death gives no loot, XP, quest progress, camp reward or cache ---
+	var probes := {}
+	var qs_node: Variant = Game.state().get("quests") if Game.state() else null
+	var probe_def := {"id": "q_infight_probe", "steps": [{"type": "kill", "target": "dust_reaver", "count": 3}], "reward": {"caps": 0, "items": []}}
+	if qs_node != null:
+		(qs_node.get("active") as Dictionary).clear()
+		(qs_node.get("defs") as Dictionary)["q_infight_probe"] = probe_def
+		(qs_node.get("active") as Dictionary)["q_infight_probe"] = {"step": 0, "progress": 0}
+	var xp_before := int(prog.get("xp")) if prog else 0
+	var pickups_before := get_nodes_in_group("pickup").size()
+	var loot_def := raider_def.duplicate(true)
+	loot_def.loot = [{"id": "box_of_screws", "chance": 1.0, "count": [1, 1]}]
+	var before_uids := _enemy_before_ids(main)
+	var victim := spawn_live_actor(main, player, nav, loot_def, "infight_uncred#0", spot - tangent * 3.0)
+	var attacker := spawn_live_actor(main, player, nav, beast_def, "infight_uncred_att#0", spot + tangent * 3.0)
+	var died_count := [0]
+	victim.died.connect(func(_e): died_count[0] += 1)
+	victim.take_hit_from_enemy(attacker, 99999.0, attacker.global_position)
+	check(victim.state == "dead" and victim.uncredited_death and not victim.player_damaged and died_count[0] == 0, "AC-3: an enemy killed by another enemy dies uncredited (no died signal)")
+	check(get_nodes_in_group("pickup").size() == pickups_before, "AC-3: uncredited death drops no loot")
+	check((int(prog.get("xp")) if prog else 0) == xp_before, "AC-3: uncredited death grants no XP")
+	check(qs_node != null and int(((qs_node.get("active") as Dictionary)["q_infight_probe"] as Dictionary).get("progress", -1)) == 0, "AC-3: uncredited death gives no kill-quest progress")
+	check(not ("infight_uncred#0" in (Game.state().get("killed") as Array)), "AC-3: an enemy-caused death is NOT written to the kill ledger (it returns on load)")
+	# The player's own later kill counts.
+	var own_victim := spawn_live_actor(main, player, nav, raider_def, "infight_own_kill#0", spot + tangent * 6.0)
+	own_victim.data.loot = []
+	own_victim.take_hit(99999.0, player.global_position)
+	check(qs_node != null and int(((qs_node.get("active") as Dictionary)["q_infight_probe"] as Dictionary).get("progress", -1)) == 1, "AC-3: the player's own later kills still count for the quest")
+	check(int(prog.get("xp")) > xp_before if prog else true, "AC-3: the player's own kill still grants XP")
+	if qs_node != null:
+		(qs_node.get("active") as Dictionary).erase("q_infight_probe")
+		(qs_node.get("defs") as Dictionary).erase("q_infight_probe")
+	free_actors([victim, attacker, own_victim])
+	_restore_enemies(main, before_uids)
+
+	# --- AC-3: QuestSpawner tops active kill quests back up after an uncredited death ---
+	var spawner := main.get_node_or_null("Enemies/QuestSpawner")
+	check(spawner != null and qs_node != null, "AC-3: QuestSpawner and quest log are present")
+	if spawner != null and qs_node != null:
+		(qs_node.get("active") as Dictionary).clear()
+		var alive_before := _alive_targets(main, "cinder_ghoul")
+		var topup_def := {"id": "q_infight_topup", "steps": [{"type": "kill", "target": "cinder_ghoul", "count": alive_before + 2}], "reward": {"caps": 0, "items": []}}
+		(qs_node.get("defs") as Dictionary)["q_infight_topup"] = topup_def
+		(qs_node.get("active") as Dictionary)["q_infight_topup"] = {"step": 0, "progress": 0}
+		var top_before := _enemy_before_ids(main)
+		spawner.call("top_up")
+		var required := alive_before + 3
+		var fresh: Array = _enemy_new_nodes(main, top_before).filter(func(e): return str(e.get("enemy_id")) == "cinder_ghoul" and str(e.get("state")) != "dead")
+		var top_def := type_def("dust_reaver")
+		var top_att := spawn_live_actor(main, player, nav, top_def, "infight_topup_att#0", spot)
+		var top_victim: WastelandEnemy = null
+		for e in fresh:
+			if is_instance_valid(e) and float(e.get("health")) > 0.0:
+				top_victim = e as WastelandEnemy
+				break
+		check(fresh.size() >= 3 and _alive_targets(main, "cinder_ghoul") >= required, "AC-3: QuestSpawner supplies remaining+1 targets before the uncredited death (%d alive, need %d)" % [_alive_targets(main, "cinder_ghoul"), required])
+		var victim_uid := ""
+		if top_victim != null:
+			victim_uid = top_victim.spawn_uid
+			top_victim.take_hit_from_enemy(top_att, 999999.0, top_att.global_position)
+		var alive_after := _alive_targets(main, "cinder_ghoul")
+		check(top_victim != null and top_victim.state == "dead" and alive_after >= required and victim_uid != "" and not (victim_uid in (Game.state().get("killed") as Array)), "AC-3: after an uncredited quest-target death, at least remaining+1 targets are alive (%d alive, need %d) and the uid is not in the ledger" % [alive_after, required])
+		check(int(((qs_node.get("active") as Dictionary)["q_infight_topup"] as Dictionary).get("progress", -1)) == 0, "AC-3: the topped-up kill quest did not advance from the enemy-caused death")
+		(qs_node.get("active") as Dictionary).erase("q_infight_topup")
+		(qs_node.get("defs") as Dictionary).erase("q_infight_topup")
+		free_actors([top_att])
+		_restore_enemies(main, top_before)
+
+	# --- Amendment 1 / AC-3: encounter members can fight but can never die from enemy damage ---
+	var enc := main.get_node_or_null("Encounters") as Encounters
+	var camp_floor := Infighting.encounter_health_floor()
+	var kind_floor_ok := {}
+	var kind_att := spawn_live_actor(main, player, nav, beast_def, "infight_kind_att#0", spot)
+	if enc != null:
+		for rec_id in enc.records:
+			var r: Dictionary = enc.records[rec_id]
+			var kind := str(r.get("kind", ""))
+			if kind not in ["camp", "dread", "ambush", "patrol"] or kind_floor_ok.has(kind):
+				continue
+			for e in r.get("enemies", []):
+				if not is_instance_valid(e) or not e is WastelandEnemy:
+					continue
+				var m := e as WastelandEnemy
+				if m.health <= 0.0 or m.state == "dead":
+					continue
+				var saved_hp := m.health
+				var saved_proc := m.is_physics_processing()
+				m.take_hit_from_enemy(kind_att, 999999.0, kind_att.global_position)
+				kind_floor_ok[kind] = m.state != "dead" and m.health > 0.0 and m.health >= camp_floor - 0.001 and m.health <= saved_hp
+				m.rival = null
+				m.health = saved_hp
+				m.player_damaged = false
+				m.reaction = 0.0
+				m.flash_time = 0.0
+				if m.state != "idle":
+					m.transition("idle")
+				m.set_physics_process(saved_proc)
+				break
+	check(kind_floor_ok.get("camp", false) and kind_floor_ok.get("dread", false) and kind_floor_ok.get("ambush", false) and kind_floor_ok.get("patrol", false), "Amendment 1: members of every encounter kind (camp, dread, ambush, patrol) keep the health floor against enemy damage %s" % str(kind_floor_ok))
+	free_actors([kind_att])
+	player.global_position = terrain_point(main, 0.0, 0.0)
+
+	var camp_records: Array = []
+	if enc != null:
+		for rec_id in enc.records:
+			var r: Dictionary = enc.records[rec_id]
+			if str(r.get("kind", "")) in ["camp", "dread"] and not bool(r.get("cleared", false)) and int(r.get("alive", 0)) >= 2:
+				camp_records.append(r)
+	check(camp_records.size() >= 1, "Amendment 1: at least one uncleared camp/dread with 2+ members exists")
+	if not camp_records.is_empty():
+		var rec: Dictionary = camp_records[0]
+		var members: Array = (rec["enemies"] as Array).filter(func(e): return is_instance_valid(e) and float(e.get("health")) > 0.0 and str(e.get("state")) != "dead")
+		var cache_v: Variant = rec.get("cache")
+		var cache: SalvageCache = cache_v as SalvageCache if is_instance_valid(cache_v) else null
+		var camp_start_alive := int(rec.get("alive", 0))
+		var member_a: WastelandEnemy = members[0] as WastelandEnemy
+		var camp_watch := open_point_near(main, member_a.global_position, 29.0)
+		player.global_position = camp_watch
+		Game.vitals().reset()
+		var tank_def := type_def("pangolin")
+		tank_def.health = 1500.0
+		var camp_att := spawn_live_actor(main, player, nav, tank_def, "infight_camp_att#0", Vector2(member_a.global_position.x, member_a.global_position.z))
+		var placed := place_brawl_partner(main, member_a, camp_att)
+		member_a.engage_rival(camp_att)
+		camp_att.engage_rival(member_a)
+		var camp_pickups_before := get_nodes_in_group("pickup").size()
+		var camp_died := [0]
+		member_a.died.connect(func(_e): camp_died[0] += 1)
+		var brawl_damage_seen := false
+		var reached_floor := false
+		for tick in 1500:
+			sim_step(nav, manager, [member_a, camp_att], dt)
+			if member_a.health < member_a.max_health - 0.001:
+				brawl_damage_seen = true
+			if member_a.health <= camp_floor + 0.001:
+				reached_floor = true
+			if not member_a.has_rival():
+				break
+		check(placed and brawl_damage_seen and member_a.health >= camp_floor - 0.001 and member_a.health > 0.0 and member_a.state != "dead" and camp_died[0] == 0, "Amendment 1: a camp member in a long brawl never dies from enemy damage (health %.2f, floor %.2f)" % [member_a.health, camp_floor])
+		check(reached_floor, "Amendment 1: enemy damage is clamped at the encounter health floor (%.2f)" % camp_floor)
+		check(int(rec.get("alive", -1)) == camp_start_alive and not bool(rec.get("cleared", false)) and cache != null and not cache.unlocked and get_nodes_in_group("pickup").size() == camp_pickups_before, "Amendment 1: after the long brawl the camp is still uncleared, its cache locked and no loot dropped")
+		if member_a.rival != null:
+			member_a._end_rival("idle")
+		free_actors([camp_att])
+		for e in rec["enemies"]:
+			if is_instance_valid(e) and float(e.get("health")) > 0.0 and str(e.get("state")) != "dead":
+				(e as WastelandEnemy).data.loot = []
+				(e as WastelandEnemy).take_hit(999999.0, player.global_position)
+		var cache_pickups_before := get_nodes_in_group("pickup").duplicate()
+		var opened := false
+		if cache != null:
+			opened = cache.open(main, main.get_node("Terrain") as Terrain3D)
+		check(int(rec.get("alive", -1)) == 0 and bool(rec.get("cleared", false)) and cache != null and cache.unlocked and opened and cache.is_open, "Amendment 1: the camp cache is still obtainable and clears for the player after the long brawl")
+		for p in get_nodes_in_group("pickup"):
+			if not p in cache_pickups_before:
+				p.free()
+	# A second camp's garrison survives lethal enemy damage untouched in the encounter counters.
+	if camp_records.size() >= 2:
+		var rec2: Dictionary = camp_records[1]
+		var cache2_v: Variant = rec2.get("cache")
+		var cache2: SalvageCache = cache2_v as SalvageCache if is_instance_valid(cache2_v) else null
+		var camp2_att := spawn_live_actor(main, player, nav, beast_def, "infight_camp_att2#0", spot)
+		var camp2_start_alive := int(rec2.get("alive", 0))
+		var camp2_ok := true
+		for e in rec2["enemies"]:
+			if is_instance_valid(e) and float(e.get("health")) > 0.0 and str(e.get("state")) != "dead":
+				var m2 := e as WastelandEnemy
+				m2.take_hit_from_enemy(camp2_att, 999999.0, camp2_att.global_position)
+				m2.take_hit_from_enemy(camp2_att, 999999.0, camp2_att.global_position)
+				if m2.health < camp_floor - 0.001 or m2.health <= 0.0 or m2.state == "dead":
+					camp2_ok = false
+		check(camp2_ok and int(rec2.get("alive", -1)) == camp2_start_alive and not bool(rec2.get("cleared", false)) and cache2 != null and not cache2.unlocked, "Amendment 1: lethal enemy damage leaves every camp member alive at the floor; no clear, unlock or ledger write")
+		free_actors([camp2_att])
+
+	# --- AC-4: an enemy the player damaged gives full credit whoever lands the last hit ---
+	if qs_node != null:
+		(qs_node.get("defs") as Dictionary)["q_infight_credit"] = probe_def
+		(qs_node.get("active") as Dictionary)["q_infight_credit"] = {"step": 0, "progress": 0}
+	var credit_before := _enemy_before_ids(main)
+	var credit_xp_before := int(prog.get("xp")) if prog else 0
+	var credit_pickups_before := get_nodes_in_group("pickup").size()
+	var credit_victim := spawn_live_actor(main, player, nav, loot_def, "infight_credited#0", spot - tangent * 3.0)
+	var credit_att := spawn_live_actor(main, player, nav, beast_def, "infight_credited_att#0", spot + tangent * 3.0)
+	var credit_died := [0]
+	credit_victim.died.connect(func(_e): credit_died[0] += 1)
+	credit_victim.take_hit(1.0, player.global_position, Vector3.ZERO)
+	check(credit_victim.player_damaged and credit_victim.health > 0.0, "AC-4: player damage marks the enemy as the player's")
+	credit_victim.take_hit_from_enemy(credit_att, 999999.0, credit_att.global_position)
+	check(credit_died[0] == 1 and credit_victim.state == "dead" and not credit_victim.uncredited_death, "AC-4: the rival landing the last hit still emits the credited died signal")
+	check(get_nodes_in_group("pickup").size() == credit_pickups_before + 1, "AC-4: full credit drops loot")
+	check((int(prog.get("xp")) if prog else 0) > credit_xp_before, "AC-4: full credit grants kill XP")
+	check(qs_node != null and int(((qs_node.get("active") as Dictionary)["q_infight_credit"] as Dictionary).get("progress", -1)) == 1, "AC-4: full credit advances the kill quest")
+	check("infight_credited#0" in (Game.state().get("killed") as Array), "AC-4: full credit records the kill in the world ledger")
+	if qs_node != null:
+		(qs_node.get("active") as Dictionary).erase("q_infight_credit")
+		(qs_node.get("defs") as Dictionary).erase("q_infight_credit")
+	free_actors([credit_victim, credit_att])
+	_restore_enemies(main, credit_before)
+
+	# --- AC-6: target search is staggered and stays under 0.5 ms per frame ---
+	if manager != null:
+		player.global_position = Vector3.ZERO
+		for e in get_nodes_in_group("enemy"):
+			if e is WastelandEnemy and main.is_ancestor_of(e):
+				(e as Node).set_physics_process(true)
+		var scans_before := manager.scans
+		var ticks := 180
+		var started := Time.get_ticks_usec()
+		for tick in ticks:
+			manager._physics_process(dt)
+		var elapsed_ms := float(Time.get_ticks_usec() - started) / 1000.0
+		var per_frame_ms := elapsed_ms / float(ticks)
+		var scans_done := manager.scans - scans_before
+		for e in get_nodes_in_group("enemy"):
+			if e is WastelandEnemy and main.is_ancestor_of(e):
+				(e as Node).set_physics_process(false)
+		var spawned := get_nodes_in_group("enemy").filter(func(e): return main.is_ancestor_of(e) and e is WastelandEnemy and bool(e.get("visible")) and e.process_mode != Node.PROCESS_MODE_DISABLED)
+		check(scans_done <= ticks and per_frame_ms <= 0.5, "AC-6: Infighting target search is staggered at most one scan per frame (%.3f ms/frame, %d scans in %d frames, %d enemies)" % [per_frame_ms, scans_done, ticks, spawned.size()])
+		var all_staggered := true
+		for e in spawned:
+			if float(e.get("infight_next_scan")) <= 0.0:
+				all_staggered = false
+		check(spawned.size() > 2 and all_staggered, "AC-6: every far enemy gets its own staggered scan slot")
+
+	# Restore the state the rest of the suite expects.
+	if qs_node != null:
+		(qs_node.get("active") as Dictionary).clear()
+		(qs_node.get("active") as Dictionary).merge(saved_quests_active, true)
+		(qs_node.get("done") as Array).clear()
+		(qs_node.get("done") as Array).append_array(saved_quests_done)
+		(qs_node.get("defs") as Dictionary).erase("q_infight_probe")
+		(qs_node.get("defs") as Dictionary).erase("q_infight_topup")
+		(qs_node.get("defs") as Dictionary).erase("q_infight_credit")
+	if Game.state() != null:
+		var killed_now: Array = Game.state().get("killed") as Array
+		killed_now.clear()
+		killed_now.append_array(saved_killed)
+	if prog:
+		prog.set("xp", saved_progression_xp)
+	player.global_position = terrain_point(main, 0.0, 0.0)
+	Game.vitals().reset()
+	await frames(1)
+
+func infight_save_load_test(main: Node3D) -> Node3D:
+	var gs := Game.state()
+	var player := main.get_node("Player") as CharacterBody3D
+	player.set_physics_process(false)
+	if gs == null:
+		check(false, "Amendment 1: GameState is present for save/load")
+		return main
+	var nav := main.get_node("Enemies/Navigation") as EnemyNavigation
+	if gs.get("world") != main:
+		gs.call("attach_world", main)
+		await frames(2)
+	var victim: WastelandEnemy = null
+	for node in main.get_node("Enemies").get_children():
+		if not node is WastelandEnemy:
+			continue
+		var candidate := node as WastelandEnemy
+		if candidate.health > 0.0 and candidate.state != "dead" and candidate.visible and candidate.spawn_uid.begins_with("planned_") and not Infighting.is_encounter_member(candidate):
+			victim = candidate
+			break
+	if victim == null:
+		check(false, "Amendment 1: a planned world enemy exists for the save/load return check")
+		return main
+	var uid := victim.spawn_uid
+	victim.data.loot = [{"id": "box_of_screws", "chance": 1.0, "count": [1, 1]}]
+	var at := Vector2(victim.global_position.x, victim.global_position.z)
+	var attacker := spawn_live_actor(main, player, nav, type_def("rust_hound"), "infight_saveatt#0", at + Vector2(2.0, 0.0))
+	victim.take_hit_from_enemy(attacker, 99999.0, attacker.global_position)
+	check(victim.state == "dead" and victim.uncredited_death and not (uid in (gs.get("killed") as Array)), "Amendment 1: an enemy-caused death is uncredited and NOT written to the kill ledger")
+	free_actors([attacker])
+	var slot := "infight_load_probe"
+	var saved: bool = gs.save_game(slot)
+	var path: String = gs.save_path(slot)
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path)) if saved else null
+	check(saved and parsed is Dictionary and not (uid in (parsed as Dictionary).get("killed", [])) and gs.check_save(parsed) == "", "Amendment 1: save after an enemy-caused death succeeds, validates and does not remember the dead brawler")
+	var got := [false]
+	var cb := func(s): got[0] = (s == slot)
+	gs.loaded.connect(cb, CONNECT_ONE_SHOT)
+	var load_ok: bool = gs.load_game(slot)
+	for i in 600:
+		if got[0]:
+			break
+		await process_frame
+	await frames(4)
+	var new_main := current_scene as Node3D
+	var returned := false
+	for n in get_nodes_in_group("enemy"):
+		if str(n.get("spawn_uid")) == uid and float(n.get("health")) > 0.0 and str(n.get("state")) != "dead":
+			returned = true
+	var has_manager := false
+	if new_main != null and is_instance_valid(new_main):
+		has_manager = new_main.get_node_or_null("Enemies/Infighting") is Infighting
+	check(load_ok and got[0] and new_main != null and returned and has_manager, "Amendment 1: load after an enemy-caused death brings the dead brawler back and installs Infighting (load=%s got=%s back=%s mgr=%s)" % [str(load_ok), str(got[0]), str(returned), str(has_manager)])
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path.get_basename() + ".encounters.json"))
+	return new_main
+
+func brawl_showcase(main: Node3D) -> void:
+	await frames(3)
+	var loading := main.get_node_or_null("Loading")
+	if loading:
+		loading.free()
+	for layer in main.find_children("*", "CanvasLayer", true, false):
+		layer.visible = false
+	var dir := output_dir()
+	DirAccess.make_dir_recursive_absolute(dir)
+	var player := main.get_node("Player") as CharacterBody3D
+	player.set_physics_process(false)
+	var player_model := player.get_node_or_null("Model") as Node3D
+	if player_model:
+		player_model.visible = false
+	var rig := player.get_node_or_null("CameraRig")
+	if rig:
+		rig.set_process(false)
+	var camera := root.get_viewport().get_camera_3d()
+	camera.reparent(main, true)
+	camera.top_level = true
+	for enemy in get_nodes_in_group("enemy"):
+		enemy.visible = false
+		enemy.set_physics_process(false)
+	var terrain := main.get_node("Terrain") as Terrain3D
+	var nav := main.get_node("Enemies/Navigation") as EnemyNavigation
+	var center := Vector2(0.0, -3.0)
+	player.global_position = terrain_point(main, 0.0, 26.0)
+	Game.vitals().reset()
+	var beast := spawn_live_actor(main, player, nav, type_def("slagtusk"), "brawl_showcase_beast#0", center - Vector2(2.4, 0.0))
+	var raider := spawn_live_actor(main, player, nav, type_def("dust_reaver"), "brawl_showcase_raider#0", center + Vector2(2.4, 0.0))
+	beast.engage_rival(raider)
+	raider.engage_rival(beast)
+	var follow := func() -> void:
+		var mid := (beast.global_position + raider.global_position) * 0.5
+		var ground := float(terrain.data.get_height(mid)) if terrain and terrain.data else mid.y
+		camera.global_position = Vector3(mid.x + 2.2, ground + 2.4, mid.z + 6.4)
+		camera.look_at(Vector3(mid.x, ground + 1.15, mid.z))
+		camera.reset_physics_interpolation()
+	follow.call()
+	await frames(4)
+	var saved_windup := false
+	for i in 420:
+		await frames(1)
+		follow.call()
+		if not saved_windup and (beast.state == "windup" or raider.state == "windup") and (beast.active_telegraph != null or raider.active_telegraph != null):
+			for k in 3:
+				await process_frame
+			root.get_viewport().get_texture().get_image().save_png(dir.path_join("brawl_windup.png"))
+			saved_windup = true
+		if i > 20 and (beast.state in ["attack", "recover"] or raider.state in ["attack", "recover"]):
+			break
+	follow.call()
+	for k in 3:
+		await process_frame
+	root.get_viewport().get_texture().get_image().save_png(dir.path_join("brawl.png"))
+	print("brawl showcase saved to %s (windup=%s)" % [dir, str(saved_windup)])
 
 func profile_enemies(main: Node3D) -> void:
 	var player := main.get_node("Player")

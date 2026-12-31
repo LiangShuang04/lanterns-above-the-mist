@@ -78,6 +78,12 @@ var attack_dash_speed := 0.0
 var visuals: Array[MeshInstance3D] = []
 var flash_overlay: ShaderMaterial
 var library_materials := false
+var rival: WastelandEnemy = null
+var can_see_rival := false
+var player_damaged := false
+var uncredited_death := false
+var infight_next_scan := 0.0
+var _enemy_hit_source: WastelandEnemy = null
 
 func configure(entry: Dictionary, uid: String, target: CharacterBody3D, nav: EnemyNavigation) -> void:
 	data = entry.duplicate(true)
@@ -321,12 +327,13 @@ func _enter_state_effects(next: String) -> void:
 		"flee":
 			bark("flee")
 		"windup":
-			if is_instance_valid(player):
-				attack_direction = (player.global_position - global_position).normalized()
+			var windup_target := _combat_target()
+			if windup_target != null:
+				attack_direction = (windup_target.global_position - global_position).normalized()
 				attack_direction.y = 0
 				attack_direction = attack_direction.normalized()
-				attack_target_point = player.global_position
-			current_attack = next_attack if not next_attack.is_empty() else choose_attack(distance_to_player())
+				attack_target_point = windup_target.global_position
+			current_attack = next_attack if not next_attack.is_empty() else choose_attack(target_distance())
 			next_attack = ""
 			_reset_attack_state()
 			bark("attack")
@@ -367,6 +374,9 @@ func _on_state_update(state_name: String, _delta: float) -> void:
 			if global_position.distance_to(goal) < 1 or state_time > 5:
 				transition("idle")
 		"alert":
+			if rival != null and not has_rival():
+				_end_rival("idle")
+				return
 			if state_time >= 0.45:
 				transition("chase")
 		"windup":
@@ -386,17 +396,157 @@ func _on_state_update(state_name: String, _delta: float) -> void:
 		"flee":
 			if faction == "beast" and health >= max_health * 0.22:
 				transition("chase")
-			elif is_instance_valid(player):
-				var away := global_position - player.global_position
-				away.y = 0
-				away = away.normalized() if away.length_squared() > 0.001 else Vector3.FORWARD
-				goal = global_position + away * 9.0
-				moving = true
+			else:
+				var flee_target := _combat_target()
+				if flee_target != null:
+					var away := global_position - flee_target.global_position
+					away.y = 0
+					away = away.normalized() if away.length_squared() > 0.001 else Vector3.FORWARD
+					goal = global_position + away * 9.0
+					moving = true
 
 func distance_to_player() -> float:
 	if not is_instance_valid(player):
 		return INF
 	return global_position.distance_to(player.global_position)
+
+func has_rival() -> bool:
+	if rival == null or not is_instance_valid(rival):
+		return false
+	if rival == self or rival.health <= 0.0 or rival.state == "dead":
+		return false
+	return rival.rival == self
+
+func _combat_target() -> Node3D:
+	if has_rival():
+		return rival
+	if is_instance_valid(player):
+		return player
+	return null
+
+func target_node() -> Node3D:
+	return _combat_target()
+
+func target_position() -> Vector3:
+	var target := _combat_target()
+	return target.global_position if target != null else global_position
+
+func target_distance() -> float:
+	var target := _combat_target()
+	return global_position.distance_to(target.global_position) if target != null else INF
+
+func sight_line_to(target: Node3D) -> bool:
+	if target == null or not is_instance_valid(target):
+		return false
+	if target == player:
+		return sight_line()
+	return CombatDamage.clear_line(self, target.global_position + Vector3.UP * 0.8, target)
+
+func engage_rival(other: WastelandEnemy) -> void:
+	if other == null or other == self:
+		return
+	rival = other
+	can_see_rival = true
+	last_seen = 0.0
+	if state in ["idle", "patrol", "alert"]:
+		transition("alert")
+	elif state == "flee":
+		transition("chase")
+
+func _cancel_attack() -> void:
+	attack_resolved = true
+	attack_dash_speed = 0.0
+	if active_telegraph != null and is_instance_valid(active_telegraph):
+		active_telegraph.queue_free()
+	active_telegraph = null
+
+func _abort_to_idle() -> void:
+	if state in ["alert", "chase", "windup", "attack", "recover", "flee"]:
+		_cancel_attack()
+		transition("idle")
+
+func _drop_rival_reference() -> void:
+	var other := rival
+	rival = null
+	can_see_rival = false
+	if other != null and is_instance_valid(other) and other.rival == self:
+		other.rival = null
+		other.can_see_rival = false
+		other._abort_to_idle()
+
+func _end_rival(next: String) -> void:
+	_drop_rival_reference()
+	if state in ["alert", "chase", "windup", "attack", "recover", "flee"]:
+		_cancel_attack()
+		transition(next)
+
+func _turn_to_player() -> void:
+	if not is_instance_valid(player):
+		return
+	last_seen = 0.0
+	last_seen_pos = player.global_position
+	can_see_player = true
+	var to_player := player.global_position - global_position
+	to_player.y = 0.0
+	if to_player.length_squared() > 0.001:
+		attack_direction = to_player.normalized()
+	attack_target_point = player.global_position
+	if state == "chase":
+		return
+	if state in ["idle", "patrol", "alert", "windup", "attack", "recover", "flee"]:
+		_cancel_attack()
+		transition("alert")
+
+func _notice_player_in_brawl() -> void:
+	if rival == null:
+		return
+	var other := rival
+	rival = null
+	can_see_rival = false
+	if other != null and is_instance_valid(other) and other.rival == self:
+		other.rival = null
+		other.can_see_rival = false
+		other._turn_to_player()
+	_turn_to_player()
+
+func _on_player_damaged(from: Vector3) -> void:
+	player_damaged = true
+	var other := rival
+	rival = null
+	can_see_rival = false
+	if other != null and is_instance_valid(other) and other.rival == self:
+		other.rival = null
+		other.can_see_rival = false
+		other._abort_to_idle()
+	if is_instance_valid(player):
+		last_seen = 0.0
+		last_seen_pos = player.global_position
+		can_see_player = true
+		var to_player := player.global_position - global_position
+		to_player.y = 0.0
+		if to_player.length_squared() > 0.001:
+			attack_direction = to_player.normalized()
+		attack_target_point = player.global_position
+	else:
+		attack_direction = global_position - from
+		attack_direction.y = 0.0
+		if attack_direction.length_squared() > 0.001:
+			attack_direction = attack_direction.normalized()
+	if state == "chase":
+		return
+	if state in ["idle", "patrol", "alert", "windup", "attack", "recover", "flee"]:
+		_cancel_attack()
+		transition("alert")
+
+func take_hit_from_enemy(attacker: WastelandEnemy, damage: float, from: Vector3, force := Vector3.ZERO) -> void:
+	if attacker == null or attacker == self:
+		return
+	if attacker is WastelandEnemy and rival == null and attacker.rival == self:
+		rival = attacker
+		can_see_rival = true
+	_enemy_hit_source = attacker
+	take_hit(damage, from, force)
+	_enemy_hit_source = null
 
 func bark(event: String) -> void:
 	var lines: Array = enemy_bark_data.get(enemy_id, {}).get(event, [])
@@ -414,7 +564,15 @@ func _physics_process(delta: float) -> void:
 func _tick(delta: float) -> void:
 	if not is_instance_valid(player):
 		return
-	var distance_squared := global_position.distance_squared_to(player.global_position)
+	if rival != null:
+		if not has_rival():
+			_end_rival("idle")
+		elif Game.vitals().dead or global_position.distance_to(rival.global_position) > Infighting.leash_radius() or global_position.distance_to(player.global_position) > Infighting.player_leave_radius():
+			_end_rival("idle")
+	if rival != null and has_rival() and not Game.vitals().dead and global_position.distance_to(player.global_position) <= Infighting.player_notice_radius():
+		_notice_player_in_brawl()
+	var target_position_node := _combat_target()
+	var distance_squared := global_position.distance_squared_to(target_position_node.global_position) if target_position_node != null else INF
 	# Sweep far actors at 5/10 Hz; close combat, airborne bodies and impacts stay 60 Hz.
 	# Each actor has a seeded phase, so wakes do not converge on one physics tick.
 	var urgent := state in ["windup", "attack", "recover", "dead"] or hit_pause > 0 or impulse.length_squared() > 0.01 or not is_on_floor()
@@ -445,16 +603,17 @@ func _tick(delta: float) -> void:
 		return
 	if not is_instance_valid(player):
 		return
-	var distance := global_position.distance_to(player.global_position)
+	var player_distance := global_position.distance_to(player.global_position)
+	var distance := global_position.distance_to(rival.global_position) if has_rival() else player_distance
 	moving = false
 	goal = global_position
 	sense_clock -= delta
 	if sense_clock <= 0:
-		sense_clock = (0.2 if distance < 12 else 0.4) + rng.randf() * 0.08
+		sense_clock = (0.2 if player_distance < 12 else 0.4) + rng.randf() * 0.08
 		var sight := float(data.sight_range) * (0.4 if behaviour == "ambusher" and state == "idle" else 1.0)
-		if distance < sight and not Game.vitals().dead and navigation.allow_sight_query():
+		if player_distance < sight and not Game.vitals().dead and navigation.allow_sight_query():
 			can_see_player = sight_line()
-		if distance < sight and not Game.vitals().dead and can_see_player:
+		if player_distance < sight and not Game.vitals().dead and can_see_player:
 			last_seen = 0
 			last_seen_pos = player.global_position
 			if Game.vitals().health > 30:
@@ -462,17 +621,19 @@ func _tick(delta: float) -> void:
 			elif not low_health_barked and state not in ["idle", "patrol", "alert"]:
 				bark("player_low_health")
 				low_health_barked = true
-			if state in ["idle", "patrol"]:
+			if state in ["idle", "patrol"] and not has_rival():
 				transition("alert")
 		else:
 			last_seen += sense_clock
-	if state in ["chase", "flee"] and (Game.vitals().dead or last_seen > 8 or distance > float(data.sight_range) * 2):
+	if not has_rival() and state in ["chase", "flee"] and (Game.vitals().dead or last_seen > 8 or distance > float(data.sight_range) * 2):
 		transition("idle")
 	if hsm:
 		if can_see_player:
 			last_seen_pos = player.global_position
 		var bb: Blackboard = hsm.blackboard
-		bb.set_var("target", player)
+		var bb_target := _combat_target()
+		bb.set_var("target", bb_target if bb_target != null else player)
+		bb.set_var("rival", has_rival())
 		bb.set_var("last_seen_pos", last_seen_pos)
 		bb.set_var("path", path)
 		bb.set_var("timers", {"cooldown": cooldown, "sense": sense_clock, "path": path_clock})
@@ -537,21 +698,28 @@ func _tick(delta: float) -> void:
 func strike() -> void:
 	cooldown = attack_interval()
 	Game.sfx("enemy_attack", global_position)
+	var target := _combat_target()
+	if target == null:
+		return
 	if behaviour == "thrower":
 		var projectile := EnemyDebris.new()
 		projectile.player = player
-		projectile.shooter = self
-		projectile.damage = float(data.damage)
+		projectile.target = target
+		projectile.attacker = self
+		var base_damage := float(data.damage)
+		projectile.damage = base_damage * Infighting.damage_scale() if target != player else base_damage
 		projectile.elite = elite.duplicate(true)
 		get_parent().add_child(projectile)
 		projectile.global_position = global_position + Vector3.UP * minf(float(data.body.height), 1.6) + attack_direction * 0.6
-		var target := player.global_position + Vector3.UP * 0.8
-		var flight := clampf(projectile.global_position.distance_to(target) / 10.0, 0.6, 1.4)
-		projectile.velocity = (target - projectile.global_position) / flight + Vector3.UP * 4.9 * flight
+		var aim := target.global_position + Vector3.UP * 0.8
+		var flight := clampf(projectile.global_position.distance_to(aim) / 10.0, 0.6, 1.4)
+		projectile.velocity = (aim - projectile.global_position) / flight + Vector3.UP * 4.9 * flight
 		return
-	var offset := player.global_position - global_position
-	if offset.length() <= float(data.attack_range) + 0.25 and attack_direction.dot(offset.normalized()) > 0.3 and sight_line():
-		if CombatDamage.hurt_player(player, _capped_damage(float(data.damage)), global_position, 5 if behaviour == "brute" else 2):
+	var offset := target.global_position - global_position
+	if offset.length() <= float(data.attack_range) + 0.25 and attack_direction.dot(offset.normalized()) > 0.3 and sight_line_to(target):
+		if target != player:
+			_hurt_rival(target as WastelandEnemy, _capped_damage(float(data.damage)), 5 if behaviour == "brute" else 2)
+		elif CombatDamage.hurt_player(player, _capped_damage(float(data.damage)), global_position, 5 if behaviour == "brute" else 2):
 			EliteAffixes.on_hit(player, elite, global_position)
 
 func attack_names() -> Array[String]:
@@ -596,9 +764,14 @@ func choose_attack(distance: float) -> String:
 	return pick
 
 func can_attack_now(distance := -1.0) -> bool:
-	if cooldown > 0.0 or not can_see_player:
+	if cooldown > 0.0:
 		return false
-	var d := distance if distance >= 0.0 else distance_to_player()
+	if has_rival():
+		if target_distance() > float(data.sight_range) * 1.5:
+			return false
+	elif not can_see_player:
+		return false
+	var d := distance if distance >= 0.0 else target_distance()
 	for attack_name in attack_names():
 		var attack := attack_data(attack_name)
 		var reach := float(attack.get("range", data.attack_range))
@@ -673,7 +846,7 @@ func _begin_data_attack(attack_name: String) -> void:
 		var distance_to_target := dir.length()
 		var move_distance := distance_to_target if shape == "leap" else reach
 		attack_dash_speed = move_distance / maxf(active_duration(), 0.05)
-		if attack_target_point != attack_origin and is_instance_valid(player) and shape == "leap":
+		if attack_target_point != attack_origin and _combat_target() != null and shape == "leap":
 			attack_target_point = Vector3(attack_target_point.x, global_position.y, attack_target_point.z)
 	match shape:
 		"arc", "line", "leap":
@@ -685,7 +858,7 @@ func _begin_data_attack(attack_name: String) -> void:
 
 func _resolve_immediate_attack(attack: Dictionary, config: Dictionary, shape: String, reach: float) -> void:
 	attack_resolved = true
-	if not is_instance_valid(player):
+	if _combat_target() == null:
 		return
 	var hit := false
 	match shape:
@@ -709,13 +882,14 @@ func _update_data_attack(state_time_value: float) -> void:
 	var progress := clampf(state_time_value / active, 0.0, 1.0)
 	if shape == "ring":
 		var radius := lerpf(float(config.get("start_radius", 0.4)), reach, progress)
-		var offset := player.global_position - attack_origin if is_instance_valid(player) else Vector3.ZERO
+		var ring_target := _combat_target()
+		var offset := ring_target.global_position - attack_origin if ring_target != null else Vector3.ZERO
 		offset.y = 0.0
 		if offset.length() <= radius:
 			attack_resolved = true
 			attack_prev_radius = radius
 			var jump_height := float(config.get("jump_height", 0.35))
-			if is_instance_valid(player) and player.global_position.y - attack_origin.y <= jump_height:
+			if ring_target != null and ring_target.global_position.y - attack_origin.y <= jump_height:
 				_hurt_from_attack(attack, float(config.get("strength", 2.0)))
 	elif shape == "projectile" and progress >= 1.0:
 		attack_resolved = true
@@ -730,6 +904,8 @@ func _capped_damage(raw_damage: float) -> float:
 	return minf(raw_damage, limit)
 
 func _hurt_from_attack(attack: Dictionary, strength := 2.0) -> bool:
+	if has_rival():
+		return _hurt_rival(rival, _capped_damage(float(attack.get("damage", data.damage))), strength)
 	if not is_instance_valid(player):
 		return false
 	var damage := _capped_damage(float(attack.get("damage", data.damage)))
@@ -738,24 +914,35 @@ func _hurt_from_attack(attack: Dictionary, strength := 2.0) -> bool:
 		return true
 	return false
 
-func _arc_hits(origin: Vector3, direction: Vector3, reach: float, arc_degrees: float) -> bool:
-	if not is_instance_valid(player) or not sight_line():
+func _hurt_rival(target: WastelandEnemy, damage: float, strength := 2.0) -> bool:
+	if target == null or not is_instance_valid(target) or target == self or target.health <= 0.0:
 		return false
-	var offset := player.global_position - origin
+	var scaled := damage * Infighting.damage_scale()
+	if scaled <= 0.0:
+		return false
+	target.take_hit_from_enemy(self, scaled, global_position, attack_direction * strength)
+	return true
+
+func _arc_hits(origin: Vector3, direction: Vector3, reach: float, arc_degrees: float) -> bool:
+	var target := _combat_target()
+	if target == null or not sight_line_to(target):
+		return false
+	var offset := target.global_position - origin
 	offset.y = 0.0
 	if offset.length() > reach + 0.05 or offset.length_squared() < 0.0001:
 		return false
-	if absf(player.global_position.y - origin.y) > 2.5:
+	if absf(target.global_position.y - origin.y) > 2.5:
 		return false
 	var half_arc := deg_to_rad(clampf(arc_degrees, 5.0, 360.0) * 0.5)
 	return direction.dot(offset.normalized()) >= cos(half_arc)
 
 func _line_hits(origin: Vector3, direction: Vector3, reach: float, width: float) -> bool:
-	if not is_instance_valid(player) or not sight_line():
+	var target := _combat_target()
+	if target == null or not sight_line_to(target):
 		return false
-	var offset := player.global_position - origin
+	var offset := target.global_position - origin
 	offset.y = 0.0
-	if absf(player.global_position.y - origin.y) > 2.5:
+	if absf(target.global_position.y - origin.y) > 2.5:
 		return false
 	var along := offset.dot(direction)
 	if along < -0.1 or along > reach + 0.05:
@@ -764,28 +951,30 @@ func _line_hits(origin: Vector3, direction: Vector3, reach: float, width: float)
 	return lateral <= width * 0.5
 
 func _leap_hits(target_point: Vector3, radius: float) -> bool:
-	if not is_instance_valid(player):
+	var target := _combat_target()
+	if target == null:
 		return false
-	var offset := player.global_position - target_point
+	var offset := target.global_position - target_point
 	offset.y = 0.0
 	return offset.length() <= radius
 
 func _projectile_hits(attack: Dictionary, config: Dictionary, origin: Vector3, direction: Vector3, target_point: Vector3, reach: float) -> bool:
-	if not is_instance_valid(player):
+	var target := _combat_target()
+	if target == null:
 		return false
 	if bool(config.get("targeted", false)):
-		var offset := player.global_position - target_point
+		var offset := target.global_position - target_point
 		offset.y = 0.0
 		return offset.length() <= float(config.get("radius", 1.8))
 	var count := maxi(1, int(config.get("fan", 1)))
 	var spread := float(config.get("spread", 0.0))
 	var width := float(config.get("width", 0.55))
-	if sight_line() == false:
+	if sight_line_to(target) == false:
 		return false
 	for index in count:
 		var angle := (index - (count - 1) * 0.5) * spread
 		var fan_dir := direction.rotated(Vector3.UP, angle)
-		var offset := player.global_position - origin
+		var offset := target.global_position - origin
 		offset.y = 0.0
 		var along := offset.dot(fan_dir)
 		if along < -0.1 or along > reach + 0.05:
@@ -796,7 +985,7 @@ func _projectile_hits(attack: Dictionary, config: Dictionary, origin: Vector3, d
 	return false
 
 func _spawn_attack_projectiles(attack: Dictionary, config: Dictionary, reach: float) -> void:
-	if not is_instance_valid(player):
+	if _combat_target() == null:
 		return
 	var parent_node := get_parent() as Node3D
 	if parent_node == null:
@@ -974,6 +1163,8 @@ func _incoming_element() -> String:
 func take_hit(damage: float, from: Vector3, force := Vector3.ZERO, point: Variant = Vector3.INF, element := "") -> void:
 	if health <= 0 or damage <= 0:
 		return
+	if _enemy_hit_source == null:
+		_on_player_damaged(from)
 	if point is String:
 		element = str(point)
 		point = Vector3.INF
@@ -1003,6 +1194,15 @@ func take_hit(damage: float, from: Vector3, force := Vector3.ZERO, point: Varian
 			return
 	if elite.get("effect") == "armored":
 		damage -= minf(float(elite.effect_value), damage * 0.8)
+	if _enemy_hit_source != null and Infighting.is_encounter_member(self):
+		var floor_health := Infighting.encounter_health_floor()
+		if health - damage < floor_health:
+			damage = maxf(0.0, health - floor_health)
+		if damage <= 0.0:
+			reaction = 0.65
+			flash_time = 0.14
+			_set_hit_flash(true)
+			return
 	var taken := minf(health, damage)
 	health -= taken
 	impulse += force
@@ -1027,9 +1227,14 @@ func take_hit(damage: float, from: Vector3, force := Vector3.ZERO, point: Varian
 		set_collision_layer_value(2, false)
 		set_collision_mask_value(1, false)
 		set_collision_mask_value(2, false)
-		drop_loot()
+		_drop_rival_reference()
 		on_death_fx()
-		died.emit(self)
+		if player_damaged:
+			drop_loot()
+			died.emit(self)
+		else:
+			uncredited_death = true
+			Infighting.on_uncredited_death(self)
 	else:
 		bark("hurt")
 		if state in ["idle", "patrol"]:
