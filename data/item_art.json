@@ -122,7 +122,9 @@
     "note_letter_rival": "note_letter",
     "note_letter_trader": "note_torn_page",
     "note_keepers_case": "note_torn_page",
-    "note_sea_case": "note_torn_page"
+    "note_sea_case": "note_torn_page",
+    "note_mint_field_jotting": "note_letter",
+    "note_quenched_wicks_tin": "note_torn_page"
   },
   "spells": {
     "cinder_sparrows": {"icon": "spell_cinder_sparrows.png", "source": "kenney_particle_pack", "licence": "CC0"},
