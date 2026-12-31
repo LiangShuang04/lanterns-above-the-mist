@@ -90,6 +90,7 @@ var _motes_ratio := -1.0
 var _banks: Array[FogVolume] = []
 var _bank_mats: Array[FogMaterial] = []
 var _rain: GPUParticles3D
+var _rain_far: GPUParticles3D
 
 func _ready() -> void:
 	_rng.seed = 20261231
@@ -140,10 +141,12 @@ func tick(delta: float) -> void:
 	if _player != null and is_instance_valid(_player):
 		_apply_motes()
 		if _rain != null:
-			_rain.global_position = focus + Vector3(0, 8.0, 0)
+			_rain.global_position = focus + Vector3(0, 9.0, 0)
+			if _rain_far != null:
+				_rain_far.global_position = focus + Vector3(0, 17.0, 0)
 			_apply_rain()
 	if _fx != null and _fx_bound:
-		_fx.update(delta, wetness, rain, _is_tribulation(), focus)
+		_fx.update(delta, wetness, rain, _is_tribulation(), focus, storm)
 
 func force(target: float, seconds := 0.0) -> void:
 	## Ramp to target over seconds (0 = instantly); tests and shots use it. A forced
@@ -433,8 +436,13 @@ func _apply_rain() -> void:
 	var active := rain > RAIN_ACTIVE
 	if _rain.emitting != active:
 		_rain.emitting = active
+	if _rain_far != null and _rain_far.emitting != active:
+		_rain_far.emitting = active
 	if active:
-		_rain.amount_ratio = clampf(rain, 0.05, 1.0)
+		var ratio := clampf(rain, 0.05, 1.0)
+		_rain.amount_ratio = ratio
+		if _rain_far != null:
+			_rain_far.amount_ratio = ratio
 
 func _make_banks() -> void:
 	var noise := NoiseTexture3D.new()
@@ -466,36 +474,49 @@ func _make_banks() -> void:
 		_bank_mats.append(mat)
 
 func _make_rain() -> void:
-	_rain = GPUParticles3D.new()
-	_rain.name = "Rain"
-	_rain.amount = 520
-	_rain.lifetime = 1.05
-	_rain.emitting = false
-	_rain.visibility_aabb = AABB(Vector3(-15, -14, -15), Vector3(30, 26, 30))
+	_rain = _make_rain_layer("Rain", 650, 0.8, Vector3(13.0, 0.6, 13.0), 14.0, 19.0,
+		0.85, 0.045, 0.62, tint_light(), AABB(Vector3(-18, -14, -18), Vector3(36, 28, 36)), 0.5)
+	_rain_far = _make_rain_layer("RainFar", 420, 1.45, Vector3(42.0, 10.0, 42.0), 22.0, 30.0,
+		2.1, 0.16, 0.34, Color(0.72, 0.80, 0.90, 1.0), AABB(Vector3(-58, -40, -58), Vector3(116, 74, 116)), 0.8)
+
+func tint_light() -> Color:
+	return Color(0.82, 0.89, 0.97, 1.0)
+
+func _make_rain_layer(node_name: String, amount: int, lifetime: float, extents: Vector3,
+		speed_min: float, speed_max: float, length: float, width: float, opacity: float,
+		tint: Color, aabb: AABB, preprocess: float) -> GPUParticles3D:
+	var p := GPUParticles3D.new()
+	p.name = node_name
+	p.amount = amount
+	p.lifetime = lifetime
+	p.preprocess = preprocess
+	p.emitting = false
+	p.local_coords = false
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.visibility_aabb = aabb
+	var fall := Vector3(WIND.x * 0.36, -1.0, WIND.z * 0.36).normalized()
 	var pm := ParticleProcessMaterial.new()
 	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
-	pm.emission_box_extents = Vector3(12, 0.6, 12)
-	pm.direction = Vector3(0, -1, 0)
-	pm.spread = 4.0
-	pm.initial_velocity_min = 11.0
-	pm.initial_velocity_max = 16.0
-	pm.gravity = Vector3(0, -4.0, 0)
-	pm.scale_min = 0.8
-	pm.scale_max = 1.3
-	_rain.process_material = pm
+	pm.emission_box_extents = extents
+	pm.direction = fall
+	pm.spread = 2.0
+	pm.initial_velocity_min = speed_min
+	pm.initial_velocity_max = speed_max
+	pm.gravity = Vector3(0.0, -5.0, 0.0)
+	p.process_material = pm
 	var q := QuadMesh.new()
-	q.size = Vector2(0.018, 0.52)
-	var mm := StandardMaterial3D.new()
-	mm.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
-	mm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mm.albedo_color = RAIN_COL
-	mm.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
-	mm.distance_fade_min_distance = 2.0
-	mm.distance_fade_max_distance = 18.0
-	q.material = mm
-	_rain.draw_pass_1 = q
-	add_child(_rain)
+	q.size = Vector2(1.0, 1.0)
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://shaders/rain_streak.gdshader")
+	mat.set_shader_parameter("fall_dir", fall)
+	mat.set_shader_parameter("tint", tint)
+	mat.set_shader_parameter("width", width)
+	mat.set_shader_parameter("length", length)
+	mat.set_shader_parameter("opacity", opacity)
+	q.material = mat
+	p.draw_pass_1 = q
+	add_child(p)
+	return p
 
 func _drift_banks(delta: float) -> void:
 	if _banks.is_empty():
