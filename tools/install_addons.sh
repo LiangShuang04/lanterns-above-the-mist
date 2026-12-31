@@ -115,4 +115,23 @@ if [ "$with_anim" = "1" ]; then
     touch "$PROJECT/.dl/.gdignore"
     echo "  saved $PROJECT/.dl/ual.glb (dev-only, not committed)"
   fi
+
+  UAL2_URL="https://opengameart.org/sites/default/files/universal_animation_library_2standard.zip"
+  UAL2_SHA256="ec0e40d6d78fe9aaad59e322f40865a8675c22f0745e291622e54520391a9217"
+  if [ -f "$PROJECT/.dl/ual2.glb" ]; then
+    echo "Universal Animation Library 2 Standard source already present in $PROJECT/.dl/ual2.glb"
+  else
+    echo "Universal Animation Library 2 Standard (Quaternius, CC0 1.0)"
+    mkdir -p "$PROJECT/.dl"
+    curl -fL --retry 3 -o "$tmp/ual2.zip" "$UAL2_URL"
+    echo "$UAL2_SHA256  $tmp/ual2.zip" | shasum -a 256 -c -
+    unzip -qo "$tmp/ual2.zip" -d "$tmp/ual2"
+    glb2="$(find "$tmp/ual2" -type f -iname '*.glb' | head -n 1 || true)"
+    if [ -z "$glb2" ]; then
+      echo "  no .glb found in $UAL2_URL" >&2; exit 1
+    fi
+    cp "$glb2" "$PROJECT/.dl/ual2.glb"
+    touch "$PROJECT/.dl/.gdignore"
+    echo "  saved $PROJECT/.dl/ual2.glb (dev-only, not committed)"
+  fi
 fi

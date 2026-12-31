@@ -432,6 +432,15 @@ All downloaded item models, item textures and spell fx glyphs are CC0. The files
 - Licence: CC0
 - File: <https://quaternius.itch.io/modular-character-outfits-fantasy> — sha256 `d7d1196601ddeadedfb7288f8e5624c35ad1a7287fc68de97c223b6e8ce2b926`
 
+### quaternius_universal_animation_library_1_and_2 — Quaternius Universal Animation Library 1 & 2 (CC0 1.0)
+
+- Files: `assets/models/cultivator_anim/ual1.glb`, `assets/models/cultivator_anim/ual2.glb` (with `LICENSE_UAL.txt`)
+- Name / Source: Quaternius Universal Animation Library 1 and 2 (Standard)
+- Page: https://quaternius.com/packs/universalanimationlibrary.html
+- Licence: CC0 1.0
+- File: <https://store.godotengine.org/asset/quaternius/universal-animation-library/download/44/> — sha256 `18ff1a7215f4852b320203e8aaf02a1578b5c8eef9027fbaedfcedc7b85a3ac2`
+- File: <https://opengameart.org/sites/default/files/universal_animation_library_2standard.zip> — sha256 `ec0e40d6d78fe9aaad59e322f40865a8675c22f0745e291622e54520391a9217`
+
 ## Our own models
 
 These 2 item models are original works made for this game with Sculta (`assets/items/own/<id>.sculta` + `.glb`), not copied or derived from any existing game, film or book design:
