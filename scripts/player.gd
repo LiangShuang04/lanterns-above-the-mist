@@ -3,6 +3,7 @@ extends CharacterBody3D
 signal reached
 signal attack_landed(kind: String)
 signal cast_released(kind: String)
+signal dodge_started(air: bool, direction: Vector3)
 var invulnerable := false
 var move_hold := 0.0
 var run_weight := 0.0
@@ -126,6 +127,9 @@ var cast_clock := -1.0
 var cast_release := 0.0
 var cast_sent := false
 var meditating := false
+const GAMEPLAY_ACTIONS := ["dodge", "ragdoll", "jump", "attack", "fly", "fly_down", "sprint", "meditate", "cast", "cycle_robe", "cycle_emote"]
+var ui_blocked_actions := {}
+var _ui_was_open := false
 var meditate_weight := 0.0
 var flight: Node3D
 var _robe_base := {}
@@ -193,6 +197,9 @@ func _ready() -> void:
 	add_child(flight)
 	if flight and is_instance_valid(flight):
 		_dress_graphics(flight.get("blade"), BLADE_MATERIALS)
+	var seal := preload("res://scripts/character/seal.gd").new()
+	seal.name = "Seal"
+	add_child(seal)
 	fall_peak = global_position.y
 
 ## Shared PBR materials (graphics team), loaded duck-typed at runtime: the branch may
@@ -219,14 +226,76 @@ func _set_state(next: String) -> void:
 	if next != "dodge":
 		invulnerable = false
 
+func _ui_open() -> bool:
+	if not is_inside_tree():
+		return false
+	var tree := get_tree()
+	if not UiScreen.any_open(tree):
+		return false
+	var vitals := Game.vitals()
+	if vitals != null and not vitals.dead:
+		# A death screen left visible after a revive/reset (not dead any more) is stale
+		# and must not freeze gameplay.
+		for screen in tree.get_nodes_in_group("ui_screen"):
+			if screen != null and screen.visible and screen.get("respawn_button") == null:
+				return true
+		return false
+	return true
+
+## Marks gameplay actions pressed while a UI screen is open (or still held as it closes)
+## as blocked until they are released, so the press that closed the screen cannot leak
+## into gameplay.
+func _track_ui_block() -> void:
+	var open := _ui_open()
+	var pressed_now := {}
+	for action in GAMEPLAY_ACTIONS:
+		if InputMap.has_action(action) and Input.is_action_pressed(action):
+			pressed_now[action] = true
+	if open:
+		for action in pressed_now:
+			ui_blocked_actions[action] = true
+		_ui_was_open = true
+	else:
+		if _ui_was_open:
+			for action in pressed_now:
+				ui_blocked_actions[action] = true
+			_ui_was_open = false
+		for action in ui_blocked_actions.keys():
+			if not pressed_now.has(action):
+				ui_blocked_actions.erase(action)
+	# Drop input-buffered moves from before/while a screen was open; direct API calls
+	# (play_attack, dodge, ...) stay available to code (e.g. map travel, breakthrough).
+	if open or ui_blocked_actions.has("jump"):
+		jump_buffer = 0.0
+	if open or ui_blocked_actions.has("attack"):
+		attack_buffer = ""
+		attack_buffer_clock = 0.0
+	if open or ui_blocked_actions.has("dodge"):
+		dodge_buffer = Vector3.ZERO
+		dodge_buffer_clock = 0.0
+
+func action_blocked(action: String) -> bool:
+	return _ui_open() or ui_blocked_actions.has(action)
+
+func action_just_pressed(action: String) -> bool:
+	if not InputMap.has_action(action) or action_blocked(action):
+		return false
+	return Input.is_action_just_pressed(action)
+
+func action_pressed(action: String) -> bool:
+	if not InputMap.has_action(action) or action_blocked(action):
+		return false
+	return Input.is_action_pressed(action)
+
 func _physics_process(delta: float) -> void:
+	_track_ui_block()
 	time += delta
 	state_age += delta
 	wall_cooldown = maxf(0.0, wall_cooldown - delta)
 	if flight and flight.tick(delta):
 		_animate(delta, flight.animate_speed)
 		return
-	if Input.is_action_just_pressed("ragdoll"):
+	if action_just_pressed("ragdoll"):
 		set_ragdoll(state != "ragdoll")
 	if state == "ragdoll":
 		ragdoll_time += delta
@@ -238,12 +307,12 @@ func _physics_process(delta: float) -> void:
 		return
 	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var direction := Vector3(input.x, 0.0, input.y).rotated(Vector3.UP, camera_rig.get_yaw())
-	if InputMap.has_action("cycle_robe") and Input.is_action_just_pressed("cycle_robe"):
+	if action_just_pressed("cycle_robe"):
 		cycle_robe()
-	if InputMap.has_action("cycle_emote") and Input.is_action_just_pressed("cycle_emote"):
+	if action_just_pressed("cycle_emote"):
 		cycle_emote()
 	if state == "emote":
-		var cancel := input.length() > 0.1 or Input.is_action_just_pressed("jump") or Input.is_action_just_pressed("dodge") or (InputMap.has_action("attack") and Input.is_action_just_pressed("attack"))
+		var cancel := input.length() > 0.1 or action_just_pressed("jump") or action_just_pressed("dodge") or action_just_pressed("attack")
 		if cancel:
 			stop_emote()
 		else:
@@ -265,7 +334,7 @@ func _physics_process(delta: float) -> void:
 		_animate(delta, 4.2)
 		return
 	if state == "meditate":
-		if input.length() > 0.1 or Input.is_action_just_pressed("jump") or Input.is_action_just_pressed("dodge"):
+		if input.length() > 0.1 or action_just_pressed("jump") or action_just_pressed("dodge"):
 			set_meditating(false)
 		else:
 			velocity = Vector3.ZERO
@@ -273,7 +342,7 @@ func _physics_process(delta: float) -> void:
 			_spring_meditate(delta)
 			_animate(delta, 0.0)
 			return
-	if Input.is_action_just_pressed("jump"):
+	if action_just_pressed("jump"):
 		jump_buffer = INPUT_BUFFER
 		if state not in ["attack", "dodge", "cast", "climb", "ragdoll", "meditate"]:
 			if _can_ground_jump():
@@ -286,7 +355,7 @@ func _physics_process(delta: float) -> void:
 	if state == "climb":
 		return
 	_update_buffers(delta)
-	if Input.is_action_just_pressed("dodge"):
+	if action_just_pressed("dodge"):
 		dodge(direction if direction.length_squared() > 0.01 else -model.global_basis.z)
 	if state not in ["attack", "dodge", "cast", "climb", "ragdoll", "meditate"]:
 		if attack_buffer_clock > 0.0 and is_on_floor():
@@ -520,7 +589,7 @@ func _begin_wallrun(normal: Vector3, flat_dir: Vector3, collider: Object) -> voi
 func _wallrun_step(delta: float, direction: Vector3) -> void:
 	wall_clock += delta
 	wall_step_clock += delta
-	if Input.is_action_just_pressed("jump"):
+	if action_just_pressed("jump"):
 		_kick_off_wall()
 		return
 	if wall_clock >= WALLRUN_TIME or direction.length() < 0.25:
@@ -1277,6 +1346,7 @@ func dodge(direction: Vector3) -> void:
 		_spend_qi(MoveKit.QI_AIR_DASH)
 		Game.sfx("swing_light", global_position)
 		_set_state("dodge")
+		dodge_started.emit(true, dir)
 		return
 	if state == "dodge":
 		dodge_buffer = dir
@@ -1291,6 +1361,7 @@ func dodge(direction: Vector3) -> void:
 	dodge_clock = 0.0
 	invulnerable = false
 	_set_state("dodge")
+	dodge_started.emit(false, dir)
 
 func hit_react(from: Vector3, strength: float) -> void:
 	if flight and flight.active:

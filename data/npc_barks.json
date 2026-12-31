@@ -1,0 +1,234 @@
+{
+  "schema": 1,
+  "reach": 7.0,
+  "cooldown": 14.0,
+  "min_gap": 3.0,
+  "hold_sec": 3.2,
+  "fade_sec": 0.95,
+  "npcs": {
+    "elder_mu": {
+      "default": [
+        "The fog has not learned patience in thirteen years. Neither have I.",
+        "A cold wick is not a dead wick. Only sleeping.",
+        "I listen to the wind and it tells me the same thing twice: wait, then climb.",
+        "These old knees remember the Hall's stair better than my face does.",
+        "Oil is heavier than water, child, and memory is heavier than both.",
+        "When you pass the lanterns, do not hurry past the ones that are dark.",
+        "The mountains keep their promises slowly. We keep ours however we can.",
+        "Wipe your boots before you speak to me. The dust here is older than you.",
+        "A keeper counts flames, not enemies. I am trying to remember that."
+      ],
+      "quest_early": [
+        "The flask in your hands is worth more than my remaining years. Carry it to Lin.",
+        "Four Gloomcaps and a hot kettle. That is the whole of the first step, child."
+      ],
+      "quest_mid": [
+        "So Lin's oil smells of rain and mint. Good. It means the sea was asked, not taken.",
+        "Tidewatch keeps its ledger and its hounds. Read one, clear the other."
+      ],
+      "quest_late": [
+        "The Warden is stone and oath. Stone can be broken; an oath may yet be spoken to.",
+        "Climb the Lantern Stair when your feet are ready. Not before, and not never."
+      ],
+      "ending_relight": [
+        "The ninth lamp is small, and the mist is already moving back from it. Let us see what the sea says.",
+        "I feared I had kept a dead promise. Tonight the old rite feels warm in my hands again."
+      ],
+      "ending_rest": [
+        "The lantern stays dark and the sea breathes on its own. I am not sure I am at peace with it.",
+        "Perhaps the best keepers are the ones who know when to close their hands."
+      ],
+      "time_dawn": [
+        "Dawn comes thin through the fog. The lanterns used to look like they were waking."
+      ],
+      "time_day": [
+        "The sun is high enough to count the tiles on the old terrace. I still count them."
+      ],
+      "time_dusk": [
+        "Dusk is when the Hall used to light the lamps. My hands still turn at this hour."
+      ],
+      "time_night": [
+        "Night thickens the mist. Keep close to the path, child; the dark has long fingers."
+      ],
+      "weather_storm": [
+        "The mist surges tonight. Wrap your collar, and do not breathe deep of it."
+      ],
+      "weather_clear": [
+        "A still morning. The fog is behaving, which means it is resting, not gone."
+      ]
+    },
+    "rival_shu": {
+      "default": [
+        "Still carrying that flask? I had wondered whether the mountain would keep you.",
+        "Cranecliff teaches that patience is a weapon. I find it is also a fine excuse to watch.",
+        "You look at the fog as though it owes you an answer. It owes all of us one.",
+        "If I were in your boots, I would hesitate. That is a compliment, though a reluctant one.",
+        "The Pavilion writes down everything. I shall write that you were almost punctual.",
+        "Do not mistake my courtesy for agreement. They merely share good manners.",
+        "A disciple who does not stop to think is only a very fast mistake.",
+        "Tell me, oil-carrier: what would you weigh a mountain against?",
+        "The wind from the sea is changing. Either that, or I need a warmer coat."
+      ],
+      "quest_early": [
+        "You climb with purpose now. Purpose suits you better than dust.",
+        "Go on to the Hall's ruins. I will be here, being patient at you."
+      ],
+      "quest_mid": [
+        "The Quiet Tide's ledger made you thoughtful. Good. Thoughtfulness is rarer than courage.",
+        "So the wager is closed and the weirs wait. Do try not to surprise me twice."
+      ],
+      "quest_late": [
+        "The stair is long, and the Warden does not bargain. Prepare better than you think you need to.",
+        "Whatever you decide at the ninth lantern, decide it with your eyes open. I shall ask later."
+      ],
+      "ending_relight": [
+        "A small flame, and the mist already loosening. My ledger has no entry for that.",
+        "I would have measured twice and let another pour. You did better than my arithmetic."
+      ],
+      "ending_rest": [
+        "You let the lamp sleep, and the sea answers for itself. Bold. I cannot yet say wise.",
+        "Cranecliff would call it waste. I am beginning to think it was something harder than waste."
+      ],
+      "time_dawn": [
+        "Dawn on the terrace. The fog looks almost apologetic at this hour."
+      ],
+      "time_day": [
+        "The light is honest at midday. It shows every crack in the Hall's stones."
+      ],
+      "time_dusk": [
+        "Dusk paints the ledges gold. A pleasant distraction from our accounting."
+      ],
+      "time_night": [
+        "Night makes the fog a wall. I keep my lamp lit and my questions sharper."
+      ],
+      "weather_storm": [
+        "This surge is no weather for a fair test. Stay under the eaves, if you have sense."
+      ],
+      "weather_clear": [
+        "Clear air. I can see the Weirs from here, which is a small kindness."
+      ]
+    },
+    "herbalist_lin": {
+      "default": [
+        "Mind the kettle, it is always on. And mind your feet, the floor is no place for roots.",
+        "Plants do not hurry, and neither should you. They only look slow because they are sure.",
+        "A good question is like a seed. Ask it plainly and let it sit in the dark a while.",
+        "You smell of fog and lamp-oil. Come in before you track both across my bench.",
+        "Every herb has one thing it will not forgive: being pulled out before its hour.",
+        "If you cannot tell mint from weed, do not put either in the press. I will remind you.",
+        "My cellar is small, and yet there is always room for one more flask in it.",
+        "The market wakes early. You look like you have been awake longer than the market.",
+        "A sharp knife, a clean bench, a patient hand. The rest is only waiting."
+      ],
+      "quest_early": [
+        "Gloomcaps grow thick where the mist rests on the shrines. Pick them whole, remember.",
+        "Springwater first. Then the stele at Pilgrim's Rest. Roots and words, in that order."
+      ],
+      "quest_mid": [
+        "The oil is pressed and sealed. Mu will know what to do with it, if anyone does.",
+        "Your hands are steadier than they were. That is what practice looks like from outside."
+      ],
+      "quest_late": [
+        "The high paths are no place for a careless step. Take a warm draught before you climb.",
+        "I have pressed enough oil for a whole lantern. Come back and tell me how it burns."
+      ],
+      "ending_relight": [
+        "It smells of rain and mint even from here. That is living oil, and it is kindling.",
+        "The kettle is on. Sit down; there is nothing left to press tonight."
+      ],
+      "ending_rest": [
+        "The lamp stays cold and the mist is turning. I will keep the last flask sealed, then.",
+        "Not every seed should be forced. Perhaps this was the season to let the sea rest."
+      ],
+      "time_dawn": [
+        "Dawn mist makes the best dew for the pale-leaved herbs. I am already late."
+      ],
+      "time_day": [
+        "Midday heat makes the roots drowsy. Good. I will take them drowsy."
+      ],
+      "time_dusk": [
+        "Dusk is when the blossoms close. So should your questions, for a moment."
+      ],
+      "time_night": [
+        "Night herbs bruise easily. I gather them by lamplight and very little talking."
+      ],
+      "weather_storm": [
+        "This storm will beat the flowers flat. Bring your cloak and close the shutter, would you?"
+      ],
+      "weather_clear": [
+        "A clear day dries the herbs in an hour. I have every rack full."
+      ],
+      "rumors": {
+        "mistsea_ray": [
+          "Rill-mint grows thick where the Mistsea Ray Sovereign passes. Do not ask me how I know that; ask how I am still here.",
+          "The Mistsea Ray Sovereign is said to breathe out fog the way we breathe out verse. A single scale is worth a cellar of herbs."
+        ],
+        "hollow_antler_king": [
+          "The Hollow-Antler King keeps the high groves above the clouds. If you climb that far, carry leave-the-root manners.",
+          "A hollow antler from the Hollow-Antler King is said to hold mist like a cup. I would not trade for one; I prefer my hands."
+        ]
+      }
+    },
+    "trader_an": {
+      "default": [
+        "Oh! You are exactly the person I was not looking for and now very much need.",
+        "Prices today are honest — well, honest-adjacent. I am nothing if not accurate.",
+        "All of Shardgate owes me a favour. I owe half of them back, so you see the balance.",
+        "You hear gossip, I hear a price, and somewhere between us is a sale.",
+        "No, no, the lamp is not for sale. It is — it is a display model. Mostly.",
+        "If I say a thing is worth two shards, it is worth two shards to me. Now we haggle.",
+        "You climb, you carry, you almost die — and then you come buy something. That is trade!",
+        "My aunt says I talk too fast. I say the market moves too slow.",
+        "I have three deliveries, two errands and one rumour. Which would you like first?"
+      ],
+      "quest_early": [
+        "Two brass lamps, one up and one down. Brass is shy, so look in the foggy corners.",
+        "A letter nailed to the shrine door? Not by me. I deliver letters; I do not vandalise them."
+      ],
+      "quest_mid": [
+        "The shrine's letter is read and my aunt is pleased. You are a bargain at any price.",
+        "So the lamps are found! My buyer will sing. Badly, but he will sing."
+      ],
+      "quest_late": [
+        "A long climb means a long list of things you forgot to buy. I have all of them.",
+        "The high stair? I would sell you a heavier cloak, but then you would be too slow to climb."
+      ],
+      "ending_relight": [
+        "The whole market is talking about the light on the ninth peak. I am selling the story, too.",
+        "A lit lantern and a happy mountain. Do not tell anyone I said something sincere."
+      ],
+      "ending_rest": [
+        "The lantern is dark and the mist is lifting. Strange times — good for trade, bad for rumours.",
+        "Everyone wants to know what happens next. I will sell the answer once I invent it."
+      ],
+      "time_dawn": [
+        "Dawn stall? Fresh buns, warm tea, and one very persuasive coupon for nothing."
+      ],
+      "time_day": [
+        "Midday is peak trade! Quick, look like you are buying something."
+      ],
+      "time_dusk": [
+        "Dusk prices are the same as day prices, only I am more tired when I say them."
+      ],
+      "time_night": [
+        "Night market? No market. But I know a lamp that stays lit, and I know its price."
+      ],
+      "weather_storm": [
+        "Rain, rain, rain! Good for the herbs, terrible for the coin purse. Stay dry, friend."
+      ],
+      "weather_clear": [
+        "Clear sky, clear prices. Well, clear-ish. The fog hides a margin or two."
+      ],
+      "rumors": {
+        "mistsea_ray": [
+          "A trader swears he saw the Mistsea Ray Sovereign rise out of the fog like a second moon. I priced the story, then doubled it.",
+          "They say the Mistsea Ray Sovereign glides under the Mistsea. I have a buyer for any scale it sheds — if you are brave or foolish."
+        ],
+        "hollow_antler_king": [
+          "The Hollow-Antler King above the clouds? My aunt says do not whistle on the high ridges; I say not unless you are selling something.",
+          "Someone tried to sell me a hollow antler from the Hollow-Antler King. It was driftwood. I almost bought it anyway."
+        ]
+      }
+    }
+  }
+}
