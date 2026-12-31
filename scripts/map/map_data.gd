@@ -60,9 +60,14 @@ var waypoint: Mark                 # the player's own pin, or null
 var player: Node3D
 var world: Node3D
 
-## Survive a scene reload (respawn): the fog of our own and the last grave.
-static var own_fog := PackedByteArray()
+## The last grave (static so the map and a reloaded world agree; reset on setup).
 static var death_at := Vector2.INF
+## Our own fog grid when the backend has none (reset on setup; persisted per save slot).
+static var own_fog := PackedByteArray()
+## True when this map stores its state in the save-slot sidecar instead of the old global cfg.
+var uses_slot_store := false
+var slot := ""
+const SIDECAR_SUFFIX := ".map.cfg"
 
 var _refresh := 0.0
 var _new_loot: Array[Node3D] = []
@@ -75,9 +80,12 @@ func setup(w: Node3D, who: Node3D) -> void:
 	name = "MapData"
 	_load_types()
 	_load_places()
-	if own_fog.size() != FOG_N * FOG_N:
-		own_fog.resize(FOG_N * FOG_N)
-		own_fog.fill(0)
+	own_fog.resize(FOG_N * FOG_N)
+	own_fog.fill(0)
+	death_at = Vector2.INF
+	uses_slot_store = _slot_store_available()
+	if uses_slot_store:
+		_bind_game_state()
 	if Game.vitals().has_signal("died"):
 		Game.vitals().died.connect(_on_died)
 	for p in get_tree().get_nodes_in_group("pickup"):
@@ -93,6 +101,146 @@ func setup(w: Node3D, who: Node3D) -> void:
 func _on_node_added(n: Node) -> void:
 	if n is Pickup:
 		_new_loot.append(n)
+
+# ---------------------------------------------------------------- save-slot persistence
+
+## The map persists through the backend's save slots (saved / loaded / slot_deleted) unless
+## a test pointed the legacy cfg paths elsewhere.
+func _slot_store_available() -> bool:
+	if FastTravel.default_cfg_path != FastTravel.PROD_CFG:
+		return false
+	if Discoveries.default_cfg_path != Discoveries.PROD_CFG:
+		return false
+	var st := Game.state()
+	if st == null or not st.has_signal("saved") or not st.has_signal("loaded"):
+		return false
+	return st.has_method("save_path")
+
+func _bind_game_state() -> void:
+	var st := Game.state()
+	if st == null:
+		return
+	if not st.saved.is_connected(_on_game_saved):
+		st.saved.connect(_on_game_saved)
+	if not st.loaded.is_connected(_on_game_loaded):
+		st.loaded.connect(_on_game_loaded)
+	if st.has_signal("slot_deleted") and not st.slot_deleted.is_connected(_on_slot_deleted):
+		st.slot_deleted.connect(_on_slot_deleted)
+
+## Sidecar file beside a save slot: user://saves/<slot>.json.map.cfg.
+func sidecar_path(slot_name: String) -> String:
+	var st := Game.state()
+	if st == null or not st.has_method("save_path") or slot_name == "":
+		return ""
+	return str(st.call("save_path", slot_name)) + SIDECAR_SUFFIX
+
+func _on_game_saved(slot_name: String) -> void:
+	if not uses_slot_store:
+		return
+	slot = slot_name
+	save_slot_state(slot_name)
+
+func _on_game_loaded(slot_name: String) -> void:
+	if not uses_slot_store:
+		return
+	slot = slot_name
+	load_slot_state(slot_name)
+
+func _on_slot_deleted(slot_name: String) -> void:
+	var path := sidecar_path(slot_name)
+	if path != "" and FileAccess.file_exists(path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	if slot == slot_name:
+		slot = ""
+		reset_state()
+
+## Writes the map's share of a run (fog, grave, travel, discoveries) beside `slot_name`.
+func save_slot_state(slot_name := "") -> bool:
+	if slot_name == "":
+		slot_name = slot
+	if slot_name == "" or not uses_slot_store:
+		return false
+	var path := sidecar_path(slot_name)
+	if path == "":
+		return false
+	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+	var cfg := ConfigFile.new()
+	cfg.set_value("meta", "slot", slot_name)
+	if travel != null:
+		var ts: Dictionary = travel.to_state()
+		for k in ts:
+			cfg.set_value("travel", k, ts[k])
+	if discoveries != null:
+		cfg.set_value("poi", "discovered", discoveries.to_state().get("discovered", []))
+	cfg.set_value("map", "fog", fog().duplicate())
+	if is_finite(death_at.x) and is_finite(death_at.y):
+		cfg.set_value("map", "death", death_at)
+	return cfg.save(path) == OK
+
+## Restores the map state of `slot_name` (fog, grave, travel, discoveries) from its sidecar.
+func load_slot_state(slot_name: String) -> bool:
+	if not uses_slot_store or slot_name == "":
+		return false
+	var path := sidecar_path(slot_name)
+	if path == "" or not FileAccess.file_exists(path):
+		reset_state()
+		return false
+	var cfg := ConfigFile.new()
+	if cfg.load(path) != OK:
+		reset_state()
+		return false
+	var f: Variant = cfg.get_value("map", "fog", null) if cfg.has_section_key("map", "fog") else null
+	if f is PackedByteArray and (f as PackedByteArray).size() == FOG_N * FOG_N:
+		if backend_fog():
+			Game.state().set("explored", (f as PackedByteArray).duplicate())
+		else:
+			own_fog = (f as PackedByteArray).duplicate()
+	else:
+		_reset_fog()
+	var d: Variant = cfg.get_value("map", "death", null) if cfg.has_section_key("map", "death") else null
+	death_at = d if d is Vector2 else Vector2.INF
+	if travel != null:
+		travel.apply_state({
+			"attuned": cfg.get_value("travel", "attuned", []),
+			"regions": cfg.get_value("travel", "regions", []),
+			"note_pos": cfg.get_value("travel", "note_pos", []),
+			"note_text": cfg.get_value("travel", "note_text", []),
+		})
+	if discoveries != null:
+		discoveries.apply_state({"discovered": cfg.get_value("poi", "discovered", [])})
+	_last_cell = Vector2i(-999, -999)
+	if is_instance_valid(player):
+		reveal_around(player.global_position, true)
+	revealed.emit()
+	markers_changed.emit()
+	return true
+
+func _reset_fog() -> void:
+	var n := FOG_N * FOG_N
+	if backend_fog():
+		var z := PackedByteArray()
+		z.resize(n)
+		z.fill(0)
+		Game.state().set("explored", z)
+	else:
+		own_fog.resize(n)
+		own_fog.fill(0)
+
+## Clears discoveries, attuned arrays, notes, fog and the grave (New Game / deleted slot).
+func reset_state() -> void:
+	death_at = Vector2.INF
+	_reset_fog()
+	if travel != null:
+		travel.apply_state({})
+	if discoveries != null:
+		discoveries.apply_state({})
+	extra.clear()
+	waypoint = null
+	_last_cell = Vector2i(-999, -999)
+	if is_instance_valid(player):
+		reveal_around(player.global_position, true)
+	revealed.emit()
+	markers_changed.emit()
 
 func _add_loot(p: Node3D, check := false) -> void:
 	if check:
