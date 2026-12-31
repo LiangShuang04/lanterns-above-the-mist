@@ -383,6 +383,26 @@
     "emberheart_pill_sublime": {
       "name": "Emberheart Pellet (Sublime)",
       "description": "A pellet that holds a tongue of palefire without consuming itself. While it burns, the fist forgets mercy."
+    },
+    "dim_fog_core": {
+      "name": "Dim Fog Core",
+      "description": "A bead of condensed fog-spirit, barely brighter than the mist it came from. The Compact buys them by the fistful and weighs them kindly."
+    },
+    "cloudvein_core": {
+      "name": "Cloudvein Core",
+      "description": "A core threaded with pale veins, like light caught in milk. It stays warm in the palm for hours after the beast has fallen."
+    },
+    "thunderheart_core": {
+      "name": "Thunderheart Core",
+      "description": "Hold it to the ear and it crackles faintly, as if remembering the storm that made it. The ledgers note that it must never be swallowed whole."
+    },
+    "mistfire_core": {
+      "name": "Mistfire Core",
+      "description": "A core that burns without heat, its light the colour of dawn over the Mistsea. Few beasts condense one, and fewer still survive the condensing."
+    },
+    "sovereign_core": {
+      "name": "Sovereign Core",
+      "description": "The heart of a Beast King: heavy, patient and full of slow weather. The Compact's ledgers set no price for these; they are weighed, not sold."
     }
   },
   "enemies": {
