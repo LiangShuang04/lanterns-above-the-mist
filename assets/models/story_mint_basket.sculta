@@ -1,0 +1,97 @@
+# story_mint_basket - harvested rill-mint in a woven wicker basket (cut mint): curved folded
+# mint leaves with a raised midrib spilling from the basket; the basket shows a real weave -
+# alternating light/dark horizontal weave strands, vertical stakes alternating in front of
+# and behind them, a braided rim and an arched wicker handle with lashings and a grip sleeve.
+# Sculta Z-up, metres; origin at base centre; ~0.68 m tall, ~0.66 m wide.
+# Exported with --scene: woven basket parts, stems and each leaf cluster are separate shells.
+smooth(40)
+
+def _wicker_body(base) = base | mat("wood_wicker_basket", color=(0.34, 0.24, 0.14), roughness=0.93)
+def _strand_light(base) = base | mat("wood_wicker_strand_light", color=(0.56, 0.40, 0.22), roughness=0.88)
+def _strand_dark(base) = base | mat("wood_wicker_strand_dark", color=(0.34, 0.24, 0.13), roughness=0.90)
+def _stake(base) = base | mat("wood_wicker_stake", color=(0.46, 0.32, 0.18), roughness=0.88)
+def _rim(base) = base | mat("wood_basket_lip", color=(0.40, 0.28, 0.15), roughness=0.86)
+def _handle(base) = base | mat("wood_wicker_handle", color=(0.48, 0.33, 0.18), roughness=0.84)
+def _grip(base) = base | mat("wood_wicker_grip", color=(0.30, 0.21, 0.12), roughness=0.90)
+def _bed(base) = base | mat("wood_basket_bed", color=(0.26, 0.19, 0.11), roughness=0.95)
+def _stem(base) = base | mat("herb_mint_stem", color=(0.55, 0.70, 0.42), roughness=0.80)
+def _leaf(base) = base | mat("herb_mint_leaf", color=(0.50, 0.80, 0.54), roughness=0.70)
+def _leaf_dark(base) = base | mat("herb_mint_leaf_dark", color=(0.36, 0.62, 0.44), roughness=0.74)
+
+# Curved folded mint leaf with a raised midrib ridge (sheet grid: 5 rows along the leaf,
+# 3 columns across: edge / raised midrib / edge; 56 tris)
+_blade = sheet([
+	[(-0.001, -0.004, 0.000), (0.001, 0.000, 0.002), (-0.001, 0.004, 0.000)],
+	[(-0.001, -0.014, 0.035), (0.008, 0.000, 0.038), (-0.001, 0.014, 0.035)],
+	[(0.001, -0.017, 0.072), (0.011, 0.000, 0.076), (0.001, 0.017, 0.072)],
+	[(0.004, -0.011, 0.102), (0.010, 0.000, 0.106), (0.004, 0.011, 0.102)],
+	[(0.007, -0.0012, 0.114), (0.009, 0.000, 0.118), (0.007, 0.0012, 0.114)]
+], t=0.0013)
+
+# Leaf clusters built upright at the origin (leaves do not intersect each other)
+def _cluster_6(h=0.30) = union([
+	_leaf_dark(_blade | rot(0, 66, 25) | move(0.0, 0.0, h * 0.18)),
+	_leaf_dark(_blade | rot(0, -64, 205) | move(0.0, 0.0, h * 0.28)),
+	_leaf(_blade | rot(0, 58, 110) | move(0.0, 0.0, h * 0.40)),
+	_leaf(_blade | rot(0, -56, 290) | move(0.0, 0.0, h * 0.56)),
+	_leaf(_blade | rot(0, 50, 65) | move(0.0, 0.0, h * 0.72)),
+	_leaf_dark(_blade | rot(0, 8, 160) | move(0.0, 0.0, h * 0.90))
+])
+def _cluster_5(h=0.28) = union([
+	_leaf_dark(_blade | rot(0, 66, 25) | move(0.0, 0.0, h * 0.22)),
+	_leaf_dark(_blade | rot(0, -64, 205) | move(0.0, 0.0, h * 0.34)),
+	_leaf(_blade | rot(0, 58, 110) | move(0.0, 0.0, h * 0.50)),
+	_leaf(_blade | rot(0, -54, 290) | move(0.0, 0.0, h * 0.68)),
+	_leaf_dark(_blade | rot(0, 8, 200) | move(0.0, 0.0, h * 0.90))
+])
+
+# --- woven basket shell -------------------------------------------------------------
+# Dark backing cone (the body behind the weave)
+story_basket_cone = _wicker_body(cone(0.200, 0.272, 0.265, segs=20, z0=0.0) | deform("noise", amount=0.003, scale=0.09, seed=17)) | align_z0(0)
+story_basket_bed = _bed(cyl(0.256, 0.040, segs=18) | move(0.0, 0.0, 0.248))
+
+# Six horizontal weave strands, alternating light and dark, following the taper
+story_basket_strands = union([
+	_strand_light(torus(0.212, 0.012, segs=12, rings=3) | move(0.0, 0.0, 0.030)),
+	_strand_dark(torus(0.225, 0.012, segs=12, rings=3) | move(0.0, 0.0, 0.078)),
+	_strand_light(torus(0.238, 0.012, segs=12, rings=3) | move(0.0, 0.0, 0.126)),
+	_strand_dark(torus(0.251, 0.012, segs=12, rings=3) | move(0.0, 0.0, 0.174)),
+	_strand_light(torus(0.263, 0.012, segs=12, rings=3) | move(0.0, 0.0, 0.218)),
+	_strand_dark(torus(0.272, 0.012, segs=12, rings=3) | move(0.0, 0.0, 0.250))
+])
+
+# Six vertical stakes: even ones sit behind the strands, odd ones proud in front (over/under)
+story_basket_stakes = union([
+	_stake(cyl(0.0075, 0.250, segs=8, z0=0.0) | rot(0, 15.5, 0) | move(0.203 + 0.008 * (i % 2), 0.0, 0.012) | rot(0, 0, 60 * i)) for i in range(6)
+])
+
+# Braided rim (two thin strands twisted around the lip)
+story_basket_lip = _rim(torus(0.274, 0.019, segs=20, rings=5) | move(0.0, 0.0, 0.268))
+story_basket_lip_braid = _strand_light(torus(0.289, 0.011, segs=20, rings=4) | move(0.0, 0.0, 0.274))
+
+# Arched wicker handle across the rim, with two lashings and a darker grip sleeve at the top
+story_basket_handle = _handle(sweep(circle2d(0.019, segs=6), bezier([(-0.258, 0.0, 0.250), (-0.215, 0.0, 0.420), (-0.110, 0.0, 0.540), (0.0, 0.0, 0.566), (0.110, 0.0, 0.540), (0.215, 0.0, 0.420), (0.258, 0.0, 0.250)], segs=12)))
+story_basket_handle_lash = union([
+	_strand_dark(torus(0.023, 0.008, segs=10, rings=4) | rot(0, -34, 0) | move(-0.243, 0.0, 0.305)),
+	_strand_dark(torus(0.023, 0.008, segs=10, rings=4) | rot(0, 34, 0) | move(0.243, 0.0, 0.305))
+])
+story_basket_handle_grip = _grip(cyl(0.023, 0.090, segs=8) | rot(0, 90, 0) | move(0.0, 0.0, 0.566))
+
+# --- cut stems and mint leaf clusters -------------------------------------------------
+story_mint_stems = union([
+	_stem(cone(0.0080, 0.0045, 0.32, segs=10, z0=0.0)) | rot(6, 14, 0) | rot(0, 0, 20) | move(-0.055, 0.035, 0.235),
+	_stem(cone(0.0080, 0.0045, 0.30, segs=10, z0=0.0)) | rot(-8, -12, 0) | rot(0, 0, 110) | move(0.045, 0.050, 0.232),
+	_stem(cone(0.0080, 0.0045, 0.34, segs=10, z0=0.0)) | rot(10, 4, 0) | rot(0, 0, 200) | move(-0.020, -0.050, 0.238),
+	_stem(cone(0.0080, 0.0045, 0.29, segs=10, z0=0.0)) | rot(-6, 16, 0) | rot(0, 0, 290) | move(0.070, -0.030, 0.230),
+	_stem(cone(0.0080, 0.0045, 0.31, segs=10, z0=0.0)) | rot(14, -6, 0) | rot(0, 0, 340) | move(-0.075, -0.020, 0.234),
+	_stem(cone(0.0080, 0.0045, 0.26, segs=10, z0=0.0)) | rot(0, 78, 8) | move(-0.045, -0.120, 0.292),
+	_stem(cone(0.0080, 0.0045, 0.24, segs=10, z0=0.0)) | rot(0, 100, 150) | move(0.040, 0.125, 0.293)
+])
+
+story_mint_sprig_1 = _cluster_6(0.32) | rot(6, 14, 20) | move(-0.055, 0.035, 0.235)
+story_mint_sprig_2 = _cluster_6(0.30) | rot(-8, -12, 110) | move(0.045, 0.050, 0.232)
+story_mint_sprig_3 = _cluster_6(0.34) | rot(10, 4, 200) | move(-0.020, -0.050, 0.238)
+story_mint_sprig_4 = _cluster_6(0.29) | rot(-6, 16, 290) | move(0.070, -0.030, 0.230)
+story_mint_sprig_5 = _cluster_6(0.31) | rot(14, -6, 340) | move(-0.075, -0.020, 0.234)
+story_mint_sprig_lay_1 = _cluster_5(0.26) | rot(0, 78, 8) | move(-0.045, -0.120, 0.300)
+story_mint_sprig_lay_2 = _cluster_5(0.24) | rot(0, 100, 150) | move(0.040, 0.125, 0.300)

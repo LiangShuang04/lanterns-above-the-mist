@@ -122,6 +122,7 @@ func _run() -> void:
 		await shot_run(main, player, nav, terrain)
 	main.queue_free()
 	await frames(2)
+	print("Result: %d failure(s)" % failures)
 	quit(0 if failures == 0 else 1)
 
 func shot_run(main: Node3D, player: CharacterBody3D, nav: EnemyNavigation, terrain: Terrain3D) -> void:
