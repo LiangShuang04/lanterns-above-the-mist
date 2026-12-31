@@ -1043,6 +1043,13 @@ func roster_tests(main: Node3D, player: CharacterBody3D, nav: EnemyNavigation) -
 		if not def_ids.has(id):
 			missing.append(str(id))
 	check(missing.is_empty(), "Quest/encounter enemy ids still exist in Spawner.definitions (%d referenced)" % required.size())
+	var arrays_clear := true
+	for array_pos in Spawner.spirit_array_positions():
+		if Spawner.valid_location(array_pos, main.ruin_rects, Vector2.ZERO) and array_pos.distance_to(Vector2.ZERO) >= 40.0:
+			arrays_clear = false
+		if Spawner.valid_location(array_pos + Vector2(1, 1), main.ruin_rects, Vector2.ZERO) and array_pos.distance_to(Vector2.ZERO) >= 40.0:
+			arrays_clear = false
+	check(arrays_clear, "Random spawns keep clear of spirit arrays")
 	var name_map_data: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/name_map.json"))
 	var mapped: Dictionary = name_map_data.get("enemies", {}) if name_map_data is Dictionary else {}
 	var names_ok := true
