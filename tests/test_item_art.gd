@@ -377,7 +377,7 @@ func _run() -> void:
 	for sid in story_ids:
 		if not (story_table is Dictionary) or not (story_table as Dictionary).has(sid):
 			missing_story.append(sid)
-	check(story_ids.size() == 15 and missing_story.is_empty(), "story_notes maps all 15 story note ids to a model (%s)" % str(missing_story))
+	check(story_ids.size() == 17 and missing_story.is_empty(), "story_notes maps all 17 story note ids to a model (%s)" % str(missing_story))
 	var shared_pickup := Pickup.create("note_old_town_sign", 1)
 	stage.add_child(shared_pickup)
 	await process_frame
@@ -409,7 +409,7 @@ func _run() -> void:
 			if mat_users.has(m):
 				dup_mats.append("%s/%s" % [sid, str(mat_users[m])])
 			mat_users[m] = sid
-	check(props.size() == 15 and bad_box.is_empty(), "all 15 story notes build a model (not the box) (%d props, %s)" % [props.size(), str(bad_box)])
+	check(props.size() == 17 and bad_box.is_empty(), "all 17 story notes build a model (not the box) (%d props, %s)" % [props.size(), str(bad_box)])
 	check(dup_mats.is_empty(), "each story note prop has its own material copies (%s)" % str(dup_mats))
 	var orient_bad: Array[String] = []
 	for entry in props:
