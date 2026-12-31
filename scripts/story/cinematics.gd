@@ -10,6 +10,10 @@ extends Node
 ##   ninth lantern lights at the last site (warm OmniLight3D + GPUParticles3D), the mist
 ##   light warms, the camera rises, epilogue lines play, "THE END" shows and control
 ##   returns so the player can keep playing. No screen shake.
+##   If the player chose to let the lantern rest (lantern_choice_rest, made at the ninth
+##   lantern after the Unstruck Bell falls), the "ending_rest" block plays instead: the
+##   lantern stays dark, a cool sea glow rises from the mist, the mist light cools, and
+##   its own epilogue lines play.
 
 signal opening_finished(skipped: bool)
 signal ending_finished()
@@ -18,6 +22,9 @@ const DATA_PATH := "res://data/cinematics.json"
 const UI_TEXT_PATH := "res://data/ui_text.json"
 const LANDMARKS_PATH := "res://data/landmarks.json"
 const NINTH_LANTERN_QUEST := "q_main_unstruck_bell"
+const CHOICE_FLAG_REST := "lantern_choice_rest"
+const CHOICE_FLAG_RELIGHT := "lantern_choice_relight"
+const ENDING_NODES := ["ending", "ending_rest"]
 
 static var _sites := {}
 static var _site_order := []
@@ -76,6 +83,10 @@ var _lantern_base := Vector3.ZERO
 var _lantern_light: OmniLight3D
 var _lantern_particles: GPUParticles3D
 var _lantern_core_mat: StandardMaterial3D
+var _sea_light: OmniLight3D
+var _sea_particles: GPUParticles3D
+var _ending_rest := false
+var _ending_data: Dictionary = {}
 var _ending_cam_start := Vector3.ZERO
 var _ending_cam_look_start := Vector3.ZERO
 var _ending_cam_end := Vector3.ZERO
@@ -199,6 +210,24 @@ func _quest_done(id: String) -> bool:
 	var done: Variant = q.get("done")
 	return done is Array and id in (done as Array)
 
+func _flag_set(flag: String) -> bool:
+	var st := Game.state()
+	if st == null:
+		return false
+	var q: Variant = st.get("quests")
+	if q == null:
+		return false
+	var rn: Variant = q.get("read_notes")
+	return rn is Array and flag in (rn as Array)
+
+## The player's lantern choice: "rest", "relight", or "" when not chosen yet.
+func lantern_choice() -> String:
+	if _flag_set(CHOICE_FLAG_REST):
+		return "rest"
+	if _flag_set(CHOICE_FLAG_RELIGHT):
+		return "relight"
+	return ""
+
 func _process(delta: float) -> void:
 	if phase == "idle":
 		_idle_watch()
@@ -219,7 +248,7 @@ func _idle_watch() -> void:
 		return
 	if str(ui.npc.get("npc_id")) != "elder_mu" or ui.runner == null:
 		return
-	if str(ui.runner.get("_current")) == "ending":
+	if str(ui.runner.get("_current")) in ENDING_NODES:
 		_elder_ending_seen = true
 
 func _on_ui_closed() -> void:
@@ -250,6 +279,20 @@ func get_lantern_particles() -> GPUParticles3D:
 	if _lantern_particles != null and is_instance_valid(_lantern_particles):
 		return _lantern_particles
 	return null
+
+## Cool OmniLight3D that stands in for the sea's own light in the rest ending.
+func get_sea_light() -> OmniLight3D:
+	if _sea_light != null and is_instance_valid(_sea_light):
+		return _sea_light
+	return null
+
+func get_sea_particles() -> GPUParticles3D:
+	if _sea_particles != null and is_instance_valid(_sea_particles):
+		return _sea_particles
+	return null
+
+func is_rest_ending() -> bool:
+	return _ending_rest
 
 func seek(time: float) -> void:
 	if phase == "idle":
@@ -449,11 +492,25 @@ func _show_handoff_hint(text: String) -> void:
 
 # --- ending --------------------------------------------------------------------------
 
-func play_ending() -> bool:
+## Starts the ending. `choice` is "auto" (read the lantern_choice_* save flags),
+## "relight" (the warm ending) or "rest" (the dark lantern / cool sea-light ending).
+func play_ending(choice := "auto") -> bool:
 	if phase != "idle" or ending_played or not _data_ok():
 		return false
+	var pick := str(choice)
+	if pick == "auto" or pick == "":
+		pick = "rest" if lantern_choice() == "rest" else "relight"
+	var rest := pick == "rest"
+	var e: Dictionary = {}
+	if rest and _data.get("ending_rest") is Dictionary:
+		e = _data.ending_rest as Dictionary
+	elif _data.get("ending") is Dictionary:
+		e = _data.ending as Dictionary
+	if e.is_empty():
+		return false
+	_ending_rest = rest
+	_ending_data = e
 	ending_played = true
-	var e: Dictionary = _data.ending as Dictionary
 	_take_control()
 	_build_lantern(e)
 	_save_env()
@@ -494,6 +551,11 @@ func play_ending() -> bool:
 	if _lantern_particles != null:
 		_lantern_particles.emitting = false
 		_lantern_particles.amount_ratio = 0.0
+	if _sea_light != null:
+		_sea_light.light_energy = 0.0
+	if _sea_particles != null:
+		_sea_particles.emitting = false
+		_sea_particles.amount_ratio = 0.0
 	phase = "ending"
 	_t = 0.0
 	_update_ending()
@@ -604,6 +666,65 @@ func _build_lantern(e: Dictionary) -> void:
 	_lantern_particles.position = Vector3(0.0, 5.6, 0.0)
 	root.add_child(_lantern_particles)
 	_lantern = root
+	if _ending_rest:
+		_build_sea_light(e)
+
+func _build_sea_light(e: Dictionary) -> void:
+	if _sea_light != null and is_instance_valid(_sea_light):
+		return
+	var glow := Node3D.new()
+	glow.name = "SeaGlow"
+	add_child(glow)
+	glow.global_position = _lantern_base + Vector3(0.0, float(e.get("sea_light_height", 1.6)), 0.0)
+	var cool := _color(e.get("sea_light_color", [0.42, 0.74, 0.88]))
+	_sea_light = OmniLight3D.new()
+	_sea_light.name = "Light"
+	_sea_light.light_color = cool
+	_sea_light.light_energy = 0.0
+	_sea_light.omni_range = float(e.get("sea_light_range", 46.0))
+	_sea_light.omni_attenuation = 1.0
+	_sea_light.shadow_enabled = false
+	glow.add_child(_sea_light)
+	_sea_particles = GPUParticles3D.new()
+	_sea_particles.name = "SeaMotes"
+	_sea_particles.amount = maxi(8, int(e.get("particle_count", 96)))
+	_sea_particles.lifetime = float(e.get("particle_lifetime", 4.2)) + 1.2
+	_sea_particles.one_shot = false
+	_sea_particles.emitting = false
+	_sea_particles.explosiveness = 0.05
+	_sea_particles.randomness = 0.7
+	_sea_particles.local_coords = true
+	_sea_particles.visibility_aabb = AABB(Vector3(-9.0, -3.0, -9.0), Vector3(18.0, 14.0, 18.0))
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	pm.emission_sphere_radius = 2.6
+	pm.direction = Vector3(0.0, 1.0, 0.0)
+	pm.spread = 38.0
+	pm.initial_velocity_min = 0.15
+	pm.initial_velocity_max = 0.65
+	pm.gravity = Vector3(0.0, 0.25, 0.0)
+	pm.scale_min = 0.5
+	pm.scale_max = 1.1
+	pm.angle_min = -180.0
+	pm.angle_max = 180.0
+	pm.angular_velocity_min = -20.0
+	pm.angular_velocity_max = 20.0
+	pm.color = Color(cool.r, cool.g, cool.b, 0.85)
+	_sea_particles.process_material = pm
+	var mote := SphereMesh.new()
+	mote.radius = 0.06
+	mote.height = 0.12
+	mote.radial_segments = 6
+	mote.rings = 4
+	var mote_mat := StandardMaterial3D.new()
+	mote_mat.albedo_color = cool
+	mote_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mote_mat.emission_enabled = true
+	mote_mat.emission = cool
+	mote_mat.emission_energy_multiplier = 3.0
+	mote.material = mote_mat
+	_sea_particles.draw_pass_1 = mote
+	glow.add_child(_sea_particles)
 
 func _part(parent: Node3D, mesh: Mesh, pos: Vector3, mat: Material) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
@@ -634,41 +755,66 @@ func _day_night() -> Node:
 		return null
 	return world.get_node_or_null("DayNight")
 
-func _apply_env_warm(w: float) -> void:
-	var e: Dictionary = _data.get("ending", {}) if _data.get("ending") is Dictionary else {}
-	var warm_col := _color(e.get("mist_warm_color", [1.0, 0.76, 0.50]))
-	var warm_energy := float(e.get("mist_warm_energy", 1.5))
-	var amb_col := _color(e.get("ambient_warm_color", [0.85, 0.74, 0.58]))
-	var amb_energy := float(e.get("ambient_warm_energy", 0.72))
+func _active_ending() -> Dictionary:
+	if not _ending_data.is_empty():
+		return _ending_data
+	if _data.get("ending") is Dictionary:
+		return _data.ending as Dictionary
+	return {}
+
+func _apply_mist(w: float, e: Dictionary) -> void:
+	var mist_col := _color(e.get("mist_color", e.get("mist_warm_color", [1.0, 0.76, 0.50])))
+	var mist_energy := float(e.get("mist_energy", e.get("mist_warm_energy", 1.5)))
+	var amb_col := _color(e.get("ambient_color", e.get("ambient_warm_color", [0.85, 0.74, 0.58])))
+	var amb_energy := float(e.get("ambient_energy", e.get("ambient_warm_energy", 0.72)))
 	var k := clampf(w, 0.0, 1.0)
-	# DayNight owns the Environment every refresh; use its hook so the warm ending mist
+	# DayNight owns the Environment every refresh; use its hook so the ending mist
 	# persists after the ending instead of being overwritten on the next sky refresh.
 	var dn := _day_night()
 	if dn != null and dn.has_method("set_mist_warmth"):
-		dn.call("set_mist_warmth", k, warm_col, warm_energy, amb_col, amb_energy)
+		dn.call("set_mist_warmth", k, mist_col, mist_energy, amb_col, amb_energy)
 		return
 	if _env == null:
 		return
-	_env.fog_light_color = _env_fog_color.lerp(warm_col, k)
-	_env.fog_light_energy = lerpf(_env_fog_energy, warm_energy, k)
+	_env.fog_light_color = _env_fog_color.lerp(mist_col, k)
+	_env.fog_light_energy = lerpf(_env_fog_energy, mist_energy, k)
 	_env.ambient_light_color = _env_ambient_color.lerp(amb_col, k)
 	_env.ambient_light_energy = lerpf(_env_ambient_energy, amb_energy, k)
 
+func _apply_env_warm(w: float) -> void:
+	_apply_mist(w, _active_ending())
+
 func _update_ending() -> void:
-	var e: Dictionary = _data.get("ending", {}) if _data.get("ending") is Dictionary else {}
+	var e: Dictionary = _active_ending()
 	var total := maxf(0.1, float(e.get("total", 25.8)))
 	var light_start := float(e.get("light_start", 0.8))
 	var light_time := maxf(0.05, float(e.get("light_time", 2.6)))
 	var ramp := smoothstep(0.0, 1.0, clampf((_t - light_start) / light_time, 0.0, 1.0))
-	if _lantern_light != null:
-		var flick := 1.0 + 0.035 * sin(_t * 3.1) * ramp
-		_lantern_light.light_energy = float(e.get("lantern_energy", 7.0)) * ramp * flick
-	if _lantern_core_mat != null:
-		_lantern_core_mat.emission_energy_multiplier = 0.05 + 4.8 * ramp * (1.0 + 0.05 * sin(_t * 3.7))
-	if _lantern_particles != null:
-		_lantern_particles.emitting = _t >= light_start
-		_lantern_particles.amount_ratio = clampf(ramp, 0.0, 1.0) if _t >= light_start else 0.0
-	_apply_env_warm(ramp)
+	if _ending_rest:
+		# The ninth lantern stays dark; the sea's own cool light and motes rise instead.
+		if _lantern_light != null:
+			_lantern_light.light_energy = 0.0
+		if _lantern_core_mat != null:
+			_lantern_core_mat.emission_energy_multiplier = 0.05
+		if _lantern_particles != null:
+			_lantern_particles.emitting = false
+			_lantern_particles.amount_ratio = 0.0
+		if _sea_light != null:
+			var sflick := 1.0 + 0.04 * sin(_t * 1.3) * ramp
+			_sea_light.light_energy = float(e.get("sea_light_energy", 3.4)) * ramp * sflick
+		if _sea_particles != null:
+			_sea_particles.emitting = _t >= light_start
+			_sea_particles.amount_ratio = clampf(ramp, 0.0, 1.0) if _t >= light_start else 0.0
+	else:
+		if _lantern_light != null:
+			var flick := 1.0 + 0.035 * sin(_t * 3.1) * ramp
+			_lantern_light.light_energy = float(e.get("lantern_energy", 7.0)) * ramp * flick
+		if _lantern_core_mat != null:
+			_lantern_core_mat.emission_energy_multiplier = 0.05 + 4.8 * ramp * (1.0 + 0.05 * sin(_t * 3.7))
+		if _lantern_particles != null:
+			_lantern_particles.emitting = _t >= light_start
+			_lantern_particles.amount_ratio = clampf(ramp, 0.0, 1.0) if _t >= light_start else 0.0
+	_apply_mist(ramp, e)
 	var rise_time := maxf(0.1, float(e.get("rise_time", 14.0)))
 	var cu := smoothstep(0.0, 1.0, clampf((_t - float(e.get("camera_start", 0.6))) / rise_time, 0.0, 1.0))
 	if _cam != null:
@@ -701,15 +847,30 @@ func _update_ending() -> void:
 		finish_ending(false)
 
 func _apply_ending_final() -> void:
+	var e: Dictionary = _active_ending()
+	if _ending_rest:
+		if _lantern_light != null:
+			_lantern_light.light_energy = 0.0
+		if _lantern_core_mat != null:
+			_lantern_core_mat.emission_energy_multiplier = 0.05
+		if _lantern_particles != null:
+			_lantern_particles.emitting = false
+			_lantern_particles.amount_ratio = 0.0
+		if _sea_light != null:
+			_sea_light.light_energy = float(e.get("sea_light_energy", 3.4))
+		if _sea_particles != null:
+			_sea_particles.emitting = true
+			_sea_particles.amount_ratio = 1.0
+		_apply_mist(1.0, e)
+		return
 	if _lantern_light != null:
-		var e: Dictionary = _data.get("ending", {}) if _data.get("ending") is Dictionary else {}
 		_lantern_light.light_energy = float(e.get("lantern_energy", 7.0))
 	if _lantern_core_mat != null:
 		_lantern_core_mat.emission_energy_multiplier = 5.0
 	if _lantern_particles != null:
 		_lantern_particles.emitting = true
 		_lantern_particles.amount_ratio = 1.0
-	_apply_env_warm(1.0)
+	_apply_mist(1.0, e)
 
 func finish_ending(skipped: bool = false) -> void:
 	if phase != "ending":
@@ -718,7 +879,7 @@ func finish_ending(skipped: bool = false) -> void:
 	_restore_control()
 	_restore_other_layers()
 	_apply_ending_final()
-	var e: Dictionary = _data.get("ending", {}) if _data.get("ending") is Dictionary else {}
+	var e: Dictionary = _active_ending()
 	if skipped:
 		_hide_overlay()
 	else:
