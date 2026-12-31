@@ -72,6 +72,7 @@ func _populate() -> void:
 	_build_prompt()
 	_sync_map_markers()
 	Cinematics.install(self)
+	NpcBarks.install(self)
 
 static func _sites() -> Dictionary:
 	if not _site_cache.is_empty():
