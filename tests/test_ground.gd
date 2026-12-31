@@ -200,6 +200,88 @@ func _run() -> void:
 	else:
 		print("PASS: SKIP lighter-soil check (mud scan not loaded)")
 
+	# --- soil colour: damp grey-brown, measured as soil texture mean x albedo tint
+	var soil_slot := slots[GroundPaint.LAYER_MUD]
+	if soil_slot >= 0:
+		var soil_asset := terrain.assets.get_texture_asset(soil_slot)
+		if soil_asset != null and soil_asset.albedo_texture != null:
+			var mean_col := GroundPaint.texture_mean_color(soil_asset.albedo_texture)
+			var old_tint := Color(1.17, 1.15, 1.10)
+			var new_tint: Color = soil_asset.albedo_color
+			var before_c := Color(mean_col.r * old_tint.r, mean_col.g * old_tint.g, mean_col.b * old_tint.b)
+			var after_c := Color(mean_col.r * new_tint.r, mean_col.g * new_tint.g, mean_col.b * new_tint.b)
+			print("SOIL before: texture %s x tint %s -> rgb (%.3f, %.3f, %.3f) hue %.1f deg sat %.3f val %.3f" % [str(mean_col), str(old_tint), before_c.r, before_c.g, before_c.b, before_c.h * 360.0, before_c.s, before_c.v])
+			print("SOIL after:  texture %s x tint %s -> rgb (%.3f, %.3f, %.3f) hue %.1f deg sat %.3f val %.3f" % [str(mean_col), str(new_tint), after_c.r, after_c.g, after_c.b, after_c.h * 360.0, after_c.s, after_c.v])
+			var hue_before := before_c.h * 360.0
+			var hue_after := after_c.h * 360.0
+			check(after_c.s < before_c.s * 0.85 and after_c.s <= 0.36, "soil is pulled toward neutral grey-brown: saturation %.3f -> %.3f" % [before_c.s, after_c.s])
+			check(hue_after >= 20.0 and hue_after <= 50.0 and hue_after <= hue_before + 5.0, "soil hue stays a warm brown, not red or yellow-green (%.1f -> %.1f deg)" % [hue_before, hue_after])
+			check(after_c.v < before_c.v and after_c.v > before_c.v * 0.7, "damp soil is slightly darker, not black (value %.3f -> %.3f)" % [before_c.v, after_c.v])
+			check(maxf(new_tint.r, maxf(new_tint.g, new_tint.b)) <= 1.3, "soil tint stays within the 1.3 channel limit")
+		else:
+			print("PASS: SKIP soil colour check (no soil texture loaded)")
+	else:
+		print("PASS: SKIP soil colour check (mud scan not loaded)")
+
+	# --- far plain continuity: layer 0 carries the grass texture and colour, and the painted
+	# ground matches the plain's exact state at the 128 m square's edge.
+	var grass_slot := slots[GroundPaint.LAYER_GRASS]
+	var slot0 := terrain.assets.get_texture_asset(0)
+	var grass_asset := terrain.assets.get_texture_asset(grass_slot) if grass_slot >= 0 else null
+	if slot0 != null and grass_asset != null and slot0.albedo_texture != null and grass_asset.albedo_texture != null:
+		var mean0 := GroundPaint.texture_mean_color(slot0.albedo_texture)
+		var meang := GroundPaint.texture_mean_color(grass_asset.albedo_texture)
+		var tex_same := absf(mean0.r - meang.r) < 0.01 and absf(mean0.g - meang.g) < 0.01 and absf(mean0.b - meang.b) < 0.01
+		var tint0: Color = slot0.albedo_color
+		var tm0 := Color(mean0.r * tint0.r, mean0.g * tint0.g, mean0.b * tint0.b)
+		check(tex_same and tm0.g > tm0.r and tm0.g > tm0.b, "layer 0 (far plain / base) uses the grass texture with its green tint (texture %.2f,%.2f,%.2f tinted %.2f,%.2f,%.2f)" % [mean0.r, mean0.g, mean0.b, tm0.r, tm0.g, tm0.b])
+		check(slot0.albedo_color.is_equal_approx(grass_asset.albedo_color), "layer 0 carries the grass colour tint %s" % str(slot0.albedo_color))
+		check(slot0.detiling_rotation == 0.0, "slot 0 keeps detiling rotation 0 so the grass pattern continues past the edge")
+	else:
+		print("PASS: SKIP far plain texture continuity check (scans not loaded)")
+
+	var boundary_total := 0
+	var boundary_match := 0
+	var boundary_track := 0
+	var boundary_bad := PackedStringArray()
+	if slots[GroundPaint.LAYER_FOREST] >= 0:
+		for xi in range(-64, 64):
+			for zi in range(-64, 64):
+				if xi != -64 and xi != 63 and zi != -64 and zi != 63:
+					continue
+				var p := Vector3(xi, 0, zi)
+				var base := data.get_control_base_id(p)
+				if base == slots[GroundPaint.LAYER_PAVING]:
+					boundary_track += 1
+					continue
+				boundary_total += 1
+				var over := data.get_control_overlay_id(p)
+				var blend := data.get_control_blend(p)
+				var ctrl := data.get_control(p)
+				var col := data.get_color(p)
+				var white := absf(col.r - 1.0) < 0.02 and absf(col.g - 1.0) < 0.02 and absf(col.b - 1.0) < 0.02
+				if base == slots[GroundPaint.LAYER_FOREST] and over == slots[GroundPaint.LAYER_FOREST] and blend < 0.001 and ctrl == 0 and white:
+					boundary_match += 1
+				elif boundary_bad.size() < 4:
+					boundary_bad.append("(%d,%d base %d over %d blend %.2f ctrl %d col %.2f/%.2f/%.2f)" % [xi, zi, base, over, blend, ctrl, col.r, col.g, col.b])
+		check(boundary_total >= 450 and boundary_match == boundary_total, "every painted edge vertex matches the far plain state (base layer 0, no overlay, control 0, white colour map): %d/%d (%d track) %s" % [boundary_match, boundary_total, boundary_track, str(boundary_bad)])
+
+		# Smooth inward transition and painted interior retained (no ring where the grass colour starts).
+		var edge_lum := 1.0
+		var inner_tint := 0.0
+		var inner_n := 0
+		for xi in range(52, 64):
+			var p := Vector3(xi, 0, 20)
+			var col := data.get_color(p)
+			var lum := col.get_luminance()
+			if xi == 63:
+				edge_lum = lum
+			elif xi <= 52:
+				inner_tint += 1.0 - lum
+				inner_n += 1
+		check(edge_lum > 0.97, "edge colour map is white like the plain (lum %.3f)" % edge_lum)
+		check(inner_n > 0 and inner_tint / float(inner_n) > 0.005, "painted interior keeps its own colour-map tint (mean %.3f off white)" % (inner_tint / float(inner_n) if inner_n > 0 else 0.0))
+
 	# Quality hook: joins the graphics_options group, answers apply_preset, ignores unknown
 	# keys (GraphicsPresets passes the full option dictionary; only ground keys are read).
 	var q: Node = null
