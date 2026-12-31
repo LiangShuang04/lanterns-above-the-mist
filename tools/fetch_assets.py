@@ -4,6 +4,10 @@
 Every file is pinned by URL, size and md5 in the committed tools/cc0_pins.json (taken from
 Poly Haven's /files/<slug> API). A download whose md5 does not match is deleted and the
 script fails loudly (exit 1). The whole tree must stay under budget_bytes (1 GiB).
+The "decals" section pins ambientCG CC0 leak zips by URL (host must be exactly
+ambientcg.com), size and sha256; only <name>_Color.png and <name>_NormalGL.png are
+extracted to assets/polyhaven/decals/<id>/ (id = part before _1K). Mismatches fail before
+the zip is opened, and zips count against the same budget.
 
 Usage: python3 tools/fetch_assets.py            (skips files that already exist and match)
 Terrain textures are also packed the way Terrain3D wants them:
@@ -15,7 +19,10 @@ import hashlib
 import json
 import re
 import sys
+import tempfile
+import urllib.parse
 import urllib.request
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent / "assets" / "polyhaven"
@@ -59,6 +66,11 @@ MODELS = ["rock_07", "namaqualand_boulder_02", "dead_tree_trunk", "dry_branches_
           "brass_pot_01", "wooden_bucket_01", "stone_fire_pit"]
 MAX_BYTES = 1024 * 1024 * 1024
 MD5_RE = re.compile(r"^[0-9a-f]{32}$")
+SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+DECAL_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*_1K-PNG$")
+DECAL_IDS = ["Leaking012A", "Leaking016A", "Leaking019C"]  # ScanDecals.IDS
+DECAL_HOST = "ambientcg.com"
+DECAL_SUFFIXES = ["Color.png", "NormalGL.png"]
 
 
 class PinError(Exception):
@@ -78,6 +90,14 @@ def get(url):
 
 def md5_of(path: Path) -> str:
     h = hashlib.md5()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def sha256_of(path: Path) -> str:
+    h = hashlib.sha256()
     with path.open("rb") as f:
         for chunk in iter(lambda: f.read(1 << 20), b""):
             h.update(chunk)
@@ -115,10 +135,34 @@ def load_pins():
             raise PinError("bad md5 for %s: %r" % (rel, md5))
         if not isinstance(size, int) or size < 0:
             raise PinError("bad size for %s" % rel)
-    return files, int(budget)
+    decals_raw = data.get("decals", {})
+    if not isinstance(decals_raw, dict):
+        raise PinError("%s has an invalid 'decals' section" % PINS)
+    decals = {}
+    for name, entry in decals_raw.items():
+        if not isinstance(name, str) or not DECAL_NAME_RE.match(name):
+            raise PinError("bad decal pin name: %r" % (name,))
+        if not isinstance(entry, dict):
+            raise PinError("bad pin for decal %s" % name)
+        url = entry.get("url")
+        sha = entry.get("sha256")
+        size = entry.get("size")
+        if not isinstance(url, str):
+            raise PinError("bad url for decal %s: %r" % (name, url))
+        parts = urllib.parse.urlsplit(url)
+        if (parts.scheme != "https" or parts.netloc != DECAL_HOST or parts.path != "/get"
+                or parts.query != "file=%s.zip" % name):
+            raise PinError("bad url for decal %s: %r (want https://%s/get?file=%s.zip)"
+                           % (name, url, DECAL_HOST, name))
+        if not isinstance(sha, str) or not SHA256_RE.match(sha):
+            raise PinError("bad sha256 for decal %s: %r" % (name, sha))
+        if not isinstance(size, int) or size <= 0:
+            raise PinError("bad size for decal %s" % name)
+        decals[name] = entry
+    return files, decals, int(budget)
 
 
-def check_expected(files):
+def check_expected(files, decals):
     expected = []
     for slug in TEXTURES:
         for suffix, ext in (("diff", "jpg"), ("nor_gl", "jpg"), ("arm", "jpg"), ("disp", "png")):
@@ -133,6 +177,71 @@ def check_expected(files):
     missing = [rel for rel in expected if rel not in files]
     if missing:
         raise PinError("not pinned in %s: %s" % (PINS.name, ", ".join(missing[:5])))
+    for decal_id in DECAL_IDS:
+        if "%s_1K-PNG" % decal_id not in decals:
+            raise PinError("decal not pinned in %s: %s_1K-PNG" % (PINS.name, decal_id))
+
+
+def pinned_bytes(files, decals) -> int:
+    return (sum(int(e.get("size", 0)) for e in files.values())
+            + sum(int(e.get("size", 0)) for e in decals.values()))
+
+
+def decal_id(name: str) -> str:
+    return name.split("_1K", 1)[0]
+
+
+def download_decal(name: str, entry: dict) -> int:
+    did = decal_id(name)
+    if not did or not DECAL_NAME_RE.match(name):
+        raise PinError("bad decal pin name: %r" % (name,))
+    dest_dir = ROOT / "decals" / safe_rel(did)
+    targets = [dest_dir / ("%s_%s" % (name, suffix)) for suffix in DECAL_SUFFIXES]
+    if all(t.exists() for t in targets):
+        return 0
+    size = entry["size"]
+    sha = entry["sha256"]
+    try:
+        data = get(entry["url"])
+    except Exception as exc:  # noqa: BLE001
+        raise PinError("download failed for decal %s (%s): %s" % (name, entry["url"], exc))
+    if len(data) != size:
+        raise PinError("size mismatch for %s: expected %d, got %d (download discarded)" % (name, size, len(data)))
+    got = hashlib.sha256(data).hexdigest()
+    if got != sha:
+        raise PinError("sha256 mismatch for %s: expected %s, got %s (download discarded)" % (name, sha, got))
+    members = {}
+    with tempfile.TemporaryDirectory() as tmp:
+        zpath = Path(tmp) / (name + ".zip")
+        zpath.write_bytes(data)
+        try:
+            with zipfile.ZipFile(zpath) as zf:
+                for suffix in DECAL_SUFFIXES:
+                    member = "%s_%s" % (name, suffix)
+                    try:
+                        info = zf.getinfo(member)
+                    except KeyError:
+                        raise PinError("missing member %s in %s zip (nothing extracted)" % (member, name))
+                    if info.is_dir():
+                        raise PinError("bad member %s in %s zip (nothing extracted)" % (member, name))
+                    members[suffix] = zf.read(info)
+        except zipfile.BadZipFile as exc:
+            raise PinError("bad zip for %s: %s (nothing extracted)" % (name, exc))
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    for suffix in DECAL_SUFFIXES:
+        target = dest_dir / ("%s_%s" % (name, suffix))
+        part = target.with_name(target.name + ".part")
+        part.write_bytes(members[suffix])
+        part.replace(target)
+    print("  decals/%s %s (%.1f MB zip)" % (did, name, len(data) / 1e6))
+    return len(data)
+
+
+def fetch_decals(decals) -> int:
+    total = 0
+    for name in sorted(decals):
+        total += download_decal(name, decals[name])
+    return total
 
 
 def download(rel: str, entry: dict) -> int:
@@ -215,15 +324,16 @@ def dir_bytes(root: Path) -> int:
 
 def main():
     try:
-        files, budget = load_pins()
-        check_expected(files)
-        pinned = sum(int(e.get("size", 0)) for e in files.values())
+        files, decals, budget = load_pins()
+        check_expected(files, decals)
+        pinned = pinned_bytes(files, decals)
         if pinned > budget:
             raise PinError("pinned downloads total %.1f MB, over the %.0f MB budget"
                            % (pinned / 1e6, budget / 1e6))
-        print("pinned files: %d (%.1f MB)" % (len(files), pinned / 1e6))
+        print("pinned files: %d decals: %d (%.1f MB)" % (len(files), len(decals), pinned / 1e6))
         for rel in sorted(files):
             download(rel, files[rel])
+        fetch_decals(decals)
     except PinError as exc:
         print("error: %s" % exc, file=sys.stderr)
         return 1
