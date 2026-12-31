@@ -53,8 +53,43 @@ func _test_structure(host: Node3D) -> void:
 	var meta = JSON.parse_string(FileAccess.get_file_as_string(meta_path))
 	check(meta is Dictionary and int(meta.get("world_seed", -1)) == 4242 and String(meta.get("generator", "")) != "" and int(meta.get("schema", -1)) >= 1, "metadata records seed, generator and schema")
 	check(not g.is_ready_at(Vector3(5000, g.base_height_at(5000, 5000) + 1.0, 5000)), "is_ready_at is false for unloaded far coordinates")
-	var counts: Dictionary = g.instancer.debug_get_instance_counts()
+	var counts: Dictionary = {}
+	for i in range(900):
+		counts = g.instancer.debug_get_instance_counts()
+		if int(counts.get(1, 0)) >= 100 and int(counts.get(6, 0)) + int(counts.get(7, 0)) + int(counts.get(8, 0)) >= 10 and int(counts.get(9, 0)) >= 1:
+			break
+		await physics_frame
 	check(counts.size() > 0, "foliage instances generated: %s" % str(counts))
+	var near: Dictionary = g.near_foliage_counts(Vector2.ZERO, 30.0)
+	check(int(near.get("grass", 0)) >= 500, "near meadow grass within 30 m: %d" % int(near.get("grass", 0)))
+	check(int(near.get("fern", 0)) >= 50, "near meadow ferns within 30 m: %d" % int(near.get("fern", 0)))
+	check(int(near.get("shrub_02", 0)) >= 10, "near shrubs within 30 m: %d" % int(near.get("shrub_02", 0)))
+	check(int(near.get("rock_07", 0)) + int(near.get("rock_moss", 0)) + int(near.get("boulder", 0)) >= 15, "near rocks within 30 m: %d" % (int(near.get("rock_07", 0)) + int(near.get("rock_moss", 0)) + int(near.get("boulder", 0))))
+	check(int(near.get("dead_tree", 0)) >= 2, "near tree trunks within 30 m: %d" % int(near.get("dead_tree", 0)))
+	var sum: Dictionary = g.foliage_summary()
+	check(int(sum.get("near_nodes", 0)) >= 20, "near foliage MultiMesh chunks built: %d" % int(sum.get("near_nodes", 0)))
+	var items: Dictionary = sum.get("items", {})
+	for key in ["grass", "fern", "weed", "shrub_02", "shrub_04", "rock_07", "rock_moss", "boulder", "dead_tree"]:
+		var it: Dictionary = items.get(key, {})
+		if it.is_empty():
+			check(false, "foliage asset %s loaded" % key)
+			continue
+		check(bool(it.get("has_albedo", false)), "foliage asset %s has albedo texture" % key)
+		var min_h: float = float(it.get("height_min_m", 0.0))
+		var max_h: float = float(it.get("height_max_m", 0.0))
+		if key == "grass" or key == "fern":
+			check(min_h >= 0.25 and max_h >= 0.45, "%s visible height %.2f..%.2f m" % [key, min_h, max_h])
+		elif key == "shrub_02" or key == "rock_moss":
+			check(min_h >= 0.4 and max_h >= 0.7, "%s readable height %.2f..%.2f m" % [key, min_h, max_h])
+		elif key == "rock_07":
+			check(float(it.get("width_max_m", 0.0)) >= 0.8, "rock_07 readable width %.2f m" % float(it.get("width_max_m", 0.0)))
+		elif key == "dead_tree" or key == "boulder":
+			check(float(it.get("width_max_m", 0.0)) >= 2.0, "%s readable size %.2f m" % [key, float(it.get("width_max_m", 0.0))])
+		else:
+			check(max_h >= 0.2, "%s visible height up to %.2f m" % [key, max_h])
+	check(int(counts.get(1, 0)) >= 100, "VoxelInstancer grass count dense: %d" % int(counts.get(1, 0)))
+	check(counts.size() >= 8, "VoxelInstancer has all foliage/rock layers: %d" % counts.size())
+	check(g.is_in_group("ground_provider"), "ground joins ground_provider group")
 	# height / normal / surface validity semantics
 	var surf: Dictionary = g.query_surface(0, 0)
 	check(surf.get("valid", false) and surf.get("found", false), "query_surface valid at loaded spawn")
@@ -205,7 +240,7 @@ func _test_surface_and_edits(host: Node3D) -> void:
 	check(not bad_gen.is_usable() and bad_gen.error_text().to_lower().contains("generator"), "different generator id is refused (%s)" % bad_gen.error_text())
 	host.remove_child(bad_gen)
 	bad_gen.free()
-	meta["generator"] = "world_gen_graph_v2_ridges"
+	meta["generator"] = "world_gen_graph_v4_misty_peaks_cliffs"
 	meta["schema"] = 999
 	mf = FileAccess.open(meta_path, FileAccess.WRITE)
 	mf.store_string(JSON.stringify(meta))
@@ -314,6 +349,28 @@ func _test_far_coordinate_smoke(host: Node3D) -> void:
 	g.free()
 	await physics_frame
 
+func _test_spawn_meadow(host: Node3D) -> void:
+	for seed in [1337, 4242, 555]:
+		var slot := _slot("wc_meadow")
+		var g := _new_ground(host, seed, slot)
+		var h0: float = g.base_height_at(0, 0)
+		var max_diff := 0.0
+		var max_slope := 0.0
+		for r in range(0, 41, 4):
+			for a in range(24):
+				var ang := TAU * float(a) / 24.0
+				var x := cos(ang) * float(r)
+				var z := sin(ang) * float(r)
+				max_diff = maxf(max_diff, absf(g.base_height_at(x, z) - h0))
+				var e := 0.5
+				var dx: float = (g.base_height_at(x + e, z) - g.base_height_at(x - e, z)) / (2.0 * e)
+				var dz: float = (g.base_height_at(x, z + e) - g.base_height_at(x, z - e)) / (2.0 * e)
+				max_slope = maxf(max_slope, rad_to_deg(atan(sqrt(dx * dx + dz * dz))))
+		check(max_slope < 8.0, "seed %d spawn meadow slope within 40 m: %.2f deg" % [seed, max_slope])
+		check(max_diff < 0.5, "seed %d spawn meadow flat within 40 m: %.2f m" % [seed, max_diff])
+		host.remove_child(g)
+		g.free()
+
 func _test_prototype() -> void:
 	var packed: PackedScene = load("res://scenes/world_gen/prototype.tscn")
 	check(packed != null, "prototype.tscn loads")
@@ -344,9 +401,16 @@ func _test_prototype() -> void:
 			landed = true
 			break
 	check(landed, "real Player is simulated on voxel terrain collision (y=%.2f)" % player.global_position.y)
+	var settle_start: Vector3 = player.global_position
+	for i in range(300):
+		await physics_frame
+	var drift := Vector2(player.global_position.x - settle_start.x, player.global_position.z - settle_start.z).length()
+	check(drift <= 1.0, "Player stays within 1 m of spawn for 5 s without input (drift %.3f m)" % drift)
 	var flight: Node3D = scene.player_flight()
 	check(flight != null and flight.get_parent() == player, "real Player sword flight node exposed (player.get('flight'))")
 	if flight != null:
+		check(flight.get("ground_provider") == ground, "sword flight bound to ground_provider ground")
+		check(is_inf(float(flight.get("wall_limit"))) and is_inf(float(flight.get("ceiling"))), "sword flight bounds cleared (wall=%s ceiling=%s)" % [str(flight.get("wall_limit")), str(flight.get("ceiling"))])
 		Input.action_press("fly")
 		await physics_frame
 		Input.action_release("fly")
@@ -372,6 +436,7 @@ func _run() -> void:
 	await _test_surface_and_edits(host)
 	await _test_origin_shift(host)
 	await _test_far_coordinate_smoke(host)
+	await _test_spawn_meadow(host)
 	host.queue_free()
 	await process_frame
 	await _test_prototype()

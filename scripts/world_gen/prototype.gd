@@ -12,11 +12,20 @@ const REACH := 16.0
 const SPAWN_CELL := Vector2(0, 0)
 const STATUS_INTERVAL := 0.25
 
+const CLOUD_INNER := 150.0
+const CLOUD_OUTER := 980.0
+const CLOUD_Y := 8.0
+const CLOUD_SHELLS := 6
+const CLOUD_SEGS := 72
+const CLOUD_SHADER := "res://shaders/cloud_sea.gdshader"
+
 @onready var ground: Node3D = $Ground
 @onready var player: CharacterBody3D = $Player
 @onready var camera: Camera3D = $Player/CameraRig/SpringArm3D/Camera3D
 @onready var controls_label: Label = $UI/Controls
 @onready var status_label: Label = $UI/Status
+@onready var world_env: WorldEnvironment = $WorldEnvironment
+@onready var sun: DirectionalLight3D = $Sun
 
 var selected_block := 1
 var _spawn := Vector3.ZERO
@@ -28,9 +37,13 @@ var _usable := true
 var _save_busy := false
 var _closing := false
 var _status_clock := 0.0
+var _cloud_mat: ShaderMaterial
+var _day_night: Node
 
 func _ready() -> void:
 	get_tree().auto_accept_quit = false
+	_setup_atmosphere()
+	_build_cloud_sea()
 	_usable = ground.is_usable()
 	selected_block = 1
 	var ids: Array = ground.block_ids()
@@ -53,6 +66,17 @@ func _ready() -> void:
 func player_flight() -> Node3D:
 	return player.get("flight") as Node3D
 
+## Sword flight is unbounded on the voxel world and reads ground height through the
+## ground_provider group (ground.gd joins it); also bind it explicitly.
+func _setup_flight() -> void:
+	var flight := player_flight()
+	if flight == null:
+		return
+	if "ground_provider" in flight:
+		flight.set("ground_provider", ground)
+	if flight.has_method("set_bounds"):
+		flight.call("set_bounds")
+
 func _exit_tree() -> void:
 	if get_tree():
 		get_tree().auto_accept_quit = true
@@ -64,15 +88,69 @@ func _controls_text() -> String:
 			parts += ", "
 		parts += "%d=%s" % [int(id), ground.block_name(int(id))]
 	return "\n".join([
-		"World prototype (isolated dual-layer terrain)",
+		"World prototype · H hide help",
 		"WASD move · Space jump · Shift walk · Mouse look (click capture, Esc release)",
 		"G / sword flight: Space rise · X descend · Shift boost · LMB plunge · G dismount",
-		"Q dig 2 m sphere · Z raise 2 m sphere",
-		"1 / 2 / 3 select block  [" + parts + "]",
-		"B place block at aim · N remove block at aim",
-		"F8 save edits · F9 save + reload scene (persistence)",
-		"Closing the window saves edits before quitting",
+		"Q dig 2 m · Z raise 2 m · B place · N remove · 1/2/3 block [" + parts + "]",
+		"F8 save · F9 save + reload · closing the window saves",
 	])
+
+## Reuses the main game's atmosphere look unchanged: AgX exposure, volumetric mountain
+## mist, SkyDome cultivation sky, DayNight cycle and Weather.
+func _setup_atmosphere() -> void:
+	if world_env == null or world_env.environment == null or sun == null:
+		return
+	_day_night = Atmosphere.install(self, world_env.environment, sun)
+	if _day_night == null:
+		_day_night = get_node_or_null("DayNight")
+
+## Cloud sea ring from the graphics team's shader, matching the main valley's mist bank.
+func _build_cloud_sea() -> void:
+	if not ResourceLoader.exists(CLOUD_SHADER):
+		return
+	var mi := MeshInstance3D.new()
+	mi.name = "CloudSea"
+	mi.mesh = _cloud_ring_mesh(CLOUD_INNER, CLOUD_OUTER, CLOUD_Y)
+	_cloud_mat = ShaderMaterial.new()
+	_cloud_mat.shader = load(CLOUD_SHADER)
+	_cloud_mat.set_shader_parameter("inner_radius", CLOUD_INNER)
+	_cloud_mat.set_shader_parameter("outer_radius", CLOUD_OUTER)
+	mi.material_override = _cloud_mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+
+func _cloud_ring_mesh(inner: float, outer: float, y: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for s in CLOUD_SHELLS:
+		var t := float(s) / float(CLOUD_SHELLS - 1)
+		var r := lerpf(inner, outer, pow(t, 1.25))
+		for i in CLOUD_SEGS:
+			var a0 := TAU * float(i) / float(CLOUD_SEGS)
+			var a1 := TAU * float(i + 1) / float(CLOUD_SEGS)
+			var top0 := _cloud_top(a0, t)
+			var top1 := _cloud_top(a1, t)
+			var p00 := Vector3(cos(a0) * r, y, sin(a0) * r)
+			var p01 := Vector3(cos(a1) * r, y, sin(a1) * r)
+			var p10 := Vector3(cos(a0) * r, top0, sin(a0) * r)
+			var p11 := Vector3(cos(a1) * r, top1, sin(a1) * r)
+			var am := (a0 + a1) * 0.5
+			var n := Vector3(-cos(am), 0.0, -sin(am))
+			_cloud_vertex(st, p00, Vector2(0.0, 0.0), n)
+			_cloud_vertex(st, p01, Vector2(1.0, 0.0), n)
+			_cloud_vertex(st, p11, Vector2(1.0, 1.0), n)
+			_cloud_vertex(st, p00, Vector2(0.0, 0.0), n)
+			_cloud_vertex(st, p11, Vector2(1.0, 1.0), n)
+			_cloud_vertex(st, p10, Vector2(0.0, 1.0), n)
+	return st.commit()
+
+func _cloud_vertex(st: SurfaceTool, p: Vector3, uv: Vector2, n: Vector3) -> void:
+	st.set_normal(n)
+	st.set_uv(uv)
+	st.add_vertex(p)
+
+func _cloud_top(a: float, t: float) -> float:
+	return 13.0 + 5.0 * (1.0 - t) + 3.5 * sin(a * 3.0 + t * 5.0) + 2.0 * sin(a * 5.0 - t * 9.0 + 1.3) + 1.2 * sin(a * 9.0 + t * 17.0)
 
 func _process(delta: float) -> void:
 	if not _usable:
@@ -84,6 +162,11 @@ func _process(delta: float) -> void:
 	if not _loaded:
 		_wait_for_ground()
 	_status_clock += delta
+	if _cloud_mat != null:
+		var light := 0.0
+		if _day_night != null and _day_night.has_method("light_level"):
+			light = float(_day_night.light_level())
+		_cloud_mat.set_shader_parameter("night", clampf(1.0 - light * 1.35, 0.0, 1.0))
 	if _status_clock >= STATUS_INTERVAL:
 		_status_clock = 0.0
 		_update_status()
@@ -101,6 +184,7 @@ func _wait_for_ground() -> void:
 		player.set_process_unhandled_input(true)
 		_loaded = true
 		_last_action = "world ready"
+		_setup_flight()
 		_update_status()
 		return
 	# keep the player pinned at the logical spawn until collision exists there
@@ -142,6 +226,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			_save_ui(false)
 		elif key == KEY_F9:
 			_save_ui(true)
+		elif key == KEY_H:
+			controls_label.visible = not controls_label.visible
+			_last_action = "help %s" % ("shown" if controls_label.visible else "hidden")
 		else:
 			handled = false
 		if handled:

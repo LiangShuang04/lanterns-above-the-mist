@@ -32,28 +32,70 @@ const STREAM_DIR := "user://world_gen"
 const BLOCKS_PATH := "res://data/world_gen/blocks.json"
 const TEX_DIR := "res://assets/polyhaven/textures"
 const SCHEMA_VERSION := 1
-const GENERATOR_ID := "world_gen_graph_v2_ridges"
+const GENERATOR_ID := "world_gen_graph_v4_misty_peaks_cliffs"
+const TERRAIN_SHADER := "res://scripts/world_gen/ground_terrain.gdshader"
+const VOXEL_FOLIAGE_SHADER := "res://scripts/world_gen/voxel_foliage.gdshader"
+const WIND_FOLIAGE_SHADER := "res://shaders/foliage_wind.gdshader"
+## Foliage / rock library: key -> glTF path, density, min scale, max scale,
+## min slope, max slope, min height, max height, height falloff, casts shadows.
 const FOLIAGE := {
-	"grass": "res://assets/polyhaven/models/grass_medium_01/grass_medium_01_1k.gltf",
-	"fern": "res://assets/polyhaven/models/fern_02/fern_02_1k.gltf",
+	"grass": ["res://assets/polyhaven/models/grass_medium_01/grass_medium_01_1k.gltf", 1.5, 2.2, 4.4, 0.0, 32.0, -20.0, 55.0, 16.0, false],
+	"fern": ["res://assets/polyhaven/models/fern_02/fern_02_1k.gltf", 0.45, 0.85, 1.6, 0.0, 30.0, -20.0, 48.0, 14.0, false],
+	"weed": ["res://assets/polyhaven/models/weed_plant_02/weed_plant_02_1k.gltf", 0.2, 1.8, 3.6, 0.0, 27.0, -20.0, 42.0, 12.0, false],
+	"shrub_02": ["res://assets/polyhaven/models/shrub_02/shrub_02_1k.gltf", 0.07, 0.35, 0.8, 0.0, 25.0, 2.0, 68.0, 14.0, true],
+	"shrub_04": ["res://assets/polyhaven/models/shrub_04/shrub_04_1k.gltf", 0.06, 1.0, 2.2, 0.0, 24.0, 2.0, 70.0, 14.0, true],
+	"rock_07": ["res://assets/polyhaven/models/rock_07/rock_07_1k.gltf", 0.12, 0.8, 3.2, 0.0, 55.0, 4.0, 120.0, 0.0, true],
+	"rock_moss": ["res://assets/polyhaven/models/rock_moss_set_01/rock_moss_set_01_1k.gltf", 0.12, 0.35, 0.95, 0.0, 52.0, 6.0, 118.0, 0.0, true],
+	"boulder": ["res://assets/polyhaven/models/namaqualand_boulder_02/namaqualand_boulder_02_1k.gltf", 0.05, 0.35, 0.95, 0.0, 26.0, 8.0, 112.0, 0.0, true],
+	"dead_tree": ["res://assets/polyhaven/models/dead_tree_trunk/dead_tree_trunk_1k.gltf", 0.025, 0.7, 1.3, 0.0, 24.0, 10.0, 90.0, 10.0, true],
 }
+## Dense near-spawn meadow cover (MultiMesh chunks around the spawn basin).
+## key -> [count within radius, min scale, max scale, casts shadows]
+const NEAR_FOLIAGE := {
+	"grass": [2300, 2.4, 4.4, false],
+	"fern": [280, 0.85, 1.55, false],
+	"weed": [240, 1.8, 3.4, false],
+	"shrub_02": [64, 0.35, 0.78, true],
+	"shrub_04": [60, 1.0, 2.1, true],
+	"rock_07": [95, 0.9, 3.2, true],
+	"rock_moss": [24, 0.35, 0.9, true],
+	"boulder": [12, 0.35, 0.85, true],
+	"dead_tree": [8, 0.7, 1.2, true],
+}
+const NEAR_FOLIAGE_RADIUS := 46.0
+const NEAR_FOLIAGE_CELL := 16.0
 ## Wide coordinates (INT64 X19_Y19_Z19_L7): 19 signed bits per axis -> about ±262144
 ## logical voxels/block cells, LOD index 7 bits. Deliberately not the X16/L16 format.
 const COORD_FORMAT := VoxelStreamSQLite.COORDINATE_FORMAT_INT64_X19_Y19_Z19_L7
-const SMOOTH_VIEW_DISTANCE := 4
-const SMOOTH_LOD_COUNT := 3
+const SMOOTH_VIEW_DISTANCE := 6
+const SMOOTH_LOD_COUNT := 4
 const BLOCKS_MAX_VIEW_DISTANCE := 96
-const SMOOTH_VIEWER_DISTANCE := 160
+const SMOOTH_VIEWER_DISTANCE := 320
 const BLOCKS_VIEWER_DISTANCE := 40
 const TERRAIN_LAYER_MASK := 1
 ## Base height terms (metres); the generator graph uses identical constants/noises.
-const MACRO_FREQ := 0.0025
-const MACRO_AMP := 28.0
-const BIG_FREQ := 0.007
-const BIG_AMP := 10.0
+## Rolling walkable valley: low-amplitude broad slopes around the spawn.
+const MACRO_FREQ := 0.0018
+const MACRO_AMP := 10.0
+const BIG_FREQ := 0.006
+const BIG_AMP := 5.0
 const FINE_FREQ := 0.035
 const FINE_AMP := 1.0
-const HEIGHT_OFFSET := 20.0
+const HEIGHT_OFFSET := 14.0
+## Misty peaks: ridged noise crests gated by a low-frequency range mask and held
+## away from the spawn basin so the start area stays gentle and walkable.
+const RIDGE_FREQ := 0.0065
+const RIDGE_AMP := 75.0
+const CRAG_FREQ := 0.022
+const CRAG_AMP := 19.0
+const RANGE_FREQ := 0.0014
+const RANGE_LO := -0.05
+const RANGE_HI := 0.40
+const SPAWN_FLAT_INNER := 40.0
+const SPAWN_FLAT_OUTER := 95.0
+## Stepped rock cliffs: terrace band height and blend weight in the mountains.
+const CLIFF_STEP := 5.0
+const CLIFF_BLEND := 0.45
 ## query_surface scans the loaded block column up to this many metres above the smooth
 ## surface for build roofs; limited=true when that range is incomplete or hit its cap.
 const ROOF_SCAN_ABOVE := 96
@@ -85,6 +127,9 @@ var _manual_logical := Vector3(0, 0, 0)
 var _macro_noise := FastNoiseLite.new()
 var _big_noise := FastNoiseLite.new()
 var _fine_noise := FastNoiseLite.new()
+var _ridge_noise := FastNoiseLite.new()
+var _crag_noise := FastNoiseLite.new()
+var _range_noise := FastNoiseLite.new()
 var _block_materials: Array[Material] = []
 var _edit_serial := 0
 var _last_saved_serial := 0
@@ -93,6 +138,9 @@ var _pending_smooth: Array = []
 var _usable := true
 var _data_error := ""
 var _last_save_error := ""
+var _foliage_assets := {}
+var _near_positions := {}
+var _near_root: Node3D
 
 func configure(p_seed: int, p_slot: String = "default", p_origin: Vector3i = Vector3i.ZERO) -> void:
 	world_seed = p_seed
@@ -116,10 +164,12 @@ func _ready() -> void:
 	_load_or_create_metadata()
 	if not _usable:
 		return
+	add_to_group("ground_provider")
 	_manual_logical = Vector3(0, base_height_at(0, 0), 0)
 	_build_smooth_terrain()
 	_build_block_terrain()
 	_build_instancer()
+	_build_near_foliage()
 
 func _build_noises() -> void:
 	_macro_noise.seed = world_seed + 7
@@ -140,12 +190,44 @@ func _build_noises() -> void:
 	_fine_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	_fine_noise.frequency = FINE_FREQ
 	_fine_noise.fractal_octaves = 2
+	_ridge_noise.seed = world_seed + 31
+	_ridge_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	_ridge_noise.frequency = RIDGE_FREQ
+	_ridge_noise.fractal_type = FastNoiseLite.FRACTAL_FBM
+	_ridge_noise.fractal_octaves = 3
+	_ridge_noise.fractal_gain = 0.5
+	_ridge_noise.fractal_lacunarity = 2.0
+	_crag_noise.seed = world_seed + 53
+	_crag_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	_crag_noise.frequency = CRAG_FREQ
+	_crag_noise.fractal_type = FastNoiseLite.FRACTAL_FBM
+	_crag_noise.fractal_octaves = 3
+	_crag_noise.fractal_gain = 0.5
+	_crag_noise.fractal_lacunarity = 2.0
+	_range_noise.seed = world_seed + 77
+	_range_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	_range_noise.frequency = RANGE_FREQ
+	_range_noise.fractal_type = FastNoiseLite.FRACTAL_FBM
+	_range_noise.fractal_octaves = 2
+	_range_noise.fractal_gain = 0.5
+	_range_noise.fractal_lacunarity = 2.0
 
 ## Analytic base surface height (metres) at logical x, z. Same formula as the generator
 ## graph. Ignores edits, caves and blocks (migration reference only).
 func base_height_at(x: float, z: float) -> float:
-	return HEIGHT_OFFSET + _macro_noise.get_noise_2d(x, z) * MACRO_AMP \
+	var valley := HEIGHT_OFFSET + _macro_noise.get_noise_2d(x, z) * MACRO_AMP \
 		+ _big_noise.get_noise_2d(x, z) * BIG_AMP + _fine_noise.get_noise_2d(x, z) * FINE_AMP
+	var range_mask := smoothstep(RANGE_LO, RANGE_HI, _range_noise.get_noise_2d(x, z))
+	var dist := sqrt(x * x + z * z)
+	var gentle := smoothstep(SPAWN_FLAT_INNER, SPAWN_FLAT_OUTER, dist)
+	var r1 := pow(maxf(1.0 - absf(_ridge_noise.get_noise_2d(x, z)), 0.0), 2.0)
+	var r2 := pow(maxf(1.0 - absf(_crag_noise.get_noise_2d(x, z)), 0.0), 2.5)
+	var raw := valley + (r1 * RIDGE_AMP + r2 * CRAG_AMP) * range_mask * gentle
+	var t := raw / CLIFF_STEP
+	var fl: float = floorf(t)
+	var terr: float = (fl + smoothstep(0.25, 0.75, t - fl)) * CLIFF_STEP
+	raw = lerpf(raw, terr, CLIFF_BLEND * range_mask * gentle)
+	return raw * gentle + HEIGHT_OFFSET * (1.0 - gentle)
 
 ## Analytic up-facing normal of the base surface at logical x, z.
 func base_normal_at(x: float, z: float) -> Vector3:
@@ -167,46 +249,124 @@ func normal_at(x: float, z: float) -> Vector3:
 		return q.normal
 	return base_normal_at(x, z)
 
+func _g_mul(gf: VoxelGraphFunction, a: int, b: int, pos: Vector2) -> int:
+	var id := gf.create_node(VoxelGraphFunction.NODE_MULTIPLY, pos)
+	gf.add_connection(a, 0, id, 0)
+	gf.add_connection(b, 0, id, 1)
+	return id
+
+func _g_add(gf: VoxelGraphFunction, a: int, b: int, pos: Vector2) -> int:
+	var id := gf.create_node(VoxelGraphFunction.NODE_ADD, pos)
+	gf.add_connection(a, 0, id, 0)
+	gf.add_connection(b, 0, id, 1)
+	return id
+
+func _g_mul_const(gf: VoxelGraphFunction, a: int, v: float, pos: Vector2) -> int:
+	var id := gf.create_node(VoxelGraphFunction.NODE_MULTIPLY, pos)
+	gf.add_connection(a, 0, id, 0)
+	gf.set_node_default_input(id, 1, v)
+	return id
+
+func _g_add_const(gf: VoxelGraphFunction, a: int, v: float, pos: Vector2) -> int:
+	var id := gf.create_node(VoxelGraphFunction.NODE_ADD, pos)
+	gf.add_connection(a, 0, id, 0)
+	gf.set_node_default_input(id, 1, v)
+	return id
+
+func _g_const_minus(gf: VoxelGraphFunction, a: int, v: float, pos: Vector2) -> int:
+	var id := gf.create_node(VoxelGraphFunction.NODE_SUBTRACT, pos)
+	gf.set_node_default_input(id, 0, v)
+	gf.add_connection(a, 0, id, 1)
+	return id
+
+func _g_pow(gf: VoxelGraphFunction, a: int, p: float, pos: Vector2) -> int:
+	var id := gf.create_node(VoxelGraphFunction.NODE_POW, pos)
+	gf.add_connection(a, 0, id, 0)
+	gf.set_node_default_input(id, 1, p)
+	return id
+
+func _g_smoothstep(gf: VoxelGraphFunction, a: int, e0: float, e1: float, pos: Vector2) -> int:
+	var id := gf.create_node(VoxelGraphFunction.NODE_SMOOTHSTEP, pos)
+	gf.add_connection(a, 0, id, 0)
+	gf.set_node_param(id, 0, e0)
+	gf.set_node_param(id, 1, e1)
+	return id
+
+func _g_noise2d(gf: VoxelGraphFunction, x: int, z: int, noise: FastNoiseLite, pos: Vector2) -> int:
+	var id := gf.create_node(VoxelGraphFunction.NODE_NOISE_2D, pos)
+	gf.set_node_param(id, 0, noise)
+	gf.add_connection(x, 0, id, 0)
+	gf.add_connection(z, 0, id, 1)
+	return id
+
 func _make_generator() -> VoxelGeneratorGraph:
 	var g := VoxelGeneratorGraph.new()
 	var gf := VoxelGraphFunction.new()
 	var x := gf.create_node(VoxelGraphFunction.NODE_INPUT_X, Vector2(0, 0))
 	var z := gf.create_node(VoxelGraphFunction.NODE_INPUT_Z, Vector2(0, 80))
-	var macro := gf.create_node(VoxelGraphFunction.NODE_NOISE_2D, Vector2(180, -60))
-	gf.set_node_param(macro, 0, _macro_noise)
-	gf.add_connection(x, 0, macro, 0)
-	gf.add_connection(z, 0, macro, 1)
-	var macro_mul := gf.create_node(VoxelGraphFunction.NODE_MULTIPLY, Vector2(360, -60))
-	gf.set_node_default_input(macro_mul, 1, MACRO_AMP)
-	gf.add_connection(macro, 0, macro_mul, 0)
-	var big := gf.create_node(VoxelGraphFunction.NODE_NOISE_2D, Vector2(180, 20))
-	gf.set_node_param(big, 0, _big_noise)
-	gf.add_connection(x, 0, big, 0)
-	gf.add_connection(z, 0, big, 1)
-	var big_mul := gf.create_node(VoxelGraphFunction.NODE_MULTIPLY, Vector2(360, 20))
-	gf.set_node_default_input(big_mul, 1, BIG_AMP)
-	gf.add_connection(big, 0, big_mul, 0)
-	var sm := gf.create_node(VoxelGraphFunction.NODE_ADD, Vector2(540, -20))
-	gf.add_connection(macro_mul, 0, sm, 0)
-	gf.add_connection(big_mul, 0, sm, 1)
-	var base := gf.create_node(VoxelGraphFunction.NODE_ADD, Vector2(700, -20))
-	gf.set_node_default_input(base, 1, HEIGHT_OFFSET)
-	gf.add_connection(sm, 0, base, 0)
-	var fine := gf.create_node(VoxelGraphFunction.NODE_NOISE_2D, Vector2(180, 110))
-	gf.set_node_param(fine, 0, _fine_noise)
-	gf.add_connection(x, 0, fine, 0)
-	gf.add_connection(z, 0, fine, 1)
-	var fine_mul := gf.create_node(VoxelGraphFunction.NODE_MULTIPLY, Vector2(360, 110))
-	gf.set_node_default_input(fine_mul, 1, FINE_AMP)
-	gf.add_connection(fine, 0, fine_mul, 0)
-	var height := gf.create_node(VoxelGraphFunction.NODE_ADD, Vector2(860, 20))
-	gf.add_connection(base, 0, height, 0)
-	gf.add_connection(fine_mul, 0, height, 1)
-	var y := gf.create_node(VoxelGraphFunction.NODE_INPUT_Y, Vector2(860, 180))
-	var plane := gf.create_node(VoxelGraphFunction.NODE_SDF_PLANE, Vector2(1040, 40))
+	# rolling valley floor
+	var macro := _g_noise2d(gf, x, z, _macro_noise, Vector2(180, -80))
+	var macro_mul := _g_mul_const(gf, macro, MACRO_AMP, Vector2(340, -80))
+	var big := _g_noise2d(gf, x, z, _big_noise, Vector2(180, 0))
+	var big_mul := _g_mul_const(gf, big, BIG_AMP, Vector2(340, 0))
+	var fine := _g_noise2d(gf, x, z, _fine_noise, Vector2(180, 80))
+	var fine_mul := _g_mul_const(gf, fine, FINE_AMP, Vector2(340, 80))
+	var valley := _g_add(gf, macro_mul, big_mul, Vector2(500, -40))
+	valley = _g_add(gf, valley, fine_mul, Vector2(640, 0))
+	valley = _g_add_const(gf, valley, HEIGHT_OFFSET, Vector2(780, 0))
+	# mountain range mask
+	var rng := _g_noise2d(gf, x, z, _range_noise, Vector2(180, 200))
+	var range_mask := _g_smoothstep(gf, rng, RANGE_LO, RANGE_HI, Vector2(360, 200))
+	# spawn basin: distance from origin, kept flat inside SPAWN_FLAT_INNER
+	var xx := _g_mul(gf, x, x, Vector2(180, 320))
+	var zz := _g_mul(gf, z, z, Vector2(180, 400))
+	var d2 := _g_add(gf, xx, zz, Vector2(340, 360))
+	var dist := gf.create_node(VoxelGraphFunction.NODE_SQRT, Vector2(500, 360))
+	gf.add_connection(d2, 0, dist, 0)
+	var gentle := _g_smoothstep(gf, dist, SPAWN_FLAT_INNER, SPAWN_FLAT_OUTER, Vector2(660, 320))
+	var mask := _g_mul(gf, range_mask, gentle, Vector2(840, 240))
+	# ridged crests (1 - |noise|)^p gives sharp crest lines and steep flanks
+	var ridge_n := _g_noise2d(gf, x, z, _ridge_noise, Vector2(180, 520))
+	var ridge_abs := gf.create_node(VoxelGraphFunction.NODE_ABS, Vector2(360, 520))
+	gf.add_connection(ridge_n, 0, ridge_abs, 0)
+	var ridge_inv := _g_const_minus(gf, ridge_abs, 1.0, Vector2(500, 520))
+	var ridge_shape := _g_pow(gf, ridge_inv, 2.0, Vector2(640, 520))
+	var ridge := _g_mul_const(gf, ridge_shape, RIDGE_AMP, Vector2(800, 520))
+	var crag_n := _g_noise2d(gf, x, z, _crag_noise, Vector2(180, 680))
+	var crag_abs := gf.create_node(VoxelGraphFunction.NODE_ABS, Vector2(360, 680))
+	gf.add_connection(crag_n, 0, crag_abs, 0)
+	var crag_inv := _g_const_minus(gf, crag_abs, 1.0, Vector2(500, 680))
+	var crag_shape := _g_pow(gf, crag_inv, 2.5, Vector2(640, 680))
+	var crag := _g_mul_const(gf, crag_shape, CRAG_AMP, Vector2(800, 680))
+	var peaks := _g_add(gf, ridge, crag, Vector2(980, 600))
+	var mountains := _g_mul(gf, peaks, mask, Vector2(1140, 520))
+	var raw := _g_add(gf, valley, mountains, Vector2(1300, 300))
+	# stepped rock cliffs: floors/risers of CLIFF_STEP blended into the mountains
+	var td := gf.create_node(VoxelGraphFunction.NODE_DIVIDE, Vector2(1300, 760))
+	gf.add_connection(raw, 0, td, 0)
+	gf.set_node_default_input(td, 1, CLIFF_STEP)
+	var fl := gf.create_node(VoxelGraphFunction.NODE_FLOOR, Vector2(1440, 760))
+	gf.add_connection(td, 0, fl, 0)
+	var fr := gf.create_node(VoxelGraphFunction.NODE_FRACT, Vector2(1440, 840))
+	gf.add_connection(td, 0, fr, 0)
+	var riser := _g_smoothstep(gf, fr, 0.25, 0.75, Vector2(1580, 840))
+	var steps := _g_add(gf, fl, riser, Vector2(1720, 780))
+	var terr := _g_mul_const(gf, steps, CLIFF_STEP, Vector2(1860, 780))
+	var mixw := _g_mul_const(gf, mask, CLIFF_BLEND, Vector2(1580, 620))
+	var mixed := gf.create_node(VoxelGraphFunction.NODE_MIX, Vector2(1740, 420))
+	gf.add_connection(raw, 0, mixed, 0)
+	gf.add_connection(terr, 0, mixed, 1)
+	gf.add_connection(mixw, 0, mixed, 2)
+	# flat spawn meadow: blend to HEIGHT_OFFSET inside SPAWN_FLAT_INNER
+	var inv_gentle := _g_const_minus(gf, gentle, 1.0, Vector2(1580, 300))
+	var raw_scaled := _g_mul(gf, mixed, gentle, Vector2(1880, 360))
+	var flat_term := _g_mul_const(gf, inv_gentle, HEIGHT_OFFSET, Vector2(1740, 260))
+	var height := _g_add(gf, raw_scaled, flat_term, Vector2(2040, 360))
+	var y := gf.create_node(VoxelGraphFunction.NODE_INPUT_Y, Vector2(2040, 500))
+	var plane := gf.create_node(VoxelGraphFunction.NODE_SDF_PLANE, Vector2(1460, 340))
 	gf.add_connection(y, 0, plane, 0)
 	gf.add_connection(height, 0, plane, 1)
-	var out := gf.create_node(VoxelGraphFunction.NODE_OUTPUT_SDF, Vector2(1200, 40))
+	var out := gf.create_node(VoxelGraphFunction.NODE_OUTPUT_SDF, Vector2(1640, 340))
 	gf.add_connection(plane, 0, out, 0)
 	g.graph_data = gf.graph_data
 	var result: Dictionary = g.compile()
@@ -312,25 +472,35 @@ func block_name(id: int) -> String:
 	return ""
 
 func _smooth_material() -> Material:
-	var mat := StandardMaterial3D.new()
-	mat.roughness = 0.95
-	mat.metallic = 0.0
-	var slug := "forrest_ground_01"
-	var alb := "%s/%s/%s_diff_1k.jpg" % [TEX_DIR, slug, slug]
-	var nrm := "%s/%s/%s_nor_gl_1k.jpg" % [TEX_DIR, slug, slug]
-	if ResourceLoader.exists(alb):
-		mat.albedo_texture = load(alb)
-		mat.albedo_color = Color(0.88, 0.92, 0.84)
-		mat.uv1_triplanar = true
-		mat.uv1_scale = Vector3(0.16, 0.16, 0.16)
-		mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-		if ResourceLoader.exists(nrm):
-			mat.normal_enabled = true
-			mat.normal_texture = load(nrm)
-			mat.normal_scale = 0.8
-	else:
-		mat.albedo_color = Color(0.5, 0.47, 0.36)
+	if not ResourceLoader.exists(TERRAIN_SHADER):
+		var fallback := StandardMaterial3D.new()
+		fallback.roughness = 0.95
+		fallback.albedo_color = Color(0.42, 0.44, 0.34)
+		return fallback
+	var mat := ShaderMaterial.new()
+	mat.shader = load(TERRAIN_SHADER)
+	var layers := {
+		"ground": ["forrest_ground_01", Color(0.82, 0.92, 0.80)],
+		"grass": ["leafy_grass", Color(0.74, 0.92, 0.68)],
+		"rock": ["rock_face_03", Color(0.82, 0.84, 0.90)],
+		"mud": ["brown_mud_leaves_01", Color(0.95, 0.92, 0.84)],
+	}
+	for key in layers:
+		var slug: String = layers[key][0]
+		var tint: Color = layers[key][1]
+		var alb := "%s/%s/%s_diff_1k.jpg" % [TEX_DIR, slug, slug]
+		var nrm := "%s/%s/%s_nor_gl_1k.jpg" % [TEX_DIR, slug, slug]
+		mat.set_shader_parameter("%s_albedo" % key, _tex_or(alb, tint))
+		mat.set_shader_parameter("%s_normal" % key, _tex_or(nrm, Color(0.5, 0.5, 1.0)))
+		mat.set_shader_parameter("%s_tint" % key, tint)
 	return mat
+
+func _tex_or(path: String, fallback: Color) -> Texture2D:
+	if ResourceLoader.exists(path):
+		return load(path) as Texture2D
+	var img := Image.create(4, 4, false, Image.FORMAT_RGB8)
+	img.fill(fallback)
+	return ImageTexture.create_from_image(img)
 
 func _terrain_pos() -> Vector3:
 	return -Vector3(origin_shift)
@@ -448,30 +618,36 @@ func _build_instancer() -> void:
 	inst.collision_update_budget_microseconds = 1000
 	var lib := VoxelInstanceLibrary.new()
 	var id := 1
-	for spec in [["grass", 0.16, 0.6, 1.3, 0.0, 32.0], ["fern", 0.07, 0.5, 1.1, 0.0, 30.0]]:
-		var key: String = spec[0]
-		if not ResourceLoader.exists(FOLIAGE[key]):
+	for key in FOLIAGE:
+		var spec: Array = FOLIAGE[key]
+		var asset := _foliage_asset(spec[0])
+		if asset.is_empty():
 			continue
-		var mesh := _foliage_mesh(FOLIAGE[key])
-		if mesh == null:
-			continue
+		var mat: Material = _solid_material(asset, false) if _is_solid(key) else _voxel_plant_material(asset, key)
+		var mesh := _mesh_with_material(asset, mat)
 		var item := VoxelInstanceLibraryMultiMeshItem.new()
 		item.resource_name = key
 		item.mesh = mesh
 		item.collision_distance = 0.0
-		item.set_cast_shadows_setting(RenderingServer.SHADOW_CASTING_SETTING_OFF)
+		var shadows: bool = spec[9]
+		item.set_cast_shadows_setting(RenderingServer.SHADOW_CASTING_SETTING_ON if shadows else RenderingServer.SHADOW_CASTING_SETTING_OFF)
 		var gen := VoxelInstanceGenerator.new()
 		gen.emit_mode = VoxelInstanceGenerator.EMIT_FROM_FACES
-		gen.density = spec[1]
-		gen.min_scale = spec[2]
-		gen.max_scale = spec[3]
-		gen.min_slope_degrees = spec[4]
-		gen.max_slope_degrees = spec[5]
+		gen.density = float(spec[1])
+		gen.min_scale = float(spec[2])
+		gen.max_scale = float(spec[3])
+		gen.min_slope_degrees = float(spec[4])
+		gen.max_slope_degrees = float(spec[5])
+		gen.min_slope_falloff_degrees = 0.0
+		gen.max_slope_falloff_degrees = 4.0
+		gen.min_height = float(spec[6])
+		gen.max_height = float(spec[7])
+		gen.max_height_falloff = float(spec[8])
 		gen.random_rotation = true
-		gen.noise = _big_noise
+		gen.random_vertical_flip = false
+		gen.noise_on_scale = true
 		gen.noise_dimension = VoxelInstanceGenerator.DIMENSION_2D
-		gen.noise_threshold = 0.05
-		gen.noise_falloff = 0.1
+		# Slope/height rules shape every layer; no noise cutoff so all seeds stay lush.
 		item.generator = gen
 		lib.add_item(id, item)
 		id += 1
@@ -479,22 +655,281 @@ func _build_instancer() -> void:
 	smooth_terrain.add_child(inst)
 	instancer = inst
 
-func _foliage_mesh(path: String) -> Mesh:
-	var packed: PackedScene = load(path)
-	if packed == null:
+func _is_solid(key: String) -> bool:
+	return key == "rock_07" or key == "rock_moss" or key == "boulder" or key == "dead_tree"
+
+func _plant_tint(key: String) -> Color:
+	match key:
+		"grass": return Color(0.76, 0.93, 0.62)
+		"fern": return Color(0.72, 0.90, 0.60)
+		"weed": return Color(0.88, 0.86, 0.60)
+		"shrub_02": return Color(0.78, 0.90, 0.64)
+		"shrub_04": return Color(0.78, 0.90, 0.64)
+	return Color(0.8, 0.9, 0.7)
+
+func _plant_sway(key: String) -> float:
+	match key:
+		"grass": return 0.020
+		"fern": return 0.045
+		"weed": return 0.025
+		"shrub_02": return 0.06
+		"shrub_04": return 0.035
+	return 0.03
+
+## Loads the first mesh of a Poly Haven glTF, bakes its node transform and centres the
+## base at y=0 (same idea as Scenery._centred / Dressing._meshes) so it can be instanced.
+func _foliage_asset(path: String) -> Dictionary:
+	if path == "":
+		return {}
+	if _foliage_assets.has(path):
+		return _foliage_assets[path]
+	var out := {}
+	if ResourceLoader.exists(path):
+		var packed: PackedScene = load(path)
+		if packed != null:
+			var root := packed.instantiate() as Node3D
+			if root != null:
+				for c in root.find_children("*", "MeshInstance3D", true, false):
+					var mi := c as MeshInstance3D
+					if mi == null or mi.mesh == null or mi.mesh.get_surface_count() == 0:
+						continue
+					var x := Transform3D.IDENTITY
+					var node: Node = mi
+					while node != root:
+						x = (node as Node3D).transform * x
+						node = node.get_parent()
+					var aabb: AABB = x * mi.mesh.get_aabb()
+					if aabb.size.x < 0.001 and aabb.size.z < 0.001:
+						continue
+					var centre := aabb.get_center()
+					var local_c := Transform3D(Basis(), Vector3(-centre.x, -aabb.position.y, -centre.z)) * x
+					var baked := ArrayMesh.new()
+					for s in mi.mesh.get_surface_count():
+						var st := SurfaceTool.new()
+						st.begin(Mesh.PRIMITIVE_TRIANGLES)
+						st.append_from(mi.mesh, s, local_c)
+						var arr: Array = mi.mesh.surface_get_arrays(s)
+						if arr[Mesh.ARRAY_NORMAL] == null:
+							st.generate_normals()
+						if arr[Mesh.ARRAY_TANGENT] == null:
+							st.generate_tangents()
+						st.commit(baked)
+					var lods := _mesh_with_lods(baked)
+					var source: Material = mi.mesh.surface_get_material(0)
+					out = {
+						"mesh": lods,
+						"source": source,
+						"height": maxf(aabb.size.y, 0.02),
+						"width": maxf(aabb.size.x, aabb.size.z),
+					}
+					break
+				root.free()
+	_foliage_assets[path] = out
+	return out
+
+func _mesh_with_lods(baked: ArrayMesh) -> ArrayMesh:
+	var im := ImporterMesh.new()
+	for s in baked.get_surface_count():
+		im.add_surface(Mesh.PRIMITIVE_TRIANGLES, baked.surface_get_arrays(s), [], {}, null)
+	im.generate_lods(25.0, 60.0, [])
+	var out := im.get_mesh() as ArrayMesh
+	return out if out != null else baked
+
+func _mesh_with_material(asset: Dictionary, mat: Material) -> Mesh:
+	var src: ArrayMesh = asset.get("mesh")
+	if src == null:
 		return null
-	var scene := packed.instantiate()
-	var mesh: Mesh = null
-	if scene is MeshInstance3D:
-		mesh = (scene as MeshInstance3D).mesh
+	var m := src.duplicate() as ArrayMesh
+	for s in m.get_surface_count():
+		m.surface_set_material(s, mat)
+	return m
+
+func _voxel_plant_material(asset: Dictionary, key: String) -> Material:
+	var source := asset.get("source") as StandardMaterial3D
+	if ResourceLoader.exists(VOXEL_FOLIAGE_SHADER):
+		var m := ShaderMaterial.new()
+		m.shader = load(VOXEL_FOLIAGE_SHADER)
+		if source != null:
+			if source.albedo_texture != null:
+				m.set_shader_parameter("albedo_tex", source.albedo_texture)
+			if source.normal_texture != null:
+				m.set_shader_parameter("normal_tex", source.normal_texture)
+		m.set_shader_parameter("height_ref", float(asset.get("height", 0.5)))
+		m.set_shader_parameter("sway", _plant_sway(key))
+		m.set_shader_parameter("tint", _plant_tint(key))
+		return m
+	var fallback := StandardMaterial3D.new()
+	if source != null:
+		fallback = source.duplicate() as StandardMaterial3D
+	fallback.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	fallback.alpha_scissor_threshold = 0.4
+	fallback.cull_mode = BaseMaterial3D.CULL_DISABLED
+	fallback.albedo_color = _plant_tint(key)
+	return fallback
+
+## Wind shader material for the near-field MultiMesh (foliage_wind expects
+## INSTANCE_CUSTOM = base world xyz + height in metres; near foliage sets those).
+func _wind_plant_material(asset: Dictionary, key: String) -> Material:
+	if not ResourceLoader.exists(WIND_FOLIAGE_SHADER):
+		return _voxel_plant_material(asset, key)
+	var source := asset.get("source") as StandardMaterial3D
+	var m := ShaderMaterial.new()
+	m.shader = load(WIND_FOLIAGE_SHADER)
+	m.set_shader_parameter("use_texture", 1.0)
+	m.set_shader_parameter("alpha_cut", 0.42)
+	m.set_shader_parameter("sway", 0.10)
+	m.set_shader_parameter("flutter", 0.03)
+	m.set_shader_parameter("backlight_tint", Color(0.42, 0.58, 0.24))
+	m.set_shader_parameter("backlight_amount", 0.55)
+	if source != null:
+		if source.albedo_texture != null:
+			m.set_shader_parameter("albedo_tex", source.albedo_texture)
+		if source.normal_texture != null:
+			m.set_shader_parameter("normal_tex", source.normal_texture)
+	return m
+
+func _solid_material(asset: Dictionary, use_instance_color: bool) -> Material:
+	var source := asset.get("source") as StandardMaterial3D
+	var m: StandardMaterial3D
+	if source != null:
+		m = source.duplicate() as StandardMaterial3D
 	else:
-		for c in scene.find_children("*", "MeshInstance3D", true, false):
-			var mi := c as MeshInstance3D
-			if mi and mi.mesh:
-				mesh = mi.mesh
-				break
-	scene.free()
-	return mesh
+		m = StandardMaterial3D.new()
+		m.albedo_color = Color(0.45, 0.43, 0.38)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
+	m.vertex_color_use_as_albedo = use_instance_color
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.roughness = 0.93
+	return m
+
+func _build_near_foliage() -> void:
+	_near_positions.clear()
+	if not _usable:
+		return
+	var root := Node3D.new()
+	root.name = "NearFoliage"
+	root.position = _terrain_pos()
+	add_child(root)
+	_near_root = root
+	var rng := RandomNumberGenerator.new()
+	rng.seed = world_seed + 900
+	for key in NEAR_FOLIAGE:
+		if not FOLIAGE.has(key):
+			continue
+		var spec: Array = NEAR_FOLIAGE[key]
+		var asset := _foliage_asset(FOLIAGE[key][0])
+		if asset.is_empty():
+			continue
+		var count := int(spec[0])
+		var smin := float(spec[1])
+		var smax := float(spec[2])
+		var shadows := bool(spec[3])
+		var solid := _is_solid(key)
+		var mat: Material = _solid_material(asset, true) if solid else _wind_plant_material(asset, key)
+		var mesh := _mesh_with_material(asset, mat)
+		if mesh == null:
+			continue
+		var buckets := {}
+		var positions: Array = []
+		var placed := 0
+		var attempts := 0
+		while placed < count and attempts < count * 8:
+			attempts += 1
+			var a := rng.randf() * TAU
+			var r := sqrt(rng.randf()) * NEAR_FOLIAGE_RADIUS
+			if r < 1.6:
+				continue
+			var px := cos(a) * r
+			var pz := sin(a) * r
+			var n := base_normal_at(px, pz)
+			if not solid and n.y < 0.88:
+				continue
+			if solid and n.y < 0.55:
+				continue
+			var py := base_height_at(px, pz) - 0.04
+			var sc := rng.randf_range(smin, smax)
+			var basis := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(sc, sc, sc))
+			var xf := Transform3D(basis, Vector3(px, py, pz))
+			var tint: Color
+			if solid:
+				tint = Color(rng.randf_range(0.82, 1.0), rng.randf_range(0.82, 1.0), rng.randf_range(0.82, 1.0))
+			else:
+				tint = _plant_tint(key) * Color(rng.randf_range(0.84, 1.04), rng.randf_range(0.9, 1.05), rng.randf_range(0.84, 1.02))
+				tint.a = 1.0
+			var custom := Color(px, py, pz, float(asset.get("height", 0.4)) * sc)
+			var cell := Vector2i(floori(px / NEAR_FOLIAGE_CELL), floori(pz / NEAR_FOLIAGE_CELL))
+			if not buckets.has(cell):
+				buckets[cell] = []
+			buckets[cell].append([xf, tint, custom])
+			positions.append(Vector2(px, pz))
+			placed += 1
+		_near_positions[key] = positions
+		for cell in buckets:
+			var items: Array = buckets[cell]
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.use_colors = true
+			mm.use_custom_data = true
+			mm.mesh = mesh
+			mm.instance_count = items.size()
+			for k in items.size():
+				mm.set_instance_transform(k, items[k][0])
+				mm.set_instance_color(k, items[k][1])
+				mm.set_instance_custom_data(k, items[k][2])
+			var mmi := MultiMeshInstance3D.new()
+			mmi.name = "Near_%s_%d_%d" % [key, cell.x, cell.y]
+			mmi.multimesh = mm
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mmi.visibility_range_end = 120.0
+			mmi.visibility_range_end_margin = 12.0
+			mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+			root.add_child(mmi)
+
+## Count of near-meadow foliage instances within radius of a logical xz centre.
+func near_foliage_counts(center: Vector2 = Vector2.ZERO, radius: float = 30.0) -> Dictionary:
+	var out := {}
+	var r2 := radius * radius
+	for key in _near_positions:
+		var n := 0
+		for p in _near_positions[key]:
+			if (p as Vector2).distance_squared_to(center) <= r2:
+				n += 1
+		out[key] = n
+	return out
+
+## Summary used by tests: near instance counts, real metre heights/scales and
+## material/texture presence for every foliage/rock asset, plus VoxelInstancer counts.
+func foliage_summary() -> Dictionary:
+	var out := {
+		"near_30": near_foliage_counts(Vector2.ZERO, 30.0),
+		"items": {},
+		"near_nodes": 0,
+		"instancer_counts": {},
+	}
+	if _near_root != null and is_instance_valid(_near_root):
+		out["near_nodes"] = _near_root.get_child_count()
+	for key in NEAR_FOLIAGE:
+		if not FOLIAGE.has(key):
+			continue
+		var arr: Array = NEAR_FOLIAGE[key]
+		var asset := _foliage_asset(FOLIAGE[key][0])
+		if asset.is_empty():
+			continue
+		var solid := _is_solid(key)
+		var src = asset.get("source")
+		var has_albedo := src is StandardMaterial3D and (src as StandardMaterial3D).albedo_texture != null
+		var h := float(asset.get("height", 0.0))
+		out["items"][key] = {
+			"solid": solid,
+			"has_albedo": has_albedo,
+			"height_min_m": h * float(arr[1]),
+			"height_max_m": h * float(arr[2]),
+			"width_max_m": float(asset.get("width", 0.0)) * float(arr[2]),
+			"material": "solid" if solid else ("foliage_wind" if ResourceLoader.exists(WIND_FOLIAGE_SHADER) else "voxel_foliage"),
+		}
+	if instancer != null and instancer.has_method("debug_get_instance_counts"):
+		out["instancer_counts"] = instancer.debug_get_instance_counts()
+	return out
 
 # ---------------------------------------------------------------- coordinates / origin
 
@@ -542,6 +977,8 @@ func shift_origin(new_origin: Vector3i) -> bool:
 	origin_shift = new_origin
 	smooth_terrain.position = _terrain_pos()
 	block_terrain.position = _terrain_pos()
+	if _near_root != null and is_instance_valid(_near_root):
+		_near_root.position = _terrain_pos()
 	if has_follow:
 		_follow.global_position = logical_to_world(follow_logical)
 	_sync_viewers()
