@@ -35,6 +35,7 @@ static func config() -> Dictionary:
 				"player_notice_radius": 5.0,
 				"damage_scale": 0.6,
 				"encounter_health_floor": 1.0,
+				"aftermath_health_ratio": 0.4,
 				"scan_interval": 0.5,
 			}
 	return _config
@@ -69,6 +70,11 @@ static func player_notice_radius() -> float:
 
 static func encounter_health_floor() -> float:
 	return float(config().get("encounter_health_floor", 1.0))
+
+## After a brawl, encounter members that were hurt by enemy damage recover to this
+## fraction of their health (never above it) once the player is out of sight.
+static func aftermath_health_ratio() -> float:
+	return clampf(float(config().get("aftermath_health_ratio", 0.4)), 0.0, 1.0)
 
 ## True when the enemy is a member of any Encounters record (camp, dread, ambush, patrol).
 ## Read-only duck typing: encounters' bookkeeping is never modified from here.
@@ -234,6 +240,8 @@ func _physics_process(delta: float) -> void:
 
 func scan(enemy: WastelandEnemy) -> bool:
 	scans += 1
+	if recover_aftermath(enemy):
+		return false
 	if not eligible(enemy, player):
 		return false
 	var only_enemy := enemy
@@ -266,6 +274,58 @@ func scan(enemy: WastelandEnemy) -> bool:
 	enemy.engage_rival(best)
 	best.engage_rival(enemy)
 	pairings += 1
+	return true
+
+func _view_forward(target: CharacterBody3D) -> Vector3:
+	var forward := Vector3.FORWARD
+	if target != null and is_instance_valid(target) and target.is_inside_tree():
+		var cam := target.get_viewport().get_camera_3d()
+		if cam == null:
+			cam = target.get_node_or_null("CameraRig/SpringArm3D/Camera3D") as Camera3D
+		if cam != null:
+			forward = -cam.global_transform.basis.z
+		else:
+			var rig := target.get_node_or_null("CameraRig") as Node3D
+			forward = -rig.global_transform.basis.z if rig != null else -target.global_transform.basis.z
+		forward.y = 0.0
+	return forward.normalized() if forward.length_squared() > 0.0001 else Vector3.FORWARD
+
+## True when the player cannot see the enemy: beyond the watch radius, or behind the camera.
+func hidden_from_player(enemy: WastelandEnemy, target: CharacterBody3D) -> bool:
+	if enemy == null or not is_instance_valid(enemy):
+		return false
+	if target == null or not is_instance_valid(target):
+		return true
+	var watch := float(config().get("player_watch_radius", 32.0))
+	var p := enemy.global_position
+	var pp := target.global_position
+	var flat := Vector2(p.x - pp.x, p.z - pp.z)
+	if flat.length() > watch:
+		return true
+	if flat.length_squared() < 0.0001:
+		return false
+	var to_enemy := Vector3(flat.x, 0.0, flat.y).normalized()
+	return _view_forward(target).dot(to_enemy) < 0.0
+
+## Brawl aftermath (Amendment 1): once the brawl has ended, an encounter member hurt by
+## enemy damage recovers to aftermath_health_ratio of its health while out of the player's
+## sight. Never heals damage the player dealt, and never heals where the player can see it.
+func recover_aftermath(enemy: WastelandEnemy) -> bool:
+	if enemy == null or not is_instance_valid(enemy):
+		return false
+	if enemy.health <= 0.0 or enemy.state == "dead" or enemy.player_damaged:
+		return false
+	if enemy.rival != null or enemy.state not in ["idle", "patrol"]:
+		return false
+	if not is_encounter_member(enemy):
+		return false
+	var cap := enemy.max_health * aftermath_health_ratio()
+	if cap <= 0.0 or enemy.health >= cap - 0.001:
+		return false
+	if not hidden_from_player(enemy, player):
+		return false
+	enemy.health = maxf(enemy.health, cap)
+	enemy.since_hit = 0.0
 	return true
 
 static func install(root_node: Node3D, target_world: Node3D) -> Infighting:
