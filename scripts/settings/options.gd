@@ -3,7 +3,7 @@ extends Node
 ## Autoload "Options" (scripts/settings/options.gd): the new settings that live beside the
 ## backend's GameState.settings (audio buses, mouse sensitivity, FOV): graphics preset and
 ## per-option values (GraphicsPresets), invert Y, subtitle/bark text size, colour-blind safe
-## markers, and the gameplay InputMap bindings. Persisted in user://options.cfg
+## markers, damage numbers, and the gameplay InputMap bindings. Persisted in user://options.cfg
 ## (cfg_path is overridable for tests). Re-applies graphics whenever a WorldEnvironment or a
 ## graphics_options node enters the tree, so a world loaded later gets the chosen preset.
 ##
@@ -24,7 +24,7 @@ extends Node
 signal options_changed
 signal bindings_changed
 
-const EXTRA_KEYS := ["invert_y", "text_size", "colorblind_markers", "pad_sensitivity"]
+const EXTRA_KEYS := ["invert_y", "text_size", "colorblind_markers", "pad_sensitivity", "damage_numbers"]
 const TEXT_SIZE_MIN := 12
 const TEXT_SIZE_MAX := 28
 const TEXT_SIZE_DEFAULT := 14
@@ -95,6 +95,7 @@ static func default_options() -> Dictionary:
 	d["text_size"] = TEXT_SIZE_DEFAULT
 	d["colorblind_markers"] = false
 	d["pad_sensitivity"] = PAD_SENS_DEFAULT
+	d["damage_numbers"] = true
 	return d
 
 static func _extra_key(key: String) -> String:
@@ -107,7 +108,7 @@ static func _extra_key(key: String) -> String:
 
 static func _coerce_extra(key: String, value: Variant, fallback: Variant) -> Variant:
 	match key:
-		"invert_y", "colorblind_markers":
+		"invert_y", "colorblind_markers", "damage_numbers":
 			return bool(value) if value is bool else fallback
 		"text_size":
 			if value is int or value is float:
@@ -145,6 +146,9 @@ static func subtitle_text_size() -> int:
 
 static func colorblind_markers() -> bool:
 	return bool(get_value("colorblind_markers", false))
+
+static func damage_numbers() -> bool:
+	return bool(get_value("damage_numbers", true))
 
 static func pad_sensitivity() -> float:
 	return float(get_value("pad_sensitivity", PAD_SENS_DEFAULT))

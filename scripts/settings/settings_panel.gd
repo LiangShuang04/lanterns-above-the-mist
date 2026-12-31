@@ -257,6 +257,7 @@ func _build_gameplay(content: Control) -> void:
 	var v := _make_page(content, "gameplay")
 	_add_slider(v, "text_size", "Subtitle and bark text size", 12, 28, 1)
 	_add_choice(v, "colorblind_markers", "Colour-blind safe markers", BOOL_ITEMS)
+	_add_choice(v, "damage_numbers", "Damage numbers", BOOL_ITEMS)
 
 # --- refresh --------------------------------------------------------------------------
 

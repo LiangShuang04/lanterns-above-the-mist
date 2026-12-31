@@ -1,8 +1,8 @@
 class_name DamageBar
 extends ProgressBar
-## A health bar whose lost health shows as an orange block that holds, then slides down
-## (ease-out) to meet the red fill. Damage sets `value` at once; `trail` is the outer end
-## of the orange block (== value when idle). Heals slide the fill up with no orange.
+## A health bar whose lost health shows as a block of `trail_color()` that holds, then slides down
+## (ease-out) to meet the fill. Damage sets `value` at once; `trail` is the outer end
+## of the block (== value when idle). Heals slide the fill up with no trail.
 ## All motion runs in `advance(delta)` so it is deterministic and allocates nothing per frame.
 
 const HOLD_TIME := 0.20
@@ -21,8 +21,11 @@ const ACCENT_COLOR := Color(1.0, 0.88, 0.62)
 const ACCENT_ALT := Color(1.0, 1.0, 1.0)
 const EPS := 0.00001
 
-## Outer end of the orange damage block, in value units (== value when idle).
+## Outer end of the damage block, in value units (== value when idle).
 var trail := 0.0
+## Trail colour in normal and colour-blind modes. Defaults to the orange damage trail.
+var trail_normal := TRAIL_COLOR
+var trail_alt := TRAIL_ALT
 
 var _health := 0.0
 var _max := 100.0
@@ -53,9 +56,15 @@ func refresh_options() -> void:
 	_alt = GameOptions.colorblind_markers()
 	queue_redraw()
 
-## The orange colour, or sky blue when colour-blind markers turn red into orange.
+## Sets the trail colour (and optionally the colour-blind alternative; same when omitted).
+func set_trail_color(normal: Color, alt := Color(0, 0, 0, 0)) -> void:
+	trail_normal = normal
+	trail_alt = alt if alt.a > 0.0 else normal
+	queue_redraw()
+
+## The trail colour for the current colour-blind option (orange by default).
 func trail_color() -> Color:
-	return TRAIL_ALT if _alt else TRAIL_COLOR
+	return trail_alt if _alt else trail_normal
 
 ## Sets the health. `snap` jumps with no animation (first value, load, respawn, max change).
 ## A drop starts/extends the orange block; a rise slides the fill up with no orange.
