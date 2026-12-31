@@ -1,7 +1,7 @@
 # Megascans selection (Fab Standard License, Quixel Megascans only)
 
 **Parked until after 2027-01-10** (no Epic sign-in before then). CC0 Poly Haven scans fill the same needs now.
-Needs inventory: NEEDS.md. Priority A (first batch, 18 assets): BATCH_A.md.
+Needs inventory: NEEDS.md. Priority A (first batch): BATCH_A.md. The other rows first listed there (moss, rocky soil, paving, cliff material, temple wall, planks, small rocks, grass clumps, shrub, roof tile) are now B: CC0 scans are good enough; their links are in data/scan_library.json.
 Every listing below was opened on 2026-12-31. Tier = Fab quality to download. Sizes are estimates in MB (pages do not list per-tier sizes).
 
 | need | exact Fab title | type | replaces | tier | ~MB | priority |
