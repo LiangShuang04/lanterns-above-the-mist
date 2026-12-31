@@ -33,6 +33,16 @@ MAX_SOURCE_BYTES = 500 * 1024 * 1024
 MAX_ASSET_BYTES = 100 * 1024 * 1024
 MAX_TOTAL_BYTES = int(1.5 * 1024 * 1024 * 1024)
 NO_LOD_SIMPLIFY = 0.25
+# F6 policy: lod0 = the highest-detail LOD whose triangle count (read from glTF
+# accessor metadata) is <= this budget; lod1 = the next coarser one. 100k triangles
+# per prop is the ceiling for a third-person browser game with many props on screen
+# at once; raw scans are far denser than one prop needs (the LITE ratios in
+# fetch_assets.py simplify scans by 70-96 %), so the budget stops an unnecessary
+# 500k-triangle lod0 from being imported. A LOD whose triangle count cannot be read
+# never fits the budget; if no LOD fits, the coarsest is kept (closest to budget).
+LOD0_TRI_BUDGET = 100_000
+# F8: one zip may not expand beyond this; checked before extraction (zip-bomb guard).
+MAX_UNCOMPRESSED_BYTES = 1024 * 1024 * 1024
 IMG_EXT = {".png", ".jpg", ".jpeg", ".tga", ".bmp", ".webp", ".tif", ".tiff"}
 PRIORITY_RANK = {"A": 0, "B": 1, "C": 2}
 GENERIC_TITLE_WORDS = {"3d", "the", "and", "of", "a", "an", "set", "pack", "scan", "model", "texture"}
@@ -277,9 +287,18 @@ def assign_units(units, needs):
     return matched, unknown
 
 
+def _cap_mb(n):
+    return "%d MB" % (n // (1024 * 1024))
+
+
 def extract_zip(zip_path, dest):
     try:
         with zipfile.ZipFile(zip_path) as zf:
+            declared = sum(i.file_size for i in zf.infolist() if not i.is_dir())
+            if declared > MAX_UNCOMPRESSED_BYTES:
+                raise BrokenError("zip %s expands to %.0f MB, over the %s cap (not extracted)"
+                                  % (zip_path.name, declared / 1e6, _cap_mb(MAX_UNCOMPRESSED_BYTES)))
+            total = 0
             for info in zf.infolist():
                 raw = info.filename
                 nm = raw.replace("\\", "/")
@@ -307,7 +326,15 @@ def extract_zip(zip_path, dest):
                     continue
                 target.parent.mkdir(parents=True, exist_ok=True)
                 with zf.open(info) as src, open(target, "wb") as dst:
-                    shutil.copyfileobj(src, dst)
+                    while True:
+                        block = src.read(1 << 20)
+                        if not block:
+                            break
+                        total += len(block)
+                        if total > MAX_UNCOMPRESSED_BYTES:
+                            raise BrokenError("zip %s expands beyond the %s cap (extraction stopped)"
+                                              % (zip_path.name, _cap_mb(MAX_UNCOMPRESSED_BYTES)))
+                        dst.write(block)
     except BrokenError:
         raise
     except Exception as exc:
@@ -416,7 +443,18 @@ def _sanitize_name(name):
     return s[:80] or "file"
 
 
+def _check_glb_cap(src, size):
+    if size > MAX_ASSET_BYTES:
+        raise BrokenError("glb %s is %.0f MB, over the %s read cap (not read)"
+                          % (src.name, size / 1e6, _cap_mb(MAX_ASSET_BYTES)))
+
+
 def _unpack_glb(src):
+    try:
+        size = src.stat().st_size
+    except OSError as exc:
+        raise BrokenError("unreadable glb %s: %s" % (src.name, exc))
+    _check_glb_cap(src, size)
     try:
         data = src.read_bytes()
     except Exception as exc:
@@ -429,6 +467,8 @@ def _unpack_glb(src):
     while pos + 8 <= len(data):
         clen, ctype = struct.unpack_from("<II", data, pos)
         pos += 8
+        if pos + clen > len(data):
+            raise BrokenError("corrupt glb: %s (chunk runs past end of file)" % src.name)
         chunk = data[pos:pos + clen]
         pos += clen
         if ctype == 0x4E4F534A:
@@ -442,6 +482,72 @@ def _unpack_glb(src):
     except Exception as exc:
         raise BrokenError("corrupt glb JSON in %s: %s" % (src.name, exc))
     return doc, bin_chunk
+
+
+def _gltf_doc(path):
+    """Load only the JSON part of a glTF/GLB (never the binary chunk), for metadata."""
+    if path.suffix.lower() == ".glb":
+        try:
+            size = path.stat().st_size
+        except OSError as exc:
+            raise BrokenError("unreadable glb %s: %s" % (path.name, exc))
+        _check_glb_cap(path, size)
+        with path.open("rb") as f:
+            head = f.read(12)
+            if len(head) < 12 or head[:4] != b"glTF":
+                raise BrokenError("corrupt glb: %s" % path.name)
+            pos = 12
+            while pos + 8 <= size:
+                f.seek(pos)
+                hdr = f.read(8)
+                if len(hdr) < 8:
+                    break
+                clen, ctype = struct.unpack("<II", hdr)
+                if ctype == 0x4E4F534A:
+                    return json.loads(f.read(clen).decode("utf-8"))
+                pos += 8 + clen
+        raise BrokenError("corrupt glb: no JSON chunk in %s" % path.name)
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _gltf_triangles(path):
+    """Triangle count from glTF JSON metadata (accessor counts); None if unknown."""
+    try:
+        doc = _gltf_doc(path)
+    except BrokenError:
+        raise
+    except Exception:
+        return None
+    if not isinstance(doc, dict):
+        return None
+    meshes = doc.get("meshes")
+    accessors = doc.get("accessors")
+    if not isinstance(meshes, list) or not isinstance(accessors, list):
+        return None
+
+    def acc_tris(idx):
+        if not isinstance(idx, int) or not (0 <= idx < len(accessors)):
+            return None
+        acc = accessors[idx]
+        if not isinstance(acc, dict) or not isinstance(acc.get("count"), int):
+            return None
+        return acc["count"] // 3
+
+    total = 0
+    for mesh in meshes:
+        if not isinstance(mesh, dict):
+            return None
+        for prim in mesh.get("primitives", []) or []:
+            if not isinstance(prim, dict):
+                return None
+            tris = acc_tris(prim.get("indices"))
+            if tris is None:
+                attrs = prim.get("attributes")
+                tris = acc_tris(attrs.get("POSITION")) if isinstance(attrs, dict) else None
+            if tris is None:
+                return None
+            total += tris
+    return total
 
 
 def _resolve_source(base_dir, uri, what):
@@ -543,6 +649,12 @@ def _prepare_gltf(src, stage):
 
 
 def _pick_lods(gltf_paths):
+    """Pick the lod0/lod1 sources for one model download.
+
+    F6: LOD numbers order detail (LOD0 most detailed). lod0 = the highest-detail
+    LOD whose triangle count is <= LOD0_TRI_BUDGET; lod1 = the next coarser one.
+    See the LOD0_TRI_BUDGET comment for the reasoning.
+    """
     lods = {}
     for p in gltf_paths:
         m = re.search(r"lod(\d+)", p.stem, re.IGNORECASE)
@@ -552,10 +664,19 @@ def _pick_lods(gltf_paths):
                 lods[n] = p
     if lods:
         nums = sorted(lods)
-        idx = (len(nums) - 1) // 2
-        picks = [(lods[nums[idx]], False)]
-        if idx + 1 < len(nums):
-            picks.append((lods[nums[idx + 1]], False))
+        fits = []
+        for n in nums:
+            tri = _gltf_triangles(lods[n])
+            if tri is not None and tri <= LOD0_TRI_BUDGET:
+                fits.append(n)
+        if fits:
+            first = fits[0]
+            picks = [(lods[first], False)]
+            coarser = [n for n in nums if n > first]
+            if coarser:
+                picks.append((lods[coarser[0]], False))
+        else:
+            picks = [(lods[nums[-1]], False)]
         return picks
     cands = sorted(gltf_paths, key=lambda p: (-p.stat().st_size, str(p)))
     if len(cands) > 1:
@@ -739,6 +860,7 @@ def main(argv=None):
             usable.append(unit)
     matched, unknown = assign_units(usable, needs)
     imported = []
+    oversized = []
     manifest_changed = False
     with tempfile.TemporaryDirectory(prefix="ms_import_") as td:
         work_root = Path(td)
@@ -755,6 +877,10 @@ def main(argv=None):
                 continue
             if existing_ok(manifest.get(need_id), out_dir):
                 imported.append((need_id, need.get("kind", ""), unit["name"], "already imported"))
+                continue
+            if unit["size"] > MAX_SOURCE_BYTES:
+                oversized.append("%s source (%.0f MB, over the %s cap; skipped)"
+                                 % (unit["name"], unit["size"] / 1e6, _cap_mb(MAX_SOURCE_BYTES)))
                 continue
             try:
                 entry = import_one(need_id, need, unit, out_dir, work_root / need_id)
@@ -774,11 +900,7 @@ def main(argv=None):
         except Exception as exc:
             print("error: cannot write %s: %s" % (manifest_path, exc), file=sys.stderr)
             return 1
-    oversized = []
     for nid in sorted(matched):
-        unit = matched[nid]
-        if unit["size"] > MAX_SOURCE_BYTES:
-            oversized.append("source %s (%.0f MB)" % (unit["name"], unit["size"] / 1e6))
         if manifest.get(nid) and (out_dir / nid).is_dir():
             sz = dir_size(out_dir / nid)
             if sz > MAX_ASSET_BYTES:

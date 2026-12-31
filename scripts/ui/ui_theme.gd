@@ -134,13 +134,15 @@ static func bar(parent: Node, fill: Color, size := Vector2(150, 8)) -> ProgressB
 	parent.add_child(b)
 	return b
 
-## A ProgressBar with its own fill colour, plus the orange damage trail.
-static func damage_bar(parent: Node, fill: Color, size := Vector2(150, 8)) -> DamageBar:
+## A ProgressBar with its own fill colour, plus a trailing block (orange by default).
+static func damage_bar(parent: Node, fill: Color, size := Vector2(150, 8), trail := Color(0, 0, 0, 0), trail_alt := Color(0, 0, 0, 0)) -> DamageBar:
 	var b := DamageBar.new()
 	b.custom_minimum_size = size
 	b.max_value = 100.0
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	b.add_theme_stylebox_override("fill", box(fill, Color(0, 0, 0, 0), 0, 0.0, 1))
+	if trail.a > 0.0:
+		b.set_trail_color(trail, trail_alt)
 	parent.add_child(b)
 	return b
 
