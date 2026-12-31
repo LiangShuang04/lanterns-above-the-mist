@@ -126,7 +126,7 @@ func _run() -> void:
 				bad_tier.append("%s:%d" % [id, tier])
 		if enc.has("at") and kind == "relay":
 			seen_ring[id] = true
-	check(data.get("version") == 1 and not bool(data.get("replace_random_spawns", true)), "encounters.json: version 1, replace_random_spawns false")
+	check(data.get("version") == 1 and bool(data.get("replace_random_spawns", false)), "encounters.json: version 1, replace_random_spawns true")
 	check(ids.size() == encs.size() and kinds.get("camp", 0) == 4 and kinds.get("ambush", 0) == 3 and kinds.get("patrol", 0) == 2 and kinds.get("dread", 0) == 1 and kinds.get("relay", 0) == 4 and encs.all(func(e): return str(e.kind) in known_kinds), "encounters.json: %d encounters, ids unique, kinds 4 camps / 3 ambushes / 2 patrols / 1 dread / 4 relays" % encs.size())
 	check(bad_enemy.is_empty() and bad_tier.is_empty() and bad_anchor.is_empty() and total_members <= 22, "encounters.json: enemy ids exist, anchors Ruin*, cache tiers 1-3, %d total members (<= 22)" % total_members)
 	# the story team owns the display names: read them from encounters.json and only
