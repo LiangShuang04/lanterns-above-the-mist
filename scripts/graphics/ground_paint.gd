@@ -41,6 +41,34 @@ static func layer_slots(terrain: Terrain3D) -> PackedInt32Array:
 			slots[logical] = i
 	return slots
 
+## Mean Rec.709 colour of a texture's image (sampled on a ~48x48 grid, so a 2k scan
+## costs nothing), black when the texture is missing. Used to balance layer albedos by
+## measurement instead of guesswork.
+static func texture_mean_color(tex: Texture2D) -> Color:
+	if tex == null:
+		return Color.BLACK
+	var img := tex.get_image()
+	if img == null or img.is_empty():
+		return Color.BLACK
+	if img.is_compressed():
+		img = img.duplicate()
+		img.decompress()
+	var step := maxi(1, int(float(img.get_width()) / 48.0))
+	var sum := Color(0, 0, 0)
+	var n := 0
+	for y in range(0, img.get_height(), step):
+		for x in range(0, img.get_width(), step):
+			var c := img.get_pixel(x, y)
+			sum += Color(c.r, c.g, c.b)
+			n += 1
+	if n == 0:
+		return Color.BLACK
+	return Color(sum.r / float(n), sum.g / float(n), sum.b / float(n))
+
+## Mean Rec.709 luminance of a texture's image, 0.0 when the texture is missing.
+static func texture_mean_luminance(tex: Texture2D) -> float:
+	return texture_mean_color(tex).get_luminance()
+
 static func paint(terrain: Terrain3D, rects: Array[Rect2]) -> void:
 	_paint_box(terrain, rects, ORIGIN, ORIGIN + SIZE - 1, ORIGIN, ORIGIN + SIZE - 1)
 
@@ -114,6 +142,14 @@ static func _paint_box(terrain: Terrain3D, rects: Array[Rect2], x0i: int, x1i: i
 	n_fringe.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	n_fringe.frequency = 0.31
 	n_fringe.fractal_octaves = 2
+	# Finer 2 m scatter for the mud shore: the leaf-litter edge breaks into scattered
+	# flecks and islands instead of one continuous hard outline. 2 m is the finest the
+	# 1 m control grid can carry, so it reads as scatter, not noise.
+	var n_fine := FastNoiseLite.new()
+	n_fine.seed = 308
+	n_fine.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	n_fine.frequency = 0.5
+	n_fine.fractal_octaves = 2
 
 	var track_lo := Dressing.TRACK_HALF - 0.55
 	var track_hi := Dressing.TRACK_HALF + 0.55
@@ -130,6 +166,7 @@ static func _paint_box(terrain: Terrain3D, rects: Array[Rect2], x0i: int, x1i: i
 			var ragged := n_edge.get_noise_2d(wx, wz)
 			var nc := n_col.get_noise_2d(wx, wz)
 			var fringe := n_fringe.get_noise_2d(wx, wz)
+			var fine := n_fine.get_noise_2d(wx, wz)
 
 			var w0 := 0.5 + 0.25 * nc
 			var gn := n_grass.get_noise_2d(wx * 1.7 + 19.0, wz * 1.7 - 7.0)
@@ -150,6 +187,10 @@ static func _paint_box(terrain: Terrain3D, rects: Array[Rect2], x0i: int, x1i: i
 				# meets grass and forest floor over a wide, noisy shore instead of a blob.
 				var thr := -0.35 + n_low.get_noise_2d(wx, wz) * 0.30
 				w3 = (1.0 - smoothstep(thr - 0.50, thr + 0.50, h + ragged * 0.12 + fringe * 0.06)) * (1.0 - 0.85 * w1)
+				# Scattered litter: the 2 m fine noise joins or erodes the shore only where
+				# the weight is mid-band (4*w*(1-w)), so the leaf-litter edge breaks into
+				# flecks and islands while deep basins stay solid mud.
+				w3 = clampf(w3 + fine * 0.30 * (4.0 * w3 * (1.0 - w3)), 0.0, 1.0)
 				w2 *= 1.0 - w3
 			var w4 := 0.0
 			if paving_ok:
@@ -224,9 +265,13 @@ static func _paint_box(terrain: Terrain3D, rects: Array[Rect2], x0i: int, x1i: i
 				tint_g = 1.0
 				tint_b = 0.88
 			elif first == LAYER_MUD:
-				tint_r = 0.90
-				tint_g = 0.94
-				tint_b = 0.88
+				# Lighter soil: the leaf-litter scan is dark, so lift its colour-map
+				# tint (~1.25x). r stays under g on purpose — the colour map must never
+				# push the ground past the rust-red line; the albedo itself is owned by
+				# world.gd's _terrain_textures().
+				tint_r = 1.22
+				tint_g = 1.26
+				tint_b = 1.02
 			elif first == LAYER_PAVING:
 				tint_r = 0.97
 				tint_g = 0.98
