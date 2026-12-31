@@ -299,7 +299,7 @@ void start() {
 	// Offset, Rotation, Alignment.
 	TRANSFORM = mat4(1.0);
 	vec3 orientation = vec3(0., 1., 0.);
-	float taper = 1.0 + 2.0 * smoothstep(0., max_dist, dist);
+	float taper = 1.0 + 1.4 * smoothstep(0., max_dist, dist);
 
 	// Calculate scale
 	vec3 scale = vec3(

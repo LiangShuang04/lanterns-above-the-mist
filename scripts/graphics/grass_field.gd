@@ -18,6 +18,8 @@ const SPRING_RADIUS := 2.75
 const HEIGHT_MIN := 0.16
 const HEIGHT_MAX := 0.30
 const CLOD_BOOST := 0.15
+const BLADES_PER_TUFT := 12
+const BLADE_WIDTH := 0.008
 
 ## Fade ends between 30 and 45 m; lower presets are sparser and fade sooner.
 const PRESETS := {
@@ -158,26 +160,26 @@ func _make_process_material() -> ShaderMaterial:
 	noise.seamless = true
 	noise.noise = fn
 	mat.set_shader_parameter("main_noise", noise)
-	mat.set_shader_parameter("main_noise_scale", 0.035)
+	mat.set_shader_parameter("main_noise_scale", 0.045)
 	mat.set_shader_parameter("position_offset", Vector3.ZERO)
 	mat.set_shader_parameter("align_to_normal", true)
 	mat.set_shader_parameter("normal_strength", 0.25)
 	mat.set_shader_parameter("random_rotation", true)
-	mat.set_shader_parameter("random_spacing", 0.55)
-	mat.set_shader_parameter("min_scale", Vector3(0.8, HEIGHT_MIN, 0.8))
-	mat.set_shader_parameter("max_scale", Vector3(1.25, HEIGHT_MAX, 1.25))
+	mat.set_shader_parameter("random_spacing", 0.65)
+	mat.set_shader_parameter("min_scale", Vector3(0.85, HEIGHT_MIN, 0.85))
+	mat.set_shader_parameter("max_scale", Vector3(1.3, HEIGHT_MAX, 1.3))
 	mat.set_shader_parameter("noise_scale", 0.011)
 	mat.set_shader_parameter("wind_speed", 0.05)
-	mat.set_shader_parameter("wind_strength", 0.85)
+	mat.set_shader_parameter("wind_strength", 0.9)
 	mat.set_shader_parameter("wind_dithering", 4.0)
 	mat.set_shader_parameter("wind_direction", Vector2(1.0, 0.35))
 	mat.set_shader_parameter("clod_scale_boost", CLOD_BOOST)
-	mat.set_shader_parameter("clod_min_threshold", 0.35)
-	mat.set_shader_parameter("clod_max_threshold", 0.78)
-	mat.set_shader_parameter("patch_min_threshold", 0.10)
-	mat.set_shader_parameter("patch_max_threshold", 0.34)
-	mat.set_shader_parameter("density_cut", 0.30)
-	mat.set_shader_parameter("density_dither", 0.22)
+	mat.set_shader_parameter("clod_min_threshold", 0.45)
+	mat.set_shader_parameter("clod_max_threshold", 0.85)
+	mat.set_shader_parameter("patch_min_threshold", 0.26)
+	mat.set_shader_parameter("patch_max_threshold", 0.52)
+	mat.set_shader_parameter("density_cut", 0.38)
+	mat.set_shader_parameter("density_dither", 0.28)
 	mat.set_shader_parameter("layer_a", grass_layer)
 	mat.set_shader_parameter("layer_b", forest_layer)
 	mat.set_shader_parameter("condition_dither_range", 0.18)
@@ -209,33 +211,35 @@ func _make_blade_material() -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
 	mat.shader = load(BLADE_SHADER) as Shader
 	mat.set_shader_parameter("wind_direction", Vector2(1.0, 0.35))
-	mat.set_shader_parameter("bend_scale", 0.55)
-	mat.set_shader_parameter("col_deep", Color(0.15, 0.26, 0.07))
-	mat.set_shader_parameter("col_fresh", Color(0.30, 0.41, 0.11))
-	mat.set_shader_parameter("col_dry", Color(0.45, 0.42, 0.17))
-	mat.set_shader_parameter("backlight_tint", Color(0.52, 0.64, 0.22))
-	mat.set_shader_parameter("backlight_amount", 0.6)
-	mat.set_shader_parameter("roughness", 0.88)
-	mat.set_shader_parameter("tip_brighten", 0.22)
+	mat.set_shader_parameter("bend_scale", 1.15)
+	mat.set_shader_parameter("col_deep", Color(0.26, 0.37, 0.13))
+	mat.set_shader_parameter("col_fresh", Color(0.40, 0.52, 0.19))
+	mat.set_shader_parameter("col_dry", Color(0.58, 0.55, 0.27))
+	mat.set_shader_parameter("backlight_tint", Color(0.60, 0.70, 0.28))
+	mat.set_shader_parameter("backlight_amount", 0.75)
+	mat.set_shader_parameter("roughness", 0.9)
+	mat.set_shader_parameter("tip_brighten", 0.38)
 	return mat
 
-## Three tapered blades per tuft, 1 m tall so the particle shader's y scale is the blade
-## height in metres. Vertex colour brightens from root (0.55) to tip (1.0).
+## A soft tuft of 12 thin, curved blades, 1 m tall so the particle shader's y scale is the
+## blade height in metres. Vertex colour is a grayscale root-to-tip gradient (root slightly
+## darker than the ground, tip lighter), multiplied by the terrain colour map under the tuft.
 func _build_tuft_mesh() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var angles := [0.35, 2.45, 4.55]
-	for bi in angles.size():
-		var a: float = float(angles[bi]) + float(bi) * 0.37
+	for bi in BLADES_PER_TUFT:
+		var k := float(bi)
+		var a := k * 2.399963 + 0.35
 		var dir := Vector2(cos(a), sin(a))
 		var side := Vector2(-dir.y, dir.x)
-		var root := dir * (0.025 + 0.015 * float(bi))
-		var lean := 0.10 + 0.045 * float(bi)
-		var w := 0.020 + 0.004 * float(bi)
-		var normal := Vector3(dir.x * 0.35, 0.9, dir.y * 0.35).normalized()
+		var root_r := 0.03 + 0.13 * sqrt((k + 0.5) / float(BLADES_PER_TUFT))
+		var root := dir * root_r
+		var lean := 0.16 + 0.14 * float((bi * 5) % 7) / 6.0
+		var hf := 0.72 + 0.28 * float((bi * 7) % 11) / 10.0
+		var w := BLADE_WIDTH + 0.003 * float((bi * 3) % 3) / 2.0
 		var levels := [
 			[0.0, 1.0],
-			[0.55, 0.68],
+			[0.55, 0.62],
 			[1.0, 0.0],
 		]
 		var centers: Array = []
@@ -243,26 +247,25 @@ func _build_tuft_mesh() -> ArrayMesh:
 		for lv in levels:
 			var t: float = lv[0]
 			var bend := t * t
-			var c := Vector3(root.x + dir.x * lean * bend, t, root.y + dir.y * lean * bend)
+			var c := Vector3(root.x + dir.x * lean * bend, t * hf, root.y + dir.y * lean * bend)
 			centers.append(c)
 			widths.append(w * float(lv[1]))
-		for s in 2:
-			var c0: Vector3 = centers[s]
-			var c1: Vector3 = centers[s + 1]
-			var w0: float = widths[s]
-			var w1: float = widths[s + 1]
-			var vc0 := Color.from_hsv(0.25, 0.30, lerpf(0.55, 0.86, float(s) / 2.0), 1.0)
-			var vc1 := Color.from_hsv(0.25, 0.30, lerpf(0.55, 1.0, float(s + 1) / 2.0), 1.0)
-			var l0 := c0 - Vector3(side.x, 0.0, side.y) * w0
-			var r0 := c0 + Vector3(side.x, 0.0, side.y) * w0
-			var l1 := c1 - Vector3(side.x, 0.0, side.y) * w1
-			var r1 := c1 + Vector3(side.x, 0.0, side.y) * w1
-			if s == 0:
-				_tri(st, l0, r0, r1, vc0, vc0, vc1, normal)
-				_tri(st, l0, r1, l1, vc0, vc1, vc1, normal)
-			else:
-				# Tip is a single point.
-				_tri(st, l0, r0, c1, vc0, vc0, vc1, normal)
+		var c0: Vector3 = centers[0]
+		var c1: Vector3 = centers[1]
+		var c2: Vector3 = centers[2]
+		var w0: float = widths[0]
+		var w1: float = widths[1]
+		var shade := float((bi * 5) % 3) * 0.03
+		var vc0 := Color(0.72 + shade, 0.74 + shade, 0.68 + shade, 1.0)
+		var vc1 := Color(0.88 + shade, 0.90 + shade, 0.86 + shade, 1.0)
+		var vct := Color(1.0, 1.0, 1.0, 1.0)
+		var l0 := c0 - Vector3(side.x, 0.0, side.y) * w0
+		var r0 := c0 + Vector3(side.x, 0.0, side.y) * w0
+		var l1 := c1 - Vector3(side.x, 0.0, side.y) * w1
+		var r1 := c1 + Vector3(side.x, 0.0, side.y) * w1
+		_tri(st, l0, r0, r1, vc0, vc0, vc1, Vector3.UP)
+		_tri(st, l0, r1, l1, vc0, vc1, vc1, Vector3.UP)
+		_tri(st, l1, r1, c2, vc1, vc1, vct, Vector3.UP)
 	return st.commit()
 
 static func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, ca: Color, cb: Color, cc: Color, n: Vector3) -> void:
