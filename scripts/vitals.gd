@@ -74,14 +74,28 @@ func _qi_cap() -> float:
 		mult = float(gp.call("mult", "qi_max"))
 	return QI_BASE_MAX * mult
 
+var _qi_player: Node
+
 func _tick_qi(delta: float) -> void:
 	var cap := _qi_cap()
 	if not is_equal_approx(cap, max_qi):
 		max_qi = cap
 		qi = minf(qi, max_qi)
 	if not dead and qi < max_qi:
+		# Sword flight drains the same gauge; do not regenerate against that drain.
+		if _qi_player_state() in ["fly", "plunge"]:
+			return
 		qi = minf(max_qi, qi + QI_REGEN_PER_SEC * delta)
 		qi_changed.emit(qi, max_qi)
+
+func _qi_player_state() -> String:
+	if _qi_player == null or not is_instance_valid(_qi_player) or not _qi_player.is_inside_tree():
+		var loop := Engine.get_main_loop()
+		if loop is SceneTree:
+			_qi_player = (loop as SceneTree).root.find_child("Player", true, false)
+	if _qi_player != null and is_instance_valid(_qi_player):
+		return str(_qi_player.get("state"))
+	return ""
 
 func spend_qi(n: float) -> bool:
 	if n < 0.0 or qi + 0.0001 < n:

@@ -28,6 +28,7 @@ var _crescent_pool: Array = []
 var _crescent_free: Array = []
 var _sword_pool: Array = []
 var _sword_free: Array = []
+var _pool_root: Node3D
 var _crescents: Array = []
 var _swords: Array = []
 
@@ -48,6 +49,14 @@ func _ready() -> void:
 	player = get_parent() as Node3D
 	_load_arts()
 	_build_materials()
+	# Pooled sword-art meshes live with the world, outside the player subtree, so graphics
+	# systems that dress every player mesh (ModelDresser) do not see them.
+	_pool_root = Node3D.new()
+	_pool_root.name = "SwordArtsVisuals"
+	_pool_root.top_level = true
+	_pool_root.global_transform = Transform3D.IDENTITY
+	var host: Node = player.get_parent() if player != null and player.get_parent() != null else self
+	host.add_child(_pool_root)
 	_prewarm()
 
 func _load_arts() -> void:
@@ -68,13 +77,13 @@ func _prewarm() -> void:
 	for i in CRESCENT_POOL:
 		var n := _make_crescent()
 		n.visible = false
-		add_child(n)
+		_pool_root.add_child(n)
 		_crescent_pool.append(n)
 		_crescent_free.append(n)
 	for i in SWORD_POOL:
 		var n := _make_sword()
 		n.visible = false
-		add_child(n)
+		_pool_root.add_child(n)
 		_sword_pool.append(n)
 		_sword_free.append(n)
 
@@ -199,13 +208,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("sword_art") and not event.is_echo():
 		if player == null or not is_instance_valid(player):
 			return
-		var pad_event := event is InputEventJoypadButton or event is InputEventJoypadMotion
-		if pad_event:
-			if CastGuard.blocked(self):
-				return
-		elif Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
-			return
 		if Game.vitals().dead:
+			return
+		if CastGuard.blocked(self):
+			return
+		var pad_event := event is InputEventJoypadButton or event is InputEventJoypadMotion
+		if not pad_event and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			return
 		launch_flying_sword()
 
@@ -523,3 +531,5 @@ func _color(hex: Variant) -> Color:
 func _exit_tree() -> void:
 	_crescents.clear()
 	_swords.clear()
+	if _pool_root != null and is_instance_valid(_pool_root):
+		_pool_root.queue_free()

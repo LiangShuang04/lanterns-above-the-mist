@@ -79,7 +79,10 @@ func _ready() -> void:
 	_rng.seed = 9001
 	vfx = SpellVFX.new()
 	vfx.name = "VFX"
-	add_child(vfx)
+	# Keep the pooled spell meshes out of the player subtree so graphics systems that dress
+	# every player mesh (ModelDresser / test_graphics_dresser) never see the spell pools.
+	var host: Node = player.get_parent() if player != null and player.get_parent() != null else self
+	host.add_child(vfx)
 	var s := Game.spells()
 	if s != null:
 		if not s.slots_changed.is_connected(_on_slots_changed):
@@ -728,6 +731,8 @@ func _update_projectiles(delta: float) -> void:
 
 func _exit_tree() -> void:
 	_set_lt_modifier(false)
+	if vfx != null and is_instance_valid(vfx):
+		vfx.queue_free()
 	_projectiles.clear()
 	_pending = {}
 	if player != null and is_instance_valid(player) and player.has_signal("cast_released"):

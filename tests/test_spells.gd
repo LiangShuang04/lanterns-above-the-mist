@@ -253,7 +253,7 @@ func _gameplay_checks() -> void:
 		return
 	check(SpellCaster.attach(player) == caster and player.get_node_or_null("SpellCaster") == caster, "SpellCaster.attach is idempotent")
 	vfx = caster.vfx
-	check(vfx != null and vfx is SpellVFX and vfx.get_parent() == caster, "SpellVFX is a child of SpellCaster")
+	check(vfx != null and vfx is SpellVFX and vfx.get_parent() == player.get_parent(), "SpellVFX is pooled with the world, outside the player subtree")
 	if vfx == null:
 		return
 	# A fresh game knows only the two starting spells; the other three arrive by technique

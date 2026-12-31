@@ -81,6 +81,7 @@ func _run() -> void:
 	await _scroll_checks()
 	await _crescent_checks()
 	await _flying_sword_checks()
+	await _ui_guard_checks()
 	await _combo_hook_checks()
 	await _gating_checks()
 	await _pool_checks()
@@ -258,6 +259,49 @@ func _flying_sword_checks() -> void:
 	for d in dummies:
 		d.remove_from_group("enemy")
 		d.queue_free()
+	await frames(2)
+
+# --- UI guard (map / menus use T for notes, sword_art must not fire over them) ---
+
+func _ui_guard_checks() -> void:
+	_clear_effects()
+	Game.vitals().reset()
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	var qi_before := Game.vitals().qi
+	var launched_before := launched
+	var map = main.find_child("WorldMap", true, false)
+	var made := false
+	var screen: CanvasLayer = null
+	if map is CanvasLayer:
+		screen = map as CanvasLayer
+		screen.visible = true
+	else:
+		screen = CanvasLayer.new()
+		screen.name = "MapGuardTest"
+		main.add_child(screen)
+		screen.add_to_group("ui_screen")
+		screen.visible = true
+		made = true
+	var press := InputEventKey.new()
+	press.physical_keycode = KEY_T
+	press.keycode = KEY_T
+	press.pressed = true
+	sword_arts._unhandled_input(press)
+	check(CastGuard.blocked(sword_arts) and sword_arts.active_swords() == 0 and sword_arts.flying_cooldown() == 0.0 and is_equal_approx(Game.vitals().qi, qi_before) and launched == launched_before, "sword_art (T) does not fire while the map/UI screen is open")
+	if made:
+		screen.queue_free()
+	elif screen != null:
+		screen.visible = false
+	await frames(2)
+	var unblocked := not CastGuard.blocked(sword_arts)
+	var pad := InputEventJoypadButton.new()
+	pad.button_index = JOY_BUTTON_DPAD_RIGHT
+	pad.pressed = true
+	var launched_free := launched
+	sword_arts._unhandled_input(pad)
+	check(unblocked and (sword_arts.active_swords() > 0 or launched > launched_free), "sword_art fires again once the map/UI screen is closed")
+	_clear_effects()
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	await frames(2)
 
 # --- combo hook ---------------------------------------------------------------
