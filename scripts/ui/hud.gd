@@ -199,6 +199,8 @@ func _ready() -> void:
 	_refresh_realm()
 	_bind_spells(_find_spells())
 	_bind_banner_blockers()
+	DamageNumbers.attach(self)
+	HitDirection.attach(self)
 
 func _process(delta: float) -> void:
 	crosshair.visible = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
