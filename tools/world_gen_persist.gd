@@ -19,8 +19,8 @@ extends SceneTree
 ## dig via query_height, the tunnel enclosure rays, the roof cells.
 ##
 ## Movement is physical (input actions + the sword flight); positions are never written
-## during a leg. The sword flight's WALL_LIMIT (59.5 m, measured) confines flight to the
-## current valley's box — both sites are inside it, and the 1 km legs are walked.
+## during a leg. The prototype calls set_bounds(), so the flight node's actual bounds
+## are printed (wall_limit/ceiling) and both sites are inside them; the 1 km legs are walked.
 ## Exit codes: 0 pass, 1 fail, 2 blocked.
 
 const TIMEOUT := 1800.0
@@ -312,15 +312,22 @@ func _verify() -> void:
 
 ## Mounts the real sword flight, climbs clear of obstacles, travels to the target XZ,
 ## then descends and lands. Returns true when it landed (is_on_floor). Physical inputs
-## only; the sword flight's own WALL_LIMIT/CEILING confine it to the current valley box.
+## only; the flight node's actual bounds are printed (the prototype calls set_bounds()).
 func _fly_land(player: CharacterBody3D, target_xz: Vector3, cap_s: float) -> bool:
-	var flight = player.get_node_or_null("SwordFlight")
+	var flight = player.get("flight")
+	if not (flight is Node):
+		flight = player.get_node_or_null("SwordFlight")
+	if flight != null:
+		print("  flight node bounds for landing: wall_limit=%s ceiling=%s ground_provider=%s" % [str(flight.get("wall_limit")), str(flight.get("ceiling")), str(flight.get("ground_provider"))])
 	var mounted := flight != null and bool(flight.get("active"))
 	if not mounted:
 		Input.action_press("fly")
-		await frames(6)
+		await frames(1)
 		Input.action_release("fly")
-		await frames(20)
+		for i in 60:
+			if flight != null and bool(flight.get("active")):
+				break
+			await frames(1)
 		mounted = flight != null and bool(flight.get("active"))
 	if not mounted:
 		print("  flight did not mount — cannot fly")

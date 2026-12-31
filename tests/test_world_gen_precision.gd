@@ -98,8 +98,10 @@ func _measure_distance(ground: Node, player: CharacterBody3D, space: PhysicsDire
 		return
 	var surf = ground.call("query_surface", target.x, target.z)
 	var query_h := float(ground.call("query_height", target.x, target.z))
-	var base_h := float(ground.call("height_at", target.x, target.z))
+	var actual_h := float(ground.call("height_at", target.x, target.z))
+	var base_h := float(ground.call("base_height_at", target.x, target.z))
 	check(bool(surf.found) and String(surf.source) == "smooth" and absf(query_h - base_h) < 1.0, "query_surface at %.0f km finds the generated SDF surface (source %s, %.2f vs base %.2f)" % [km, String(surf.source), query_h, base_h])
+	check(absf(actual_h - query_h) < 0.001, "height_at returns the actual loaded surface at %.0f km (%.2f vs query_height %.2f)" % [km, actual_h, query_h])
 	var down: Dictionary = ground.call("raycast", target + Vector3.UP * 10.0, Vector3.DOWN, 40.0)
 	check(bool(down.get("hit", false)) and String(down.get("source", "")) == "smooth", "physics raycast hits smooth-layer collision at %.0f km (source %s)" % [km, down.get("source", "")])
 	## Player measurement — a labelled teleport (the walk tool covers physical travel).
@@ -117,27 +119,30 @@ func _measure_distance(ground: Node, player: CharacterBody3D, space: PhysicsDire
 func _transform_probe(ground: Node) -> void:
 	var host := Node3D.new()
 	root.add_child(host)
-	var g := WorldGenNavigationProbe.make_ground(host, 1337, "wv_prec_transform")
+	var g := WorldGenNavigationProbe.make_ground(host, 1337, "wv_prec_transform_%d" % Time.get_ticks_usec())
 	if g == null:
 		check(false, "transform-probe ground instantiates")
 		return
-	var spawn := Vector3(0, float(g.call("height_at", 0, 0)) + 1.0, 0)
+	var spawn := Vector3(0, float(g.call("base_height_at", 0, 0)) + 1.0, 0)
 	g.call("set_viewer_position", spawn + Vector3(0, 2, 0))
 	var ready := await WorldGenNavigationProbe.await_ready(self, g, spawn, 1800)
 	if not ready.ready:
 		check(false, "transform-probe ground becomes ready")
 		return
 	var probe := Vector3(7.0, 0.0, -5.0)
-	var h_before: float = float(g.call("height_at", probe.x, probe.z))
+	var base_before: float = float(g.call("base_height_at", probe.x, probe.z))
+	var actual_before: float = float(g.call("height_at", probe.x, probe.z))
+	var query_before: float = float(g.call("query_height", probe.x, probe.z))
 	var q_before = g.call("raycast", Vector3(probe.x, spawn.y + 10.0, probe.z), Vector3.DOWN, 40.0)
 	g.global_position += Vector3(1000.0, 0.0, 0.0)
 	await frames(30)
-	var h_after: float = float(g.call("height_at", probe.x, probe.z))
+	var base_after: float = float(g.call("base_height_at", probe.x, probe.z))
 	var q_after = g.call("raycast", Vector3(probe.x, spawn.y + 10.0, probe.z), Vector3.DOWN, 40.0)
-	var analytic_same := h_before == h_after
+	var analytic_same := base_before == base_after
 	var physics_moved := bool(q_before.get("hit", false)) != bool(q_after.get("hit", false)) or (bool(q_before.get("hit", false)) and bool(q_after.get("hit", false)) and Vector3(q_before.position) != Vector3(q_after.position))
-	print("transform probe: height_at unchanged by a 1000 m node move: %s (%.2f/%.2f); physics collision followed the node: %s (hit %s -> %s)" % [analytic_same, h_before, h_after, physics_moved, q_before.get("hit", false), q_after.get("hit", false)])
-	check(analytic_same, "height_at is analytic and ignores the node transform (logical coordinates are absolute — the core's documented invariant)")
+	print("transform probe: base_height_at unchanged by a 1000 m node move: %s (%.2f/%.2f); height_at matched query_height before the move: %s (%.2f/%.2f); physics collision followed the node: %s (hit %s -> %s)" % [analytic_same, base_before, base_after, absf(actual_before - query_before) < 0.001, actual_before, query_before, physics_moved, q_before.get("hit", false), q_after.get("hit", false)])
+	check(analytic_same, "base_height_at is analytic and ignores the node transform (logical coordinates are absolute — the core's documented invariant)")
+	check(absf(actual_before - query_before) < 0.001, "height_at returns the actual loaded surface (query_surface height), not the analytic base")
 	check(physics_moved, "physics collision DOES follow the node transform: moving the node desynchronises logical queries from collision — origin shift is not supported by design and must not be used")
 	host.remove_child(g)
 	g.free()

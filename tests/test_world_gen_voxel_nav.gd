@@ -328,7 +328,7 @@ func _run() -> void:
 	check(grid != null, "VoxelAStarGrid3D (RefCounted) instantiated against the VoxelTerrain block layer")
 	if grid != null:
 		await frames(20)
-		## Coverage evidence, measured (see data/world_gen_validation.md §3):
+		## Coverage evidence, measured (see data/world_gen/validation.md §3):
 		##  - set_terrain is bound to VoxelTerrain; the smooth SDF layer is a VoxelLodTerrain
 		##    and is never passed — direct SDF A* coverage is unsupported, not expected.
 		##  - find_path on the air-only default block layer CRASHES the engine

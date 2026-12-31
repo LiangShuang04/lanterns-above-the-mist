@@ -77,7 +77,7 @@ func _run() -> void:
 	var foliage_ok := 0
 	if foliage is Dictionary:
 		for key in foliage:
-			var path := String(foliage[key])
+			var path := String(foliage[key][0])
 			var exists := ResourceLoader.exists(path)
 			if exists:
 				foliage_ok += 1
@@ -112,7 +112,13 @@ func _shot(out_dir: String, label: String, name: String, player: CharacterBody3D
 		rig.set("yaw", deg_to_rad(yaw_deg))
 		rig.set("pitch", deg_to_rad(pitch_deg))
 	await frames(40)
+	if DisplayServer.get_name().to_lower().contains("headless"):
+		print("%-9s skipped PNG (headless display has no rendered viewport; run in a window for 1080p shots) (%s)" % [name, method])
+		return
 	var img := root.get_viewport().get_texture().get_image()
+	if img == null:
+		print("%-9s skipped PNG (viewport image unavailable) (%s)" % [name, method])
+		return
 	var path := "%s/%s_%s.png" % [out_dir, label, name]
 	img.save_png(path)
 	print("%-9s saved %s (%s)" % [name, path, method])
