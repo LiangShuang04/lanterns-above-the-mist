@@ -69,7 +69,7 @@ const KINDS: Dictionary = {
 	},
 	"stone": {
 		"slugs": ["marble_01", "monastery_stone_floor", "mossy_rock", "concrete_wall_008", "rocky_terrain_02"],
-		"tile": 0.9, "rough": 0.9, "metal": 0.0, "normal_scale": 1.9,
+		"tile": 0.9, "scan_tile": 7.0, "rough": 0.9, "metal": 0.0, "normal_scale": 1.9,
 	},
 	"roof_tile": {
 		"slugs": ["roof_tile", "monastery_stone_floor", "concrete_wall_008"],
@@ -237,7 +237,11 @@ static func get_material(kind: String, tint: Color = Color(1, 1, 1), world: bool
 	mat.uv1_triplanar = true
 	mat.uv1_world_triplanar = world
 	mat.uv1_triplanar_sharpness = 4.0
-	var base := scale / maxf(float(cfg["tile"]), 0.01)
+	# scan_tile: metres per texture tile when a CC0 scan is used instead of the old slug. The
+	# mossy_stone_wall scan has ~25 stones across its tile, so 7 m makes stones read ~28-33 cm
+	# (at the old 0.9 m they were ~1.5 cm, pebble-dash). Without a scan "tile" stays as before.
+	var tile_m := float(cfg["scan_tile"]) if (scan and cfg.has("scan_tile")) else float(cfg["tile"])
+	var base := scale / maxf(tile_m, 0.01)
 	if cfg.has("stretch"):
 		var st: Vector3 = cfg["stretch"]
 		mat.uv1_scale = Vector3(base * st.x, base * st.y, base * st.z)
@@ -385,15 +389,23 @@ static func _hash(s: String) -> int:
 		h = (h * 31 + s.unicode_at(i)) & 0x7fffffff
 	return h
 
+## The slug a kind resolves to when a downloaded scan is active, else "" (no scan: old look).
+static func active_scan(kind: String) -> String:
+	if not KINDS.has(kind):
+		return ""
+	var slug := _pick_slug(kind)
+	return slug if slug != "" and ScanLibrary.has_scan(slug) else ""
+
 static func _pick_slug(kind: String) -> String:
 	if _slug_cache.has(kind):
 		return _slug_cache[kind]
 	var cfg: Dictionary = KINDS[kind]
 	var slugs: Array = cfg["slugs"]
 	var picked := ""
-	# A downloaded Megascans scan beats every Poly Haven slug.
+	# A downloaded Megascans scan beats every Poly Haven slug, but only a scan that
+	# actually serves a surface albedo (a model need has none and would fall to noise).
 	for s in slugs:
-		if ScanLibrary.has_scan(String(s)):
+		if ScanLibrary.has_scan(String(s)) and ScanLibrary.texture(String(s), "albedo") != null:
 			picked = String(s)
 			break
 	if picked == "":
