@@ -72,7 +72,7 @@ const KINDS: Dictionary = {
 		"tile": 0.9, "rough": 0.9, "metal": 0.0, "normal_scale": 1.9,
 	},
 	"roof_tile": {
-		"slugs": ["monastery_stone_floor", "concrete_wall_008"],
+		"slugs": ["roof_tile", "monastery_stone_floor", "concrete_wall_008"],
 		"tile": 0.6, "rough": 0.32, "metal": 0.12, "normal_scale": 1.5,
 		"clearcoat": 0.7, "clearcoat_roughness": 0.22,
 	},

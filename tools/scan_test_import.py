@@ -119,6 +119,14 @@ def write_library(path):
         "zeta_a": {"kind": "surface", "replaces": "", "size_m": 1.0, "priority": "A",
                    "title": "Zeta", "url": "https://example.invalid/zeta",
                    "match": ["notfoundanywhere"]},
+        "evil_dotdot": {"kind": "model", "replaces": "", "size_m": 1.0, "priority": "C",
+                        "title": "", "url": "", "match": ["evildotdot"]},
+        "evil_abs": {"kind": "model", "replaces": "", "size_m": 1.0, "priority": "C",
+                     "title": "", "url": "", "match": ["evilabs"]},
+        "evil_link": {"kind": "model", "replaces": "", "size_m": 1.0, "priority": "C",
+                      "title": "", "url": "", "match": ["evillink"]},
+        "evil_img_link": {"kind": "model", "replaces": "", "size_m": 1.0, "priority": "C",
+                          "title": "", "url": "", "match": ["evilimglink"]},
     }
     path.write_text(json.dumps({"version": 1, "needs": needs}, indent=2), encoding="utf-8")
 
@@ -174,6 +182,31 @@ def build_drop(drop):
     ambig = drop / "AmbigWord"
     make_png(ambig / "AmbigWord_BaseColor.png")
 
+    # glTF source files may not point outside their own folder (absolute, "..", or symlinks).
+    outside_bin = drop / "outside.bin"
+    outside_bin.write_bytes(b"\x00" * 12)
+    outside_png = drop / "outside.png"
+    make_png(outside_png, color=(200, 20, 20))
+
+    evil_dotdot = drop / "EvilDotdotTest"
+    make_png(evil_dotdot / "BaseColor.png")
+    make_gltf(evil_dotdot / "Evil.gltf", "../outside.bin", ["BaseColor.png"])
+
+    evil_abs = drop / "EvilAbsTest"
+    make_png(evil_abs / "BaseColor.png")
+    make_gltf(evil_abs / "Evil.gltf", str(outside_bin.resolve()), ["BaseColor.png"])
+
+    evil_link = drop / "EvilLinkTest"
+    make_png(evil_link / "BaseColor.png")
+    os.symlink(str(outside_bin), str(evil_link / "link.bin"))
+    make_gltf(evil_link / "Evil.gltf", "link.bin", ["BaseColor.png"])
+
+    evil_img = drop / "EvilImgLinkTest"
+    make_png(evil_img / "BaseColor.png")
+    (evil_img / "Good.bin").write_bytes(b"\x00" * 12)
+    os.symlink(str(outside_png), str(evil_img / "link.png"))
+    make_gltf(evil_img / "Evil.gltf", "Good.bin", ["link.png"])
+
 
 def run_importer(td, drop, out, lib_path, env):
     cmd = [sys.executable, str(IMPORTER), str(drop), "--out", str(out),
@@ -223,7 +256,8 @@ def main():
         assert manifest.get("keep_me") == keep_entry, "existing manifest entry was not kept"
         for nid in ("sand_test", "wall_test", "statue_test", "shrine_test"):
             assert nid in manifest, "missing manifest entry %s\n%s" % (nid, text)
-        for nid in ("broken_test", "trap_test", "fbx_test", "amb_a", "amb_b", "zeta_a"):
+        for nid in ("broken_test", "trap_test", "fbx_test", "amb_a", "amb_b", "zeta_a",
+                    "evil_dotdot", "evil_abs", "evil_link", "evil_img_link"):
             assert nid not in manifest, "unexpected manifest entry %s" % nid
 
         sand = manifest["sand_test"]
@@ -293,12 +327,16 @@ def main():
         shrine_inputs = sorted(Path(call_input(c)).name for c in shrine_calls)
         assert shrine_inputs == ["Shrine_LOD1.gltf", "Shrine_LOD2.gltf"], shrine_inputs
 
-        assert "Broken (4)" in text, text
+        assert "Broken (8)" in text, text
         assert "Unknown (2)" in text, text
         assert "unsafe zip path" in text, text
+        assert "unsafe buffer path" in text, text
+        assert "unsafe texture path" in text, text
         assert "corrupt zip" in text, text
         assert "corrupt image" in text, text
         assert "FBX only" in text, text
+        for evil in ("EvilDotdotTest", "EvilAbsTest", "EvilLinkTest", "EvilImgLinkTest"):
+            assert evil in text, text
         assert "MysteryBox" in text, text
         assert "ambiguous" in text, text
         p_a = text.find("zeta_a")
