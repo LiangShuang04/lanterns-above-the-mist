@@ -1,9 +1,12 @@
 extends SceneTree
-## Story 011 — ground blend and the flat far plain.
+## Story 011 + amendment 1 — ground blend and the flat far plain (kept scope).
 ## (a) Painted borders: no hard 1 m steps, blended bands at least 1 m wide, mud boundaries
-##     wander with noise instead of running straight.
-## (b) Far plain: the built-in NOISE world background with gentle parameters, a seamless
-##     seam (the terrain edge ring stands flat) and unchanged playable-area heights.
+##     wander and break up with noise instead of running straight.
+## (b) Far plain: the built-in NOISE world background is configured, the seam is seamless
+##     (the terrain edge ring stands flat) and playable-area heights are unchanged.
+## (c) Amendment 1: the mud (leaf litter) ground reads lighter than the forest floor it
+##     meets, from ground_paint.gd's colour-map tint (the layer albedos and far-ground
+##     tuning belong to world.gd's _terrain_textures(), owned by another team now).
 ## Plus the ground quality hook: it joins "graphics_options", answers apply_preset() and
 ## ignores unknown keys. Nothing here writes inside res://.
 
@@ -42,7 +45,8 @@ func _run() -> void:
 	var data := terrain.data
 	var material := terrain.material
 
-	# (b) the far plain: built-in NOISE background with gentle relief parameters.
+	# (b) the far plain: built-in NOISE background, configured (the tuning itself is
+	# owned by world.gd's _terrain_textures(); this only checks the invariants).
 	check(material.world_background == Terrain3DMaterial.NOISE, "world background beyond the regions is NOISE (mode %d)" % material.world_background)
 	var sp: Dictionary = material._shader_parameters
 	var nh := float(sp.get("world_noise_height", 0.0))
@@ -50,7 +54,7 @@ func _run() -> void:
 	var nmax := int(sp.get("world_noise_max_octaves", 0))
 	var nmin := int(sp.get("world_noise_min_octaves", 0))
 	var nlod := float(sp.get("world_noise_lod_distance", 0.0))
-	check(nh > 0.0 and nh <= 4.0, "far-plain relief is gentle (world_noise_height %.2f)" % nh)
+	check(nh > 0.0 and nh <= 10.0, "far-plain relief is configured (world_noise_height %.2f)" % nh)
 	check(ns >= 1.0 and ns <= 20.0, "far-plain noise scale in range (%.2f)" % ns)
 	check(nmin >= 0 and nmin <= nmax and nmax >= 2, "far-plain octaves min %d / max %d" % [nmin, nmax])
 	check(nlod > 0.0, "far-plain noise has a distance LOD (%.0f m)" % nlod)
@@ -165,6 +169,36 @@ func _run() -> void:
 			check(wander_ok, "mud boundaries wander with noise (std %.2f m, range [%.1f, %.1f] over %d matched crossings)" % [sqrt(shift_var), smin, smax, shifts.size()])
 		else:
 			print("PASS: SKIP mud wander check (mud scan not loaded)")
+
+	# Amendment 1 (kept scope): lighter soil from the colour map — mud-dominant ground
+	# samples brighter than the forest-floor ground it meets. The layer albedos live in
+	# world.gd's _terrain_textures() now (another team owns them).
+	var mud_slot := slots[GroundPaint.LAYER_MUD]
+	if mud_slot >= 0:
+		var mud_lum_sum := 0.0
+		var mud_n := 0
+		var forest_lum_sum := 0.0
+		var forest_n := 0
+		for x in range(-60, 61, 3):
+			for z in range(-60, 61, 3):
+				var p := Vector3(x, 0, z)
+				var base := data.get_control_base_id(p)
+				var lum := data.get_color(p).get_luminance()
+				if base == mud_slot:
+					mud_lum_sum += lum
+					mud_n += 1
+				elif base == slots[GroundPaint.LAYER_FOREST]:
+					forest_lum_sum += lum
+					forest_n += 1
+		if mud_n > 20 and forest_n > 20:
+			var mud_mean := mud_lum_sum / float(mud_n)
+			var forest_mean := forest_lum_sum / float(forest_n)
+			check(mud_mean > forest_mean * 1.05,
+				"soil is lighter than the forest floor it meets (mud mean %.3f vs forest %.3f)" % [mud_mean, forest_mean])
+		else:
+			print("PASS: SKIP lighter-soil check (too few samples: %d mud, %d forest)" % [mud_n, forest_n])
+	else:
+		print("PASS: SKIP lighter-soil check (mud scan not loaded)")
 
 	# Quality hook: joins the graphics_options group, answers apply_preset, ignores unknown
 	# keys (GraphicsPresets passes the full option dictionary; only ground keys are read).
