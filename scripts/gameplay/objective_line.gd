@@ -214,7 +214,7 @@ func _copy_column(tracker: Control) -> void:
 	label.offset_right = tracker.offset_right
 
 func _update() -> void:
-	if Gameplay.cinematic_active(self):
+	if Gameplay.cinematic_active(self) or ScreenBackdrop.is_open_for(self):
 		_shown = false
 		visible = false
 		if label:

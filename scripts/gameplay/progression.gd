@@ -26,6 +26,7 @@ var xp := 0
 var tier := 1
 var points := 0
 var ranks: Dictionary = {}
+var spring_pools: Dictionary = {}
 var data: Dictionary = {}
 var found: Array[String] = []
 ## Seedable RNG for extra drops and cap rolls (tests set the seed).
@@ -187,6 +188,21 @@ func breakthrough_tuning() -> Dictionary:
 	_ensure_data()
 	var t: Variant = data.get("breakthrough", {})
 	return t if t is Dictionary else {}
+
+func spring_tuning() -> Dictionary:
+	_ensure_data()
+	var t: Variant = data.get("springs", {})
+	return t if t is Dictionary else {}
+
+## Spirit left in one spring (0..capacity); a spring not yet drained holds its full pool.
+func spring_pool(id: String, capacity: float) -> float:
+	var cap := maxf(capacity, 0.0)
+	if not spring_pools.has(id):
+		spring_pools[id] = cap
+	return clampf(float(spring_pools[id]), 0.0, cap)
+
+func set_spring_pool(id: String, value: float, capacity: float) -> void:
+	spring_pools[id] = clampf(value, 0.0, maxf(capacity, 0.0))
 
 func max_tier() -> int:
 	_ensure_data()
@@ -443,7 +459,7 @@ func mult(stat: String) -> float:
 # --- save / load --------------------------------------------------------------------
 
 func to_save() -> Dictionary:
-	return {"version": 2, "xp": xp, "tier": tier, "points": points, "ranks": ranks.duplicate(), "found": found.duplicate()}
+	return {"version": 2, "xp": xp, "tier": tier, "points": points, "ranks": ranks.duplicate(), "found": found.duplicate(), "springs": spring_pools.duplicate()}
 
 func from_save(d: Dictionary) -> void:
 	_ensure_data()
@@ -478,6 +494,21 @@ func from_save(d: Dictionary) -> void:
 			if n is String and not str(n) in found:
 				found.append(str(n))
 	_reset_transient()
+	var raw_springs: Variant = d.get("springs", {})
+	if raw_springs is Dictionary:
+		var cap := maxf(float(spring_tuning().get("gather_cap", 60.0)), 0.0)
+		for key in raw_springs:
+			if spring_pools.size() >= 64:
+				break
+			if not (key is String or key is StringName):
+				continue
+			var sid := str(key)
+			if sid == "" or sid.length() > 128:
+				continue
+			var sv: Variant = (raw_springs as Dictionary)[key]
+			if not (sv is int or sv is float) or not is_finite(float(sv)):
+				continue
+			spring_pools[sid] = clampf(float(sv), 0.0, cap)
 	traces_changed.emit()
 
 func reset() -> void:
@@ -487,6 +518,7 @@ func reset() -> void:
 	points = 0
 	ranks.clear()
 	found.clear()
+	spring_pools.clear()
 	_reset_transient()
 	traces_changed.emit()
 
@@ -497,6 +529,7 @@ func _reset_transient() -> void:
 	_clot_cd_left = 0.0
 	_last_light_cd_left = 0.0
 	_hurt_clock = 999.0
+	spring_pools.clear()
 	_counted_ids.clear()
 	_counted_uids.clear()
 	if is_instance_valid(breakthrough) and breakthrough.has_method("cancel"):
