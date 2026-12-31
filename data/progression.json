@@ -34,6 +34,20 @@
     "fail_loss": 0.15,
     "retry_cooldown": 6.0
   },
+  "springs": {
+    "xp_per_second": 6.0,
+    "gather_cap": 60.0,
+    "gather_tick": 0.5,
+    "refill_per_second": 0.5,
+    "absorb_interval": 2.5,
+    "core_xp": {
+      "dim_fog_core": 30,
+      "cloudvein_core": 60,
+      "thunderheart_core": 120,
+      "mistfire_core": 220,
+      "sovereign_core": 380
+    }
+  },
   "circuits": [
     {"id": "arc", "name": "Thunder Palm", "color": "#7fd4ff", "blurb": "Guide the storm through your limbs.", "traces": [
       {"id": "live_wire", "name": "Crackling Palm", "ranks": 3, "requires": [], "min_tier": 1, "text": "+8% melee damage and +6% spell damage per rank.", "effects": [{"stat": "melee_damage", "per_rank": 0.08}, {"stat": "heavy_damage", "per_rank": 0.08}, {"stat": "spell_damage", "per_rank": 0.06}]},
