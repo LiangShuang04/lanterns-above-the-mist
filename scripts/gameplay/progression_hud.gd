@@ -14,6 +14,8 @@ const TOASTED := ["last_light", "clot", "overvolt"]   # insight ids whose firing
 const MAX_POPUPS := 6
 const BLOCK_WIDTH := 380.0
 const BLOCK_HEIGHT := 64.0
+const COMPACT_WIDTH := 240.0
+const COMPACT_HEIGHT := 60.0
 const GAP_ABOVE_VITALS := 8.0
 const DEFAULT_BOTTOM_OFFSET := -135.0
 const TIER_LABEL := "Stage %d"          # fallback when realm_info is unavailable
@@ -46,9 +48,14 @@ var _plus_active := false
 var _plus_amount := 0
 var _pulse_t := 0.0
 var _meditate_hint_shown := false
+var _compact := false
+var _hidden_by_cinema := false
 
 func _ready() -> void:
 	layer = 5
+	_hidden_by_cinema = Gameplay.cinematic_active(self)
+	if _hidden_by_cinema:
+		visible = false
 	prog = get_node_or_null("/root/Progression")
 	root = UiRoot.on(self)
 	_build_block()
@@ -70,6 +77,14 @@ func _ready() -> void:
 	call_deferred("_sync_hud")
 
 func _process(delta: float) -> void:
+	var cine := Gameplay.cinematic_active(self)
+	if cine:
+		if visible:
+			visible = false
+			_hidden_by_cinema = true
+	elif _hidden_by_cinema:
+		visible = true
+		_hidden_by_cinema = false
 	if prog == null or not points_tag.visible:
 		return
 	_pulse_t += delta
@@ -136,6 +151,7 @@ func _plus_merge(amount: int) -> void:
 	plus_label.text = PLUS_TEXT % _plus_amount
 	plus_label.visible = true
 	_plus_active = true
+	_update_block_visible()
 	if _plus_tween and _plus_tween.is_valid():
 		_plus_tween.kill()
 	_plus_tween = create_tween()
@@ -146,6 +162,7 @@ func _plus_merge(amount: int) -> void:
 func _plus_done() -> void:
 	_plus_active = false
 	plus_label.visible = false
+	_update_block_visible()
 
 func _set_bar(v: float, tweened: bool) -> void:
 	if _bar_tween and _bar_tween.is_valid():
@@ -265,6 +282,7 @@ func _refresh() -> void:
 	var pts := int(prog.points)
 	points_tag.visible = pts > 0
 	points_tag.text = TAG_TEXT % [pts, TAG_PLURAL if pts > 1 else ""]
+	_apply_mode()
 
 ## The breakthrough hint, reading the current meditate binding from InputMap.
 static func meditate_hint() -> String:
@@ -314,7 +332,43 @@ func _sync_hud() -> void:
 		if hud_root and not hud_root.resized.is_connected(_place_above_vitals.bind(hud)):
 			hud_root.resized.connect(_place_above_vitals.bind(hud))
 		_maybe_meditate_hint()
-	block.visible = hud.visible
+	# The release HUD owns realm, stage and the realm progress bar bottom left; when it is
+	# there our panel only keeps what it does not show (insight-point tag, +N gain).
+	_compact = _hud_owns_realm(hud)
+	_apply_mode()
+
+func _hud_owns_realm(hud: Node) -> bool:
+	if hud == null or not is_instance_valid(hud):
+		return false
+	var box_v: Variant = hud.get("realm_box")
+	return box_v != null and box_v is CanvasItem
+
+func _block_height() -> float:
+	return COMPACT_HEIGHT if _compact else BLOCK_HEIGHT
+
+func _apply_mode() -> void:
+	if block == null or tier_label == null or bar == null:
+		return
+	if tier_label.visible == _compact:
+		tier_label.visible = not _compact
+	if bar.visible == _compact:
+		bar.visible = not _compact
+	block.offset_left = 20.0
+	block.offset_right = block.offset_left + (COMPACT_WIDTH if _compact else BLOCK_WIDTH)
+	var h := maxf(_block_height(), block.get_combined_minimum_size().y)
+	block.offset_top = block.offset_bottom - h
+	_update_block_visible()
+
+func _update_block_visible() -> void:
+	if block == null:
+		return
+	var hud_visible := true
+	if _hud != null and is_instance_valid(_hud):
+		hud_visible = _hud.visible
+	var has_content := true
+	if _compact:
+		has_content = (points_tag != null and points_tag.visible) or (plus_label != null and plus_label.visible)
+	block.visible = hud_visible and has_content and not Gameplay.cinematic_active(self)
 
 ## Puts the block just above the HUD's vitals panel so it never squeezes the bottom edge.
 func _place_above_vitals(hud: Node) -> void:
@@ -334,19 +388,23 @@ func _place_above_vitals(hud: Node) -> void:
 		n = n.get_parent()
 	if panel == null:
 		return
+	var stack := panel.get_parent() as Control
+	if stack != null and stack is VBoxContainer and not stack.resized.is_connected(_place_above_vitals.bind(hud)):
+		stack.resized.connect(_place_above_vitals.bind(hud))
 	if panel.get_global_rect().size.y < 5.0:
 		await get_tree().process_frame
 		if not is_instance_valid(panel) or not is_instance_valid(root):
 			return
 	var s := root.scale.y if root.scale.y > 0.001 else 1.0
-	var top_design := panel.get_global_rect().position.y / s
+	var top_node: Control = stack if stack != null and stack is VBoxContainer else panel
+	var top_design := top_node.get_global_rect().position.y / s
 	if top_design < 10.0:
 		return
 	var bottom := -(root.size.y - top_design) - GAP_ABOVE_VITALS
-	if absf(bottom - block.offset_bottom) > 0.5:
+	var h := maxf(_block_height(), block.get_combined_minimum_size().y)
+	if absf(bottom - block.offset_bottom) > 0.5 or absf(block.offset_bottom - block.offset_top - h) > 0.5:
 		block.offset_bottom = bottom
-		block.offset_top = bottom - BLOCK_HEIGHT
+		block.offset_top = bottom - h
 
 func _on_hud_visible() -> void:
-	if _hud and is_instance_valid(_hud):
-		block.visible = _hud.visible
+	_update_block_visible()

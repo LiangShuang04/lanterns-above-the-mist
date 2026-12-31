@@ -77,7 +77,7 @@ func _ready() -> void:
 	refresh()
 
 func _unhandled_input(event: InputEvent) -> void:
-	if prog == null:
+	if prog == null or Gameplay.cinematic_active(self):
 		return
 	var k := InputMap.has_action("perks") and event.is_action_pressed("perks")
 	if not k and event is InputEventKey and event.pressed:
@@ -91,6 +91,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 func toggle() -> void:
+	if not visible and Gameplay.cinematic_active(self):
+		return
 	visible = not visible
 	if visible:
 		_mouse_before = Input.mouse_mode

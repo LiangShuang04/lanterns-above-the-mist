@@ -15,6 +15,20 @@ static func mult(stat: String) -> float:
 		return 1.0
 	return float(p.call("mult", stat))
 
+## True while the opening or ending cinematic plays. Gameplay UI uses this to stay hidden
+## (the cinematic hides layers once at the start; layers that poll or are built later must
+## check this too).
+static func cinematic_active(node: Node) -> bool:
+	if node == null or not is_instance_valid(node) or not node.is_inside_tree():
+		return false
+	var tree := node.get_tree()
+	if tree == null:
+		return false
+	for n in tree.root.find_children("Cinematics", "", true, false):
+		if n is Cinematics:
+			return (n as Cinematics).is_active()
+	return false
+
 ## World hook (called from world.gd right after the Spawner): hands the world to
 ## Progression and adds the HUD / insights screen scripts when they exist.
 static func install(world: Node3D) -> void:
@@ -40,3 +54,16 @@ static func install(world: Node3D) -> void:
 				var node: Node = script.new()
 				if node:
 					world.add_child(node)
+	var objective_path := "res://scripts/gameplay/objective_line.gd"
+	if ResourceLoader.exists(objective_path):
+		var objective_script: Script = load(objective_path)
+		if objective_script:
+			var objective: Node = objective_script.new()
+			if objective:
+				objective.name = "ObjectiveLine"
+				world.add_child(objective)
+	var guard_path := "res://scripts/gameplay/cinema_guard.gd"
+	if ResourceLoader.exists(guard_path):
+		var guard_script: Script = load(guard_path)
+		if guard_script:
+			guard_script.call("install", world)
