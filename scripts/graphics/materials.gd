@@ -189,9 +189,15 @@ static func get_material(kind: String, tint: Color = Color(1, 1, 1), world: bool
 	var cfg: Dictionary = KINDS[kind]
 	var slug := _pick_slug(kind)
 	_prep(slug)
+	var scan := ScanLibrary.has_scan(slug)
 	var diff := _tex(slug, "diff")
 	var nor := _tex(slug, "nor_gl")
-	var arm := _tex(slug, "arm")
+	var arm: Texture2D = null
+	if not scan:
+		arm = _tex(slug, "arm")
+	var scan_rough: Texture2D = null
+	if scan:
+		scan_rough = ScanLibrary.texture(slug, "roughness")
 
 	var tint_lin := tint.srgb_to_linear()
 	var target_luma := _luma(tint_lin)
@@ -221,6 +227,9 @@ static func get_material(kind: String, tint: Color = Color(1, 1, 1), world: bool
 		var sm := StandardMaterial3D.new()
 		sm.roughness = float(cfg["rough"])
 		sm.metallic = float(cfg["metal"])
+		if scan_rough != null:
+			sm.roughness_texture = scan_rough
+			sm.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GRAYSCALE
 		mat = sm
 
 	mat.albedo_texture = diff
@@ -382,10 +391,16 @@ static func _pick_slug(kind: String) -> String:
 	var cfg: Dictionary = KINDS[kind]
 	var slugs: Array = cfg["slugs"]
 	var picked := ""
+	# A downloaded Megascans scan beats every Poly Haven slug.
 	for s in slugs:
-		if ResourceLoader.exists(TEX_ROOT % [s, s, "diff", "jpg"]):
-			picked = s
+		if ScanLibrary.has_scan(String(s)):
+			picked = String(s)
 			break
+	if picked == "":
+		for s in slugs:
+			if ResourceLoader.exists(TEX_ROOT % [s, s, "diff", "jpg"]):
+				picked = s
+				break
 	if picked == "":
 		picked = ("__proc:" + kind) if cfg.get("procedural", false) else "__noise__"
 	_slug_cache[kind] = picked
@@ -408,6 +423,13 @@ static func _prep(slug: String) -> void:
 		_grey_cache[slug] = _noise_albedo()
 		_mean_cache[slug] = Color(0.26, 0.26, 0.26)
 		return
+	if ScanLibrary.has_scan(slug):
+		var scan_alb := ScanLibrary.texture(slug, "albedo")
+		if scan_alb != null:
+			var r := _desaturate(scan_alb)
+			_grey_cache[slug] = r["tex"]
+			_mean_cache[slug] = r["mean"]
+			return
 	var src := _load_tex(slug, "diff")
 	if src == null:
 		_grey_cache[slug] = _noise_albedo()
@@ -435,6 +457,11 @@ static func _tex(slug: String, kind: String) -> Texture2D:
 		return _tex_cache[slug + ":" + kind]
 	if slug.begins_with("__proc:") or slug == "__noise__":
 		return null
+	if kind == "nor_gl" and ScanLibrary.has_scan(slug):
+		var t := ScanLibrary.texture(slug, "normal")
+		if t != null:
+			_tex_cache[slug + ":" + kind] = t
+			return t
 	return _load_tex(slug, kind)
 
 static func _desaturate(src: Texture2D) -> Dictionary:
