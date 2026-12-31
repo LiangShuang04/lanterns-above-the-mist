@@ -129,16 +129,27 @@ static func _fallback_texture(seed_value: int, base := Color(0.55, 0.52, 0.47)) 
 	return ImageTexture.create_from_image(img)
 
 static func _stone_texture() -> Texture2D:
+	var scan := ScanLibrary.texture("rocky_terrain_02", "albedo")
+	if scan != null:
+		return scan
 	if ResourceLoader.exists(ROCK_TEX):
 		return load(ROCK_TEX)
 	return _fallback_texture(31)
 
 static func _peak_stone_texture() -> Texture2D:
+	# The peaks take the rock_surface scan by need id (BATCH_A: "cliff and peak texture");
+	# the rock_face_03 slug belongs to the ground_soil_rocky terrain layer, so it is not asked here.
+	var scan := ScanLibrary.texture("rock_surface", "albedo")
+	if scan != null:
+		return scan
 	if ResourceLoader.exists(PEAK_ROCK_TEX):
 		return load(PEAK_ROCK_TEX)
 	return _stone_texture()
 
 static func _moss_texture() -> Texture2D:
+	var scan := ScanLibrary.texture("dry_ground_rocks", "albedo")
+	if scan != null:
+		return scan
 	if ResourceLoader.exists(MOSS_TEX):
 		return load(MOSS_TEX)
 	return _fallback_texture(32, Color(0.36, 0.48, 0.25))
@@ -229,23 +240,28 @@ static func _scan_raw(slug: String) -> Array:
 	if _scan_cache.has(slug):
 		return _scan_cache[slug]
 	var out := []
-	for p in SCAN_PATHS:
-		var path: String = p % [slug, slug]
-		if ResourceLoader.exists(path):
-			var scene: PackedScene = load(path)
-			if scene:
-				var root: Node3D = scene.instantiate() as Node3D
-				for m in root.find_children("*", "MeshInstance3D", true, false):
-					var x := Transform3D.IDENTITY
-					var node: Node = m
-					while node != root:
-						x = (node as Node3D).transform * x
-						node = node.get_parent()
-					var mesh: Mesh = (m as MeshInstance3D).mesh
-					if mesh:
-						out.append({"mesh": mesh, "local": x})
-				root.free()
-			break
+	var scan_meshes := ScanLibrary.meshes(slug)
+	if not scan_meshes.is_empty():
+		for e in scan_meshes:
+			out.append({"mesh": e["mesh"], "local": e["local"]})
+	else:
+		for p in SCAN_PATHS:
+			var path: String = p % [slug, slug]
+			if ResourceLoader.exists(path):
+				var scene: PackedScene = load(path)
+				if scene:
+					var root: Node3D = scene.instantiate() as Node3D
+					for m in root.find_children("*", "MeshInstance3D", true, false):
+						var x := Transform3D.IDENTITY
+						var node: Node = m
+						while node != root:
+							x = (node as Node3D).transform * x
+							node = node.get_parent()
+						var mesh: Mesh = (m as MeshInstance3D).mesh
+						if mesh:
+							out.append({"mesh": mesh, "local": x})
+					root.free()
+				break
 	_scan_cache[slug] = out
 	return out
 
