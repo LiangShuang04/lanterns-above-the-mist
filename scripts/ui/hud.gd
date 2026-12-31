@@ -25,7 +25,15 @@ const HINT_W := 400.0          # top-left corner, clear of the compass (starts a
 const BANNER_MAX_W := 540.0    # keeps the top banner clear of the tracker and minimap
 const ROW_W := 240.0
 const BAR_INSET := 5.0
+const BAR_FRAME_ALPHA := 0.42
 const NEED_W := 28.0
+const COMPASS_W := 240.0        # 40 % narrower than the old 400 px slab strip
+const TOAST_BOTTOM := 168.0     # design px above the bottom edge: clear of the hotbar name
+const RADIO_BOTTOM := 108.0     # sits just above the hotbar's spell name
+const TRACKER_PAD := Vector2(14.0, 8.0)   # smear overhang beyond the tracker (>= 10 px sides)
+const TRACKER_PAD_X := 14.0
+const TRACKER_PAD_Y := 6.0
+const BANNER_PAD := Vector2(28.0, 8.0)
 const HINT_PAD_X := 8.0
 const HINT_PAD_Y := 5.0
 const QI_COLOR := Color(0.46, 0.76, 0.66)
@@ -47,6 +55,26 @@ void fragment() {
 """
 
 var root: UiRoot
+static var _smear_tex: GradientTexture2D
+
+## A soft ink smear (a radial white gradient with alpha, tinted by each caller), built once.
+static func smear_texture() -> GradientTexture2D:
+	if _smear_tex == null:
+		var g := Gradient.new()
+		g.set_color(0, Color(1, 1, 1, 0.95))
+		g.set_color(1, Color(1, 1, 1, 0.0))
+		g.add_point(0.6, Color(1, 1, 1, 0.9))
+		g.add_point(0.85, Color(1, 1, 1, 0.55))
+		var t := GradientTexture2D.new()
+		t.gradient = g
+		t.width = 96
+		t.height = 96
+		t.fill = GradientTexture2D.FILL_RADIAL
+		t.fill_from = Vector2(0.5, 0.5)
+		t.fill_to = Vector2(1.0, 0.5)
+		_smear_tex = t
+	return _smear_tex
+
 var health_bar: DamageBar
 var qi_bar: DamageBar
 var water_bar: ProgressBar
@@ -79,6 +107,7 @@ var banner: Control
 var banner_site: Label
 var banner_top: Label
 var tracker: Control
+var tracker_smear: TextureRect
 var tracker_title: Label
 var tracker_step: Label
 var radio: Control
@@ -136,8 +165,8 @@ func _ready() -> void:
 	compass = Compass.new()
 	compass.anchor_left = 0.5
 	compass.anchor_right = 0.5
-	compass.offset_left = -200
-	compass.offset_right = 200
+	compass.offset_left = -COMPASS_W * 0.5
+	compass.offset_right = COMPASS_W * 0.5
 	compass.offset_top = 14
 	compass.offset_bottom = 58
 	root.add_child(compass)
@@ -151,8 +180,11 @@ func _ready() -> void:
 	toast_label = UiTheme.label(root, 17)
 	toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	toast_label.anchor_right = 1.0
-	toast_label.anchor_top = 0.70
-	toast_label.anchor_bottom = 0.70
+	toast_label.anchor_top = 1.0
+	toast_label.anchor_bottom = 1.0
+	toast_label.offset_top = -TOAST_BOTTOM
+	toast_label.offset_bottom = -TOAST_BOTTOM
+	toast_label.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	toast_label.add_theme_constant_override("shadow_offset_y", 2)
 	toast_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
 	toast_label.modulate.a = 0.0
@@ -422,7 +454,7 @@ func _build_vitals() -> void:
 	root.add_child(stack)
 	_build_needs(stack)
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", UiTheme.panel_style())
+	panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stack.add_child(panel)
 	vitals_panel = panel
@@ -437,7 +469,7 @@ func _build_vitals() -> void:
 	head.add_theme_constant_override("separation", 8)
 	realm_box.add_child(head)
 	realm_label = UiTheme.label(head, 14, UiTheme.WARM)
-	realm_label.add_theme_font_override("font", UiTheme.title_font())
+	realm_label.add_theme_font_override("font", UiTheme.heading_font())
 	realm_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	realm_stage = UiTheme.label(head, 11, UiTheme.DIM)
 	realm_stage.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -496,6 +528,7 @@ func _row(col: VBoxContainer, name: String, color: Color, height := 11.0, damage
 	if damage:
 		var frame := PanelContainer.new()
 		var fs := UiTheme.bar_frame_style()
+		fs.modulate_color = Color(1, 1, 1, BAR_FRAME_ALPHA)
 		fs.content_margin_left = BAR_INSET
 		fs.content_margin_right = BAR_INSET
 		fs.content_margin_top = BAR_INSET
@@ -773,16 +806,27 @@ func _show_equipped(item: Dictionary, l: Label, icon: TextureRect, none: String,
 		icon.texture = InventoryUI._swatch(item)
 
 func _build_banner() -> void:
-	banner = VBoxContainer.new()
+	banner = PanelContainer.new()
+	var sb := StyleBoxTexture.new()
+	sb.texture = smear_texture()
+	sb.modulate_color = Color(1, 1, 1, 0.88)
+	sb.content_margin_left = BANNER_PAD.x
+	sb.content_margin_right = BANNER_PAD.x
+	sb.content_margin_top = BANNER_PAD.y
+	sb.content_margin_bottom = BANNER_PAD.y
+	banner.add_theme_stylebox_override("panel", sb)
 	banner.anchor_left = 0.5
 	banner.anchor_right = 0.5
 	banner.anchor_top = 0.17
 	banner.anchor_bottom = 0.17
 	banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	banner.add_theme_constant_override("separation", 0)
 	root.add_child(banner)
-	var top := UiTheme.label(banner, 13, UiTheme.DIM)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 0)
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	banner.add_child(col)
+	var top := UiTheme.label(col, 13, UiTheme.DIM)
 	top.text = "ENTERING"
 	banner_top = top
 	top.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -790,7 +834,7 @@ func _build_banner() -> void:
 	v.base_font = UiTheme.font()
 	v.spacing_glyph = 3
 	top.add_theme_font_override("font", v)
-	banner_site = UiTheme.label(banner, 26, UiTheme.WARM)
+	banner_site = UiTheme.label(col, 36, UiTheme.WARM)
 	banner_site.add_theme_font_override("font", UiTheme.title_font())
 	banner_site.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	banner_site.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
@@ -798,7 +842,8 @@ func _build_banner() -> void:
 	var rule := ColorRect.new()
 	rule.color = Color(UiTheme.WARM, 0.6)
 	rule.custom_minimum_size = Vector2(0, 1)
-	banner.add_child(rule)
+	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(rule)
 	banner.modulate.a = 0.0
 	banner.visible = false
 
@@ -816,6 +861,9 @@ func banner_line(top: String, main: String) -> void:
 	if tw > BANNER_MAX_W:
 		var mh := f.get_multiline_string_size(main, HORIZONTAL_ALIGNMENT_CENTER, BANNER_MAX_W, fs).y
 		banner_site.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		banner_site.custom_minimum_size = Vector2(BANNER_MAX_W, 0.0)
+		banner_site.size = Vector2(BANNER_MAX_W, 0.0)
+		banner_site.update_minimum_size()
 		banner_site.custom_minimum_size = Vector2(BANNER_MAX_W, mh)
 		banner_site.size = Vector2(BANNER_MAX_W, mh)
 	else:
@@ -933,6 +981,16 @@ func _update_banner() -> void:
 		_hold_banner()
 
 func _build_tracker() -> void:
+	tracker_smear = TextureRect.new()
+	tracker_smear.texture = smear_texture()
+	tracker_smear.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tracker_smear.stretch_mode = TextureRect.STRETCH_SCALE
+	tracker_smear.modulate = Color(1, 1, 1, 0.80)
+	tracker_smear.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tracker_smear.anchor_left = 1.0
+	tracker_smear.anchor_right = 1.0
+	tracker_smear.visible = false
+	root.add_child(tracker_smear)
 	tracker = VBoxContainer.new()
 	tracker.anchor_left = 1.0
 	tracker.anchor_right = 1.0
@@ -943,15 +1001,20 @@ func _build_tracker() -> void:
 	tracker.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tracker.add_theme_constant_override("separation", 4)
 	root.add_child(tracker)
+	var row_style := StyleBoxEmpty.new()
+	row_style.content_margin_left = TRACKER_PAD_X
+	row_style.content_margin_right = TRACKER_PAD_X
+	row_style.content_margin_top = TRACKER_PAD_Y
+	row_style.content_margin_bottom = TRACKER_PAD_Y
 	var title_row := PanelContainer.new()
-	title_row.add_theme_stylebox_override("panel", UiTheme.entry_style())
+	title_row.add_theme_stylebox_override("panel", row_style)
 	title_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tracker.add_child(title_row)
 	tracker_title = UiTheme.label(title_row, 14, UiTheme.WARM)
 	tracker_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	tracker_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var step_row := PanelContainer.new()
-	step_row.add_theme_stylebox_override("panel", UiTheme.entry_style())
+	step_row.add_theme_stylebox_override("panel", row_style)
 	step_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tracker.add_child(step_row)
 	tracker_step = UiTheme.label(step_row, 13)
@@ -960,16 +1023,32 @@ func _build_tracker() -> void:
 	for l in [tracker_title, tracker_step]:
 		l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.85))
 		l.add_theme_constant_override("shadow_outline_size", 4)
+	tracker.visibility_changed.connect(_sync_tracker_smear)
+	tracker.item_rect_changed.connect(_sync_tracker_smear)
 	tracker.visible = false
+	_sync_tracker_smear()
+
+## One soft ink smear behind the whole tracker, overhanging it by at least 10 px per side.
+func _sync_tracker_smear() -> void:
+	if tracker_smear == null or tracker == null:
+		return
+	var on := tracker.visible
+	tracker_smear.visible = on
+	if not on:
+		return
+	tracker_smear.position = tracker.position - TRACKER_PAD
+	tracker_smear.size = tracker.size + TRACKER_PAD * 2.0
 
 ## The tracker line (top right): the tracked or latest active job and its current step.
 func update_tracker() -> void:
 	var id := QuestLog.current()
 	tracker.visible = id != ""
 	if id == "":
+		_sync_tracker_smear()
 		return
 	tracker_title.text = "◆  " + str(QuestLog.get_def(id).get("title", id))
 	tracker_step.text = QuestLog.step_line(id)
+	_sync_tracker_smear()
 
 func _on_quest(kind: String, id: String) -> void:
 	var q := QuestLog.get_def(id)
@@ -989,9 +1068,10 @@ func _build_radio() -> void:
 	radio.anchor_right = 0.5
 	radio.anchor_top = 1.0
 	radio.anchor_bottom = 1.0
-	radio.offset_top = -132
-	radio.offset_bottom = -132
+	radio.offset_top = -RADIO_BOTTOM
+	radio.offset_bottom = -RADIO_BOTTOM
 	radio.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	radio.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	radio.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(radio)
 	var row := HBoxContainer.new()
@@ -1230,13 +1310,16 @@ class Hotbar extends Control:
 class Compass extends Control:
 	const SPAN := PI * 0.75   # the strip shows 135 degrees
 	const POINTS := ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
-	const BG := Color(0.045, 0.060, 0.055, 0.85)   # dark ink, opaque enough to read over world labels
+	## Faint ink for the soft smear behind the strip (no opaque slab).
+	const BG := Color(0.045, 0.060, 0.055, 0.52)
 	var heading := 0.0
 	var marks: Array = []   # Landmarks.Mark, kept up to date by Landmarks (same array)
 	var _sig := 0.0
+	var _smear: Texture2D
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		clip_contents = true
+		_smear = Hud.smear_texture()
 	## X on the strip of a bearing (radians, clockwise from north); centre is ahead.
 	func mark_x(bearing: float) -> float:
 		return size.x * 0.5 + angle_difference(heading, bearing) / SPAN * size.x
@@ -1255,7 +1338,7 @@ class Compass extends Control:
 		var mid := w * 0.5
 		var f := UiTheme.font()
 		var row := 22.0   # cardinal points above, landmarks below
-		draw_rect(Rect2(Vector2.ZERO, size), BG)
+		draw_texture_rect(_smear, Rect2(Vector2(0.0, -8.0), Vector2(w, size.y + 16.0)), false, BG)
 		draw_line(Vector2(0, size.y - 0.5), Vector2(w, size.y - 0.5), Color(UiTheme.WARM, 0.65), 1.0)
 		# landmarks: every diamond, but a name only where it does not run into another;
 		# sites first, then the marks nearest the middle (where the player looks)
