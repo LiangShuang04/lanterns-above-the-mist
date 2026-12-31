@@ -325,9 +325,10 @@ func _pins_and_cc0(needs: Dictionary) -> void:
 	check(cc0_pins_ok, "every cc0 slug is pinned in tools/cc0_pins.json")
 	var unattached: Array = []
 	for a in want_assets:
-		if not seen_cc0.has(a):
+		# mud_forest is fetched but deliberately not attached: ground_mud keeps the original brown_mud_leaves_01.
+		if not seen_cc0.has(a) and a != "mud_forest":
 			unattached.append(a)
-	check(unattached.is_empty(), "every new CC0 asset is attached to a need%s" % ["" if unattached.is_empty() else ": " + ", ".join(unattached)])
+	check(unattached.is_empty(), "every new CC0 asset is attached to a need (except mud_forest)%s" % ["" if unattached.is_empty() else ": " + ", ".join(unattached)])
 
 func _no_scans() -> void:
 	_rm_dir(FIX_ROOT)
