@@ -177,6 +177,10 @@ func _schema() -> void:
 	check(wants_ok, "the wanted content (moss, bamboo, pine, ... cave rock) is listed with empty replaces")
 	var kept := needs.get("ground_stone_paving", {}) as Dictionary
 	check(String(kept.get("replaces", "")) == "monastery_stone_floor" and String(kept.get("cc0", "x")) == "", "monastery_stone_floor paving is kept (no cc0 swap)")
+	var gf := needs.get("ground_forest", {}) as Dictionary
+	check(String(gf.get("cc0", "x")) == "", "ground_forest cc0 is off: the original forest floor stays in the start area")
+	var gfh := needs.get("ground_forest_high", {}) as Dictionary
+	check(String(gfh.get("cc0", "")) == "forest_floor" and String(gfh.get("kind", "")) == "terrain" and String(gfh.get("replaces", "x")) == "", "forest_floor stays pinned on the ground_forest_high need for higher ground")
 	_pins_and_cc0(needs)
 
 func _pins_and_cc0(needs: Dictionary) -> void:
@@ -284,6 +288,7 @@ func _no_scans() -> void:
 	var fb := StandardMaterial3D.new()
 	fb.resource_name = "my_fallback"
 	check(ScanLibrary.material("nonexistent_xyz", fb) == fb, "no manifest: material returns the fallback")
+	check(ScanLibrary.triplanar_material("rock_surface") == null, "no manifest, no cc0: triplanar_material is null (callers keep today's material)")
 	var plain: Material = ScanLibrary.material("moss_patch")
 	check(plain is StandardMaterial3D and (plain as StandardMaterial3D).albedo_texture == null, "no manifest: material without a scan is a plain material")
 	# The hooks keep their old answers with no manifest.
@@ -358,6 +363,8 @@ func _fixtures() -> void:
 	check(ms.size() == 1 and (ms[0] as Dictionary).has("mesh") and (ms[0] as Dictionary).has("local"), "meshes() returns {mesh, local} for the lod0 gltf")
 	var rm: Material = ScanLibrary.material("rock_surface")
 	check(rm is StandardMaterial3D and (rm as StandardMaterial3D).albedo_texture != null and (rm as StandardMaterial3D).normal_enabled and (rm as StandardMaterial3D).roughness_texture != null and (rm as StandardMaterial3D).ao_enabled, "material() builds a scan material (albedo, normal, roughness, ao)")
+	var tri_manifest: BaseMaterial3D = ScanLibrary.triplanar_material("rock_surface")
+	check(tri_manifest is StandardMaterial3D and tri_manifest.albedo_texture != null and tri_manifest.normal_enabled and tri_manifest.uv1_triplanar and tri_manifest.uv1_world_triplanar and absf(tri_manifest.uv1_scale.x - 0.5) < 0.001, "triplanar_material uses the manifest scan albedo+normal with uv1_scale 1/size_m (0.5 for 2 m)")
 	var dm: Material = ScanLibrary.material("moss_patch")
 	check(dm is StandardMaterial3D and (dm as StandardMaterial3D).transparency == BaseMaterial3D.TRANSPARENCY_ALPHA, "material() of a decal is transparent")
 	var da_img: Image = (dm as StandardMaterial3D).albedo_texture.get_image()
@@ -462,24 +469,37 @@ func _cc0() -> void:
 	zero = null
 	_mk(cc + "/models/boulder_01")
 	_write(cc + "/models/boulder_01/boulder_01_lite.gltf", _gltf_triangle(2.0))
+	# Model folders can hold the CC0 textures a triplanar material asks for (rock_cliff).
+	_mk(cc + "/models/mountainside")
+	_mk(cc + "/models/mountainside/textures")
+	_write(cc + "/models/mountainside/mountainside_lite.gltf", _gltf_triangle(2.0))
+	_png(cc + "/models/mountainside/textures/mountainside_diff_1k.png", Color(0.55, 0.5, 0.45))
+	_png(cc + "/models/mountainside/textures/mountainside_nor_gl_1k.png", Color(0.5, 0.5, 1.0))
+	_png(cc + "/models/mountainside/textures/mountainside_arm_1k.png", Color(1.0, 0.8, 0.0))
+	_mk(cc + "/textures/cliff_side")
+	_png(cc + "/textures/cliff_side/cliff_side_diff_1k.png", Color(0.5, 0.48, 0.45))
+	_png(cc + "/textures/cliff_side/cliff_side_nor_gl_1k.png", Color(0.5, 0.5, 1.0))
+	_png(cc + "/textures/cliff_side/cliff_side_arm_1k.png", Color(1.0, 0.8, 0.0))
 
 	ScanLibrary.set_root(empty)
 	ScanLibrary.set_cc0_root(cc)
-	check(ScanLibrary.has_scan("ground_forest") and ScanLibrary.has_scan("forrest_ground_01"), "cc0: has_scan answers for need id and replaced slug")
+	check(ScanLibrary.has_scan("ground_forest_high"), "cc0: has_scan(high ground forest need) is true when forest_floor is fetched")
+	check(not ScanLibrary.has_scan("ground_forest") and not ScanLibrary.has_scan("forrest_ground_01"), "cc0: ground_forest has no cc0, so has_scan is false for it and its replaced slug")
 	check(ScanLibrary.has_scan("trim_ruin"), "cc0: a need with a replaces slug resolves its cc0 asset (trim_ruin -> wall_stone)")
 	check(not ScanLibrary.has_scan("shrub"), "cc0: a need whose cc0 files were not fetched is false")
-	check(ScanLibrary.size_m("ground_forest") == 1.8, "cc0: size_m still comes from the needs table")
-	var alb_h: Texture2D = ScanLibrary.texture("ground_forest", "alb_h")
+	check(ScanLibrary.size_m("ground_forest") == 1.8 and ScanLibrary.size_m("ground_forest_high") == 1.8, "cc0: size_m still comes from the needs table")
+	var alb_h: Texture2D = ScanLibrary.texture("ground_forest_high", "alb_h")
 	check(alb_h != null and alb_h.get_image().get_size() == Vector2i(64, 64), "cc0: texture(alb_h) loads the packed terrain map")
-	check(ScanLibrary.texture("ground_forest", "nrm_r") != null, "cc0: texture(nrm_r) loads")
-	var alb: Texture2D = ScanLibrary.texture("forrest_ground_01", "albedo")
-	check(alb != null and alb.get_image().get_pixel(0, 0).r > 0.8, "cc0: albedo loads the diff map for the need's replaced slug")
-	check(ScanLibrary.texture("ground_forest", "normal") != null, "cc0: normal loads the nor_gl map")
-	check(ScanLibrary.texture("ground_forest", "roughness") == null, "cc0: no separate roughness map (null, arm is used by material())")
+	check(ScanLibrary.texture("ground_forest_high", "nrm_r") != null, "cc0: texture(nrm_r) loads")
+	var alb: Texture2D = ScanLibrary.texture("ground_forest_high", "albedo")
+	check(alb != null and alb.get_image().get_pixel(0, 0).r > 0.8, "cc0: albedo loads the diff map for the need's cc0 asset")
+	check(ScanLibrary.texture("ground_forest_high", "normal") != null, "cc0: normal loads the nor_gl map")
+	check(ScanLibrary.texture("ground_forest_high", "roughness") == null, "cc0: no separate roughness map (null, arm is used by material())")
+	check(ScanLibrary.texture("forrest_ground_01", "albedo") == null, "cc0: the old forest floor slug no longer resolves a scan")
 	check(ScanLibrary.texture("shrub", "albedo") == null, "cc0: unfetched need texture is null")
 	var wall: Material = ScanLibrary.material("trim_ruin")
 	check(wall is ORMMaterial3D and (wall as BaseMaterial3D).albedo_texture != null and (wall as BaseMaterial3D).normal_enabled and String(wall.resource_name) == "cc0_japanese_stone_wall", "cc0: material() uses the cc0 asset before the old replaces asset")
-	var ground: Material = ScanLibrary.material("ground_forest")
+	var ground: Material = ScanLibrary.material("ground_forest_high")
 	check(ground is ORMMaterial3D and (ground as BaseMaterial3D).albedo_texture != null, "cc0: material() builds an ORM material from diff/nor/arm")
 	var unfetched: Material = ScanLibrary.material("shrub")
 	check(unfetched is StandardMaterial3D and String(unfetched.resource_name).begins_with("plain_"), "cc0: material() of an unfetched need with no replaces is plain")
@@ -497,6 +517,15 @@ func _cc0() -> void:
 	check(mm != null and mm.get_child_count() == 1, "cc0: multimesh() uses the cc0 model even with a visibility end")
 	if mm != null:
 		mm.free()
+	# triplanar material for procedural meshes: model-folder textures and surface textures
+	check(ScanLibrary.texture("rock_cliff", "albedo") != null and ScanLibrary.texture("rock_cliff", "normal") != null, "cc0: model-folder textures (rock_cliff -> mountainside) answer texture()")
+	var tri_model: BaseMaterial3D = ScanLibrary.triplanar_material("rock_cliff", Color(0.9, 0.88, 0.85), 12.0)
+	check(tri_model != null and tri_model is ORMMaterial3D and tri_model.albedo_texture != null and tri_model.normal_enabled and tri_model.normal_texture != null and tri_model.uv1_triplanar and tri_model.uv1_world_triplanar and absf(tri_model.uv1_scale.x - 1.0 / 12.0) < 0.001 and tri_model.albedo_color.is_equal_approx(Color(0.9, 0.88, 0.85)), "cc0: triplanar_material(rock_cliff) reads the model-folder albedo+normal, tinted, world triplanar at the given tile metres")
+	var tri_surface: BaseMaterial3D = ScanLibrary.triplanar_material("rock_surface")
+	check(tri_surface != null and tri_surface is ORMMaterial3D and tri_surface.albedo_texture != null and tri_surface.normal_texture != null and absf(tri_surface.uv1_scale.x - 0.25) < 0.001, "cc0: triplanar_material(rock_surface) uses the need's size_m tile (4 m -> 0.25)")
+	check(ScanLibrary.triplanar_material("shrub") == null and ScanLibrary.triplanar_material("snow") == null, "cc0: triplanar_material of an unfetched need is null")
+	# height-band ground scans (snow / dry leaves) come from their needs when fetched
+	check(ScanLibrary.has_scan("snow") == false and ScanLibrary.has_scan("red_leaf_ground") == false, "cc0: snow and red leaf needs are not fetched in this fixture")
 	# Resolution order: Megascans manifest beats cc0, even when both are fetched.
 	var order := FIX_ROOT + "/order"
 	_rm_dir(order)
@@ -524,6 +553,123 @@ func _cc0() -> void:
 	ScanLibrary.set_root(empty)
 	ScanLibrary.set_cc0_root(cc)
 
+func _scenery_hooks() -> void:
+	# The place-the-pinned-scans story: peaks/ridges use the fetched CC0 scans through ScanLibrary,
+	# and with no CC0 files the old procedural look stays (same counts, no scan nodes, old material).
+	ScanLibrary.set_root(ScanLibrary.DEFAULT_ROOT)
+	ScanLibrary.set_cc0_root(ScanLibrary.CC0_DEFAULT_ROOT)
+	Scenery.reset_scan_caches()
+	if not ScanLibrary.has_scan("rock_cliff") or not ScanLibrary.has_scan("pine_tree") or not ScanLibrary.has_scan("snow") or not ScanLibrary.has_scan("red_leaf_ground"):
+		check(true, "scenery hooks: CC0 files not fetched in this checkout, scan structure checks skipped")
+		ScanLibrary.set_root(ScanLibrary.DEFAULT_ROOT)
+		ScanLibrary.set_cc0_root(ScanLibrary.CC0_DEFAULT_ROOT)
+		return
+	var s := Scenery.new()
+	s._build_peaks()
+	var peaks := s.get_node_or_null("Peaks")
+	check(peaks != null and peaks.get_node_or_null("KarstNear") != null and peaks.get_node_or_null("KarstHorizon") != null, "scenery: the karst peak rings are built")
+	var rocks := s.get_node_or_null("PeakRocks")
+	check(rocks != null and rocks.get_child_count() >= 2, "scenery: CC0 cliff outcrops are placed around the far peaks (PeakRocks, %d nodes)" % (rocks.get_child_count() if rocks else 0))
+	var rock_ok := rocks != null and rocks.get_child_count() > 0
+	if rocks != null:
+		for c in rocks.get_children():
+			var mmi := c as MultiMeshInstance3D
+			if mmi == null or mmi.multimesh == null or mmi.multimesh.instance_count <= 0 or mmi.multimesh.mesh == null:
+				rock_ok = false
+				continue
+			var rmat := mmi.multimesh.mesh.surface_get_material(0) as BaseMaterial3D
+			if rmat == null or rmat.albedo_texture == null or not rmat.normal_enabled or rmat.normal_texture == null:
+				rock_ok = false
+	check(rock_ok, "scenery: peak rocks are CC0 scan meshes with scan albedo+normal materials")
+	var cover := s.get_node_or_null("PeakCover")
+	var cover_ok := cover != null and cover.get_child_count() >= 3
+	var cover_modes := {}
+	if cover != null:
+		for c in cover.get_children():
+			var cmi := c as MeshInstance3D
+			if cmi == null or cmi.mesh == null:
+				cover_ok = false
+				continue
+			for si in cmi.mesh.get_surface_count():
+				var cmat := cmi.mesh.surface_get_material(si) as BaseMaterial3D
+				if cmat == null or cmat.albedo_texture == null or not cmat.uv1_triplanar or not cmat.uv1_world_triplanar or cmat.transparency != BaseMaterial3D.TRANSPARENCY_ALPHA or not cmat.vertex_color_use_as_albedo:
+					cover_ok = false
+					continue
+				cover_modes[String(cmat.resource_name)] = true
+				var arr := cmi.mesh.surface_get_arrays(si)
+				var cols: PackedColorArray = arr[Mesh.ARRAY_COLOR]
+				if cols == null or cols.is_empty():
+					cover_ok = false
+					continue
+				var lo := 1.0
+				var hi := 0.0
+				for col in cols:
+					lo = minf(lo, col.a)
+					hi = maxf(hi, col.a)
+				if lo > 0.1 or hi < 0.9:
+					cover_ok = false
+	check(cover_ok and cover_modes.has("triplanar_snow") and cover_modes.has("triplanar_red_leaf_ground"), "scenery: high peak tops get alpha/height-blended snow + dry leaf covers (hints %d, %s)" % [cover_modes.size(), str(cover_modes.keys())])
+	var scan_pines := 0
+	var scan_pines_ok := false
+	if peaks != null:
+		for c in peaks.get_children():
+			if c is MultiMeshInstance3D and String(c.name).begins_with("PinesScan"):
+				var pmmi := c as MultiMeshInstance3D
+				if pmmi.multimesh != null and pmmi.multimesh.instance_count > 0 and pmmi.visibility_range_end > 0.0:
+					scan_pines += pmmi.multimesh.instance_count
+					var pmat := pmmi.multimesh.mesh.surface_get_material(0) as BaseMaterial3D
+					if pmat != null and pmat.albedo_texture != null:
+						scan_pines_ok = true
+	check(scan_pines >= 10 and scan_pines_ok, "scenery: the nearest pine clumps use pine_sapling_small scaled up (%d instances, MultiMesh with a visibility range)" % scan_pines)
+	var floats := s.get_node_or_null("FloatingPeaks")
+	var float_scan_children := 0
+	if floats != null:
+		for f in floats.get_children():
+			for cc in f.get_children():
+				if cc is MeshInstance3D and (cc as MeshInstance3D).mesh != null:
+					float_scan_children += 1
+	check(float_scan_children >= 4, "scenery: floating mountains carry rock_face_01 / mountainside scan rocks (%d)" % float_scan_children)
+	s.free()
+	# Far ridges with the scans: scan albedo + normal, world triplanar.
+	var ridge_world := Node3D.new()
+	Dressing.far_ridges(ridge_world)
+	var ridges := ridge_world.get_children().filter(func(c): return c is MeshInstance3D)
+	var ridge_ok := ridges.size() == 3
+	for r in ridges:
+		var rmat := (r as MeshInstance3D).material_override as BaseMaterial3D
+		if rmat == null or rmat.albedo_texture == null or not rmat.normal_enabled or rmat.normal_texture == null or not rmat.uv1_triplanar or not rmat.uv1_world_triplanar:
+			ridge_ok = false
+	check(ridge_ok, "scenery: far ridges use scan albedo+normal triplanar (%d ridges)" % ridges.size())
+	ridge_world.free()
+	# Without CC0 files everything falls back to the pre-scan look.
+	ScanLibrary.set_cc0_root(FIX_ROOT + "/empty_cc0")
+	Scenery.reset_scan_caches()
+	check(Scenery._scan_rock_variants("rock_cliff").is_empty() and Scenery._pine_scan_variants().is_empty() and Scenery._cover_material("snow", Color.WHITE, 0) == null, "scenery: no CC0 files -> no scan rocks, scan pines or snow/leaf cover materials")
+	var s0 := Scenery.new()
+	s0._build_peaks()
+	var peaks0 := s0.get_node_or_null("Peaks")
+	var pines0 := peaks0.get_node_or_null("Pines") as MultiMeshInstance3D if peaks0 else null
+	var scan0 := 0
+	if peaks0 != null:
+		for c in peaks0.get_children():
+			if c is MultiMeshInstance3D and (String(c.name) == "PinesScan" or String(c.name).begins_with("PinesScan")):
+				scan0 += 1
+	check(pines0 != null and pines0.multimesh != null and pines0.multimesh.instance_count >= 600 and scan0 == 0, "scenery: no CC0 files -> all pines stay the procedural cone clumps (%d)" % (pines0.multimesh.instance_count if pines0 and pines0.multimesh else 0))
+	check(s0.get_node_or_null("PeakRocks") == null and s0.get_node_or_null("PeakCover") == null, "scenery: no CC0 files -> no PeakRocks or PeakCover nodes are added")
+	s0.free()
+	var rw0 := Node3D.new()
+	Dressing.far_ridges(rw0)
+	var ridge0_ok := rw0.get_child_count() == 3
+	for r in rw0.get_children():
+		var m0 := (r as MeshInstance3D).material_override as BaseMaterial3D
+		if m0 == null or m0.normal_enabled or m0.albedo_color != Color(0.66, 0.56, 0.45):
+			ridge0_ok = false
+	check(ridge0_ok, "scenery: no CC0 files -> far ridges keep today's material (old tint, no normal map)")
+	rw0.free()
+	ScanLibrary.set_root(ScanLibrary.DEFAULT_ROOT)
+	ScanLibrary.set_cc0_root(ScanLibrary.CC0_DEFAULT_ROOT)
+	Scenery.reset_scan_caches()
+
 func _run() -> void:
 	_schema()
 	_no_scans()
@@ -531,6 +677,7 @@ func _run() -> void:
 	_no_orphans()
 	_broken()
 	_cc0()
+	_scenery_hooks()
 	ScanLibrary.set_root(ScanLibrary.DEFAULT_ROOT)
 	ScanLibrary.set_cc0_root(ScanLibrary.CC0_DEFAULT_ROOT)
 	_rm_dir(FIX_ROOT)
