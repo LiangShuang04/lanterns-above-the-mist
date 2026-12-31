@@ -434,10 +434,15 @@ All downloaded item models, item textures and spell fx glyphs are CC0. The files
 
 ## Our own models
 
-These 2 item models are original works made for this game with Sculta (`assets/items/own/<id>.sculta` + `.glb`), not copied or derived from any existing game, film or book design:
+These 7 item models are original works made for this game with Sculta (`assets/items/own/<id>.sculta` + `.glb`), not copied or derived from any existing game, film or book design:
 
 - `scrap_helmet` — `assets/items/own/scrap_helmet.sculta`
 - `blighted_mushroom_cap` — `assets/items/own/blighted_mushroom_cap.sculta`
+- `note_letter` — `assets/items/own/note_letter.sculta` (sealed letter: folded sheet and wax seal)
+- `note_map` — `assets/items/own/note_map.sculta` (partly unrolled map with a rolled end and painted lines)
+- `note_torn_page` — `assets/items/own/note_torn_page.sculta` (torn page with a ragged edge and curled corner)
+- `note_tablet` — `assets/items/own/note_tablet.sculta` (thick stone tablet with an arched top and incised lines)
+- `pill_flask` — `assets/items/own/pill_flask.sculta` (round-bellied flask with a slim neck, flared lip and cork)
 
 The armour items use the CC0 Quaternius Modular Character Outfits parts listed above. The 15 weapon ground models and weapon icons come from our own project models (`assets/models/weapon_*.glb`, `assets/models/weapon_*.sculta`).
 

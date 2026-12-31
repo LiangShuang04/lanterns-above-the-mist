@@ -286,6 +286,208 @@ func _run() -> void:
 	check(fallback != null and fallback.get_width() > 0, "InventoryUI._swatch falls back to the painted icon when there is no art")
 	var known := InventoryUI._swatch(db_ids["stagnant_water_jug"])
 	check(known == ItemArt.icon(db_ids["stagnant_water_jug"]), "InventoryUI._swatch returns ItemArt.icon when available")
+	# --- notes: 5 looks by content (sealed letter, map, torn page, ledger, tablet) ---
+	var note_ids: Array[String] = []
+	var note_models := {}
+	var look_of := {}
+	for id in db_ids:
+		if not str(id).begins_with("note_"):
+			continue
+		note_ids.append(str(id))
+		var paths := ItemArt.model_paths(str(id), db_ids[id])
+		note_models[id] = "|".join(paths)
+		var base := paths[0].get_file().get_basename() if paths.size() > 0 else ""
+		look_of[id] = "ledger" if base.begins_with("Book_") else base
+	var look_counts := {}
+	for id in note_ids:
+		look_counts[look_of[id]] = int(look_counts.get(look_of[id], 0)) + 1
+	var min_look := 99
+	for k in look_counts:
+		min_look = mini(min_look, int(look_counts[k]))
+	var distinct_models := {}
+	for id in note_ids:
+		distinct_models[note_models[id]] = true
+	check(note_ids.size() == 15, "15 note_* items exist (%d)" % note_ids.size())
+	check(distinct_models.size() >= 5, "notes use >= 5 distinct models (%d: %s)" % [distinct_models.size(), str(distinct_models.keys())])
+	check(look_counts.size() == 5 and min_look >= 2, "notes fall into 5 looks, each used by >= 2 notes (%s)" % str(look_counts))
+	var own_tris := {}
+	var over_tris: Array[String] = []
+	for id in note_ids:
+		var paths := ItemArt.model_paths(id, db_ids[id])
+		if paths.is_empty() or not paths[0].contains("/own/"):
+			continue
+		var scene := ItemArt.model(id)
+		var inst: Node = scene.instantiate() if scene != null else null
+		var tris := _tri_count(inst)
+		own_tris[paths[0].get_file().get_basename()] = tris
+		if tris <= 0 or tris > 800:
+			over_tris.append("%s=%d" % [paths[0].get_file().get_basename(), tris])
+		if inst != null:
+			inst.free()
+	check(own_tris.size() == 4 and over_tris.is_empty(), "own note models stay <= 800 triangles each (%s)" % str(over_tris if not over_tris.is_empty() else own_tris))
+	# --- pills: 3 families, 3 distinct vessels, grades share one shape and differ by tint ---
+	var families := {"emberheart_": {}, "marrowspring_": {}, "ninefold_dew_": {}}
+	for fam in families:
+		for id in db_ids:
+			if str(id).begins_with(str(fam)):
+				(families[fam] as Dictionary)[str(id)] = {
+					"model": "|".join(ItemArt.model_paths(str(id), db_ids[id])),
+					"tint": str(items_table.get(id, {}).get("tint", "")),
+				}
+	var family_models := {}
+	var family_problems: Array[String] = []
+	for fam in families:
+		var grades: Dictionary = families[fam]
+		var models := {}
+		var tints := {}
+		for id in grades:
+			models[(grades[id] as Dictionary).get("model", "")] = true
+			tints[(grades[id] as Dictionary).get("tint", "")] = true
+		if grades.size() < 2 or models.size() != 1:
+			family_problems.append("%s grades=%d models=%s" % [str(fam), grades.size(), str(models.keys())])
+		if tints.has("") or tints.size() != grades.size():
+			family_problems.append("%s tints=%s" % [str(fam), str(tints.keys())])
+		if models.size() == 1:
+			var vessel: String = str(models.keys()[0])
+			family_models[vessel] = str(fam)
+			var users := 0
+			for other in db_ids:
+				if str(other).begins_with(str(fam)):
+					continue
+				if "|".join(ItemArt.model_paths(str(other), db_ids[other])) == vessel:
+					users += 1
+			if users > 0:
+				family_problems.append("%s vessel %s also used by %d other item(s)" % [str(fam), vessel.get_file(), users])
+	check(family_problems.is_empty(), "pill families: one vessel per family, tint per grade, vessel unused by other items (%s)" % str(family_problems))
+	check(family_models.size() == 3, "the three pill families use 3 distinct vessels (%s)" % str(family_models.keys()))
+	# --- view range / fade ---
+	check(ItemArt.VIEW_RANGE >= 30.0 and ItemArt.VIEW_FADE >= 10.0, "ItemArt.VIEW_RANGE %.0f m >= 30 and VIEW_FADE %.0f m >= 10" % [ItemArt.VIEW_RANGE, ItemArt.VIEW_FADE])
+	var np: Pickup = pickups.get("note_old_town_sign")
+	if np != null and not np._meshes.is_empty() and np._meshes[0] != null:
+		var pm := np._meshes[0]
+		check(is_equal_approx(pm.visibility_range_end, ItemArt.VIEW_RANGE) and is_equal_approx(pm.visibility_range_end_margin, ItemArt.VIEW_FADE), "pickup meshes use VIEW_RANGE/VIEW_FADE (%.0f / %.0f)" % [pm.visibility_range_end, pm.visibility_range_end_margin])
+	# --- story notes use the note models with one material copy per prop (AMENDMENTS.md) ---
+	var story_list: Array = JSON.parse_string(FileAccess.get_file_as_string("res://data/notes_story.json"))
+	var story_ids: Array[String] = []
+	for n in story_list:
+		if n is Dictionary:
+			story_ids.append(str(n.get("id", "")))
+	var story_table: Variant = art.get("story_notes", {})
+	var missing_story: Array[String] = []
+	for sid in story_ids:
+		if not (story_table is Dictionary) or not (story_table as Dictionary).has(sid):
+			missing_story.append(sid)
+	check(story_ids.size() == 15 and missing_story.is_empty(), "story_notes maps all 15 story note ids to a model (%s)" % str(missing_story))
+	var shared_pickup := Pickup.create("note_old_town_sign", 1)
+	stage.add_child(shared_pickup)
+	await process_frame
+	var shared_mat: StandardMaterial3D = shared_pickup._meshes[0].material_override if not shared_pickup._meshes.is_empty() else null
+	var shared_before: Array = [shared_mat.albedo_color, shared_mat.emission_enabled, shared_mat.emission, shared_mat.emission_energy_multiplier] if shared_mat != null else []
+	check(shared_mat != null, "note pickup has a shared material to protect")
+	var story := Story.new()
+	story.name = "ItemArtStoryTest"
+	root.add_child(story)
+	story._spawn_notes()
+	await process_frame
+	var props: Array = story._note_props
+	var bad_box: Array[String] = []
+	var mat_users := {}
+	var dup_mats: Array[String] = []
+	for entry in props:
+		var enode: Node3D = entry.get("node")
+		var sid := str(entry.get("id", "?"))
+		var model_node: Node = enode.get_node_or_null("NoteModel") if enode != null else null
+		var box_node: Node = enode.get_node_or_null("NoteBox") if enode != null else null
+		if model_node == null or box_node != null or (enode != null and enode.find_children("*", "MeshInstance3D", true, false).is_empty()):
+			bad_box.append(sid)
+		var mats: Array = entry.get("mats", [])
+		if mats.is_empty():
+			bad_box.append(sid + "#nomats")
+		for m in mats:
+			if m == shared_mat:
+				bad_box.append(sid + "#shared")
+			if mat_users.has(m):
+				dup_mats.append("%s/%s" % [sid, str(mat_users[m])])
+			mat_users[m] = sid
+	check(props.size() == 15 and bad_box.is_empty(), "all 15 story notes build a model (not the box) (%d props, %s)" % [props.size(), str(bad_box)])
+	check(dup_mats.is_empty(), "each story note prop has its own material copies (%s)" % str(dup_mats))
+	var orient_bad: Array[String] = []
+	for entry in props:
+		var pnode: Node3D = entry.get("node")
+		var hm: Node3D = pnode.get_node_or_null("NoteModel") if pnode != null else null
+		if hm == null or hm.get_child_count() == 0:
+			continue
+		var hsrc := hm.get_child(0) as Node3D
+		var hb := hm.transform.basis * hsrc.transform.basis
+		var htop := (hb * Vector3(0, 0, -1)).normalized()
+		var hface := (hb * Vector3(0, 1, 0)).normalized()
+		if htop.y < 0.6 or hface.z > -0.5:
+			orient_bad.append("%s top=(%.2f,%.2f,%.2f) face=(%.2f,%.2f,%.2f)" % [str(entry.get("id")), htop.x, htop.y, htop.z, hface.x, hface.y, hface.z])
+	check(orient_bad.is_empty(), "all story note models stand upright (top up, face toward the player side) (%s)" % str(orient_bad))
+	var a_entry: Dictionary = props[0]
+	var b_entry: Dictionary = props[1]
+	for entry in [a_entry, b_entry]:
+		for m in entry.get("mats", []):
+			story._paint_note(m, false)
+	var b_before: Array = []
+	for m in b_entry.get("mats", []):
+		b_before.append([m.albedo_color, m.emission, m.emission_energy_multiplier, m.emission_enabled])
+	var e_unread := INF
+	var e_read := 0.0
+	for m in a_entry.get("mats", []):
+		e_unread = minf(e_unread, m.emission_energy_multiplier)
+		story._paint_note(m, true)
+		e_read = maxf(e_read, m.emission_energy_multiplier)
+	check(e_unread > 0.0 and e_unread >= 4.0 * e_read and e_read <= 0.05 and e_unread <= 0.35, "unread emission energy %.2f is >= 4x read %.2f (read <= 0.05, model colours stay visible)" % [e_unread, e_read])
+	var b_changed := false
+	var b_mats: Array = b_entry.get("mats", [])
+	for i in b_mats.size():
+		var bm: StandardMaterial3D = b_mats[i]
+		var b0: Array = b_before[i]
+		if bm.albedo_color != b0[0] or bm.emission != b0[1] or not is_equal_approx(bm.emission_energy_multiplier, b0[2]) or bm.emission_enabled != b0[3]:
+			b_changed = true
+	check(not b_changed, "marking one story note read leaves the other props unchanged")
+	var shared_after: Array = [shared_mat.albedo_color, shared_mat.emission_enabled, shared_mat.emission, shared_mat.emission_energy_multiplier] if shared_mat != null else []
+	check(shared_after == shared_before, "reading a story note leaves ItemArt's shared material untouched")
+	var unknown_prop: Dictionary = story._make_note_prop("__unknown_story_note__", false)
+	var unode: Node3D = unknown_prop.get("node")
+	var ubox: Node = unode.get_node_or_null("NoteBox") if unode != null else null
+	check(unode != null and unode.get_node_or_null("NoteModel") == null and ubox is MeshInstance3D and (ubox as MeshInstance3D).mesh is BoxMesh, "an unknown story note id falls back to the box")
+	var box_mat: StandardMaterial3D = (unknown_prop.get("mats", []) as Array)[0] if not (unknown_prop.get("mats", []) as Array).is_empty() else null
+	var box_unread_ok := box_mat != null and box_mat.albedo_color == Color(0.82, 0.72, 0.52) and is_equal_approx(box_mat.emission_energy_multiplier, 0.9)
+	story._paint_note(box_mat, true)
+	var box_read_ok := box_mat != null and box_mat.albedo_color == Color(0.42, 0.38, 0.30) and is_equal_approx(box_mat.emission_energy_multiplier, 0.10)
+	check(box_unread_ok and box_read_ok, "fallback box keeps the old colours: unread (0.82,0.72,0.52) / read (0.42,0.38,0.30)")
+	if unode != null:
+		unode.free()
+	for entry in props:
+		var pn: Node3D = entry.get("node")
+		if pn != null and is_instance_valid(pn):
+			pn.queue_free()
+	story.queue_free()
+	shared_pickup.queue_free()
 	stage.queue_free()
 	print("Result: %d failure(s)" % failures)
 	quit(0 if failures == 0 else 1)
+
+func _tri_count(node: Node) -> int:
+	if node == null:
+		return 0
+	var total := 0
+	var list: Array = node.find_children("*", "MeshInstance3D", true, false)
+	if node is MeshInstance3D:
+		list.append(node)
+	for raw in list:
+		var mi := raw as MeshInstance3D
+		if mi == null or mi.mesh == null:
+			continue
+		for s in mi.mesh.get_surface_count():
+			var arr := mi.mesh.surface_get_arrays(s)
+			if arr.is_empty():
+				continue
+			var idx: Variant = arr[Mesh.ARRAY_INDEX]
+			if idx is PackedInt32Array and (idx as PackedInt32Array).size() > 0:
+				total += int((idx as PackedInt32Array).size() / 3.0)
+			elif arr[Mesh.ARRAY_VERTEX] != null:
+				total += int((arr[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() / 3.0)
+	return total
