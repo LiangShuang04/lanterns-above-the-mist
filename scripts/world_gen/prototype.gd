@@ -66,6 +66,17 @@ func _ready() -> void:
 func player_flight() -> Node3D:
 	return player.get("flight") as Node3D
 
+## Sword flight is unbounded on the voxel world and reads ground height through the
+## ground_provider group (ground.gd joins it); also bind it explicitly.
+func _setup_flight() -> void:
+	var flight := player_flight()
+	if flight == null:
+		return
+	if "ground_provider" in flight:
+		flight.set("ground_provider", ground)
+	if flight.has_method("set_bounds"):
+		flight.call("set_bounds")
+
 func _exit_tree() -> void:
 	if get_tree():
 		get_tree().auto_accept_quit = true
@@ -173,6 +184,7 @@ func _wait_for_ground() -> void:
 		player.set_process_unhandled_input(true)
 		_loaded = true
 		_last_action = "world ready"
+		_setup_flight()
 		_update_status()
 		return
 	# keep the player pinned at the logical spawn until collision exists there

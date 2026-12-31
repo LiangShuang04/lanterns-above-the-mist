@@ -25,11 +25,11 @@ uniform vec3 grass_tint : source_color = vec3(0.74, 0.92, 0.68);
 uniform vec3 rock_tint : source_color = vec3(0.82, 0.84, 0.90);
 uniform vec3 mud_tint : source_color = vec3(0.95, 0.92, 0.84);
 
-uniform float ground_scale = 0.14;
-uniform float grass_scale = 0.17;
-uniform float rock_scale = 0.10;
-uniform float mud_scale = 0.13;
-uniform float normal_strength = 0.85;
+uniform float ground_scale = 0.22;
+uniform float grass_scale = 0.35;
+uniform float rock_scale = 0.20;
+uniform float mud_scale = 0.18;
+uniform float normal_strength = 1.0;
 
 varying vec3 wpos;
 varying vec3 wnrm;
@@ -74,10 +74,10 @@ vec3 tri_albedo(sampler2D tex, vec3 p, vec3 w) {
 	return cx * w.x + cy * w.y + cz * w.z;
 }
 
-vec3 tri_albedo_two_scale(sampler2D tex, vec3 p, vec3 w) {
+vec3 tri_albedo_two_scale(sampler2D tex, vec3 p, vec3 w, float s2, float m2) {
 	vec3 a = tri_albedo(tex, p, w);
-	vec3 b = tri_albedo(tex, p * 0.31 + vec3(3.1, 7.7, 1.3), w);
-	return mix(a, b, 0.35);
+	vec3 b = tri_albedo(tex, p * s2 + vec3(3.1, 7.7, 1.3), w);
+	return mix(a, b, m2);
 }
 
 vec3 tri_normal(sampler2D tex, vec3 p, vec3 n, vec3 w, float strength) {
@@ -108,18 +108,22 @@ void fragment() {
 	float detail = dot(detail_sample, vec3(0.3333));
 
 	// Slope + altitude rock, mud/soil on gentle transition ground, grass patches in the
-	// valley. The base layer is the forest floor.
-	float steep = 1.0 - smoothstep(0.52, 0.80, n.y);
-	float high_rock = smoothstep(52.0, 86.0, h);
-	float rock_w = clamp(max(steep, high_rock * 0.85), 0.0, 1.0);
-	float mud_w = (1.0 - rock_w) * smoothstep(0.30, 0.56, macro_l) * smoothstep(0.12, 0.52, detail) * 0.75;
+	// valley. The base layer is the forest floor. Rock shows strongly from ~30 degrees.
+	float steep = 1.0 - smoothstep(0.86, 0.95, n.y);
+	float high_rock = smoothstep(48.0, 80.0, h);
+	float rock_w = clamp(max(steep, high_rock * 0.9), 0.0, 1.0);
+	float mud_w = (1.0 - rock_w) * smoothstep(0.30, 0.56, macro_l) * smoothstep(0.12, 0.52, detail) * 0.7;
 	float patch = detail * 0.62 + macro_l * 0.38;
-	float grass_w = (1.0 - rock_w) * (1.0 - mud_w) * smoothstep(0.40, 0.64, patch);
+	float grass_w = (1.0 - rock_w) * (1.0 - mud_w) * smoothstep(0.38, 0.62, patch);
 
-	vec3 c_ground = tri_albedo_two_scale(ground_albedo, wpos * ground_scale, w) * ground_tint;
-	vec3 c_grass = tri_albedo(grass_albedo, wpos * grass_scale, w) * grass_tint;
-	vec3 c_mud = tri_albedo(mud_albedo, wpos * mud_scale, w) * mud_tint;
-	vec3 c_rock = tri_albedo(rock_albedo, wpos * rock_scale, w) * rock_tint;
+	vec3 c_ground = tri_albedo_two_scale(ground_albedo, wpos * ground_scale, w, 0.37, 0.40) * ground_tint;
+	vec3 c_grass = tri_albedo_two_scale(grass_albedo, wpos * grass_scale, w, 0.43, 0.40) * grass_tint;
+	vec3 c_mud = tri_albedo_two_scale(mud_albedo, wpos * mud_scale, w, 0.37, 0.35) * mud_tint;
+	vec3 c_rock = tri_albedo_two_scale(rock_albedo, wpos * rock_scale, w, 0.31, 0.45) * rock_tint;
+	// horizontal rock strata and dark water streaks add visible cliff detail
+	float strata = 0.5 + 0.5 * sin(wpos.y * 1.35 + macro_l * 5.0 + dot(wpos.xz, vec2(0.05, 0.07)));
+	c_rock *= 0.74 + 0.40 * strata;
+	c_rock *= 0.88 + 0.24 * detail;
 
 	vec3 col = c_ground;
 	col = mix(col, c_mud, mud_w);

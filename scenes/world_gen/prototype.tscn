@@ -45,7 +45,7 @@ directional_shadow_max_distance = 80.0
 [node name="Ground" type="Node3D" parent="."]
 script = ExtResource("2")
 world_seed = 1337
-slot = "prototype_misty_v3"
+slot = "prototype_misty_v4"
 
 [node name="Player" parent="." instance=ExtResource("3")]
 
