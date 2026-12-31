@@ -19,8 +19,10 @@ extends RefCounted
 ##   stone        marble / mountain masonry, coarse grain (marble_01, monastery_stone_floor, mossy_rock -> concrete_wall_008)
 ##   roof_tile    dark glazed temple tiles, clearcoat gloss (monastery_stone_floor -> concrete_wall_008)
 ##   jade         translucent-looking stone: subsurface scatter, clearcoat, rim, backlight (marble_01 -> concrete_wall_008)
-##   bronze       warm brown-gold metal + slight verdigris detail (metal_plate -> rusty_metal_02)
-##   iron         neutral dark grey metal (metal_plate -> rusty_metal_02 / corrugated_iron)
+##   bronze       warm brown-gold metal: aged rusty_metal_02 normal/roughness maps, our own
+##                desaturated albedo + verdigris detail (no tread plate, no rust colour)
+##   iron         dark metal, rust colour lives here alone: raw rusty_metal_02 albedo,
+##                mean-matched to the tint (no tread plate)
 ##   silk         fine woven silk, soft rim sheen (rough_linen -> cotton_jersey)
 ##   cloth        coarse weaves (denim_fabric -> cotton_jersey)
 ##   leather      straps, belts, packs: procedural grain if scans missing (brown_leather -> fabric_leather_02 -> procedural)
@@ -82,14 +84,19 @@ const KINDS: Dictionary = {
 		"clearcoat": 0.85, "clearcoat_roughness": 0.08, "rim": 0.5, "rim_tint": 0.85,
 		"backlight": 0.45, "subsurf": 0.7,
 	},
+	# No tread plate anywhere: metal_plate is a diamond tread scan (bowls/furnaces read as
+	# wicker), so the metals use the plain aged rusty_metal_02 scan instead. Bronze takes its
+	# normal and roughness maps but keeps our own desaturated albedo (warm, no rust colour)
+	# and the verdigris detail; the rust colour belongs to iron alone (rust_albedo).
 	"bronze": {
-		"slugs": ["metal_plate", "rusty_metal_02", "corrugated_iron"],
+		"slugs": ["rusty_metal_02"],
 		"tile": 0.6, "rough": 0.42, "metal": 1.0, "normal_scale": 1.4,
 		"warm": Color(1.0, 0.62, 0.28), "verdigris": true,
 	},
 	"iron": {
-		"slugs": ["metal_plate", "rusty_metal_02", "corrugated_iron"],
+		"slugs": ["rusty_metal_02"],
 		"tile": 0.5, "rough": 0.52, "metal": 1.0, "normal_scale": 1.4, "neutral": true,
+		"rust_albedo": true,
 	},
 	"silk": {
 		"slugs": ["rough_linen", "cotton_jersey", "denim_fabric"],
@@ -173,6 +180,7 @@ static var _tex_cache: Dictionary = {}
 static var _mean_cache: Dictionary = {}
 static var _grey_cache: Dictionary = {}
 static var _proc_cache: Dictionary = {}
+static var _raw_mean_cache: Dictionary = {}
 static var _detail_noise: NoiseTexture2D
 static var _verdigris_noise: NoiseTexture2D
 static var _fallback_noise: NoiseTexture2D
@@ -213,6 +221,13 @@ static func get_material(kind: String, tint: Color = Color(1, 1, 1), world: bool
 		tint_eff = Color(target_luma, target_luma, target_luma, tint.a)
 		target_luma = _luma(tint_eff)
 	var mean := _mean_cache.get(slug, Color(0.25, 0.25, 0.25)) as Color
+	if cfg.get("rust_albedo", false):
+		# Iron keeps the scan's own rust colour: the raw (not desaturated) albedo is used and
+		# albedo_color only rescales its mean to the tint, so brightness/hue tests still hold.
+		var raw := _load_tex(slug, "diff")
+		if raw != null:
+			diff = raw
+			mean = _raw_mean(slug, raw)
 	var albedo := Color(_to_srgb(tint_eff.r / maxf(mean.r, 0.001)), _to_srgb(tint_eff.g / maxf(mean.g, 0.001)), _to_srgb(tint_eff.b / maxf(mean.b, 0.001)), 1.0)
 
 	var mat: BaseMaterial3D
@@ -461,6 +476,31 @@ static func _load_tex(slug: String, kind: String) -> Texture2D:
 		t = load(path) as Texture2D
 	_tex_cache[key] = t
 	return t
+
+## Mean linear colour of a raw (not desaturated) texture, cached per slug: a kind with
+## "rust_albedo" keeps the scan's own hue while albedo_color only rescales this mean to
+## the tint, so the dressed mean colour still matches the tint per channel.
+static func _raw_mean(slug: String, tex: Texture2D) -> Color:
+	if _raw_mean_cache.has(slug):
+		return _raw_mean_cache[slug]
+	var m := Color(0.25, 0.25, 0.25)
+	var img := tex.get_image()
+	if img != null and not img.is_empty():
+		if img.is_compressed():
+			img.decompress()
+		if img.get_width() > 32 or img.get_height() > 32:
+			img.resize(32, 32, Image.INTERPOLATE_BILINEAR)
+		var w := img.get_width()
+		var h := img.get_height()
+		var sum := Vector3.ZERO
+		for y in range(h):
+			for x in range(w):
+				var c := img.get_pixel(x, y).srgb_to_linear()
+				sum += Vector3(c.r, c.g, c.b)
+		var n := float(w * h)
+		m = Color(sum.x / n, sum.y / n, sum.z / n)
+	_raw_mean_cache[slug] = m
+	return m
 
 static func _tex(slug: String, kind: String) -> Texture2D:
 	if kind == "diff":

@@ -49,21 +49,22 @@ static func grade(env: Environment) -> void:
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
 	env.tonemap_exposure = 1.35
-	env.tonemap_agx_contrast = 1.45
-	# contact shade and sand bounce on the walls
+	env.tonemap_agx_contrast = 1.20
+	# contact shade and sand bounce on the walls: soft AO, stronger screen-space bounce
+	# so day shadows keep detail instead of crushing to black
 	env.ssao_enabled = true
 	env.ssao_radius = 1.4
-	env.ssao_intensity = 2.8
-	env.ssao_power = 1.6
+	env.ssao_intensity = 2.2
+	env.ssao_power = 1.4
 	env.ssao_detail = 0.6
-	env.ssao_light_affect = 0.25
+	env.ssao_light_affect = 0.20
 	env.ssil_enabled = true
 	env.ssil_radius = 4.0
-	env.ssil_intensity = 0.8
+	env.ssil_intensity = 1.0
 	# glow is for the sun only
 	env.glow_enabled = true
 	env.glow_hdr_threshold = 2.0
-	env.glow_intensity = 0.25
+	env.glow_intensity = 0.22
 	env.glow_bloom = 0.0
 	# mountain haze: sharp to ~25 m, silhouettes to ~150 m, far ridges pale
 	env.fog_enabled = true
@@ -76,9 +77,10 @@ static func grade(env: Environment) -> void:
 	env.fog_sun_scatter = 0.15
 	env.fog_height = 1.5
 	env.fog_height_density = DayNight.HEIGHT_FOG_DENSITY
-	# real colours are dull; teal in the shadows, amber in the light
+	# real colours are dull; teal in the shadows, amber in the light (gentle contrast
+	# so shadow detail stays readable)
 	env.adjustment_enabled = true
-	env.adjustment_contrast = 1.06
+	env.adjustment_contrast = 1.03
 	env.adjustment_saturation = 0.78
 	env.adjustment_color_correction = _grade_lut()
 	# volumetric mist (Forward+ froxel fog): far ridges fade, the 25 m area stays crisp,
