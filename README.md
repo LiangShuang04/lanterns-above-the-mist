@@ -10,7 +10,7 @@ The game was built by a team of AI agents that I directed and ran (see [How it w
 
 - **Spells as the main attack.** Five elemental techniques: Cinder Sparrows (fire), Hoarfrost Needles (ice), Stonewake (earth), Loomlight Thunder (lightning) and Tide Bell (water). Each one costs qi from a bar that refills over time. You learn them from technique scrolls found in the world and set them on a hotbar.
 - **Real-time melee.** Fists and sword arts, with dodges and hit-pause. Three perfect dodges in a row trigger the *Three-Stroke Seal*, which calls spirit lightning down on marked enemies.
-- **Movement kit.** Run, a mid-air leap, air dash, wall-run, mantling, wading through water, and **sword flight**: stand on your sword to fly over the map.
+- **Movement kit.** Run, air dash, wall-run, mantling, wading through water, and **sword flight**: stand on your sword to fly over the map.
 - **Cultivation progression.** Nine realms, from *Dew Gathering* to *Sky Sea*, each with stages. You break through each realm by surviving a tribulation storm. You can also meditate, cultivate at spirit springs, absorb beast cores, unlock perks and brew pills at an alchemy kiln.
 - **Spirit beasts.** A bestiary of distinct creatures, each with a signature attack you can read and dodge. There are elite beast kings and a boss, the Unstruck Bell. Enemy behaviour uses LimboAI behaviour trees.
 - **Story.** NPCs with branching dialogue, main and side quests (24 in total), the Shardscale Guild shop, ambient NPC lines that react to your progress and the weather, opening and ending cinematics, and **two endings**.
