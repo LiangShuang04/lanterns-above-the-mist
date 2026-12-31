@@ -8,7 +8,7 @@ extends SceneTree
 
 const MAIN_SCENE := "res://scenes/main.tscn"
 const LANDMARKS_PATH := "res://data/landmarks.json"
-const TIMEOUT := 240.0
+const TIMEOUT := 900.0
 
 var failures := 0
 var blocked := 0
@@ -20,6 +20,7 @@ var rig: Node3D
 var story: Node
 var ui: DialogueUI
 var hands: Interactor
+var pack: InventoryUI
 var gs: Node
 var inv: Node
 var vitals: Node
@@ -275,6 +276,97 @@ func read_note_via_interact(note_id: String) -> bool:
 		return false
 	return opened and read_ok
 
+func read_item_note(note_id: String) -> bool:
+	last_error = ""
+	if inv.count_of(note_id) <= 0:
+		if not await pick_up_until(note_id, 1):
+			last_error = "note item %s could not be picked up" % note_id
+			return false
+	var slot := -1
+	for i in inv.slots.size():
+		if str(inv.slots[i].get("id", "")) == note_id:
+			slot = i
+			break
+	if slot < 0:
+		last_error = "note item %s is not in the pack" % note_id
+		return false
+	if not pack.visible:
+		await tap_key(KEY_TAB)
+		await frames(2)
+	if not pack.visible:
+		last_error = "pack did not open on Tab"
+		return false
+	var btn := pack.grid.get_child(slot) as Button
+	if btn == null:
+		last_error = "no pack slot button for %s" % note_id
+		return false
+	btn.pressed.emit()
+	await frames(1)
+	if pack.read_button.disabled:
+		last_error = "Read button is disabled for %s" % note_id
+		await tap_key(KEY_TAB)
+		await frames(2)
+		return false
+	pack.read_button.pressed.emit()
+	await frames(2)
+	var opened: bool = pack.note.visible and pack.note.item_id == note_id
+	var read_ok: bool = qs != null and qs.get("read_notes") is Array and note_id in (qs.get("read_notes") as Array)
+	if not opened:
+		last_error = "Read button did not open the note sheet for %s" % note_id
+	elif not read_ok:
+		last_error = "reading %s did not call GameState.read_note" % note_id
+	if pack.note.visible:
+		await tap_key(KEY_ESCAPE)
+		await frames(1)
+	if pack.visible:
+		await tap_key(KEY_TAB)
+		await frames(2)
+	if pack.visible:
+		last_error = "pack did not close after reading %s" % note_id
+		return false
+	return opened and read_ok
+
+func clear_pack() -> void:
+	inv.clear()
+	await frames(1)
+
+func visit_site_step(qid: String, site: String) -> bool:
+	last_error = ""
+	if quest_done(qid):
+		return true
+	if not quest_active(qid) or current_step_type(qid) != "visit":
+		last_error = "%s: expected a visit step, got %s (active=%s)" % [qid, current_step_type(qid), str(quest_active(qid))]
+		return false
+	var before := quest_step(qid)
+	var went := await go_site(site)
+	if not went:
+		return false
+	return await wait_step_gt(qid, before)
+
+func trigger_ambushes() -> void:
+	var enc := main.get_node_or_null("Encounters")
+	if enc == null:
+		return
+	var list: Variant = enc.get("ambushes")
+	if not list is Array:
+		return
+	for rec in list:
+		if not rec is Dictionary or bool(rec.get("triggered", false)):
+			continue
+		var center: Variant = rec.get("center")
+		if not (center is Vector3):
+			continue
+		var p := center as Vector3
+		p.y = ground_at(p.x, p.z) + 0.05
+		await move_player(p)
+		await frames(45)
+
+func activate_radio_quests() -> void:
+	if qs == null:
+		return
+	qs.set("radio_t", 10000.0)
+	await frames(8)
+
 func position_near_pickup(p: Pickup) -> bool:
 	for r in [0.7, 0.5, 1.0, 1.3]:
 		for k in 12:
@@ -411,6 +503,7 @@ func _run() -> void:
 	rig = player.get_node_or_null("CameraRig") as Node3D if player != null else null
 	hands = player.get_node_or_null("Interactor") as Interactor if player != null else null
 	ui = get_first_node_in_group("dialogue_ui") as DialogueUI
+	pack = get_first_node_in_group("pack_ui") as InventoryUI
 	qs = gs.get("quests") if gs != null else null
 	if player != null and "invulnerable" in player:
 		player.set("invulnerable", true)
@@ -425,7 +518,7 @@ func _run() -> void:
 		var nname := str(n.name)
 		if nname.begins_with("StoryNote_"):
 			note_nodes[nname.substr(10)] = n
-	check(story != null and ui != null and hands != null and terrain != null, "world: Story, DialogueUI, Interactor and Terrain are present")
+	check(story != null and ui != null and hands != null and terrain != null and pack != null and qs != null, "world: Story, DialogueUI, Interactor, pack, quest log and Terrain are present")
 	check(get_nodes_in_group("npc").size() == 4, "world: 4 dialogue NPCs spawned (%d)" % get_nodes_in_group("npc").size())
 	check(note_nodes.size() == expected_notes, "world: all %d story notes spawned (%d)" % [expected_notes, note_nodes.size()])
 
@@ -573,6 +666,160 @@ func _run() -> void:
 				check(ok, "NPC elder_mu: ending dialogue opens and closes through interact + choices %s" % last_error)
 	else:
 		check_blocked("q_main_unstruck_bell: not reached because q_main_weirs is blocked (see above)")
+
+	# --- 8) side quests offered by the four NPCs ---
+	ok = await talk_to("herbalist_lin", ["I'll gather them.", "Understood."])
+	check(ok and (quest_active("q_side_lin_gloomcaps") or quest_done("q_side_lin_gloomcaps")) and flag_set("talk_herbalist_lin_gloomcaps"),
+		"NPC herbalist_lin: interact + choices start q_side_lin_gloomcaps (step %d, flag=%s) %s" % [quest_step("q_side_lin_gloomcaps"), str(flag_set("talk_herbalist_lin_gloomcaps")), last_error])
+	if not quest_done("q_side_lin_gloomcaps"):
+		var got_lin := await pick_up_until("blighted_mushroom_cap", 5)
+		if got_lin:
+			await visit_site_step("q_side_lin_gloomcaps", "Shardgate Market")
+	check(quest_done("q_side_lin_gloomcaps"),
+		"q_side_lin_gloomcaps: 5 Gloomcaps through the Interactor and delivery at Shardgate Market -> done=%s (have %d) %s" % [str(quest_done("q_side_lin_gloomcaps")), inv.count_of("blighted_mushroom_cap"), last_error])
+
+	ok = await talk_to("trader_an", ["I'll find the lamps.", "I'll be back."])
+	check(ok and (quest_active("q_side_trader_lamps") or quest_done("q_side_trader_lamps")) and flag_set("talk_trader_an_lamps"),
+		"NPC trader_an: interact + choices start q_side_trader_lamps (step %d, flag=%s) %s" % [quest_step("q_side_trader_lamps"), str(flag_set("talk_trader_an_lamps")), last_error])
+	var got_lamps := await pick_up_until("tarnished_brass_candlestick", 2)
+	check(got_lamps and quest_done("q_side_trader_lamps"),
+		"q_side_trader_lamps: 2 Tarnished Brass Lamps through the Interactor -> done=%s (have %d) %s" % [str(quest_done("q_side_trader_lamps")), inv.count_of("tarnished_brass_candlestick"), last_error])
+
+	ok = await talk_to("rival_shu", ["I accept the challenge.", "I'll be back."])
+	check(ok and (quest_active("q_side_rival_spar") or quest_done("q_side_rival_spar")) and flag_set("talk_rival_shu_spar"),
+		"NPC rival_shu: interact + choices start q_side_rival_spar (step %d, flag=%s) %s" % [quest_step("q_side_rival_spar"), str(flag_set("talk_rival_shu_spar")), last_error])
+	await trigger_ambushes()
+	killed = await kill_enemies("sump_crawler", 4)
+	check(killed == 4 and quest_step("q_side_rival_spar") >= 2,
+		"q_side_rival_spar: killed 4 Oil-mire Crawlers through enemy take_hit/died (killed %d, step %d) %s" % [killed, quest_step("q_side_rival_spar"), last_error])
+	if quest_active("q_side_rival_spar"):
+		await visit_site_step("q_side_rival_spar", "Tidewatch Terrace")
+	check(quest_done("q_side_rival_spar"),
+		"q_side_rival_spar: returning to Tidewatch Terrace finishes it -> done=%s %s" % [str(quest_done("q_side_rival_spar")), last_error])
+
+	ok = await talk_to("trader_an", ["About that letter", "I'll read it and go.", "I'll go."])
+	check(ok and quest_active("q_side_shrine_letter"),
+		"NPC trader_an: lamps done, choices start q_side_shrine_letter (step %d) %s" % [quest_step("q_side_shrine_letter"), last_error])
+	var shrine_read := await read_note_via_interact("note_eastwind_shrine_letter")
+	check(shrine_read and (quest_done("q_side_shrine_letter") or quest_step("q_side_shrine_letter") >= 1),
+		"q_side_shrine_letter: interact on the Eastwind Shrine letter reads it (done=%s, step %d) %s" % [str(quest_done("q_side_shrine_letter")), quest_step("q_side_shrine_letter"), last_error])
+	if quest_active("q_side_shrine_letter"):
+		await visit_site_step("q_side_shrine_letter", "Eastwind Shrine")
+	check(quest_done("q_side_shrine_letter"),
+		"q_side_shrine_letter: visiting Eastwind Shrine finishes it -> done=%s %s" % [str(quest_done("q_side_shrine_letter")), last_error])
+
+	# --- 9) old radio / note errand quests ---
+	await clear_pack()
+	ok = await read_item_note("note_last_will_and_canteen")
+	check(ok and (quest_active("q_tea_for_the_dying") or quest_done("q_tea_for_the_dying")),
+		"q_tea_for_the_dying: pack Read on the Last Will starts it (step %d) %s" % [quest_step("q_tea_for_the_dying"), last_error])
+	if quest_active("q_tea_for_the_dying"):
+		await pick_up_until("amber_glow_tea", 1)
+	check(quest_done("q_tea_for_the_dying"),
+		"q_tea_for_the_dying: Emberleaf Tea in the pack finishes it -> done=%s (have %d) %s" % [str(quest_done("q_tea_for_the_dying")), inv.count_of("amber_glow_tea"), last_error])
+
+	await activate_radio_quests()
+	check(quest_active("q_rainwater_run") or quest_done("q_rainwater_run"),
+		"q_rainwater_run: radio offer arrives (active=%s done=%s)" % [str(quest_active("q_rainwater_run")), str(quest_done("q_rainwater_run"))])
+	if not quest_done("q_rainwater_run"):
+		await pick_up_until("rust_filtered_rainwater", 3)
+	check(quest_done("q_rainwater_run"),
+		"q_rainwater_run: 3 Mist-filtered Springwaters finish it -> done=%s (have %d) %s" % [str(quest_done("q_rainwater_run")), inv.count_of("rust_filtered_rainwater"), last_error])
+
+	check(quest_active("q_hound_cull") or quest_done("q_hound_cull"),
+		"q_hound_cull: radio offer arrives (active=%s done=%s)" % [str(quest_active("q_hound_cull")), str(quest_done("q_hound_cull"))])
+	killed = await kill_enemies("rust_hound", 4)
+	check(killed == 4 and quest_done("q_hound_cull"),
+		"q_hound_cull: killed 4 Mistgaunt Hounds through enemy take_hit/died (killed %d, done=%s) %s" % [killed, str(quest_done("q_hound_cull")), last_error])
+
+	check(quest_active("q_scarecrow_season") or quest_done("q_scarecrow_season"),
+		"q_scarecrow_season: radio offer arrives (active=%s done=%s)" % [str(quest_active("q_scarecrow_season")), str(quest_done("q_scarecrow_season"))])
+	killed = await kill_enemies("dust_reaver", 3)
+	check(killed == 3 and quest_done("q_scarecrow_season"),
+		"q_scarecrow_season: drove 3 Crag Reavers off the pass through enemy take_hit/died (killed %d, done=%s) %s" % [killed, str(quest_done("q_scarecrow_season")), last_error])
+
+	# --- 10) old note errand quests, each note picked up and read through the pack UI ---
+	await clear_pack()
+	ok = await read_item_note("note_foremans_safety_notice")
+	check(ok and quest_active("q_ghouls_on_the_line"),
+		"q_ghouls_on_the_line: pack Read on the Keeper's Safety Notice starts it (step %d) %s" % [quest_step("q_ghouls_on_the_line"), last_error])
+	killed = await kill_enemies("cinder_ghoul", 2)
+	check(killed == 2 and quest_done("q_ghouls_on_the_line"),
+		"q_ghouls_on_the_line: put 2 Ember Husks to rest through enemy take_hit/died (killed %d, done=%s) %s" % [killed, str(quest_done("q_ghouls_on_the_line")), last_error])
+
+	await clear_pack()
+	ok = await read_item_note("note_raider_toll_tally")
+	check(ok and quest_active("q_slinger_silence"),
+		"q_slinger_silence: pack Read on the Weir-wayfarer's Ledger starts it (step %d) %s" % [quest_step("q_slinger_silence"), last_error])
+	killed = await kill_enemies("scrap_slinger", 4)
+	check(killed == 4 and quest_done("q_slinger_silence"),
+		"q_slinger_silence: took out 4 Shard Slingers through enemy take_hit/died (killed %d, done=%s) %s" % [killed, str(quest_done("q_slinger_silence")), last_error])
+
+	await clear_pack()
+	ok = await read_item_note("note_old_town_sign")
+	check(ok and quest_active("q_ticket_yard_tour"),
+		"q_ticket_yard_tour: pack Read on the Old Market Sign starts it (step %d) %s" % [quest_step("q_ticket_yard_tour"), last_error])
+	var visit_ok := await visit_site_step("q_ticket_yard_tour", "Shardgate Market")
+	var read_ok2 := await read_item_note("note_childs_drawing_caption")
+	check(visit_ok and read_ok2 and quest_done("q_ticket_yard_tour"),
+		"q_ticket_yard_tour: Shardgate Market visit + reading the child's drawing caption -> done=%s %s" % [str(quest_done("q_ticket_yard_tour")), last_error])
+
+	await clear_pack()
+	ok = await read_item_note("note_last_train_out")
+	check(ok and quest_active("q_last_train_vigil"),
+		"q_last_train_vigil: pack Read on The Last Ferry Out starts it (step %d) %s" % [quest_step("q_last_train_vigil"), last_error])
+	visit_ok = await visit_site_step("q_last_train_vigil", "Pilgrim's Rest")
+	read_ok2 = await read_item_note("note_track_warning_sign")
+	check(visit_ok and read_ok2 and quest_done("q_last_train_vigil"),
+		"q_last_train_vigil: Pilgrim's Rest visit + reading the stair warning plaque -> done=%s %s" % [str(quest_done("q_last_train_vigil")), last_error])
+
+	await clear_pack()
+	ok = await read_item_note("note_merchants_price_list")
+	check(ok and quest_active("q_dispatch_errands"),
+		"q_dispatch_errands: pack Read on the Mistgrange Price List starts it (step %d) %s" % [quest_step("q_dispatch_errands"), last_error])
+	visit_ok = await visit_site_step("q_dispatch_errands", "Tidewatch Terrace")
+	var read_ok_a := await read_item_note("note_map_fragment_hint")
+	var read_ok_b := await read_item_note("note_raider_gate_rules")
+	check(visit_ok and read_ok_a and read_ok_b and quest_done("q_dispatch_errands"),
+		"q_dispatch_errands: Tidewatch Terrace visit + map fragment hint + weir-gate rules -> done=%s %s" % [str(quest_done("q_dispatch_errands")), last_error])
+
+	await clear_pack()
+	ok = await read_item_note("note_graffiti_on_track_sign")
+	check(ok and quest_active("q_track_clearance"),
+		"q_track_clearance: pack Read on the Chalk Mark on the Stair starts it (step %d) %s" % [quest_step("q_track_clearance"), last_error])
+	visit_ok = await visit_site_step("q_track_clearance", "The Old Weirs")
+	killed = await kill_enemies("dust_reaver", 5)
+	check(visit_ok and killed == 5 and quest_step("q_track_clearance") == 2,
+		"q_track_clearance: Old Weirs visit + 5 Crag Reavers through enemy take_hit/died (killed %d, step %d) %s" % [killed, quest_step("q_track_clearance"), last_error])
+	var got_scrap := await pick_up_until("twisted_scrap_metal", 4)
+	check(got_scrap and quest_done("q_track_clearance"),
+		"q_track_clearance: recovered 4 Spirit-touched Iron through the Interactor -> done=%s (have %d) %s" % [str(quest_done("q_track_clearance")), inv.count_of("twisted_scrap_metal"), last_error])
+
+	await clear_pack()
+	ok = await read_item_note("note_shelter_diary_scrap")
+	check(ok and quest_active("q_shelter_stockpile"),
+		"q_shelter_stockpile: pack Read on the diary page starts it (step %d) %s" % [quest_step("q_shelter_stockpile"), last_error])
+	visit_ok = await visit_site_step("q_shelter_stockpile", "The Lantern Stair")
+	var got_meat := await pick_up_until("canned_mystery_meat", 4)
+	check(visit_ok and got_meat and quest_step("q_shelter_stockpile") == 2,
+		"q_shelter_stockpile: Lantern Stair visit + 4 Pickled Beast-jars through the Interactor (have %d, step %d) %s" % [inv.count_of("canned_mystery_meat"), quest_step("q_shelter_stockpile"), last_error])
+	var got_jug := await pick_up_until("stagnant_water_jug", 3)
+	check(got_jug and quest_done("q_shelter_stockpile"),
+		"q_shelter_stockpile: stored 3 Still-water Gourds through the Interactor -> done=%s (have %d) %s" % [str(quest_done("q_shelter_stockpile")), inv.count_of("stagnant_water_jug"), last_error])
+
+	await clear_pack()
+	ok = await read_item_note("note_scavengers_pickings_ledger")
+	check(ok and quest_active("q_ledgers_last_debt"),
+		"q_ledgers_last_debt: pack Read on the Gatherer's Ledger starts it (step %d) %s" % [quest_step("q_ledgers_last_debt"), last_error])
+	killed = await kill_enemies("sump_crawler", 3)
+	check(killed == 3 and quest_step("q_ledgers_last_debt") == 1,
+		"q_ledgers_last_debt: killed 3 Oil-mire Crawlers through enemy take_hit/died (killed %d, step %d) %s" % [killed, quest_step("q_ledgers_last_debt"), last_error])
+	var got_pouch := await pick_up_until("bottle_cap_collection", 2)
+	check(got_pouch and quest_step("q_ledgers_last_debt") == 2,
+		"q_ledgers_last_debt: recovered 2 Spirit Shard Pouches through the Interactor (have %d, step %d) %s" % [inv.count_of("bottle_cap_collection"), quest_step("q_ledgers_last_debt"), last_error])
+	visit_ok = await visit_site_step("q_ledgers_last_debt", "Eastwind Shrine")
+	check(visit_ok and quest_done("q_ledgers_last_debt"),
+		"q_ledgers_last_debt: Eastwind Shrine visit finishes it -> done=%s %s" % [str(quest_done("q_ledgers_last_debt")), last_error])
 
 	print("Summary: %d step(s), %d failure(s), %d blocked by files outside this task" % [steps, failures, blocked])
 	print("Result: %d failure(s)" % failures)
