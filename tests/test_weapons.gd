@@ -3,6 +3,11 @@ extends SceneTree
 
 var failures := 0
 
+const HOLD_MOVE_IDS := ["rusty_machete", "improvised_hammer", "scrap_knife", "radiator_axe"]
+const HOLD_CLEARANCE := 0.25
+const HOLD_GROUND_MARGIN := 0.02
+const HOLD_MIN_SAMPLES := 20
+
 class TestCombat extends PlayerCombat:
 	var captured := true
 	func mouse_captured() -> bool:
@@ -24,7 +29,7 @@ func take_hit(amount: float, _from: Vector3, force := Vector3.ZERO) -> void:
 
 func _initialize() -> void:
 	call_deferred("_run")
-	create_timer(60.0).timeout.connect(func():
+	create_timer(120.0).timeout.connect(func():
 		push_error("Weapon tests timed out")
 		quit(1)
 	)
@@ -188,6 +193,7 @@ func _gameplay_checks(main: Node3D) -> void:
 	inv.clear()
 	if player.has_method("set_off_hand_target"):
 		check(player.get("off_hand_target") == null, "Unequip releases the off-hand target")
+	await _hold_checks(main, player, visuals, inv)
 	inv.add("rusty_machete")
 	slot = inv.slots.find_custom(func(s): return s.get("id") == "rusty_machete")
 	inv.equip(slot)
@@ -456,3 +462,170 @@ func verify_handedness(player: CharacterBody3D, visuals: WeaponVisuals, combat: 
 	var right_hand := _hand(player, "right")
 	check(visuals.weapon != null and visuals.weapon.get_parent() == right_hand, "Weapon remains in the right hand through combat checks")
 	check(combat.has_signal("hit_landed") and combat.has_method("is_attack_active"), "PlayerCombat exposes hit_landed and is_attack_active")
+
+# ---- story 008: one-handed weapons held clear of the body -------------------
+
+## A 40 x 40 m floating platform keeps every walk/run sample clear of ruins,
+## props, loot and enemies, exactly like the character tests' floor.
+func _hold_checks(main: Node3D, player: CharacterBody3D, visuals: WeaponVisuals, inv) -> void:
+	var platform := StaticBody3D.new()
+	platform.name = "HoldTestFloor"
+	var platform_shape := BoxShape3D.new()
+	platform_shape.size = Vector3(40, 1, 40)
+	var platform_collision := CollisionShape3D.new()
+	platform_collision.shape = platform_shape
+	platform.add_child(platform_collision)
+	main.add_child(platform)
+	platform.global_position = Vector3(100, 29.5, 100)
+	var one_handers: Array = []
+	for item in Game.items().all_items():
+		if str(item.get("category", "")) != "weapon":
+			continue
+		var design := WeaponVisuals.get_design(str(item.get("id", "")))
+		if str(design.get("hold", "one_hand")) == "one_hand":
+			one_handers.append(str(item.get("id", "")))
+	check(one_handers.size() == 9, "There are 9 one-handed weapon designs (%d)" % one_handers.size())
+	for id in one_handers:
+		await _hold_one(main, player, visuals, inv, str(id), id in HOLD_MOVE_IDS)
+	# Settle back at the platform centre so no leftover run skews the axes check.
+	player.global_position = Vector3(100, 30.1, 100)
+	player.velocity = Vector3.ZERO
+	player.fall_peak = 30.1
+	player.get_node("CameraRig").yaw = 0.0
+	for i in 60:
+		await frames(1)
+		if player.is_on_floor() and str(player.get("state")) == "idle":
+			break
+	await frames(4)
+	await _hold_axes_check(player, visuals)
+	# Leave the player settled at the spawn for the attack checks that follow.
+	player.global_position = Vector3(0, 0.9, 0)
+	player.velocity = Vector3.ZERO
+	player.fall_peak = 0.9
+	player.get_node("CameraRig").yaw = 0.0
+	for i in 90:
+		await frames(1)
+		if player.is_on_floor() and str(player.get("state")) == "idle":
+			await frames(4)
+			break
+	platform.queue_free()
+
+func _hold_one(main: Node3D, player: CharacterBody3D, visuals: WeaponVisuals, inv, id: String, do_move: bool) -> void:
+	player.global_position = Vector3(100, 30.1, 100)
+	player.velocity = Vector3.ZERO
+	player.fall_peak = 30.1
+	player.get_node("CameraRig").yaw = 0.0
+	Input.action_release("move_forward")
+	await frames(20)
+	inv.clear()
+	inv.add(id)
+	var slot: int = inv.slots.find_custom(func(s): return s.get("id") == id)
+	check(inv.equip(slot), "Equip %s for the hold checks" % id)
+	await frames(4)
+	check(visuals.weapon != null and visuals.weapon.get_parent() == _hand(player, "right"), "%s hangs from the right palm" % id)
+	var design := visuals.design
+	var tip_local := Vector3(0, float(design.get("length", 0.5)) - float(design.get("grip_length", 0.14)) * 0.5, 0)
+	var idle_acc := _hold_acc()
+	await _hold_idle(player, visuals, tip_local, idle_acc)
+	_check_hold(id, "idle", idle_acc)
+	if do_move:
+		var walk_acc := _hold_acc()
+		await _hold_walk(player, visuals, tip_local, walk_acc)
+		_check_hold(id, "walk", walk_acc)
+		player.global_position = Vector3(100, 30.1, 100)
+		player.velocity = Vector3.ZERO
+		player.fall_peak = 30.1
+		await frames(12)
+		var run_acc := _hold_acc()
+		await _hold_run(player, visuals, tip_local, run_acc)
+		_check_hold(id, "run", run_acc)
+	Input.action_release("move_forward")
+
+func _hold_acc() -> Dictionary:
+	return {"tip": INF, "mid": INF, "tip_y": INF, "samples": 0}
+
+func _hold_accumulate(player: CharacterBody3D, visuals: WeaponVisuals, tip_local: Vector3, acc: Dictionary, want: String) -> void:
+	if str(player.get("state")) != want:
+		return
+	var weapon: Node3D = visuals.weapon
+	if weapon == null:
+		return
+	var tip: Vector3 = weapon.global_transform * tip_local
+	var mid: Vector3 = weapon.global_transform * (tip_local * 0.5)
+	var origin := player.global_position
+	acc.tip = minf(float(acc.tip), Vector2(tip.x - origin.x, tip.z - origin.z).length())
+	acc.mid = minf(float(acc.mid), Vector2(mid.x - origin.x, mid.z - origin.z).length())
+	acc.tip_y = minf(float(acc.tip_y), tip.y - origin.y)
+	acc.samples = int(acc.samples) + 1
+
+func _hold_idle(player: CharacterBody3D, visuals: WeaponVisuals, tip_local: Vector3, acc: Dictionary) -> void:
+	for i in 44:
+		await frames(1)
+		if i >= 6:
+			_hold_accumulate(player, visuals, tip_local, acc, "idle")
+
+func _hold_walk(player: CharacterBody3D, visuals: WeaponVisuals, tip_local: Vector3, acc: Dictionary) -> void:
+	# Short taps stay under the 0.6 s hold that would blend into the run pose.
+	for k in 4:
+		Input.action_press("move_forward")
+		for i in 21:
+			await frames(1)
+			_hold_accumulate(player, visuals, tip_local, acc, "walk")
+		Input.action_release("move_forward")
+		for i in 9:
+			await frames(1)
+
+func _hold_run(player: CharacterBody3D, visuals: WeaponVisuals, tip_local: Vector3, acc: Dictionary) -> void:
+	Input.action_press("move_forward")
+	for i in 55:
+		await frames(1)
+	for i in 70:
+		await frames(1)
+		_hold_accumulate(player, visuals, tip_local, acc, "run")
+	Input.action_release("move_forward")
+
+func _check_hold(id: String, state: String, acc: Dictionary) -> void:
+	var samples := int(acc.samples)
+	check(samples >= HOLD_MIN_SAMPLES, "%s %s: %d frames sampled in the %s state" % [id, state, samples, state])
+	if samples < HOLD_MIN_SAMPLES:
+		return
+	check(float(acc.tip) >= HOLD_CLEARANCE, "%s %s: tip stays %.3f m from the body axis (>= %.2f m)" % [id, state, float(acc.tip), HOLD_CLEARANCE])
+	check(float(acc.mid) >= HOLD_CLEARANCE, "%s %s: mid-point stays %.3f m from the body axis (>= %.2f m)" % [id, state, float(acc.mid), HOLD_CLEARANCE])
+	check(float(acc.tip_y) >= HOLD_GROUND_MARGIN, "%s %s: tip clears the ground by %.3f m (>= %.2f m)" % [id, state, float(acc.tip_y), HOLD_GROUND_MARGIN])
+
+## AC-2: the aim comes from the hand node's position and the player's forward/side
+## axes only — turning the hand or the body must move the hang with the player,
+## and the hand's own rotation must not twist the weapon.
+func _hold_axes_check(player: CharacterBody3D, visuals: WeaponVisuals) -> void:
+	var weapon: Node3D = visuals.weapon
+	if weapon == null:
+		check(false, "A one-handed weapon is equipped for the axes check")
+		return
+	var palm := _hand(player, "right")
+	var model := player.get_node("Model") as Node3D
+	var before: Vector3 = model.global_basis.inverse() * (weapon.global_transform.basis * Vector3.UP).normalized()
+	var expected := Vector3(WeaponVisuals.HOLD_OUT, -WeaponVisuals.HOLD_DOWN, -WeaponVisuals.HOLD_FWD).normalized()
+	check(before.distance_to(expected) < 0.02, "The hang points down, forward and outward in the player's axes (error %.4f)" % before.distance_to(expected))
+	palm.rotation.z += 0.7
+	model.rotation.y += PI * 0.5
+	await frames(4)
+	var after: Vector3 = model.global_basis.inverse() * (weapon.global_transform.basis * Vector3.UP).normalized()
+	check(after.distance_to(before) < 0.02, "The hang ignores the hand's rotation and follows the player's axes (drift %.4f)" % after.distance_to(before))
+	model.rotation.y -= PI * 0.5
+	palm.rotation.z -= 0.7
+	await frames(3)
+	# The optional per-weapon "hold_rot" data twists the hang around the shaft.
+	var had_rot := visuals.design.has("hold_rot")
+	var saved_rot: Variant = visuals.design.get("hold_rot", null)
+	visuals.design["hold_rot"] = 0.0
+	await frames(3)
+	var edge_zero: Vector3 = (weapon.global_transform.basis * Vector3(0, 0, 1)).normalized()
+	visuals.design["hold_rot"] = 90.0
+	await frames(3)
+	var edge_quarter: Vector3 = (weapon.global_transform.basis * Vector3(0, 0, 1)).normalized()
+	check(absf(edge_zero.dot(edge_quarter)) < 0.05, "hold_rot data turns the hang a quarter turn around the shaft (dot %.3f)" % edge_zero.dot(edge_quarter))
+	if had_rot:
+		visuals.design["hold_rot"] = saved_rot
+	else:
+		visuals.design.erase("hold_rot")
+	await frames(2)
