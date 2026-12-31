@@ -17,6 +17,7 @@ const BEZEL := 6.0
 const REDRAW_HZ := 20.0
 const EXPAND_SCALE := 1.7          # N: the round minimap grows to this size
 const EXPAND_TIME := 0.22
+const TURN_RATE := 12.0            # heading smoothing (frame-rate independent)
 
 var data: MapData
 var root: UiRoot
@@ -28,7 +29,8 @@ var bezel: MinimapBezel
 var north: Label
 var area: Label
 var sense_dial: SenseDial
-var heading := 0.0       # camera heading, clockwise from north (-Z)
+var heading := 0.0       # player heading, clockwise from north (-Z)
+var _has_heading := false
 var player_xz := Vector2.ZERO
 var fog_img: Image
 var fog_tex: ImageTexture
@@ -165,7 +167,7 @@ func _input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 func _process(delta: float) -> void:
-	_follow()
+	_follow(delta)
 	_tick -= delta
 	if _tick <= 0.0:
 		_tick = 1.0 / REDRAW_HZ
@@ -183,13 +185,15 @@ func _process(delta: float) -> void:
 			MapArt.write_fog(fog_img, data.fog())
 			fog_tex.update(fog_img)
 
-## Reads the camera heading and the player's place; turns the ground and the N.
-func _follow() -> void:
-	var cam := get_viewport().get_camera_3d()
-	if cam:
-		var f := -cam.global_basis.z
-		if absf(f.x) + absf(f.z) > 1e-4:
-			heading = atan2(f.x, -f.z)
+## Reads the player's facing and place; turns the ground, the marks and the N.
+func _follow(delta := 0.0) -> void:
+	if MapData.has_facing(data.player):
+		var target := MapData.facing_yaw(data.player, heading)
+		if not _has_heading or delta <= 0.0:
+			heading = target
+			_has_heading = true
+		else:
+			heading = lerp_angle(heading, target, 1.0 - exp(-TURN_RATE * delta))
 	if is_instance_valid(data.player):
 		var p := data.player.global_position
 		player_xz = Vector2(p.x, p.z)

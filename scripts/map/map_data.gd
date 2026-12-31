@@ -537,6 +537,33 @@ static func _xz(p: Vector3) -> Vector2:
 func fog() -> PackedByteArray:
 	return Game.state().get("explored") if backend_fog() else own_fog
 
+## The node that carries the player's facing: the body model (front -Z), else the player.
+static func facing_node(who: Node3D) -> Node3D:
+	if not is_instance_valid(who):
+		return null
+	var m = who.get("model")
+	if m is Node3D and is_instance_valid(m):
+		return m
+	return who
+
+## Does the player have a usable facing (a horizontal forward vector)?
+static func has_facing(who: Node3D) -> bool:
+	var n := facing_node(who)
+	if n == null:
+		return false
+	var f := -n.global_basis.z
+	return absf(f.x) + absf(f.z) > 1e-4
+
+## Heading of the player's body, clockwise from north (-Z), in radians.
+static func facing_yaw(who: Node3D, fallback := 0.0) -> float:
+	var n := facing_node(who)
+	if n == null:
+		return fallback
+	var f := -n.global_basis.z
+	if absf(f.x) + absf(f.z) <= 1e-4:
+		return fallback
+	return atan2(f.x, -f.z)
+
 ## Does the backend keep the fog (Game.state().explored, 64×64)?
 static func backend_fog() -> bool:
 	var st := Game.state()
