@@ -26,6 +26,9 @@ const BANNER_MAX_W := 540.0    # keeps the top banner clear of the tracker and m
 const ROW_W := 240.0
 const NEED_W := 28.0
 const QI_COLOR := Color(0.46, 0.76, 0.66)
+## Pale jade: keeps a spent-qi trail clearly apart from the orange damage trail in both modes.
+const QI_TRAIL := Color(0.82, 0.97, 0.86)
+const QI_TRAIL_ALT := Color(0.90, 1.0, 0.92)
 const VIGNETTE_SHADER := """
 shader_type canvas_item;
 uniform float amount = 0.0;
@@ -42,7 +45,7 @@ void fragment() {
 
 var root: UiRoot
 var health_bar: DamageBar
-var qi_bar: ProgressBar
+var qi_bar: DamageBar
 var water_bar: ProgressBar
 var food_bar: ProgressBar
 var rads_bar: ProgressBar
@@ -89,6 +92,8 @@ var _spell_conns := {}
 var _qi := 0.0
 var _max_qi := 100.0
 var _has_qi := false
+var _qi_ready := false
+var _shown_max_qi := -1.0
 var _realm_t := 0.0
 var _realm_sig := ""
 var _hint_t := HINT_MOVE_TIME
@@ -194,6 +199,8 @@ func _ready() -> void:
 	_refresh_realm()
 	_bind_spells(_find_spells())
 	_bind_banner_blockers()
+	DamageNumbers.attach(self)
+	HitDirection.attach(self)
 
 func _process(delta: float) -> void:
 	crosshair.visible = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
@@ -430,7 +437,8 @@ func _build_vitals() -> void:
 	realm_box.visible = false
 	health_bar = _row(col, "HP", UiTheme.HEALTH, 12, true) as DamageBar
 	_style_health_bar()
-	qi_bar = _row(col, "QI", QI_COLOR, 12)
+	qi_bar = _row(col, "QI", QI_COLOR, 12, true) as DamageBar
+	qi_bar.set_trail_color(QI_TRAIL, QI_TRAIL_ALT)
 	qi_value = values[1]
 	qi_row = qi_value.get_parent() as HBoxContainer
 	qi_row.visible = false
@@ -529,11 +537,12 @@ func _equip_row(col: VBoxContainer) -> TextureRect:
 
 func _on_vitals() -> void:
 	var v := Game.vitals()
+	var respawned := _dead_seen and not v.dead
 	var h := float(v.health)
 	var snap := false
 	if _shown_health < 0.0:
 		snap = true
-	elif _dead_seen and not v.dead:
+	elif respawned:
 		snap = true
 	elif h < _shown_health - 0.0001:
 		snap = not _hurt_pending
@@ -559,7 +568,7 @@ func _on_vitals() -> void:
 	need_rows[1].visible = fl
 	need_rows[2].visible = rl
 	needs_panel.visible = wl or fl or rl
-	_update_qi(v)
+	_update_qi(v, respawned)
 	var low := v.health < LOW_HEALTH and v.health > 0.0 and not v.dead
 	if low and not _was_low:
 		toast(UiTheme.pick("low_health", "Health critical."))
@@ -569,31 +578,56 @@ func _on_vitals() -> void:
 		_update_vignette_visible()
 
 ## Qi is owned by the vitals team; until it exists (or in a stand-in without it) the qi row hides.
-func _update_qi(v: Node) -> void:
+func _update_qi(v: Node, respawned := false) -> void:
 	var q: Variant = v.get("qi")
 	var known := (q is float or q is int)
 	_has_qi = known
 	if not known:
 		qi_row.visible = false
+		_qi_ready = false
 		return
 	_qi = float(q)
 	var mq: Variant = v.get("max_qi")
 	_max_qi = maxf(float(mq), 1.0) if (mq is float or mq is int) else 100.0
 	qi_row.visible = true
-	qi_bar.max_value = _max_qi
-	qi_bar.value = clampf(_qi, 0.0, _max_qi)
-	qi_value.text = str(roundi(_qi))
+	_apply_qi(_qi, _max_qi, respawned)
 
 func _on_qi(qi: float = 0.0, max_qi: float = 0.0) -> void:
 	_has_qi = true
 	_qi = qi
 	_max_qi = maxf(max_qi, 1.0) if max_qi > 0.0 else maxf(_max_qi, 1.0)
 	qi_row.visible = true
-	qi_bar.max_value = _max_qi
-	qi_bar.value = clampf(_qi, 0.0, _max_qi)
-	qi_value.text = str(roundi(_qi))
+	var respawned := _dead_seen and not Game.vitals().dead
+	_apply_qi(_qi, _max_qi, respawned)
 	if hotbar and _spells != null and is_instance_valid(_spells):
 		hotbar.refresh(_spells, _qi, _has_qi)
+
+## Feeds the DamageBar: spends leave a pale jade trail, gains (regen, pills, springs) slide up,
+## loads/respawns/new max snap at once. A failed cast emits nothing, so nothing moves.
+func _apply_qi(q: float, max_qi: float, respawned := false) -> void:
+	var qc := clampf(q, 0.0, max_qi)
+	var snap := not _qi_ready or respawned or not is_equal_approx(max_qi, _shown_max_qi)
+	qi_bar.set_health(qc, max_qi, snap)
+	qi_value.text = str(roundi(q))
+	_qi_ready = true
+	_shown_max_qi = max_qi
+
+func _snap_qi_now() -> void:
+	if qi_bar == null:
+		return
+	var q: Variant = Game.vitals().get("qi")
+	if not (q is float or q is int):
+		return
+	var mq: Variant = Game.vitals().get("max_qi")
+	_has_qi = true
+	_qi = float(q)
+	_max_qi = maxf(float(mq), 1.0) if (mq is float or mq is int) else 100.0
+	qi_row.visible = true
+	var qc := clampf(_qi, 0.0, _max_qi)
+	qi_bar.set_health(qc, _max_qi, true)
+	qi_value.text = str(roundi(_qi))
+	_qi_ready = true
+	_shown_max_qi = _max_qi
 
 func _refresh_realm() -> void:
 	var st := Game.state()
@@ -669,6 +703,8 @@ func _style_health_bar() -> void:
 
 func _on_options_changed() -> void:
 	_style_health_bar()
+	if qi_bar != null:
+		qi_bar.refresh_options()
 
 func _on_died() -> void:
 	_dead_seen = true
@@ -972,6 +1008,7 @@ func show_save(key: String) -> void:
 		# keep the load/continue confirmation visible over a fresh rescan's elite warning
 		_elite_hold = 2.2
 		_snap_health_now()
+		_snap_qi_now()
 	save_note.text = "◆  " + UiTheme.pick_in("save_ui", key, key.capitalize())
 	save_note.modulate = Color(1, 0.75, 0.7) if key == "failed" else Color.WHITE
 	if _save_tween:
