@@ -19,6 +19,7 @@ var terrain: Terrain3D
 var rig: Node3D
 var story: Node
 var ui: DialogueUI
+var cin: Cinematics
 var hands: Interactor
 var pack: InventoryUI
 var gs: Node
@@ -28,6 +29,7 @@ var qs: Variant
 var note_nodes := {}
 var sites := {}
 var last_error := ""
+var last_node := ""
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -208,10 +210,13 @@ func talk_to(npc_id: String, picks: Array) -> bool:
 		last_error = "interact opened the wrong panel for %s (runner=%s)" % [npc_id, str(ui.runner)]
 		await tap_action("ui_cancel")
 		return false
+	last_node = ""
 	var pick_i := 0
 	var guard := 0
 	while ui.is_open() and guard < 100:
 		guard += 1
+		if ui.runner != null:
+			last_node = str(ui.runner.get("_current"))
 		var box := ui.get("_choices_box") as VBoxContainer
 		var buttons: Array = []
 		if box != null:
@@ -275,6 +280,53 @@ func read_note_via_interact(note_id: String) -> bool:
 		last_error = "note reader for %s did not close on ui_cancel" % note_id
 		return false
 	return opened and read_ok
+
+func choose_at_ninth_lantern(pick: String) -> bool:
+	last_error = ""
+	if not await position_near_note("note_ninth_lantern"):
+		return false
+	await tap_action("interact")
+	await frames(2)
+	var note_panel := ui.get("_note_panel") as Control
+	var note_open: bool = ui.is_open() and note_panel != null and note_panel.visible
+	var read_ok: bool = qs != null and qs.get("read_notes") is Array and "note_ninth_lantern" in (qs.get("read_notes") as Array)
+	if not note_open:
+		last_error = "interact on note_ninth_lantern did not open the note reader"
+		return false
+	await tap_action("ui_cancel")
+	await frames(3)
+	var choice_open: bool = ui.is_open() and ui.runner != null and str(ui.runner.get("_current")) == "choose"
+	if not choice_open:
+		last_error = "closing the inscription did not open the lantern choice (open=%s node=%s)" % [str(ui.is_open()), str(ui.runner.get("_current")) if ui.runner != null else "<none>"]
+		return false
+	var picks: Array = ["Relight the ninth lantern"] if pick == "relight" else ["Let the ninth lantern rest"]
+	var pick_i := 0
+	var guard := 0
+	while ui.is_open() and guard < 80:
+		guard += 1
+		var box := ui.get("_choices_box") as VBoxContainer
+		var buttons: Array = []
+		if box != null:
+			for ch in box.get_children():
+				if ch is Button and not ch.is_queued_for_deletion():
+					buttons.append(ch)
+		if not buttons.is_empty():
+			var idx := _choose_index(buttons, picks, pick_i)
+			if idx < 0:
+				last_error = "lantern choice '%s' not offered (have %s)" % [str(picks[pick_i]), str(buttons.map(func(b): return (b as Button).text))]
+				await tap_key(KEY_ESCAPE)
+				await frames(2)
+				return false
+			pick_i += 1
+			await tap_key(digit_key(idx))
+			await frames(2)
+		else:
+			await tap_key(KEY_SPACE)
+			await frames(2)
+	if ui.is_open():
+		last_error = "lantern choice dialogue did not close after %d inputs" % guard
+		return false
+	return note_open and read_ok
 
 func read_item_note(note_id: String) -> bool:
 	last_error = ""
@@ -500,6 +552,7 @@ func _run() -> void:
 	player = main.get_node_or_null("Player") as CharacterBody3D
 	terrain = main.get_node_or_null("Terrain") as Terrain3D
 	story = main.get_node_or_null("Story")
+	cin = main.get_node_or_null("Story/Cinematics") as Cinematics
 	rig = player.get_node_or_null("CameraRig") as Node3D if player != null else null
 	hands = player.get_node_or_null("Interactor") as Interactor if player != null else null
 	ui = get_first_node_in_group("dialogue_ui") as DialogueUI
@@ -610,6 +663,11 @@ func _run() -> void:
 		"q_main_crane_wager: collected 3 Copper Wire Spools through the Interactor (have %d) -> done=%s %s" % [inv.count_of("copper_wire_spool"), str(quest_done("q_main_crane_wager")), last_error])
 	check(quest_done("q_main_crane_wager") and caps() == caps_before + 140 and inv.count_of("kevlar_rag_coat") >= 1,
 		"q_main_crane_wager: reward paid (+%d spirit shards, rag coat x%d)" % [caps() - caps_before, inv.count_of("kevlar_rag_coat")])
+	ok = await talk_to("rival_shu", ["What do you think of the Quiet Tide?", "I'll choose with open eyes."])
+	check(ok and last_node == "quiet_view", "NPC rival_shu: pre-boss optional question hears both sides of the lantern dilemma (node '%s') %s" % [last_node, last_error])
+	var case_read := await read_note_via_interact("note_keepers_case")
+	var sea_case_read := await read_note_via_interact("note_sea_case")
+	check(case_read and sea_case_read, "pre-boss notes: both sides of the lantern dilemma are readable (keepers_case=%s sea_case=%s)" % [str(case_read), str(sea_case_read)])
 
 	# --- 6) main quest 5: The Old Weirs ---
 	ok = await talk_to("elder_mu", ["I'll cross the weirs."])
@@ -639,9 +697,9 @@ func _run() -> void:
 
 	# --- 7) main quest 6: The Unstruck Bell ---
 	if quest_done("q_main_weirs"):
-		ok = await talk_to("elder_mu", ["I'll climb."])
+		ok = await talk_to("elder_mu", ["What will relighting cost the sea?", "I'll remember that."])
 		check(ok and quest_active("q_main_unstruck_bell") and quest_step("q_main_unstruck_bell") == 0,
-			"NPC elder_mu: interact + choice starts q_main_unstruck_bell (step %d) %s" % [quest_step("q_main_unstruck_bell"), last_error])
+			"NPC elder_mu: offer_bell starts q_main_unstruck_bell, optional question hears what relighting costs the sea (step %d, node '%s') %s" % [quest_step("q_main_unstruck_bell"), last_node, last_error])
 		if quest_active("q_main_unstruck_bell") and current_step_type("q_main_unstruck_bell") == "visit":
 			var before_b := quest_step("q_main_unstruck_bell")
 			var went_b := await go_site("The Lantern Stair")
@@ -658,12 +716,35 @@ func _run() -> void:
 			killed = await kill_enemies("bell_warden", 1)
 			check(killed == 1 and quest_step("q_main_unstruck_bell") == 3,
 				"q_main_unstruck_bell: defeated The Unstruck Bell through enemy take_hit/died -> step %d %s" % [quest_step("q_main_unstruck_bell"), last_error])
-			read_ok = await read_note_via_interact("note_ninth_lantern")
-			check(read_ok and quest_done("q_main_unstruck_bell"),
-				"q_main_unstruck_bell: interact on the ninth lantern inscription completes the quest -> done=%s %s" % [str(quest_done("q_main_unstruck_bell")), last_error])
-			if quest_done("q_main_unstruck_bell"):
-				ok = await talk_to("elder_mu", ["I'll tell them."])
-				check(ok, "NPC elder_mu: ending dialogue opens and closes through interact + choices %s" % last_error)
+			var choice_ok := await choose_at_ninth_lantern("rest")
+			check(choice_ok and quest_done("q_main_unstruck_bell") and flag_set("lantern_choice_rest") and not flag_set("lantern_choice_relight"),
+				"q_main_unstruck_bell: reading the inscription then choosing at the ninth lantern lets it rest -> done=%s flag=%s %s" % [str(quest_done("q_main_unstruck_bell")), str(flag_set("lantern_choice_rest")), last_error])
+			if quest_done("q_main_unstruck_bell") and flag_set("lantern_choice_rest"):
+				if cin != null:
+					cin.force_auto = true
+				ok = await talk_to("elder_mu", ["I'll tell the market."])
+				check(ok and last_node == "ending_rest", "NPC elder_mu: rest ending dialogue opens and closes through interact + choices (node '%s') %s" % [last_node, last_error])
+				await frames(4)
+				if cin != null:
+					var rest_play := cin.is_active() and cin.phase == "ending" and cin.is_rest_ending()
+					var lan_light := cin.get_lantern_light()
+					var sea_light := cin.get_sea_light()
+					check(rest_play and sea_light != null and lan_light != null and absf(lan_light.light_energy) <= 0.001,
+						"ending (rest): cinematic plays the dark-lantern ending with the sea's own light (phase=%s rest=%s)" % [cin.phase, str(cin.is_rest_ending())])
+					if rest_play:
+						var rest_e: Dictionary = cin._active_ending()
+						cin.rate = 100.0
+						cin.seek(float(rest_e.get("light_start", 0.8)) + float(rest_e.get("light_time", 2.6)) + 0.1)
+						await frames(2)
+						var motes := cin.get_lantern_particles()
+						check(sea_light != null and sea_light.light_energy > 0.1 and lan_light != null and absf(lan_light.light_energy) <= 0.001 and motes != null and not motes.emitting,
+							"ending (rest): ninth lantern stays dark while cool sea light and mist rise")
+						cin.skip()
+						await frames(4)
+						check(not cin.is_active() and cin.ending_played, "ending (rest): finishes and returns control")
+					cin.force_auto = false
+				else:
+					check(false, "ending (rest): Cinematics node missing")
 	else:
 		check_blocked("q_main_unstruck_bell: not reached because q_main_weirs is blocked (see above)")
 
@@ -696,6 +777,8 @@ func _run() -> void:
 		await visit_site_step("q_side_rival_spar", "Tidewatch Terrace")
 	check(quest_done("q_side_rival_spar"),
 		"q_side_rival_spar: returning to Tidewatch Terrace finishes it -> done=%s %s" % [str(quest_done("q_side_rival_spar")), last_error])
+	ok = await talk_to("rival_shu", ["Watch with me a while."])
+	check(ok and last_node == "ending_rest", "NPC rival_shu: after the rest ending his dialogue reflects it (node '%s') %s" % [last_node, last_error])
 
 	ok = await talk_to("trader_an", ["About that letter", "I'll read it and go.", "I'll go."])
 	check(ok and quest_active("q_side_shrine_letter"),
@@ -820,6 +903,72 @@ func _run() -> void:
 	visit_ok = await visit_site_step("q_ledgers_last_debt", "Eastwind Shrine")
 	check(visit_ok and quest_done("q_ledgers_last_debt"),
 		"q_ledgers_last_debt: Eastwind Shrine visit finishes it -> done=%s %s" % [str(quest_done("q_ledgers_last_debt")), last_error])
+
+	# --- 11) second ending: relight the ninth lantern (fresh world with the boss fallen) ---
+	await clear_pack()
+	main.queue_free()
+	await frames(6)
+	gs.call("reset_progress")
+	vitals.reset()
+	main = load(MAIN_SCENE).instantiate() as Node3D
+	root.add_child(main)
+	current_scene = main
+	await frames(90)
+	player = main.get_node_or_null("Player") as CharacterBody3D
+	story = main.get_node_or_null("Story")
+	ui = get_first_node_in_group("dialogue_ui") as DialogueUI
+	cin = main.get_node_or_null("Story/Cinematics") as Cinematics
+	hands = player.get_node_or_null("Interactor") as Interactor if player != null else null
+	if player != null and "invulnerable" in player:
+		player.set("invulnerable", true)
+	note_nodes.clear()
+	for n in get_nodes_in_group("story_note"):
+		var nname := str(n.name)
+		if nname.begins_with("StoryNote_"):
+			note_nodes[nname.substr(10)] = n
+	qs = gs.get("quests") if gs != null else null
+	qs.active["q_main_unstruck_bell"] = {"step": 3, "progress": 0}
+	gs.call("read_note", "note_ninth_lantern")
+	var relight_ok := await choose_at_ninth_lantern("relight")
+	check(relight_ok and quest_done("q_main_unstruck_bell") and flag_set("lantern_choice_relight") and not flag_set("lantern_choice_rest"),
+		"ending (relight): choosing to pour the living oil sets lantern_choice_relight (flag=%s) %s" % [str(flag_set("lantern_choice_relight")), last_error])
+	if relight_ok and cin != null:
+		cin.force_auto = true
+		var elder_ok := await talk_to("elder_mu", ["I'll tell them."])
+		await frames(4)
+		var relight_play := cin.is_active() and cin.phase == "ending" and not cin.is_rest_ending()
+		var rl := cin.get_lantern_light()
+		var rp := cin.get_lantern_particles()
+		check(elder_ok and last_node == "ending" and relight_play,
+			"ending (relight): Elder Mu's ending dialogue starts the lit-lantern cinematic (node '%s') %s" % [last_node, last_error])
+		if relight_play:
+			var re: Dictionary = cin._active_ending()
+			cin.rate = 100.0
+			cin.seek(float(re.get("light_start", 0.8)) + float(re.get("light_time", 2.6)) + 0.1)
+			await frames(2)
+			var warm_energy := float(re.get("lantern_energy", 7.0))
+			check(rl != null and rl.light_energy > warm_energy * 0.5 and rp != null and rp.emitting and cin.get_sea_light() == null,
+				"ending (relight): ninth lantern lights warm and there is no sea glow")
+			cin.skip()
+			await frames(4)
+			check(not cin.is_active() and cin.ending_played and rl != null and rl.light_energy >= warm_energy * 0.9,
+				"ending (relight): finishes with the lantern still lit")
+		cin.force_auto = false
+		# NPC reactions in the relight world (side spar done so Shu's ending line applies).
+		if not ("q_side_rival_spar" in qs.done):
+			qs.done.append("q_side_rival_spar")
+		ui.open(null, Dialogue.load_file("res://data/dialogue_rival_shu.json"))
+		await frames(2)
+		var shu_node := str(ui.runner.get("_current")) if ui.runner != null else ""
+		ui.close()
+		await frames(2)
+		ui.open(null, Dialogue.load_file("res://data/dialogue_elder_mu.json"))
+		await frames(2)
+		var elder_node := str(ui.runner.get("_current")) if ui.runner != null else ""
+		ui.close()
+		await frames(2)
+		check(not ui.is_open() and shu_node == "ending_relight" and elder_node == "ending",
+			"NPCs after the relight ending react with their relight lines (shu=%s elder=%s)" % [shu_node, elder_node])
 
 	print("Summary: %d step(s), %d failure(s), %d blocked by files outside this task" % [steps, failures, blocked])
 	print("Result: %d failure(s)" % failures)
