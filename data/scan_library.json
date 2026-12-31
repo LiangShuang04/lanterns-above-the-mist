@@ -332,8 +332,7 @@
       "url": "https://www.fab.com/listings/64575651-a81e-4c59-ae38-3ad9c75f737e"
     },
     "ground_mud": {
-      "cc0": "mud_forest",
-      "cc0_size_m": 3.0,
+      "cc0": "",
       "kind": "terrain",
       "match": [
         "mud",

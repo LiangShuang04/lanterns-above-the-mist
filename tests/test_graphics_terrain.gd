@@ -60,9 +60,9 @@ func _run() -> void:
 	var detile_ok := true
 	for i in terrain.assets.get_texture_count():
 		var ta := terrain.assets.get_texture_asset(i)
-		if ta == null or ta.detiling_rotation <= 0.0 or ta.detiling_shift <= 0.0:
+		if ta == null or ta.detiling_shift <= 0.0 or (i == 0 and ta.detiling_rotation != 0.0) or (i > 0 and ta.detiling_rotation <= 0.0):
 			detile_ok = false
-	check(detile_ok, "every terrain layer has detiling rotation and shift")
+	check(detile_ok, "terrain layer 0 keeps detiling rotation at 0 (flat background), other layers rotate and all shift")
 
 	var track_base_ok := true
 	var track_count := 0
