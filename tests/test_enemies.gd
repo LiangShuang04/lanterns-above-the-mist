@@ -1092,6 +1092,9 @@ func roster_tests(main: Node3D, player: CharacterBody3D, nav: EnemyNavigation) -
 			var cfg: Dictionary = preload("res://scripts/enemies/attack_shapes.gd").config(king_id, str((attack as Dictionary).get("name", "")), attack, str((king_def.body as Dictionary).get("build", "")))
 			kings_ok = kings_ok and not str(cfg.get("shape", "")).is_empty()
 	check(kings_ok, "Both beast kings exist, spawn at most once, and every attack has an attack_shapes entry")
+	var elder := type_def("stormknot_elder")
+	var elder_groups := int((elder.get("spawn", {}) as Dictionary).get("groups", 0)) if not elder.is_empty() else 99
+	check(not elder.is_empty() and int(elder.get("tier", 0)) == 4 and elder_groups <= 1, "Stormknot Elder is tier 4 with at most one random group (%d)" % elder_groups)
 	var name_map_data: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/name_map.json"))
 	var mapped: Dictionary = name_map_data.get("enemies", {}) if name_map_data is Dictionary else {}
 	var names_ok := true

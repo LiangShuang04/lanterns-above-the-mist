@@ -75,6 +75,11 @@ const TABLE := {
 		"crown_gore": {"shape": "line", "width": 1.6, "moving": true},
 		"frost_gale": {"shape": "arc", "arc": 110.0, "strength": 4.0},
 	},
+	"stormknot_elder": {
+		"stormlash": {"shape": "arc", "arc": 130.0, "strength": 3.0},
+		"rootburst": {"shape": "ring", "start_radius": 0.8},
+		"bough_swing": {"shape": "arc", "arc": 90.0, "strength": 2.0},
+	},
 }
 
 static func config(enemy_id: String, attack_name: String, attack_data: Dictionary = {}, build: String = "") -> Dictionary:
