@@ -3,24 +3,45 @@
   "attack_range": 2.6,
   "attacks": [
     {
-      "active": 0.2,
-      "counter": "The frame rises before it crosses: step inside the arc as it wrenches up and strike the glowing master bead while the abacus drags itself back level.",
-      "damage": 18.0,
-      "name": "abacus_sweep",
-      "range": 2.6,
-      "recover": 0.8,
-      "telegraph": "The adept wrenches the whole bone frame up on its gold hanging loop, the rails flashing violet, then hauls it across in a wide, humming arc.",
-      "windup": 0.7
+      "active": 0.3,
+      "counter": "The dash only travels the glowing lane: step wide of it during the long scrape or slip through the charge with a dodge, then strike while the reaver skids to a stop.",
+      "damage": 17.0,
+      "moving": true,
+      "name": "scree_step",
+      "range": 4.2,
+      "recover": 0.75,
+      "shape": "line",
+      "strength": 3.0,
+      "telegraph": "The reaver drops low and drags its hooked blade along the grit, kicking up a rust-red streak; a narrow glowing lane etches across the ground in front of it as the dust gathers.",
+      "width": 1.2,
+      "windup": 0.65
     },
     {
-      "active": 0.6,
-      "counter": "The ring crawls along the ground and cannot climb: hop the crest as it passes or break its line behind a ruin wall, then close in while the adept hauls the bead back up.",
+      "active": 0.25,
+      "arc": 110.0,
+      "counter": "The reap only bites the hook-shaped arc in front: back out of its radius or roll through the arc as the blade passes, then punish while the hook drags back into guard.",
+      "damage": 18.0,
+      "name": "ridgehook_reap",
+      "range": 2.9,
+      "recover": 0.8,
+      "shape": "arc",
+      "strength": 4.0,
+      "telegraph": "The reaver swings its hooked blade wide behind it, wrist cocked; a rust-red hook-shaped arc curls across the ground in front, the trailing edge smouldering like hot grit.",
+      "windup": 0.75
+    },
+    {
+      "active": 0.5,
+      "counter": "The veil bursts all around the reaver: run clear of the circle before the dust settles or dodge through the burst with i-frames, then close in during the recovery.",
       "damage": 15.0,
-      "name": "debt_mark",
-      "range": 4.0,
-      "recover": 1.0,
-      "telegraph": "The adept plants the abacus and drags one bead down its rod; a violet ledger-ring etches itself outward across the ground from their feet, humming, before it flares and closes.",
-      "windup": 1.2
+      "jump_height": 0.35,
+      "name": "grit_veil",
+      "range": 3.2,
+      "recover": 0.95,
+      "shape": "ring",
+      "start_radius": 0.4,
+      "strength": 3.0,
+      "telegraph": "The reaver drives its blade into the ground and whirls, throwing up a ring of rust-red grit; a widening circle of swirling dust marks the ground all around it.",
+      "windup": 1.15
     }
   ],
   "behaviour": "flanker",
@@ -37,7 +58,7 @@
     "height": 1.85
   },
   "damage": 12.0,
-  "death_fx": "abacus_adept",
+  "death_fx": "dust_reaver",
   "description": "A rogue cultivator who robs travellers on the high passes, blade quick and temper short.",
   "element": "earth",
   "faction": "raider",
@@ -94,7 +115,7 @@
   },
   "tier": 1.0,
   "weak_point": {
-    "exposed": "after:abacus_sweep",
+    "exposed": "after:ridgehook_reap",
     "multiplier": 2.2,
     "part": "weak_point"
   },

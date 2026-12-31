@@ -432,13 +432,49 @@ func _run() -> void:
 	var b_before: Array = []
 	for m in b_entry.get("mats", []):
 		b_before.append([m.albedo_color, m.emission, m.emission_energy_multiplier, m.emission_enabled])
-	var e_unread := INF
-	var e_read := 0.0
+	var halo_node: Node = a_entry.get("node").get_node_or_null("NoteHalo") if a_entry.get("node") != null else null
+	var halo_b: Node = b_entry.get("node").get_node_or_null("NoteHalo") if b_entry.get("node") != null else null
+	var unread_ok := halo_node is MeshInstance3D and (halo_node as Node3D).visible
+	var warm_n := 0
+	var kept_n := 0
+	for entry in props:
+		for m in entry.get("mats", []):
+			var base: Color = m.get_meta("base_albedo", m.albedo_color)
+			var paper_stone := m.albedo_texture == null and base.r <= base.g * 1.25 and not (base.g > base.r * 1.05 and base.g > base.b * 1.1)
+			if paper_stone:
+				warm_n += 1
+				if not m.albedo_color.is_equal_approx(Color(minf(base.r * 1.12, 1.0), base.g, base.b * 0.78, base.a)) or not m.emission_enabled or m.emission_energy_multiplier > 0.12 or m.emission.g <= m.emission.b:
+					unread_ok = false
+			else:
+				kept_n += 1
+				if not m.albedo_color.is_equal_approx(base) or m.emission_enabled:
+					unread_ok = false
+			if m.rim_enabled:
+				unread_ok = false
+	var read_ok := true
 	for m in a_entry.get("mats", []):
-		e_unread = minf(e_unread, m.emission_energy_multiplier)
+		var base: Color = m.get_meta("base_albedo", m.albedo_color)
 		story._paint_note(m, true)
-		e_read = maxf(e_read, m.emission_energy_multiplier)
-	check(e_unread > 0.0 and e_unread >= 4.0 * e_read and e_read <= 0.05 and e_unread <= 0.35, "unread emission energy %.2f is >= 4x read %.2f (read <= 0.05, model colours stay visible)" % [e_unread, e_read])
+		if m.albedo_color.r > base.r * 0.6 or m.albedo_color.g > base.g * 0.6 or m.albedo_color.b > base.b * 0.6 or m.emission_enabled or m.rim_enabled:
+			read_ok = false
+		if halo_node != null and (halo_node as Node3D).visible:
+			read_ok = false
+	var hm: StandardMaterial3D = (halo_node as MeshInstance3D).material_override as StandardMaterial3D if halo_node is MeshInstance3D else null
+	var halo_ok := hm != null and hm.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED and hm.blend_mode == BaseMaterial3D.BLEND_MODE_ADD and hm.billboard_mode == BaseMaterial3D.BILLBOARD_ENABLED and (halo_node as GeometryInstance3D).cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var shared_halo := halo_b is MeshInstance3D and hm != null and (halo_b as MeshInstance3D).material_override == hm and (halo_b as MeshInstance3D).mesh == (halo_node as MeshInstance3D).mesh and hm.albedo_texture is GradientTexture2D and (hm.albedo_texture as GradientTexture2D).gradient != null
+	var halo_peak := 0.0
+	var quad_x := 0.0
+	if hm != null and hm.albedo_texture is GradientTexture2D and (hm.albedo_texture as GradientTexture2D).gradient != null:
+		for gc in (hm.albedo_texture as GradientTexture2D).gradient.colors:
+			halo_peak = maxf(halo_peak, gc.a)
+	if halo_node is MeshInstance3D and (halo_node as MeshInstance3D).mesh is QuadMesh:
+		quad_x = ((halo_node as MeshInstance3D).mesh as QuadMesh).size.x
+	check(unread_ok and read_ok and warm_n > 0 and kept_n > 0, "unread paper/stone is warmed (albedo x (1.12, 1.0, 0.78) + yellow emission <= 0.12: %d mats) while seals, jade and the ledger cover stay as authored (%d mats); read is dimmer (<=60%%) with no emission, rim or halo (%s / %s)" % [warm_n, kept_n, str(unread_ok), str(read_ok)])
+	check(halo_ok and halo_node is MeshInstance3D and (halo_node as MeshInstance3D).mesh is QuadMesh and shared_halo, "unread gold halo is one additive unshaded billboard quad, no shadow casting, texture/material/quad shared by all notes")
+	check(absf(quad_x - 0.6) < 0.01 and halo_peak >= 0.35 and halo_peak <= 0.5, "halo quad 0.6 m and ring alpha %.2f (about 0.45)" % halo_peak)
+	for m in a_entry.get("mats", []):
+		story._paint_note(m, false)
+	check((halo_node as Node3D).visible if halo_node != null else false, "repainting a note unread shows its gold halo again")
 	var b_changed := false
 	var b_mats: Array = b_entry.get("mats", [])
 	for i in b_mats.size():
