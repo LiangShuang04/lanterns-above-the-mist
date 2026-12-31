@@ -6,9 +6,12 @@ var failures := 0
 
 const FAKE_VITALS := """
 extends "res://scripts/vitals.gd"
-signal qi_changed(qi: float, max_qi: float)
-var qi := 60.0
-var max_qi := 100.0
+func _enter_tree() -> void:
+	super._enter_tree()
+	qi = 60.0
+	set_process(false)
+func _process(_delta: float) -> void:
+	pass
 func set_qi(v: float) -> void:
 	qi = clampf(v, 0.0, max_qi)
 	qi_changed.emit(qi, max_qi)

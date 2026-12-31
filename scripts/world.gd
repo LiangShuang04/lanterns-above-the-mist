@@ -65,6 +65,8 @@ func _ready() -> void:
 	WeaponVisuals.attach(player)
 	MapUI.install(self)  # minimap and the full map (M)
 	Gameplay.install(self)
+	SpellCaster.attach(player)
+	TechniqueScrolls.attach(player)
 	if Game.state() and Game.state().has_method("attach_world"):
 		Game.state().attach_world(self)  # saves, survival, respawn
 	var hands := Interactor.new()

@@ -37,6 +37,7 @@ func reset() -> void:
 	water = 60.0
 	food = 60.0
 	radiation = 0.0
+	refill_qi()
 	changed.emit()
 
 func apply(item: Dictionary) -> void:
@@ -46,3 +47,57 @@ func apply(item: Dictionary) -> void:
 	food = clampf(food + float(st.get("food", 0.0)), 0.0, 100.0)
 	radiation = clampf(radiation + float(st.get("radiation", 0.0)), 0.0, 100.0)
 	changed.emit()
+
+# --- qi (spells team) ---------------------------------------------------------
+# Cultivation spirit energy. Owned here so survival/respawn reset it with the rest of
+# the vitals; SpellCaster reads and spends it through Game.vitals().
+
+signal qi_changed(qi: float, max_qi: float)
+
+var qi := 100.0
+var max_qi := 100.0
+
+const QI_BASE_MAX := 100.0
+const QI_REGEN_PER_SEC := 8.0
+
+func _enter_tree() -> void:
+	max_qi = _qi_cap()
+	qi = max_qi
+
+func _process(delta: float) -> void:
+	_tick_qi(delta)
+
+func _qi_cap() -> float:
+	var gp := get_node_or_null("/root/Progression")
+	var mult := 1.0
+	if gp and gp.has_method("mult"):
+		mult = float(gp.call("mult", "qi_max"))
+	return QI_BASE_MAX * mult
+
+func _tick_qi(delta: float) -> void:
+	var cap := _qi_cap()
+	if not is_equal_approx(cap, max_qi):
+		max_qi = cap
+		qi = minf(qi, max_qi)
+	if not dead and qi < max_qi:
+		qi = minf(max_qi, qi + QI_REGEN_PER_SEC * delta)
+		qi_changed.emit(qi, max_qi)
+
+func spend_qi(n: float) -> bool:
+	if n < 0.0 or qi + 0.0001 < n:
+		return false
+	qi = maxf(0.0, qi - n)
+	qi_changed.emit(qi, max_qi)
+	return true
+
+func restore_qi(n: float) -> void:
+	if n <= 0.0:
+		return
+	max_qi = _qi_cap()
+	qi = clampf(qi + n, 0.0, max_qi)
+	qi_changed.emit(qi, max_qi)
+
+func refill_qi() -> void:
+	max_qi = _qi_cap()
+	qi = max_qi
+	qi_changed.emit(qi, max_qi)

@@ -332,6 +332,26 @@
       "name": "Old Market Sign",
       "description": "A faded sign from the market gate naming the old stalls."
     },
+    "scroll_cinder_sparrows": {
+      "name": "Ember-swallow Manual",
+      "description": "A singed silk manual whose painted swallows stir when a cultivator breathes across the pages, teaching the three cinder sparrows."
+    },
+    "scroll_hoarfrost_needles": {
+      "name": "Rime-needle Manual",
+      "description": "Frost gathers on this pale silk manual; reading it fixes seven needles of winter breath in the mind."
+    },
+    "scroll_stonewake": {
+      "name": "Mountain-seam Manual",
+      "description": "A cloth-bound manual worked with ridge patterns; its earth spirit shows how stone rises awake along a line."
+    },
+    "scroll_loomlight_thunder": {
+      "name": "Sky-loom Manual",
+      "description": "Pale threads hum with captured lightning in this manual; its glyphs chart the violet-white thunder that leaps from foe to foe."
+    },
+    "scroll_tide_bell": {
+      "name": "Tide-bell Manual",
+      "description": "A damp manual that rings faintly when unrolled, teaching the warding swell of the water bell."
+    },
     "mistvein_grass": {
       "name": "Mistvein Grass",
       "description": "A squat grass whose veins carry a faint pale shimmer after dusk. The first herb every outer disciple learns to cut, and the first one they ruin."
