@@ -37,6 +37,9 @@ static func config() -> Dictionary:
 				"encounter_health_floor": 1.0,
 				"aftermath_health_ratio": 0.4,
 				"scan_interval": 0.5,
+				"heavy_fraction": 0.15,
+				"heavy_force": 8.0,
+				"windup_interrupt_share": 0.333,
 			}
 	return _config
 
