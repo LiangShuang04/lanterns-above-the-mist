@@ -6,6 +6,10 @@
   "offset": [-5.0, 4.0],
   "look": {"tint": [0.72, 0.64, 0.52], "robe": [0.46, 0.30, 0.16], "accent": [0.62, 0.16, 0.10], "hat": "hood", "hat_color": [0.31, 0.22, 0.15], "hair": "none", "hair_color": [0.78, 0.76, 0.72], "beard": [0.80, 0.78, 0.74], "prop": "lantern"},
   "start": [
+    {"if": {"flag": "outcome_wicks_lit"}, "node": "wicks_after_lit"},
+    {"if": {"flag": "outcome_wicks_rest"}, "node": "wicks_after_rest"},
+    {"if": {"quest_active": "q_side_quenched_wicks", "step": ["q_side_quenched_wicks", 2]}, "node": "wicks_choice"},
+    {"if": {"quest_active": "q_side_quenched_wicks", "not_flag": "talk_elder_mu_quenched_wicks"}, "node": "quenched_wicks_take"},
     {"if": {"quest_done": "q_main_unstruck_bell", "flag": "lantern_choice_rest"}, "node": "ending_rest"},
     {"if": {"quest_done": "q_main_unstruck_bell"}, "node": "ending"},
     {"if": {"quest_active": "q_main_unstruck_bell", "not_flag": "talk_elder_mu_warden_oath"}, "node": "warden_oath"},
@@ -243,6 +247,78 @@
       "choices": [
         {"text": "I'll tell the market.", "next": null},
         {"text": "I'll sit with you.", "next": null}
+      ]
+    },
+    "quenched_wicks_take": {
+      "do": [{"start_quest": "q_side_quenched_wicks"}, {"flag": "talk_elder_mu_quenched_wicks"}],
+      "lines": [
+        {"speaker": "npc", "text": "That tin. I have not seen one since the Long Night. The Quiet Tide carried their cold wicks in tins like this one, soaked in pale oil that snuffs a flame instead of feeding it."},
+        {"speaker": "npc", "text": "So they never lit the last one. Take it to the foot of the Lantern Stair and set it where the ninth lantern can see it. Then come back to me, and we will decide together what the wicks are owed."}
+      ],
+      "choices": [
+        {"text": "I'll carry the tin to the Lantern Stair.", "next": "wicks_take_accept"},
+        {"text": "What did the Quiet Tide mean by these wicks?", "next": "wicks_take_why"},
+        {"text": "I'll think on it before I climb.", "next": null}
+      ]
+    },
+    "wicks_take_why": {
+      "lines": [
+        {"speaker": "npc", "text": "That each lamp they quenched was a small mercy in their eyes, and each wick a promise not to light it again. They were not wrong about the cost of ordinary oil. They were wrong to think the valleys could wait forever for their mercy."},
+        {"speaker": "npc", "text": "Take the tin up the stair anyway. A promise is better understood when it is carried to the place it was made."}
+      ],
+      "choices": [
+        {"text": "I'll carry it up and return to you.", "next": "wicks_take_accept"},
+        {"text": "I need time before I make that climb.", "next": null}
+      ]
+    },
+    "wicks_take_accept": {
+      "lines": [
+        {"speaker": "npc", "text": "Go slowly on the steps. The tin is lighter than it looks, and heavier than it weighs. When you return, tell me what you would do with the last wick."}
+      ],
+      "choices": [
+        {"text": "I'll return with the tin's answer.", "next": null}
+      ]
+    },
+    "wicks_choice": {
+      "lines": [
+        {"speaker": "npc", "text": "You went to the stair and came back with the tin's question still open. So tell me, child: should one of those wicks be lit for the lives the Quiet Tide saved, or should all eight stay cold for the sea?"},
+        {"speaker": "npc", "text": "Neither answer will bring back the Hall. One honours the people who feared the flames; the other honours the heart beneath the fog. Choose the one you can carry."}
+      ],
+      "choices": [
+        {"text": "Light one wick at the stair's foot.", "do": [{"flag": "outcome_wicks_lit"}, {"flag": "talk_elder_mu_wicks_choice"}, {"caps": 25}, {"give": ["amber_glow_tea", 2]}], "next": "wicks_lit_done"},
+        {"text": "Leave all eight wicks cold.", "do": [{"flag": "outcome_wicks_rest"}, {"flag": "talk_elder_mu_wicks_choice"}, {"caps": 15}, {"give": ["chalky_antacid_tin", 2]}], "next": "wicks_rest_done"}
+      ]
+    },
+    "wicks_lit_done": {
+      "lines": [
+        {"speaker": "npc", "text": "Then one small flame climbs the stair tonight, not for the Hall and not for the Tide, but for the ones they carried out of the fog. I will add my own prayer to it. Take this tea, and walk warm."}
+      ],
+      "choices": [
+        {"text": "I'll keep that flame in mind.", "next": null}
+      ]
+    },
+    "wicks_rest_done": {
+      "lines": [
+        {"speaker": "npc", "text": "Then all eight stay cold, and the sea keeps its own counsel. It is a harder mercy than the Quiet Tide asked for. I will sit with it a while. Take this tin of chalk-root for the road."}
+      ],
+      "choices": [
+        {"text": "I'll leave you to your thoughts.", "next": null}
+      ]
+    },
+    "wicks_after_lit": {
+      "lines": [
+        {"speaker": "npc", "text": "I saw the small light at the stair foot from my window. One wick, lit and tended; the Quiet Tide's promise answered without being broken. The fog looked thinner for it, or I wished it so."}
+      ],
+      "choices": [
+        {"text": "Let it burn steady, Elder Mu.", "next": null}
+      ]
+    },
+    "wicks_after_rest": {
+      "lines": [
+        {"speaker": "npc", "text": "The stair is dark tonight, and all eight wicks are at rest. I listened for the sea and heard only the wind. Perhaps that is answer enough, and perhaps it will be, in time."}
+      ],
+      "choices": [
+        {"text": "We will listen again tomorrow.", "next": null}
       ]
     },
     "idle": {

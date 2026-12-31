@@ -846,5 +846,165 @@
     ],
     "summary": "A letter nailed to Eastwind Shrine asks whoever finds it to read the old words and visit the shrine before the fog takes it.",
     "title": "A Letter at Eastwind Shrine"
+  },
+  {
+    "complete_text": "An Xiao counts the Reaver blades on the stall boards and glances toward the weirs. Whatever you chose there, the weir-folk will speak of it for a season.",
+    "giver": "npc",
+    "id": "q_side_weir_brawl",
+    "outcome_props": [
+      {
+        "flag": "outcome_weir_beasts",
+        "site": "The Old Weirs",
+        "kind": "beast_cairn",
+        "offset": [3.5, 2.0],
+        "label": "Beast-marked Weirs"
+      },
+      {
+        "flag": "outcome_weir_cleared",
+        "site": "The Old Weirs",
+        "kind": "weir_lamp",
+        "offset": [3.5, 2.0],
+        "label": "Weir-keeper's Lamp"
+      }
+    ],
+    "reward": {
+      "caps": 55,
+      "items": [
+        {
+          "count": 1,
+          "id": "chalky_antacid_tin"
+        }
+      ]
+    },
+    "start_note": null,
+    "steps": [
+      {
+        "count": 1,
+        "target": "talk_trader_an_weir_brawl",
+        "text": "Hear An Xiao's account of the weir brawl",
+        "type": "read"
+      },
+      {
+        "count": 3,
+        "target": "dust_reaver",
+        "text": "Defeat Crag Reavers with your own hand (3)",
+        "type": "kill"
+      },
+      {
+        "count": 1,
+        "target": "talk_trader_an_weir_choice",
+        "text": "Tell An Xiao how the weirs should be settled",
+        "type": "read"
+      }
+    ],
+    "summary": "Crag Reavers and Oil-mire Crawlers have been tearing at each other beside the Old Weirs, and only the blows you strike yourself settle An Xiao's ledger. Once the Reavers are thinned, the trader leaves the fate of the sump in your hands.",
+    "title": "Fang Against Crag"
+  },
+  {
+    "complete_text": "Lin weighs your answer against the kettle steam. The rill-mint patch will grow or thin by your word, and the market will taste the difference in the next pressing.",
+    "giver": "npc",
+    "id": "q_side_mint_trail",
+    "outcome_props": [
+      {
+        "flag": "outcome_mint_harvest",
+        "site": "Eastwind Shrine",
+        "kind": "mint_basket",
+        "offset": [-3.0, 2.5],
+        "label": "Harvested Rill-mint"
+      },
+      {
+        "flag": "outcome_mint_spare",
+        "site": "Eastwind Shrine",
+        "kind": "mint_patch",
+        "offset": [-3.0, 2.5],
+        "label": "Rill-mint in Bloom"
+      }
+    ],
+    "reward": {
+      "caps": 60,
+      "items": [
+        {
+          "count": 1,
+          "id": "amber_glow_tea"
+        }
+      ]
+    },
+    "start_note": null,
+    "steps": [
+      {
+        "count": 1,
+        "target": "note_mint_field_jotting",
+        "text": "Find Lin's field jotting east of Shardgate",
+        "type": "read"
+      },
+      {
+        "count": 1,
+        "target": "The Old Weirs",
+        "text": "Follow the jotting to the weir gatehouse",
+        "type": "visit"
+      },
+      {
+        "count": 1,
+        "target": "talk_herbalist_lin_mint_choice",
+        "text": "Tell Lin Zhaoyu how much mint to take",
+        "type": "read"
+      }
+    ],
+    "summary": "Lin Zhaoyu left her field jotting east of Shardgate and will not mark the place for you. Follow the wind to find her notes, then follow those notes to the spring-fed patch of rill-mint she needs for living oil, and decide how much of it to take.",
+    "title": "The Rill-mint Trail"
+  },
+  {
+    "complete_text": "Elder Mu turns the empty tin in his hands and sets it on the shelf beside his lantern. The stair keeps a new mark tonight, and the Quiet Tide's last wicks have found their answer.",
+    "giver": "npc",
+    "id": "q_side_quenched_wicks",
+    "outcome_props": [
+      {
+        "flag": "outcome_wicks_lit",
+        "site": "The Lantern Stair",
+        "kind": "wick_lit",
+        "offset": [3.0, -2.5],
+        "label": "Wick Lit at the Stair"
+      },
+      {
+        "flag": "outcome_wicks_rest",
+        "site": "The Lantern Stair",
+        "kind": "wick_rest",
+        "offset": [3.0, -2.5],
+        "label": "Wicks at Rest"
+      }
+    ],
+    "reward": {
+      "caps": 65,
+      "items": [
+        {
+          "count": 1,
+          "id": "salvaged_saline_pouch"
+        }
+      ]
+    },
+    "start_note": null,
+    "start_story_note": "note_quenched_wicks_tin",
+    "steps": [
+      {
+        "count": 1,
+        "target": "talk_elder_mu_quenched_wicks",
+        "text": "Bring the cold wick-tin to Elder Mu",
+        "type": "read"
+      },
+      {
+        "count": 1,
+        "target": "The Lantern Stair",
+        "text": "Carry the wick-tin to the Lantern Stair",
+        "type": "visit"
+      },
+      {
+        "count": 1,
+        "target": "talk_elder_mu_wicks_choice",
+        "text": "Tell Elder Mu how to treat the wicks",
+        "type": "read"
+      }
+    ],
+    "summary": "A tin of cold-soaked wicks left at Pilgrim's Rest asks whoever finds it to carry the Quiet Tide's last craft to the Lantern Stair. Elder Mu must decide with you whether one wick should be lit there or all of them left to rest.",
+    "title": "The Quencher's Tin"
   }
 ]
