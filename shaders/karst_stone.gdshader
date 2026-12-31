@@ -4,14 +4,22 @@
 // capped by veg_coverage). Per-ring aerial perspective is only a gentle tint toward a
 // blue-grey haze (haze uniform) and dims at night (night uniform); no emission, so peaks are
 // dark at night rather than glowing blue-white.
+// When the CC0 rock scans are present the material also enables world-triplanar normal
+// mapping at two scales (normal_strength > 0), deeper albedo contrast and stronger strata;
+// the defaults below (normal_strength 0, gain 1) keep the old look without the scans.
 // Vertex COLOR.a = geometry vegetation hint (crowns/ledges/trees), COLOR.rgb = stone tint.
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 
 uniform sampler2D stone_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D moss_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float stone_scale = 0.04;
 uniform float moss_scale = 0.12;
+uniform float normal_strength = 0.0;
+uniform float rock_contrast = 1.76;
+uniform float detail_contrast = 0.84;
+uniform float strata_gain = 1.0;
 uniform vec3 stone_tint : source_color = vec3(0.58, 0.52, 0.42);
 uniform vec3 grey_tint : source_color = vec3(0.48, 0.47, 0.44);
 uniform vec3 dark_tint : source_color = vec3(0.27, 0.26, 0.24);
@@ -49,9 +57,29 @@ vec3 triplanar(sampler2D tex, vec3 p, vec3 n) {
 	return x * w.x + y * w.y + z * w.z;
 }
 
+// World-triplanar tangent-space normal swizzled into world space (perturbation vector).
+vec3 triplanar_perturb(vec3 p, vec3 n, float scale) {
+	vec3 w = pow(abs(n), vec3(6.0));
+	w /= (w.x + w.y + w.z);
+	vec3 tx = texture(normal_tex, p.zy * scale).xyz * 2.0 - 1.0;
+	vec3 ty = texture(normal_tex, p.xz * scale).xyz * 2.0 - 1.0;
+	vec3 tz = texture(normal_tex, p.xy * scale).xyz * 2.0 - 1.0;
+	vec3 px = vec3(tx.z, tx.y, tx.x);
+	vec3 py = vec3(ty.x, ty.z, ty.y);
+	vec3 pz = vec3(tz.x, tz.y, tz.z);
+	return px * w.x + py * w.y + pz * w.z;
+}
+
 void fragment() {
 	vec3 n = normalize(wnrm);
 	vec3 p = wpos;
+	// --- scan normal maps at two world scales (crevices read from 50-300 m)
+	if (normal_strength > 0.0) {
+		vec3 pert = triplanar_perturb(p, n, stone_scale) * 0.55 + triplanar_perturb(p, n, stone_scale * 3.2) * 0.45;
+		pert -= n * dot(pert, n);
+		vec3 wn2 = normalize(n + pert * normal_strength);
+		NORMAL = normalize((VIEW_MATRIX * vec4(wn2, 0.0)).xyz);
+	}
 	float steep = 1.0 - smoothstep(0.12, 0.72, n.y);
 	// --- large-scale tonal variation across the rock face
 	vec3 macro_tex = triplanar(stone_tex, p * stone_scale * 0.22 + vec3(11.0, 3.0, 7.0), n);
@@ -67,10 +95,11 @@ void fragment() {
 	float beds = 0.5 + 0.5 * sin(strata_coord * 6.28318);
 	float bed_soft = smoothstep(0.22, 0.82, beds);
 	float thin_beds = 0.5 + 0.5 * sin(strata_coord * 16.0 + 1.7);
-	float buff = clamp(0.16 + 0.62 * bed_soft + 0.16 * thin_beds + 0.42 * (macro - 0.5), 0.0, 1.0);
+	float buff_raw = clamp(0.16 + 0.62 * bed_soft + 0.16 * thin_beds + 0.42 * (macro - 0.5), 0.0, 1.0);
+	float buff = clamp(0.5 + (buff_raw - 0.5) * strata_gain, 0.0, 1.0);
 	vec3 stone = mix(grey_tint, stone_tint, buff);
-	stone *= 0.60 + 0.88 * rock_p;
-	stone *= 0.78 + 0.42 * detail;
+	stone *= 1.0 + (rock_p - 0.5) * rock_contrast;
+	stone *= 1.0 + (detail - 0.5) * detail_contrast;
 	// --- dark vertical water streaks running down the cliff faces
 	float streak_a = percept(texture(stone_tex, vec2((p.x * 0.8 + p.z * 0.6) * 0.055, p.y * 0.0042)).r);
 	float streak_b = percept(texture(stone_tex, vec2((p.x * 0.55 - p.z * 0.85) * 0.12, p.y * 0.0075 + 0.37)).g);
