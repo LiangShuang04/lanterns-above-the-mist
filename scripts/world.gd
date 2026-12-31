@@ -148,8 +148,18 @@ func _terrain_textures() -> void:
 		sand.albedo_texture = _plain_texture()
 		terrain.assets.set_texture_asset(0, sand)
 	terrain.material.macro_variation_enabled = true
-	terrain.material.world_background = Terrain3DMaterial.FLAT
-	terrain.material.set_shader_param("blend_sharpness", 0.85)
+	# Beyond the 128 m square the built-in NOISE world background raises gentle relief
+	# (its height fades to the terrain edge, so the seam joins without a step or wall)
+	# instead of the old flat olive plane; macro variation tints it and the fog hazes it.
+	terrain.material.world_background = Terrain3DMaterial.NOISE
+	terrain.material.set_shader_param("world_noise_height", 0.9)
+	terrain.material.set_shader_param("world_noise_scale", 13.0)
+	terrain.material.set_shader_param("world_noise_max_octaves", 4)
+	terrain.material.set_shader_param("world_noise_min_octaves", 2)
+	terrain.material.set_shader_param("world_noise_lod_distance", 2000.0)
+	# 0.85 hardened the two-texture mix into blobs; 0.55 lets the painted soft borders show.
+	terrain.material.set_shader_param("blend_sharpness", 0.55)
+	GroundPaint.install_quality(terrain)
 	var macro_noise := FastNoiseLite.new()
 	macro_noise.seed = 17
 	macro_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
