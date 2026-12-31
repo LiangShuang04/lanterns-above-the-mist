@@ -3,10 +3,17 @@ extends Node
 ## Loads every data/dialogue_*.json (except dialogue_test.json) and places each NPC in the
 ## world by site + offset, and places story notes from data/notes_story.json as glowing
 ## tablet props that open the DialogueUI note reader and call GameState.read_note(id).
+## The ninth lantern inscription also offers the relight / let-it-rest choice
+## (data/dialogue_ninth_lantern.json) once the Unstruck Bell has fallen.
 
 const DIALOGUE_DIR := "res://data"
 const DIALOGUE_TEST := "dialogue_test.json"
+const NINTH_DIALOGUE := "dialogue_ninth_lantern.json"
+const LANTERN_DIALOGUE_PATH := "res://data/dialogue_ninth_lantern.json"
 const NOTES_PATH := "res://data/notes_story.json"
+const LANTERN_NOTE := "note_ninth_lantern"
+const LANTERN_QUEST := "q_main_unstruck_bell"
+const LANTERN_CHOICE_FLAGS := ["lantern_choice_relight", "lantern_choice_rest"]
 const LANDMARKS_PATH := "res://data/landmarks.json"
 const NOTE_REACH := 2.4
 const NUDGE_MARGIN := 0.8
@@ -34,6 +41,8 @@ var _npcs: Array[Npc] = []
 var _map_data: Node
 var _map_marks := {}
 var _map_t := 0.0
+var _pending_lantern_choice := false
+var _lantern_data: Dictionary = {}
 
 ## Adds a Story node to the world and returns it. Heavy work is deferred so spawn is cheap.
 static func spawn(w: Node3D, t: Terrain3D, r: Array[Rect2]) -> Node:
@@ -55,6 +64,8 @@ func _populate() -> void:
 	ui = DialogueUI.new()
 	ui.name = "DialogueUI"
 	add_child(ui)
+	ui.closed.connect(_on_ui_closed)
+	_lantern_data = Dialogue.load_file(LANTERN_DIALOGUE_PATH)
 	_load_sites()
 	_spawn_dialogues()
 	_spawn_notes()
@@ -210,7 +221,7 @@ func _spawn_dialogues() -> void:
 		return
 	var files: Array = []
 	for f in dir.get_files():
-		if f.begins_with("dialogue_") and f.ends_with(".json") and f != DIALOGUE_TEST:
+		if f.begins_with("dialogue_") and f.ends_with(".json") and f != DIALOGUE_TEST and f != NINTH_DIALOGUE:
 			files.append(f)
 	files.sort()
 	for f in files:
@@ -347,6 +358,49 @@ func _in_front_of_camera(at: Vector3) -> bool:
 		return true
 	return (-cam.global_transform.basis.z).dot(to.normalized()) > 0.05
 
+func _flag_set(flag: String) -> bool:
+	var st := Game.state()
+	if st == null:
+		return false
+	var q: Variant = st.get("quests")
+	if q == null:
+		return false
+	var rn: Variant = q.get("read_notes")
+	return rn is Array and flag in (rn as Array)
+
+## True when the Unstruck Bell has fallen (the inscription step is open or the quest is
+## done) and the player has not yet chosen how the ninth lantern ends.
+func _can_decide() -> bool:
+	for f in LANTERN_CHOICE_FLAGS:
+		if _flag_set(f):
+			return false
+	var st := Game.state()
+	if st == null:
+		return false
+	var q: Variant = st.get("quests")
+	if q == null:
+		return false
+	var done: Variant = q.get("done")
+	if done is Array and LANTERN_QUEST in (done as Array):
+		return true
+	var active: Variant = q.get("active")
+	if active is Dictionary and (active as Dictionary).has(LANTERN_QUEST):
+		if q is Object and (q as Object).has_method("current_step"):
+			var s: Variant = (q as Object).call("current_step", LANTERN_QUEST)
+			if s is Dictionary and str(s.get("type", "")) == "read" and str(s.get("target", "")) == LANTERN_NOTE:
+				return true
+	return false
+
+func _on_ui_closed() -> void:
+	if not _pending_lantern_choice:
+		return
+	_pending_lantern_choice = false
+	if ui == null or _lantern_data.is_empty():
+		return
+	if not _can_decide():
+		return
+	ui.open(null, _lantern_data)
+
 func _note_available(entry: Dictionary) -> bool:
 	if _ui_open() or _player_target() or _player == null or not is_instance_valid(_player):
 		return false
@@ -457,6 +511,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	var st := Game.state()
 	if st != null and st.has_method("read_note"):
 		st.call("read_note", id)
+	if id == LANTERN_NOTE and _can_decide():
+		_pending_lantern_choice = true
 	entry["read"] = true
 	var mat: Variant = entry.get("mat")
 	if mat is StandardMaterial3D:

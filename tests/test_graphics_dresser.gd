@@ -108,6 +108,21 @@ func _run() -> void:
 					glow_ok = true
 	check(glow_ok, "player 'jade_glow' keeps its emission as a spirit_glow library material")
 
+	# Player lights: the camera-side fill light lights only the hero, and the lantern pool
+	# near the player brightens at night (warm local pool on the ground, cool moon elsewhere).
+	var fill := player.find_child(ModelDresser.FILL_NAME, true, false) as OmniLight3D
+	check(fill != null and fill.light_cull_mask == ModelDresser.PLAYER_VISUAL_LAYER, "player has a camera-side fill light masked to the hero layer")
+	var lantern := player.find_child(ModelDresser.LANTERN_NAME, true, false) as OmniLight3D
+	var dn := _main.get_node_or_null("DayNight")
+	check(lantern != null and dn != null and (lantern.light_cull_mask & 1) != 0, "player has a warm lantern light lighting the ground")
+	if lantern != null and dn != null:
+		dn.set_hour(13.0)
+		var day_lantern: float = lantern.light_energy
+		dn.set_hour(23.0)
+		var night_lantern: float = lantern.light_energy
+		check(night_lantern > day_lantern * 3.0 and night_lantern >= 1.0, "lantern pool brightens at night (day %.2f -> night %.2f)" % [day_lantern, night_lantern])
+		dn.set_hour(16.5)
+
 	# Spawned enemies dress their own surfaces with library materials; the dresser only
 	# marks them visited and never replaces their owner overrides.
 	var enemies := get_nodes_in_group("enemy")

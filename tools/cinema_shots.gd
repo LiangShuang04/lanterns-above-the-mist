@@ -1,10 +1,12 @@
 extends SceneTree
 ## Windowed cinematic captures (run with a window, not --headless):
 ##   godot --path . --script res://tools/cinema_shots.gd -- <out_dir>
-## Saves four PNGs to <out_dir>, two per sequence:
-##   cinema_opening_1.png (title + first narration), cinema_opening_2.png (mid fly-over)
-##   cinema_ending_1.png  (ninth lantern lit + first epilogue line)
-##   cinema_ending_2.png  (THE END card)
+## Saves six PNGs to <out_dir>, two per sequence:
+##   cinema_opening_1.png      (title + first narration), cinema_opening_2.png (mid fly-over)
+##   cinema_ending_1.png       (ninth lantern lit + first epilogue line)
+##   cinema_ending_2.png       (THE END card)
+##   cinema_ending_rest_1.png  (ninth lantern dark + the sea's cool light)
+##   cinema_ending_rest_2.png  (THE END card, rest subtitle)
 ## Also prints per-image mean brightness and the average frame rate.
 
 const MAIN_SCENE := "res://scenes/main.tscn"
@@ -69,11 +71,38 @@ func _run() -> void:
 	cin.skip()
 	await _frames(6)
 
+	# Second ending: the lantern is left dark, cool mist, the sea's own light.
+	main.queue_free()
+	await _frames(8)
+	main = load(MAIN_SCENE).instantiate() as Node3D
+	root.add_child(main)
+	current_scene = main
+	await _frames(120)
+	cin = main.get_node_or_null("Story/Cinematics") as Cinematics
+	if cin == null:
+		push_error("cinema_shots: Story/Cinematics not found for the rest ending")
+		quit(1)
+		return
+	var er: Dictionary = data.get("ending_rest", {}) if data.get("ending_rest") is Dictionary else {}
+	if not cin.play_ending("rest"):
+		push_error("cinema_shots: play_ending(rest) failed")
+		quit(1)
+		return
+	cin.rate = 0.0001
+	cin.seek(float(er.get("light_start", 0.8)) + float(er.get("light_time", 2.6)) + 0.4)
+	await _frames(40)
+	_snap(out_dir, "cinema_ending_rest_1.png")
+	cin.seek(float(er.get("end_start", 20.6)) + float(er.get("end_fade", 0.9)) + 0.6)
+	await _frames(12)
+	_snap(out_dir, "cinema_ending_rest_2.png")
+	cin.skip()
+	await _frames(6)
+
 	var t0 := Time.get_ticks_usec()
 	await _frames(120)
 	var fps := 120.0 / maxf(0.0001, (Time.get_ticks_usec() - t0) / 1e6)
 	print("fps %.1f" % fps)
-	print("cinema_shots: saved 4 PNGs to %s" % out_dir)
+	print("cinema_shots: saved 6 PNGs to %s" % out_dir)
 	quit(0)
 
 func _snap(out_dir: String, file_name: String) -> void:
