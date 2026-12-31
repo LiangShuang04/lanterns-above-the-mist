@@ -25,6 +25,9 @@ const FRONT_HEIGHTS := [0.9, 1.3, 1.7]
 const SEARCH_RADII := [0.0, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 8.0]
 
 static var _site_cache := {}
+static var _halo_tex: GradientTexture2D
+static var _halo_mat: StandardMaterial3D
+static var _halo_mesh: QuadMesh
 
 var world: Node3D
 var terrain: Terrain3D
@@ -316,12 +319,58 @@ func _make_note_prop(id: String, is_read: bool) -> Dictionary:
 		mi.material_override = mat
 		prop.add_child(mi)
 		mats.append(mat)
+	var halo: MeshInstance3D = null
+	if not is_read:
+		if _halo_mat == null:
+			var grad := Gradient.new()
+			grad.offsets = PackedFloat32Array([0.0, 0.46, 0.64, 0.84, 1.0])
+			grad.colors = PackedColorArray([
+				Color(1.0, 0.82, 0.40, 0.0), Color(1.0, 0.82, 0.40, 0.0),
+				Color(1.0, 0.80, 0.36, 0.45), Color(1.0, 0.76, 0.30, 0.21),
+				Color(1.0, 0.72, 0.28, 0.0)])
+			_halo_tex = GradientTexture2D.new()
+			_halo_tex.gradient = grad
+			_halo_tex.width = 64
+			_halo_tex.height = 64
+			_halo_tex.fill = GradientTexture2D.FILL_RADIAL
+			_halo_tex.fill_from = Vector2(0.5, 0.5)
+			_halo_tex.fill_to = Vector2(1.0, 0.5)
+			_halo_mat = StandardMaterial3D.new()
+			_halo_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			_halo_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			_halo_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+			_halo_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+			_halo_mat.billboard_keep_scale = true
+			_halo_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+			_halo_mat.disable_receive_shadows = true
+			_halo_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+			_halo_mat.albedo_texture = _halo_tex
+			_halo_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+		if _halo_mesh == null:
+			_halo_mesh = QuadMesh.new()
+			_halo_mesh.size = Vector2(0.6, 0.6)
+		halo = MeshInstance3D.new()
+		halo.name = "NoteHalo"
+		halo.mesh = _halo_mesh
+		halo.material_override = _halo_mat
+		halo.position = Vector3(0.0, 0.12, 0.0)
+		halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		halo.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		halo.visibility_range_end = 55.0
+		halo.visibility_range_end_margin = 10.0
+		halo.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		prop.add_child(halo)
 	for mat in mats:
 		mat.set_meta("base_albedo", mat.albedo_color)
+		if halo != null:
+			mat.set_meta("note_halo", halo)
 		_paint_note(mat, is_read)
 	return {"node": prop, "mats": mats}
 
 func _paint_note(mat: StandardMaterial3D, is_read: bool) -> void:
+	var halo: Variant = mat.get_meta("note_halo") if mat.has_meta("note_halo") else null
+	if halo is Node3D and is_instance_valid(halo):
+		(halo as Node3D).visible = not is_read
 	if mat.has_meta("flat_paint"):
 		mat.albedo_color = Color(0.42, 0.38, 0.30) if is_read else Color(0.82, 0.72, 0.52)
 		mat.emission_enabled = true
@@ -329,16 +378,19 @@ func _paint_note(mat: StandardMaterial3D, is_read: bool) -> void:
 		mat.emission_energy_multiplier = 0.10 if is_read else 0.9
 		return
 	var base: Color = mat.get_meta("base_albedo", mat.albedo_color)
+	mat.rim_enabled = false
 	if is_read:
-		mat.albedo_color = Color(base.r * 0.42, base.g * 0.38, base.b * 0.30, base.a)
+		mat.albedo_color = Color(base.r * 0.48, base.g * 0.48, base.b * 0.48, base.a)
+		mat.emission_enabled = false
+		return
+	mat.albedo_color = base
+	mat.emission_enabled = false
+	var paper_stone := mat.albedo_texture == null and base.r <= base.g * 1.25 and not (base.g > base.r * 1.05 and base.g > base.b * 1.1)
+	if paper_stone:
+		mat.albedo_color = Color(minf(base.r * 1.12, 1.0), base.g, base.b * 0.78, base.a)
 		mat.emission_enabled = true
-		mat.emission = Color(0.75, 0.62, 0.42)
-		mat.emission_energy_multiplier = 0.03
-	else:
-		mat.albedo_color = Color(base.r, base.g * 0.97, base.b * 0.92, base.a)
-		mat.emission_enabled = true
-		mat.emission = Color(1.0, 0.45, 0.20)
-		mat.emission_energy_multiplier = 0.15
+		mat.emission = Color(1.0, 0.85, 0.48)
+		mat.emission_energy_multiplier = 0.08
 
 func _build_prompt() -> void:
 	_prompt_layer = CanvasLayer.new()

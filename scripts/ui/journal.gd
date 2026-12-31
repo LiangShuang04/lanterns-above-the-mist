@@ -20,6 +20,7 @@ var reward: Label
 var outcome: Label
 var track_button: Button
 var empty: Label
+var rumor_line: Label
 var selected := ""
 var _quest_buttons := {}
 var _mouse_before := Input.MOUSE_MODE_VISIBLE
@@ -60,6 +61,10 @@ func _ready() -> void:
 	bestiary = Bestiary.new()
 	bestiary.name = "Bestiary"
 	tabs.add_child(bestiary)
+	if bestiary.lore != null and bestiary.lore.get_parent() != null:
+		rumor_line = _wrap(bestiary.lore.get_parent(), 13, UiTheme.WARM)
+		rumor_line.visible = false
+		bestiary.lore.get_parent().move_child(rumor_line, bestiary.lore.get_index() + 1)
 	tabs.tab_changed.connect(_on_tab_changed)
 	_setup_tab_bar()
 	var scroll := ScrollContainer.new()
@@ -130,8 +135,30 @@ func _setup_tab_bar() -> void:
 func _on_tab_changed(index: int) -> void:
 	if index == 1 and bestiary:
 		bestiary.refresh()
+		_update_rumor_line()
 	if visible:
 		focus_current()
+
+## The bestiary's rumour line follows the chosen entry (a click only refreshes the Bestiary).
+func _process(_delta: float) -> void:
+	if visible and tabs != null and tabs.current_tab == 1:
+		_update_rumor_line()
+
+func _update_rumor_line() -> void:
+	if rumor_line == null or bestiary == null:
+		return
+	var text := ""
+	if bestiary.selected != "":
+		var md: Node = null
+		if get_parent() != null:
+			md = get_parent().get_node_or_null("MapData")
+		if md == null and is_inside_tree():
+			md = get_tree().get_first_node_in_group("map_data")
+		if md != null and md.has_method("rumor_line"):
+			text = str(md.call("rumor_line", bestiary.selected))
+	rumor_line.visible = text != ""
+	if rumor_line.text != text:
+		rumor_line.text = text
 
 func _on_quest(_kind: String, _id: String) -> void:
 	if visible:
@@ -217,6 +244,7 @@ func refresh() -> void:
 	show_quest(selected)
 	if bestiary:
 		bestiary.refresh()
+		_update_rumor_line()
 
 func _section(name: String, ids: Array[String]) -> void:
 	if ids.is_empty():
