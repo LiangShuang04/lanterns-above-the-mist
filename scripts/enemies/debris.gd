@@ -4,6 +4,8 @@ extends Node3D
 var velocity := Vector3.ZERO
 var damage := 1.0
 var player: Node3D
+var target: Node3D
+var attacker: Node
 var shooter: CollisionObject3D
 var age := 0.0
 var elite: Dictionary = {}
@@ -33,11 +35,17 @@ func _physics_process(delta: float) -> void:
 	var query := PhysicsRayQueryParameters3D.create(before, after)
 	if is_instance_valid(shooter):
 		query.exclude = [shooter.get_rid()]
+	elif attacker is CollisionObject3D:
+		query.exclude = [(attacker as CollisionObject3D).get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if not hit.is_empty():
-		if hit.collider == player:
-			if CombatDamage.hurt_player(player, damage, before):
-				EliteAffixes.on_hit(player, elite, before)
+		var victim: Node3D = target if target != null and is_instance_valid(target) else player
+		if hit.collider == victim:
+			if victim == player:
+				if CombatDamage.hurt_player(player, damage, before):
+					EliteAffixes.on_hit(player, elite, before)
+			elif victim is WastelandEnemy and attacker is WastelandEnemy:
+				(victim as WastelandEnemy).take_hit_from_enemy(attacker as WastelandEnemy, damage, before)
 		queue_free()
 		return
 	global_position = after

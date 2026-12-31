@@ -1,0 +1,492 @@
+class_name ItemArt
+extends RefCounted
+## Real item and spell art: data/item_art.json maps every item to an icon, a model,
+## optional presentation fields (scale, tint, metal, rough, glow, rot, icon_rot), and
+## its source. Items with no entry (or no model/icon file) fall back to Pickup's look
+## boxes and InventoryUI._swatch's painted icon, so new content never breaks.
+
+const ART_PATH := "res://data/item_art.json"
+const ICON_DIR := "res://assets/items/icons/"
+const POLYHAVEN := "res://assets/items/models/%s/%s.gltf"
+const QUATERNIUS := "res://assets/items/models/quaternius/%s.gltf"
+const OUTFITS := "res://assets/items/models/outfits/%s.gltf"
+const OWN := "res://assets/items/own/%s.glb"
+const WEAPON := "res://assets/models/weapon_%s.glb"
+const VIEW_RANGE := 20.0
+const VIEW_FADE := 4.0
+
+static var _art: Dictionary = {}
+static var _loaded := false
+static var _models: Dictionary = {}
+static var _pieces: Dictionary = {}
+static var _icons: Dictionary = {}
+static var _spell_icons: Dictionary = {}
+static var _materials: Dictionary = {}
+static var _gray_textures: Dictionary = {}
+static var _pair_meshes: Dictionary = {}
+
+static func _load() -> void:
+	if _loaded:
+		return
+	_loaded = true
+	if not FileAccess.file_exists(ART_PATH):
+		return
+	var parsed = JSON.parse_string(FileAccess.get_file_as_string(ART_PATH))
+	if parsed is Dictionary:
+		_art = parsed
+
+static func entry(item_id: String) -> Dictionary:
+	_load()
+	var items: Variant = _art.get("items", {})
+	return items.get(item_id, {}) if items is Dictionary else {}
+
+static func spell_entry(spell_id: String) -> Dictionary:
+	_load()
+	var spells: Variant = _art.get("spells", {})
+	return spells.get(spell_id, {}) if spells is Dictionary else {}
+
+static func _resolve_model(model: String, source: String, item_id: String, item: Dictionary) -> String:
+	if model.begins_with("qk:"):
+		return QUATERNIUS % model.substr(3)
+	if model.begins_with("outfits:"):
+		return OUTFITS % model.substr(8)
+	if model.begins_with("own:"):
+		return OWN % model.substr(4)
+	if model.begins_with("project:"):
+		return WEAPON % model.substr(8)
+	if source == "own":
+		return OWN % (model if model != "" else item_id)
+	if source == "project" or (model == "" and item.get("category", "") == "weapon"):
+		return WEAPON % (model if model != "" else item_id)
+	if model == "":
+		return ""
+	return POLYHAVEN % [model, model]
+
+## All model paths for an item ("model" may be a string, an array of strings, or empty).
+static func model_paths(item_id: String, item: Dictionary = {}) -> Array[String]:
+	var e := entry(item_id)
+	var model: Variant = e.get("model", "")
+	var list: Array = model if model is Array else [model]
+	var source := str(e.get("source", ""))
+	var out: Array[String] = []
+	for m in list:
+		var path := _resolve_model(str(m), source, item_id, item)
+		if path != "":
+			out.append(path)
+	return out
+
+## First model path (kept for callers that want one path).
+static func model_path(item_id: String, item: Dictionary = {}) -> String:
+	var paths := model_paths(item_id, item)
+	return paths[0] if paths.size() > 0 else ""
+
+static func _model_key(item_id: String, item: Dictionary) -> String:
+	return "|".join(model_paths(item_id, item))
+
+static func model(item_id: String) -> PackedScene:
+	if _models.has(item_id):
+		return _models[item_id]
+	var item := Game.items().get_item(item_id)
+	var paths := model_paths(item_id, item)
+	var scene: PackedScene = null
+	if paths.size() == 1:
+		if ResourceLoader.exists(paths[0]):
+			scene = load(paths[0]) as PackedScene
+	elif paths.size() > 1:
+		var root := Node3D.new()
+		root.name = "ItemModels"
+		var ok := true
+		for p in paths:
+			if not ResourceLoader.exists(p):
+				ok = false
+				break
+			var res := load(p) as PackedScene
+			var inst := res.instantiate() as Node3D if res != null else null
+			if inst == null:
+				ok = false
+				break
+			root.add_child(inst)
+			inst.owner = root
+		if ok and root.get_child_count() > 0:
+			var packed := PackedScene.new()
+			if packed.pack(root) == OK:
+				scene = packed
+		root.free()
+	_models[item_id] = scene
+	return scene
+
+static func icon(item: Dictionary) -> Texture2D:
+	var id := str(item.get("id", ""))
+	if id == "":
+		return null
+	if _icons.has(id):
+		return _icons[id]
+	var e := entry(id)
+	if e.is_empty():
+		_icons[id] = null
+		return null
+	var file := str(e.get("icon", id + ".png"))
+	var path := file if file.begins_with("res://") else ICON_DIR + file
+	var tex: Texture2D = null
+	if ResourceLoader.exists(path):
+		tex = load(path) as Texture2D
+	_icons[id] = tex
+	return tex
+
+static func spell_icon(spell_id: String) -> Texture2D:
+	if _spell_icons.has(spell_id):
+		return _spell_icons[spell_id]
+	var e := spell_entry(spell_id)
+	var file := str(e.get("icon", "spell_%s.png" % spell_id))
+	var path := file if file.begins_with("res://") else ICON_DIR + file
+	var tex: Texture2D = null
+	if ResourceLoader.exists(path):
+		tex = load(path) as Texture2D
+	_spell_icons[spell_id] = tex
+	return tex
+
+static func rot_degrees(rot: Variant) -> Vector3:
+	if rot is Array and (rot as Array).size() >= 3:
+		return Vector3(float(rot[0]), float(rot[1]), float(rot[2]))
+	if rot is Array and (rot as Array).size() == 1:
+		return Vector3(0, float(rot[0]), 0)
+	if rot is float or rot is int:
+		return Vector3(0, float(rot), 0)
+	return Vector3.ZERO
+
+## Builds the same placed, tinted, sized model the ground pickup uses.
+## With for_icon=true the entry's "icon_rot" (when present) replaces "rot" so
+## garments can stand upright facing the camera while lying flat in the world.
+static func node_for(item: Dictionary, for_icon := false) -> Node3D:
+	var id := str(item.get("id", ""))
+	if id == "":
+		return null
+	var scene := model(id)
+	if scene == null:
+		return null
+	var source := scene.instantiate() as Node3D
+	if source == null:
+		return null
+	var holder := Node3D.new()
+	holder.name = "ItemModel"
+	holder.add_child(source)
+	var e := entry(id)
+	if e.has("pair_gap"):
+		_apply_pair(source, float(e.get("pair_gap")))
+	var rot: Variant = e.get("rot", null)
+	if for_icon and e.has("icon_rot"):
+		rot = e.get("icon_rot")
+	_apply_rot(source, rot)
+	var look: Dictionary = item.get("look", {})
+	var size_arr: Array = look.get("size", [0.2, 0.2, 0.2])
+	var size := Vector3(float(size_arr[0]), float(size_arr[1]), float(size_arr[2]))
+	var box := _aabb(source)
+	var longest := maxf(box.size.x, maxf(box.size.y, box.size.z))
+	if longest <= 0.0:
+		holder.free()
+		return null
+	var target := maxf(size.x, maxf(size.y, size.z)) * float(e.get("scale", 1.0))
+	var k := target / longest
+	source.scale = Vector3.ONE * k
+	box = _aabb(source)
+	source.position = Vector3(-box.get_center().x, -box.position.y, -box.get_center().z)
+	return holder
+
+## Places the item model under parent and appends its MeshInstance3D pieces to meshes.
+static func place(parent: Node3D, item: Dictionary, meshes: Array[MeshInstance3D], for_icon := false) -> Node3D:
+	var holder := node_for(item, for_icon)
+	if holder == null:
+		return null
+	var source := holder.get_child(0) as Node3D
+	var id := str(item.get("id", ""))
+	_prepare_pieces(source, id, _model_key(id, item), item, meshes, [0])
+	parent.add_child(holder)
+	return holder
+
+static func _apply_rot(node: Node3D, rot: Variant) -> void:
+	node.rotation_degrees = rot_degrees(rot)
+
+## Splits a mirrored T-pose left+right pair (arms) by vertex x sign, mirrors the left
+## half so both point the same way, and places them side by side along z with a gap of
+## pair_gap * one piece's width. Split meshes are cached and shared.
+static func _apply_pair(root: Node3D, pair_gap: float) -> void:
+	var nodes: Array[MeshInstance3D] = []
+	_collect_mesh_nodes(root, nodes)
+	for mi in nodes:
+		if mi.mesh == null:
+			continue
+		var mesh := mi.mesh
+		var mesh_key := mesh.resource_path if mesh.resource_path != "" else "mesh%d" % mesh.get_instance_id()
+		var right_parts: Array[ArrayMesh] = []
+		var left_parts: Array[ArrayMesh] = []
+		for i in mesh.get_surface_count():
+			var rkey := "%s|%d|R" % [mesh_key, i]
+			var lkey := "%s|%d|L" % [mesh_key, i]
+			var rm: ArrayMesh = _pair_meshes.get(rkey)
+			var lm: ArrayMesh = _pair_meshes.get(lkey)
+			if rm == null or lm == null:
+				var arrays := mesh.surface_get_arrays(i)
+				var mat := mesh.surface_get_material(i)
+				var ptype: int = mesh.surface_get_primitive_type(i)
+				rm = _build_half(arrays, ptype, false)
+				lm = _build_half(arrays, ptype, true)
+				if rm:
+					rm.surface_set_material(0, mat)
+				if lm:
+					lm.surface_set_material(0, mat)
+				_pair_meshes[rkey] = rm
+				_pair_meshes[lkey] = lm
+			if rm:
+				right_parts.append(rm)
+			if lm:
+				left_parts.append(lm)
+		if right_parts.is_empty() and left_parts.is_empty():
+			continue
+		var rb := AABB()
+		var have_r := false
+		for rm in right_parts:
+			var b := _mesh_aabb(rm)
+			rb = rb.merge(b) if have_r else b
+			have_r = true
+		var lb := AABB()
+		var have_l := false
+		for lm in left_parts:
+			var b := _mesh_aabb(lm)
+			lb = lb.merge(b) if have_l else b
+			have_l = true
+		var width := maxf(rb.size.z if have_r else 0.0, lb.size.z if have_l else 0.0)
+		if width <= 0.0001:
+			width = maxf(rb.size.x if have_r else 0.0, lb.size.x if have_l else 0.0)
+		var gap := maxf(0.0, pair_gap) * width
+		var right_max_z := rb.position.z + rb.size.z if have_r else 0.0
+		var offset_z := (right_max_z + gap) - (lb.position.z if have_l else 0.0)
+		mi.mesh = null
+		for rm in right_parts:
+			var rn := MeshInstance3D.new()
+			rn.name = "PairR%d" % mi.get_child_count()
+			rn.mesh = rm
+			mi.add_child(rn)
+		for lm in left_parts:
+			var ln := MeshInstance3D.new()
+			ln.name = "PairL%d" % mi.get_child_count()
+			ln.mesh = lm
+			ln.position = Vector3(0.0, 0.0, offset_z)
+			mi.add_child(ln)
+
+static func _collect_mesh_nodes(node: Node, out: Array[MeshInstance3D]) -> void:
+	if node is MeshInstance3D:
+		out.append(node as MeshInstance3D)
+	for child in node.get_children():
+		_collect_mesh_nodes(child, out)
+
+## Builds one half of a surface (triangles whose centroid x is <0 or >=0), compacted
+## to just its vertices. The left half is mirrored in x (and its winding flipped) so
+## both halves extend toward +x.
+static func _build_half(arrays: Array, ptype: int, left: bool) -> ArrayMesh:
+	if arrays.is_empty() or arrays[Mesh.ARRAY_VERTEX] == null:
+		return null
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var nverts := verts.size()
+	var idx: PackedInt32Array
+	if arrays[Mesh.ARRAY_INDEX] != null:
+		idx = arrays[Mesh.ARRAY_INDEX]
+	else:
+		idx = PackedInt32Array()
+		idx.resize(nverts)
+		for i in nverts:
+			idx[i] = i
+	var remap := PackedInt32Array()
+	remap.resize(nverts)
+	remap.fill(-1)
+	var used := PackedInt32Array()
+	var new_idx := PackedInt32Array()
+	for t in idx.size() / 3:
+		var ia := idx[t * 3]
+		var ib := idx[t * 3 + 1]
+		var ic := idx[t * 3 + 2]
+		var cx := (verts[ia].x + verts[ib].x + verts[ic].x) / 3.0
+		if (cx < 0.0) != left:
+			continue
+		for old in [ia, ib, ic]:
+			if remap[old] < 0:
+				remap[old] = used.size()
+				used.append(old)
+		if left:
+			new_idx.append(remap[ia])
+			new_idx.append(remap[ic])
+			new_idx.append(remap[ib])
+		else:
+			new_idx.append(remap[ia])
+			new_idx.append(remap[ib])
+			new_idx.append(remap[ic])
+	if used.is_empty():
+		return null
+	var out: Array = []
+	out.resize(arrays.size())
+	for ai in arrays.size():
+		if ai == Mesh.ARRAY_INDEX:
+			continue
+		var src: Variant = arrays[ai]
+		if src == null:
+			continue
+		if ai == Mesh.ARRAY_VERTEX:
+			var vout := PackedVector3Array()
+			vout.resize(used.size())
+			for j in used.size():
+				var v := verts[used[j]]
+				vout[j] = Vector3(-v.x if left else v.x, v.y, v.z)
+			out[ai] = vout
+		elif ai == Mesh.ARRAY_NORMAL:
+			var nsrc: PackedVector3Array = src
+			var nout := PackedVector3Array()
+			nout.resize(used.size())
+			for j in used.size():
+				var n := nsrc[used[j]]
+				nout[j] = Vector3(-n.x if left else n.x, n.y, n.z)
+			out[ai] = nout
+		elif ai == Mesh.ARRAY_TANGENT:
+			var tsrc: PackedFloat32Array = src
+			var tout := PackedFloat32Array()
+			tout.resize(used.size() * 4)
+			for j in used.size():
+				var base: int = used[j] * 4
+				var ob: int = j * 4
+				tout[ob] = -tsrc[base] if left else tsrc[base]
+				tout[ob + 1] = tsrc[base + 1]
+				tout[ob + 2] = tsrc[base + 2]
+				tout[ob + 3] = -tsrc[base + 3] if left else tsrc[base + 3]
+			out[ai] = tout
+		else:
+			var d: Variant = src.duplicate()
+			d.resize(0)
+			for old in used:
+				d.append(src[old])
+			out[ai] = d
+	out[Mesh.ARRAY_INDEX] = new_idx
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(ptype, out)
+	return m
+
+## Splits every mesh surface into its own piece with a shared material for this
+## model + tint + finish, so pickups of the same item share materials and each
+## pickup can be highlighted without lighting its twins. Ground pieces cast no shadows.
+static func _prepare_pieces(node: Node, item_id: String, model_key: String, item: Dictionary, meshes: Array[MeshInstance3D], counter: Array) -> void:
+	for child in node.get_children():
+		_prepare_pieces(child, item_id, model_key, item, meshes, counter)
+	if node is MeshInstance3D and node.mesh:
+		var mi := node as MeshInstance3D
+		var original: Mesh = mi.mesh
+		var node_key := int(counter[0])
+		counter[0] = node_key + 1
+		for i in original.get_surface_count():
+			var piece := MeshInstance3D.new()
+			piece.name = "Piece%d" % i
+			var key := "%s|%d|%d" % [model_key, node_key, i]
+			var single: ArrayMesh
+			if _pieces.has(key):
+				single = _pieces[key]
+			else:
+				single = ArrayMesh.new()
+				single.add_surface_from_arrays(original.surface_get_primitive_type(i), original.surface_get_arrays(i))
+				_pieces[key] = single
+			piece.mesh = single
+			var src_mat := original.surface_get_material(i)
+			var mat := _shared_material(src_mat, model_key, i, item_id, item)
+			piece.material_override = mat
+			piece.set_meta("base_mat", mat)
+			piece.visibility_range_end = VIEW_RANGE
+			piece.visibility_range_end_margin = VIEW_FADE
+			piece.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+			piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			piece.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+			mi.add_child(piece)
+			meshes.append(piece)
+		mi.mesh = null
+
+static func _shared_material(src: Material, model_key: String, surface: int, item_id: String, item: Dictionary) -> StandardMaterial3D:
+	var e := entry(item_id)
+	var key := "%s|%d|%s|%s|%s|%s|%s" % [
+		model_key, surface, str(e.get("tint", "")), str(e.get("metal", "")),
+		str(e.get("rough", "")), str(e.get("glow", "")), str(item.get("look", {}).get("color", ""))]
+	if _materials.has(key):
+		return _materials[key]
+	var m: StandardMaterial3D
+	if src is StandardMaterial3D:
+		m = (src as StandardMaterial3D).duplicate() as StandardMaterial3D
+	else:
+		m = StandardMaterial3D.new()
+	var tint_s := str(e.get("tint", ""))
+	var tint := Color.WHITE
+	if tint_s != "":
+		tint = Color.html(tint_s)
+		if model_key.contains("/outfits/") and m.albedo_texture is Texture2D:
+			m.albedo_texture = _desaturated(m.albedo_texture as Texture2D)
+		m.albedo_color = Color(tint.r, tint.g, tint.b, m.albedo_color.a)
+	if e.has("metal"):
+		m.metallic = float(e.get("metal"))
+	if e.has("rough"):
+		m.roughness = float(e.get("rough"))
+	var glow: Variant = e.get("glow", null)
+	if glow is String and str(glow) != "":
+		m.emission_enabled = true
+		m.emission = Color.html(str(glow))
+		m.emission_energy_multiplier = 0.45
+	elif (glow is float or glow is int) and float(glow) > 0.0:
+		m.emission_enabled = true
+		m.emission = tint if tint_s != "" else Color.html(str(item.get("look", {}).get("color", "#ffffff")))
+		m.emission_energy_multiplier = minf(float(glow), 0.5)
+	_materials[key] = m
+	return m
+
+static func _mesh_aabb(mesh: Mesh) -> AABB:
+	if mesh is ArrayMesh and (mesh as ArrayMesh).get_blend_shape_count() > 0:
+		var lo := Vector3.INF
+		var hi := -Vector3.INF
+		var found := false
+		for i in mesh.get_surface_count():
+			var arrays := mesh.surface_get_arrays(i)
+			var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			for v in verts:
+				lo = lo.min(v)
+				hi = hi.max(v)
+				found = true
+		if found:
+			return AABB(lo, hi - lo)
+	return mesh.get_aabb()
+
+## Grayscale copy of an outfit's albedo texture, cached and shared, so tint colours read clearly.
+static func _desaturated(tex: Texture2D) -> Texture2D:
+	var key := tex.resource_path if tex.resource_path != "" else str(tex.get_instance_id())
+	if _gray_textures.has(key):
+		return _gray_textures[key]
+	var img := tex.get_image()
+	if img == null:
+		return tex
+	if img.is_compressed():
+		img.decompress()
+	img.convert(Image.FORMAT_RGBA8)
+	for y in img.get_height():
+		for x in img.get_width():
+			var c := img.get_pixel(x, y)
+			var l := c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722
+			var g := clampf(0.18 + l * 1.6, 0.0, 1.0)
+			img.set_pixel(x, y, Color(g, g, g, c.a))
+	var out := ImageTexture.create_from_image(img)
+	_gray_textures[key] = out
+	return out
+
+## AABB of a node subtree in the coordinate space of the caller (includes node.transform).
+static func _aabb(node: Node3D, xf := Transform3D.IDENTITY) -> AABB:
+	var t := xf * node.transform
+	var result := AABB()
+	var have := false
+	if node is MeshInstance3D and (node as MeshInstance3D).mesh:
+		result = t * _mesh_aabb((node as MeshInstance3D).mesh)
+		have = true
+	for child in node.get_children():
+		if child is Node3D:
+			var box := _aabb(child, t)
+			if box.size != Vector3.ZERO:
+				result = result.merge(box) if have else box
+				have = true
+	return result
