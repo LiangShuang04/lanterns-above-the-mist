@@ -1500,9 +1500,9 @@ static func _peak_material(haze := 0.0) -> ShaderMaterial:
 	m.set_shader_parameter("stone_tint", Color(0.58, 0.52, 0.42))
 	m.set_shader_parameter("grey_tint", Color(0.48, 0.47, 0.44))
 	m.set_shader_parameter("dark_tint", Color(0.27, 0.26, 0.24))
-	m.set_shader_parameter("moss_tint", Color(0.13, 0.23, 0.10))
-	m.set_shader_parameter("grass_tint", Color(0.20, 0.31, 0.13))
-	m.set_shader_parameter("veg_coverage", 0.36)
+	m.set_shader_parameter("moss_tint", Color(0.11, 0.25, 0.08))
+	m.set_shader_parameter("grass_tint", Color(0.18, 0.34, 0.10))
+	m.set_shader_parameter("veg_coverage", 0.40)
 	m.set_shader_parameter("haze", haze)
 	m.set_shader_parameter("haze_color", Vector3(0.24, 0.29, 0.36))
 	m.set_shader_parameter("night", 0.0)
@@ -1607,13 +1607,16 @@ func _build_peaks() -> void:
 			var rngc := RandomNumberGenerator.new()
 			rngc.seed = int(absf(base.x * 13.7 + base.z * 7.3 + base.y * 3.1)) + 17
 			var clump := 2 + rngc.randi() % 3
+			if rngc.randf() < 0.35:
+				clump += 1
 			for k in clump:
 				var off := Vector3.ZERO
 				if k > 0:
 					var oa := rngc.randf() * TAU
-					var od := rngc.randf_range(0.9, 2.2) * sc
+					var od := rngc.randf_range(1.5, 3.4) * sc
 					off = Vector3(cos(oa) * od, 0.0, sin(oa) * od)
-				var s := sc * rngc.randf_range(0.76, 1.16)
+				# bigger, fuller clumps read as green crowns from the play area
+				var s := sc * rngc.randf_range(1.55, 2.15)
 				var basis := Basis(Vector3.UP, rngc.randf() * TAU).scaled(Vector3(s, s * rngc.randf_range(0.9, 1.25), s))
 				pine_xf.append(Transform3D(basis, base + off + Vector3(0.0, -0.15, 0.0)))
 		if not pine_xf.is_empty():
