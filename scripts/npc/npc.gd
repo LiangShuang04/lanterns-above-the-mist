@@ -33,6 +33,7 @@ var _pose_seed := 0.0
 var _parts := {}
 var _base_pose := {}
 var _state_ref: Object
+var look: NpcLook
 
 func setup(d: Dictionary) -> void:
 	data = d
@@ -95,6 +96,13 @@ func _build_visual() -> void:
 	_add_hat(str(look.get("hat", "none")), look)
 	_add_hair(look)
 	_add_prop(str(look.get("prop", "none")), look)
+	_build_look()
+
+func _build_look() -> void:
+	look = NpcLook.new()
+	look.name = "Look"
+	add_child(look)
+	look.setup(self, _visual, _parts, _base_pose, _pose_seed)
 
 func _apply_look(model: Node3D, look: Dictionary) -> void:
 	var has_hair_color := look.has("hair_color")
@@ -160,28 +168,6 @@ func _pose_idle(model: Node3D, look: Dictionary) -> void:
 	for k in _base_pose.keys():
 		if _parts.has(k):
 			(_parts[k] as Node3D).rotation = _base_pose[k]
-
-func _animate_idle() -> void:
-	if _parts.is_empty():
-		return
-	var t := _bob_t + _pose_seed
-	var breath := sin(t * 1.3)
-	var sway := sin(t * 0.42)
-	var arm_r: Vector3 = _base_pose["arm_r"]
-	var arm_l: Vector3 = _base_pose["arm_l"]
-	var fore_r: Vector3 = _base_pose["fore_r"]
-	var fore_l: Vector3 = _base_pose["fore_l"]
-	var head: Vector3 = _base_pose["head"]
-	if _parts.has("arm_r"):
-		(_parts["arm_r"] as Node3D).rotation = Vector3(arm_r.x + breath * 0.010, 0.0, arm_r.z + breath * 0.006)
-	if _parts.has("arm_l"):
-		(_parts["arm_l"] as Node3D).rotation = Vector3(arm_l.x + breath * 0.008, 0.0, arm_l.z - breath * 0.006)
-	if _parts.has("fore_r"):
-		(_parts["fore_r"] as Node3D).rotation = Vector3(fore_r.x + breath * 0.018, 0.0, fore_r.z)
-	if _parts.has("fore_l"):
-		(_parts["fore_l"] as Node3D).rotation = Vector3(fore_l.x + breath * 0.014, fore_l.y + sway * 0.04, fore_l.z)
-	if _parts.has("head"):
-		(_parts["head"] as Node3D).rotation = Vector3(head.x + breath * 0.012, sway * 0.12, head.z)
 
 func _mat(color: Color, emission := Color(0, 0, 0), energy := 0.0, metal := 0.0, rough := 0.85) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -695,16 +681,10 @@ func _process(delta: float) -> void:
 	if player == null or not is_instance_valid(player):
 		player = _find_player()
 	var d := _distance_to_player()
-	if player != null and is_instance_valid(player):
-		var to := player.global_position - global_position
-		to.y = 0.0
-		if to.length() > 0.05 and d <= FACE_REACH:
-			var target_yaw := atan2(-to.x, -to.z)
-			rotation.y = lerp_angle(rotation.y, target_yaw, clampf(delta * 6.0, 0.0, 1.0))
+	var has_player := player != null and is_instance_valid(player)
+	if look != null and look.is_inside_tree():
+		look.update(delta, player.global_position if has_player else Vector3.ZERO, has_player, _ui_open())
 	_bob_t += delta
-	if _visual:
-		_visual.position.y = sin(_bob_t * 1.7) * 0.010
-	_animate_idle()
 	if marker != null and marker.visible:
 		marker.position.y = 2.52 + sin(_bob_t * 2.6) * 0.05
 	_marker_t += delta
