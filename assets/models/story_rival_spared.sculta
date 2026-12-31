@@ -1,0 +1,59 @@
+# story_rival_spared - the rival's wooden training sword planted in the ground, a folded paper
+# crane perched on its guard, a teal cord tied around the blade and two teal ribbon tails.
+# Sculta Z-up, metres; origin at base; ~1.15 m tall; the blade leans 7 degrees.
+smooth(40)
+
+def _wood(base) = base | mat("wood_practice_sword", color=(0.62, 0.52, 0.37), roughness=0.78)
+def _wood_dark(base) = base | mat("wood_practice_grain", color=(0.44, 0.35, 0.24), roughness=0.82)
+def _wood_guard(base) = base | mat("wood_guard_lacquer", color=(0.36, 0.24, 0.16), roughness=0.70)
+def _grip(base) = base | mat("cloth_grip_wrap", color=(0.26, 0.30, 0.38), roughness=0.92)
+def _grip_band(base) = base | mat("cloth_grip_wrap_band", color=(0.40, 0.44, 0.52), roughness=0.90)
+def _paper(base) = base | mat("cloth_paper_crane", color=(0.93, 0.89, 0.79), roughness=0.80)
+def _teal(base) = base | mat("cloth_spared_teal", color=(0.09, 0.50, 0.48), roughness=0.86)
+def _brass(base) = base | mat("jade_pommel_band", color=(0.66, 0.50, 0.24), roughness=0.36)
+
+# Wooden practice blade, a straight double-edged tapered profile with a raised centre ridge
+_blade = _wood(extrude2d([(-0.040, 0.0), (0.040, 0.0), (0.038, 0.62), (0.030, 0.74), (0.012, 0.815), (0.0, 0.840), (-0.012, 0.815), (-0.030, 0.74), (-0.038, 0.62)], -0.012, 0.012, plane="xz"))
+_ridge = _wood_dark(box(0.011, 0.030, 0.54) | bevel(all, 0.003, segs=1) | move(0.0, 0.0, 0.345))
+
+# Teal cord tied around the blade above the guard, with a small crossed knot on the front
+_blade_cord = _teal(box(0.088, 0.034, 0.030) | bevel(all, 0.008, segs=2) | move(0.0, 0.0, 0.610))
+_cord_knot = _teal(sphere(1, segs=12, rings=6) | scale(0.020, 0.013, 0.018) | move(0.0, -0.020, 0.610))
+_cord_tail_a = _teal(sweep(circle2d(0.005, segs=8), bezier([(0.004, -0.020, 0.600), (0.022, -0.026, 0.560), (0.030, -0.024, 0.510)], segs=8), scale_end=0.8))
+_cord_tail_b = _teal(sweep(circle2d(0.005, segs=8), bezier([(-0.004, -0.020, 0.600), (-0.020, -0.026, 0.565), (-0.012, -0.024, 0.515)], segs=8), scale_end=0.8))
+
+# Wooden crossguard with softened ends
+_guard = _wood_guard(box(0.230, 0.052, 0.054) | bevel(all, 0.012, segs=2) | move(0.0, 0.0, 0.858))
+
+# Wrapped grip, three binding bands, pommel cap and brass band
+_grip_mesh = _grip(cone(0.031, 0.027, 0.210, segs=18, z0=0.884))
+_grip_bands = union([
+	_grip_band(torus(0.0305, 0.006, segs=16, rings=4) | move(0.0, 0.0, 0.934)),
+	_grip_band(torus(0.0295, 0.006, segs=16, rings=4) | move(0.0, 0.0, 0.992)),
+	_grip_band(torus(0.0285, 0.006, segs=16, rings=4) | move(0.0, 0.0, 1.050))
+])
+_pommel_band = _brass(torus(0.034, 0.008, segs=18, rings=5) | move(0.0, 0.0, 1.094))
+_pommel_cap = _wood_guard(cyl(0.042, 0.034, segs=18) | bevel(top_rim, 0.010, segs=2) | move(0.0, 0.0, 1.108))
+_pommel_top = _wood_dark(sphere(1, segs=16, rings=8) | scale(0.032, 0.032, 0.018) | move(0.0, 0.0, 1.128))
+
+# Paper crane (origami facets): diamond-fold body, raised triangular wings, folded neck and
+# beak, folded tail; body bottom sits on the guard's left arm
+_crane_body = _paper(extrude2d([(0.075, 0.0), (0.030, 0.028), (-0.050, 0.022), (-0.075, 0.0), (-0.050, -0.022), (0.030, -0.028)], 0.0, 0.036, plane="xy") | bevel(all, 0.005, segs=1))
+_crane_neck = _paper(extrude2d([(0.048, 0.016), (0.070, 0.016), (0.108, 0.106), (0.096, 0.116), (0.060, 0.060)], -0.006, 0.006, plane="xz"))
+_crane_beak = _paper(extrude2d([(0.094, 0.104), (0.124, 0.084), (0.101, 0.120)], -0.004, 0.004, plane="xz"))
+_crane_tail = _paper(extrude2d([(-0.050, 0.016), (-0.072, 0.016), (-0.120, 0.100), (-0.108, 0.108), (-0.078, 0.058)], -0.006, 0.006, plane="xz"))
+_crane_wing = extrude2d([(-0.050, 0.0), (0.052, 0.0), (0.004, 0.110)], -0.002, 0.002, plane="xz")
+_crane_wings = union([
+	_paper(_crane_wing | rot(-58, 0, 0) | move(0.0, 0.012, 0.016)),
+	_paper(_crane_wing | rot(58, 0, 0) | move(0.0, -0.012, 0.016))
+])
+_crane_tie = _teal(torus(0.019, 0.005, segs=12, rings=4) | rot(0, 90, 0) | move(-0.086, 0.0, 0.892))
+def _crane_core() = union([_crane_body, _crane_neck, _crane_beak, _crane_tail, _crane_wings])
+
+# Two teal ribbon tails hanging from the right guard arm
+_ribbon_a = _teal(box(0.024, 0.004, 0.125) | rot(8, -10, 6) | move(0.088, 0.026, 0.812))
+_ribbon_b = _teal(box(0.022, 0.004, 0.150) | rot(-6, 8, -8) | move(0.098, -0.024, 0.798))
+
+# Assemble as one tilted solid (leaning 7 degrees) with the origin at the planted base
+story_rival_spared = union([_blade, _ridge, _blade_cord, _cord_knot, _cord_tail_a, _cord_tail_b, _guard, _grip_mesh, _grip_bands, _pommel_band, _pommel_cap, _pommel_top,
+	_crane_core() | rot(0, 0, -12) | move(-0.072, 0.0, 0.888), _crane_tie, _ribbon_a, _ribbon_b]) | rot(0, 7, 0) | align_z0(0)
