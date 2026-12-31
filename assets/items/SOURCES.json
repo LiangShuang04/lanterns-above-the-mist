@@ -1005,5 +1005,28 @@
    "circle_03",
    "light_01"
   ]
+ },
+ {
+  "id": "quaternius_modular_character_outfits_fantasy_standard",
+  "source": "Quaternius Modular Character Outfits - Fantasy (Standard)",
+  "page": "https://quaternius.itch.io/modular-character-outfits-fantasy",
+  "licence": "CC0",
+  "files": [
+   {
+    "url": "https://quaternius.itch.io/modular-character-outfits-fantasy",
+    "sha256": "d7d1196601ddeadedfb7288f8e5624c35ad1a7287fc68de97c223b6e8ce2b926"
+   }
+  ],
+  "used": [
+   "Male_Ranger_Acc_Pauldron",
+   "Male_Ranger_Arms_Bracer",
+   "Male_Ranger_Arms",
+   "Male_Ranger_Body",
+   "Male_Peasant_Body",
+   "Female_Ranger_Body",
+   "Male_Ranger_Head_Hood",
+   "Male_Ranger_Body_Belts",
+   "Female_Ranger_Acc_Pauldrons"
+  ]
  }
 ]
