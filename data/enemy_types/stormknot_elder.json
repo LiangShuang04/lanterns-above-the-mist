@@ -1,0 +1,108 @@
+{
+  "id": "stormknot_elder",
+  "name": "Stormknot Elder",
+  "faction": "beast",
+  "tier": 4,
+  "behaviour": "brute",
+  "king": false,
+  "silhouette": "A towering woody ent whose bark crackles with trapped storm clouds, leaves humming with static charge.",
+  "element": "wood",
+  "weakness": "metal",
+  "movement": "grow",
+  "quirk": "protects_young",
+  "habitat": "Ancient bamboo groves beyond the misty mountain slopes",
+  "description": "An elder grove-walker grown from centuries of braided bamboo roots, its crown hoarding storm clouds that mutter thunder whenever it stirs. It stands over the young shoots of its grove like a patient tutor, and the knot of trapped lightning in its chest flares bared and furious after it lashes out.",
+  "health": 450,
+  "damage": 30,
+  "move_speed": 2,
+  "sight_range": 24,
+  "attack_range": 3.4,
+  "attack_cooldown": 2.4,
+  "windup": 1.0,
+  "pack_size": [1, 1],
+  "spawn": {
+    "groups": 1,
+    "where": ["open"]
+  },
+  "body": {
+    "build": "stormknot_elder",
+    "height": 3.5,
+    "color": "#5c5342",
+    "accent": "#9b7ff5",
+    "features": [
+      "a broad crown fan of large solid bamboo leaves around a knotted root skull, with storm clouds caught inside the crown",
+      "trapped storm clouds on both shoulders with tiny gold motes glowing inside them",
+      "thick braided root ridges down the barrel and three ringed bamboo culms rising from its back",
+      "massive root arms ending in boulder fists, a bamboo sprout on each shoulder",
+      "stubby thick root legs with splayed root toes",
+      "the stormknot: a swollen burl on the chest split around a glowing violet ball of trapped lightning"
+    ]
+  },
+  "signature_technique": {
+    "name": "Stormlash",
+    "telegraph": "Branches sway, releasing a cascade of tiny lightning bolts.",
+    "counter": "Ground the area with metal rods to disperse the charge."
+  },
+  "drops": [
+    {
+      "name": "Tempest Core",
+      "grade": "S"
+    },
+    {
+      "name": "Stormleaf",
+      "grade": "A"
+    }
+  ],
+  "loot": [
+    {"id": "cloudgauge_fern", "chance": 0.7, "count": [1, 2]},
+    {"id": "mistvein_grass", "chance": 0.6, "count": [1, 2]},
+    {"id": "dewspring_root", "chance": 0.4, "count": [1, 1]},
+    {"id": "ninefold_dew_pill_sound", "chance": 0.25, "count": [1, 1]}
+  ],
+  "weak_point": {
+    "part": "weak_point",
+    "multiplier": 2.5,
+    "exposed": "after:stormlash"
+  },
+  "attacks": [
+    {
+      "name": "stormlash",
+      "shape": "arc",
+      "arc": 130.0,
+      "strength": 3.0,
+      "windup": 1.4,
+      "active": 0.5,
+      "recover": 1.2,
+      "damage": 30,
+      "range": 7.0,
+      "telegraph": "The crown fans wide and shivers, violet static racing along three leaf midribs while trapped clouds spill off the shoulders; a violet ring scorches the ground where the lash will fall.",
+      "counter": "The lash only strikes inside the marked ring: stand behind the elder while the static climbs, and its stormknot burl hangs bared through the whole recovery."
+    },
+    {
+      "name": "rootburst",
+      "shape": "ring",
+      "start_radius": 0.8,
+      "windup": 1.1,
+      "active": 0.4,
+      "recover": 1.0,
+      "damage": 24,
+      "range": 5.0,
+      "telegraph": "It sinks onto its root toes, bark groaning, then hammers both fists into the earth; a ring of split soil races outward from its feet.",
+      "counter": "The ring crawls outward at walking pace: step over the split soil as it passes, then strike the stormknot while the elder leans on its fists."
+    },
+    {
+      "name": "bough_swing",
+      "shape": "arc",
+      "arc": 90.0,
+      "strength": 2.0,
+      "windup": 0.6,
+      "active": 0.25,
+      "recover": 0.7,
+      "damage": 18,
+      "range": 3.4,
+      "telegraph": "The right arm hauls back until the boulder fist creaks, the bamboo sprout on its shoulder bending with the strain.",
+      "counter": "A single heavy swing with no follow-through: slip inside its guard against the ribs and the fist can never be brought around."
+    }
+  ],
+  "death_fx": "stormknot_elder"
+}
