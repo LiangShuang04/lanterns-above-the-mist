@@ -15,10 +15,10 @@
       ],
       "height": 1.05
     },
-    "damage": 12,
+    "damage": 12.0,
     "description": "A lean grey hound half-drunk on spirit fog; it hunts by scent and lunges out of the mist.",
     "faction": "beast",
-    "health": 90,
+    "health": 40,
     "id": "rust_hound",
     "loot": [
       {
@@ -49,18 +49,18 @@
     "move_speed": 4.6,
     "name": "Mistgaunt Hound",
     "pack_size": [
-      2,
-      2
+      2.0,
+      2.0
     ],
-    "sight_range": 18,
+    "sight_range": 18.0,
     "spawn": {
-      "groups": 2,
+      "groups": 2.0,
       "where": [
         "track",
         "ruin"
       ]
     },
-    "tier": 1,
+    "tier": 1.0,
     "windup": 0.9
   },
   {
@@ -79,10 +79,10 @@
       ],
       "height": 0.65
     },
-    "damage": 9,
+    "damage": 9.0,
     "description": "A low, many-legged beast that nests in oily sumps and wells, snapping at anything that moves.",
     "faction": "beast",
-    "health": 70,
+    "health": 70.0,
     "id": "sump_crawler",
     "loot": [
       {
@@ -121,18 +121,18 @@
     "move_speed": 6.3,
     "name": "Oil-mire Crawler",
     "pack_size": [
-      1,
-      1
+      1.0,
+      1.0
     ],
-    "sight_range": 16,
+    "sight_range": 16.0,
     "spawn": {
-      "groups": 0,
+      "groups": 0.0,
       "where": [
         "ruin",
         "open"
       ]
     },
-    "tier": 1,
+    "tier": 1.0,
     "windup": 0.6
   },
   {
@@ -151,10 +151,10 @@
       ],
       "height": 1.85
     },
-    "damage": 12,
+    "damage": 12.0,
     "description": "A rogue cultivator who robs travellers on the high passes, blade quick and temper short.",
     "faction": "raider",
-    "health": 85,
+    "health": 85.0,
     "id": "dust_reaver",
     "loot": [
       {
@@ -201,18 +201,18 @@
     "move_speed": 5.5,
     "name": "Crag Reaver",
     "pack_size": [
-      1,
-      1
+      1.0,
+      1.0
     ],
-    "sight_range": 22,
+    "sight_range": 22.0,
     "spawn": {
-      "groups": 0,
+      "groups": 0.0,
       "where": [
         "ruin",
         "track"
       ]
     },
-    "tier": 1,
+    "tier": 1.0,
     "windup": 0.8
   },
   {
@@ -231,10 +231,10 @@
       ],
       "height": 1.85
     },
-    "damage": 13,
+    "damage": 13.0,
     "description": "A bandit who hurls splinters of mistglass from a sling, keeping their distance.",
     "faction": "raider",
-    "health": 95,
+    "health": 95.0,
     "id": "scrap_slinger",
     "loot": [
       {
@@ -281,18 +281,18 @@
     "move_speed": 4.7,
     "name": "Shard Slinger",
     "pack_size": [
-      1,
-      1
+      1.0,
+      1.0
     ],
-    "sight_range": 26,
+    "sight_range": 26.0,
     "spawn": {
-      "groups": 0,
+      "groups": 0.0,
       "where": [
         "ruin",
         "track"
       ]
     },
-    "tier": 2,
+    "tier": 2.0,
     "windup": 1.0
   },
   {
@@ -311,10 +311,10 @@
       ],
       "height": 1.3
     },
-    "damage": 10,
+    "damage": 10.0,
     "description": "A traveller lost in the fog whose body still smoulders from within; it attacks without thought.",
     "faction": "ghoul",
-    "health": 80,
+    "health": 80.0,
     "id": "cinder_ghoul",
     "loot": [
       {
@@ -361,18 +361,18 @@
     "move_speed": 6.0,
     "name": "Ember Husk",
     "pack_size": [
-      1,
-      2
+      1.0,
+      2.0
     ],
-    "sight_range": 20,
+    "sight_range": 20.0,
     "spawn": {
-      "groups": 2,
+      "groups": 2.0,
       "where": [
         "ruin",
         "track"
       ]
     },
-    "tier": 1,
+    "tier": 1.0,
     "windup": 0.9
   },
   {
@@ -391,10 +391,10 @@
       ],
       "height": 2.0
     },
-    "damage": 12,
+    "damage": 12.0,
     "description": "A person drowned in the Mistsea and swollen with spirit fog, wandering the shrines in a daze.",
     "faction": "ghoul",
-    "health": 120,
+    "health": 120.0,
     "id": "bloated_penitent",
     "loot": [
       {
@@ -441,17 +441,17 @@
     "move_speed": 3.0,
     "name": "Fog-swollen",
     "pack_size": [
-      1,
-      1
+      1.0,
+      1.0
     ],
-    "sight_range": 16,
+    "sight_range": 16.0,
     "spawn": {
-      "groups": 0,
+      "groups": 0.0,
       "where": [
         "ruin"
       ]
     },
-    "tier": 3,
+    "tier": 3.0,
     "windup": 0.9
   },
   {
@@ -470,10 +470,10 @@
       ],
       "height": 2.6
     },
-    "damage": 15,
+    "damage": 15.0,
     "description": "A stone construct left by the Lantern Hall to pace the terrace stairs and turn away intruders.",
     "faction": "construct",
-    "health": 120,
+    "health": 120.0,
     "id": "scrap_sentinel",
     "loot": [
       {
@@ -520,17 +520,17 @@
     "move_speed": 3.2,
     "name": "Pillar Sentinel",
     "pack_size": [
-      1,
-      1
+      1.0,
+      1.0
     ],
-    "sight_range": 16,
+    "sight_range": 16.0,
     "spawn": {
-      "groups": 2,
+      "groups": 2.0,
       "where": [
         "ruin"
       ]
     },
-    "tier": 2,
+    "tier": 2.0,
     "windup": 0.9
   },
   {
@@ -549,10 +549,10 @@
       ],
       "height": 2.4
     },
-    "damage": 12,
+    "damage": 12.0,
     "description": "A tall wicker-and-plate ward-crow stuck on poles, flinging stone spines at passers-by.",
     "faction": "construct",
-    "health": 110,
+    "health": 110.0,
     "id": "rail_scarecrow",
     "loot": [
       {
@@ -607,18 +607,18 @@
     "move_speed": 4.8,
     "name": "Cliff Scarecrow",
     "pack_size": [
-      1,
-      1
+      1.0,
+      1.0
     ],
-    "sight_range": 24,
+    "sight_range": 24.0,
     "spawn": {
-      "groups": 1,
+      "groups": 1.0,
       "where": [
         "ruin",
         "open"
       ]
     },
-    "tier": 3,
+    "tier": 3.0,
     "windup": 1.1
   },
   {
@@ -637,10 +637,10 @@
       ],
       "height": 4.0
     },
-    "damage": 30,
+    "damage": 30.0,
     "description": "The Hall's last stone guardian, carrying a great bell that never sounds; it guards the ninth lantern against everyone.",
     "faction": "construct",
-    "health": 900,
+    "health": 900.0,
     "id": "bell_warden",
     "loot": [
       {
@@ -679,17 +679,17 @@
     "move_speed": 2.8,
     "name": "The Unstruck Bell",
     "pack_size": [
-      1,
-      1
+      1.0,
+      1.0
     ],
-    "sight_range": 22,
+    "sight_range": 22.0,
     "spawn": {
-      "groups": 0,
+      "groups": 0.0,
       "where": [
         "ruin"
       ]
     },
-    "tier": 4,
+    "tier": 4.0,
     "windup": 1.2
   }
 ]
