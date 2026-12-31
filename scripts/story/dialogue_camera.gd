@@ -19,16 +19,24 @@ const SHOT_FOV := 50.0
 
 const WORLD_MASK := 1
 const PLAYER_EYE_HEIGHT := 1.5
-const SPEAKER_EYE_HEIGHT := 1.45
-const LOOK_SPEAKER_WEIGHT := 0.68
-const SHOT_DISTANCE := 2.3
-const SHOULDER_OFFSET := 0.58
-const CAM_RAISE := 0.22
+const PLAYER_HEAD_HEIGHT := 1.62
+const SPEAKER_HEAD_HEIGHT := 1.62
+const HEAD_CLEARANCE := 0.35
+## Where the aim point sits between player (0) and speaker (1) horizontally.
+## The camera stands well to the side and behind the player, so a smaller weight
+## pushes the player into the left third and the speaker into the right third.
+const LOOK_WEIGHT := 0.51
+## Aim this far below the speaker's head (in metres): puts the head in the top third
+## and keeps the chest above the dialogue panel.
+const LOOK_DROP := 0.43
+const CAMERA_BACK := 1.1
+const CAMERA_SIDE := 1.3
+const CAM_RAISE := 0.15
 const CAM_RADIUS := 0.22
 const CAM_MARGIN := 0.28
 const MIN_FOCUS_DISTANCE := 0.35
 const MIN_GROUND_CLEAR := 0.35
-const CLOSE_SCALES := [1.0, 0.75, 0.5, 0.3]
+const CLOSE_SCALES := [1.0, 0.75, 0.5]
 
 enum Phase { IDLE, MOVING_IN, HOLD, MOVING_OUT }
 
@@ -319,16 +327,20 @@ func _plan_shot(speaker: Node3D, player: Node3D) -> Transform3D:
 	var p := player.global_position
 	var s := speaker.global_position
 	var player_focus := p + Vector3.UP * PLAYER_EYE_HEIGHT
-	var speaker_focus := s + Vector3.UP * SPEAKER_EYE_HEIGHT
-	var axis := speaker_focus - player_focus
+	var player_head := p + Vector3.UP * PLAYER_HEAD_HEIGHT
+	var speaker_head := s + Vector3.UP * SPEAKER_HEAD_HEIGHT
+	var axis := speaker_head - player_head
 	axis.y = 0.0
-	if axis.length() < 0.05:
+	var span := axis.length()
+	if span < 0.05:
 		var facing := -speaker.global_transform.basis.z
 		facing.y = 0.0
 		axis = facing if facing.length() > 0.05 else Vector3.BACK
+		span = 2.0
 	axis = axis.normalized()
 	var right := axis.cross(Vector3.UP).normalized()
-	var look := player_focus.lerp(speaker_focus, LOOK_SPEAKER_WEIGHT)
+	var look_base := p + axis * (span * LOOK_WEIGHT)
+	var look := Vector3(look_base.x, speaker_head.y - LOOK_DROP, look_base.z)
 	var ex := _exclusions(player, speaker)
 	var first_blocked := Vector3.INF
 	# Pass 1: full-distance shot on either shoulder; an unobstructed candidate wins.
@@ -339,7 +351,7 @@ func _plan_shot(speaker: Node3D, player: Node3D) -> Transform3D:
 			if first_blocked == Vector3.INF:
 				first_blocked = cand
 			continue
-		if cand.distance_to(look) >= MIN_FOCUS_DISTANCE and _sphere_clear(cand, ex):
+		if _candidate_ok(cand, look, speaker_head, player_head, ex):
 			return _look_transform(cand, look)
 	# Pass 2: move closer to the player until the shot clears walls.
 	for scale_v in CLOSE_SCALES:
@@ -349,16 +361,31 @@ func _plan_shot(speaker: Node3D, player: Node3D) -> Transform3D:
 		for side_v in [1.0, -1.0]:
 			var desired := _shoulder_point(player_focus, axis, right, float(side_v), scale)
 			var cand := _resolve(look, desired, ex)
-			if cand.distance_to(look) >= MIN_FOCUS_DISTANCE and _sphere_clear(cand, ex):
+			if _candidate_ok(cand, look, speaker_head, player_head, ex):
 				return _look_transform(cand, look)
 	if first_blocked != Vector3.INF and first_blocked.distance_to(look) >= MIN_FOCUS_DISTANCE:
 		return _look_transform(first_blocked, look)
-	var fallback := _above_ground(player_focus - axis * SHOT_DISTANCE + Vector3.UP * CAM_RAISE)
+	var fallback := _above_ground(player_focus - axis * CAMERA_BACK + Vector3.UP * CAM_RAISE)
 	return _look_transform(fallback, look)
 
+func _candidate_ok(cand: Vector3, look: Vector3, speaker_head: Vector3, player_head: Vector3, ex: Array[RID]) -> bool:
+	if cand.distance_to(look) < MIN_FOCUS_DISTANCE:
+		return false
+	if not _sphere_clear(cand, ex):
+		return false
+	return _point_segment_distance(player_head, cand, speaker_head) >= HEAD_CLEARANCE
+
 func _shoulder_point(player_focus: Vector3, axis: Vector3, right: Vector3, side: float, scale: float) -> Vector3:
-	var desired := player_focus - axis * (SHOT_DISTANCE * scale) + right * (SHOULDER_OFFSET * scale * side) + Vector3.UP * CAM_RAISE
+	var desired := player_focus - axis * (CAMERA_BACK * scale) + right * (CAMERA_SIDE * scale * side) + Vector3.UP * CAM_RAISE
 	return _above_ground(desired)
+
+static func _point_segment_distance(point: Vector3, a: Vector3, b: Vector3) -> float:
+	var ab := b - a
+	var len_sq := ab.length_squared()
+	if len_sq < 0.000001:
+		return point.distance_to(a)
+	var t := clampf((point - a).dot(ab) / len_sq, 0.0, 1.0)
+	return point.distance_to(a + ab * t)
 
 func _resolve(look: Vector3, desired: Vector3, ex: Array[RID]) -> Vector3:
 	var dist := look.distance_to(desired)

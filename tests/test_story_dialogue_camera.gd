@@ -155,6 +155,20 @@ func _framing_test() -> void:
 	var head := speaker.global_position + Vector3.UP * 1.45
 	var fwd := -cshot.global_transform.basis.z
 	check(fwd.dot((head - end_pos).normalized()) > 0.9, "shot looks at the speaker (dot %.3f)" % fwd.dot((head - end_pos).normalized()))
+	var vp := root.get_viewport().get_visible_rect().size
+	var p_head := player.global_position + Vector3.UP * DialogueCamera.PLAYER_HEAD_HEIGHT
+	var s_head := speaker.global_position + Vector3.UP * DialogueCamera.SPEAKER_HEAD_HEIGHT
+	var p_pt := cshot.unproject_position(p_head)
+	var s_pt := cshot.unproject_position(s_head)
+	var sep := absf(s_pt.x - p_pt.x) / vp.x
+	var hy := s_pt.y / vp.y
+	check(not cshot.is_position_behind(p_head) and not cshot.is_position_behind(s_head), "both heads are in front of the shot camera")
+	check(sep >= 0.22, "two-shot: player and speaker heads are horizontally separated by >= 22%% of the width (%.1f%%)" % (sep * 100.0))
+	check(hy >= 0.25 and hy <= 0.40, "two-shot: speaker head sits at 25-40%% of screen height (%.1f%%)" % (hy * 100.0))
+	check(p_pt.x / vp.x < s_pt.x / vp.x and p_pt.x / vp.x < 0.42, "two-shot: player's head sits in the left part (x=%.1f%%)" % (p_pt.x / vp.x * 100.0))
+	check(s_pt.x / vp.x > 0.50, "two-shot: speaker sits in the other part (x=%.1f%%)" % (s_pt.x / vp.x * 100.0))
+	var head_clear := _point_segment_distance(p_head, end_pos, s_head)
+	check(head_clear >= 0.35, "two-shot: camera-to-speaker-head ray clears the player's head by >= 0.35 m (%.2f m)" % head_clear)
 
 	var hold_pos := end_pos
 	dc.stop()
@@ -215,7 +229,7 @@ func _mid_transition_close_test() -> void:
 	await _free_world(d)
 
 func _collision_tests() -> void:
-	var d := _make_world([{"pos": Vector3(0.58, 1.5, 2.0), "size": Vector3(1.0, 3.0, 0.4)}])
+	var d := _make_world([{"pos": Vector3(1.25, 1.5, 1.0), "size": Vector3(0.7, 3.0, 0.4)}])
 	await frames(3)
 	var w := d["world"] as Node3D
 	var player := d["player"] as Node3D
@@ -236,8 +250,8 @@ func _collision_tests() -> void:
 	await _free_world(d)
 
 	var walls := [
-		{"pos": Vector3(0.58, 1.5, 2.0), "size": Vector3(1.0, 3.0, 0.4)},
-		{"pos": Vector3(-0.58, 1.5, 2.0), "size": Vector3(1.0, 3.0, 0.4)},
+		{"pos": Vector3(1.25, 1.5, 1.0), "size": Vector3(0.7, 3.0, 0.4)},
+		{"pos": Vector3(-1.25, 1.5, 1.0), "size": Vector3(0.7, 3.0, 0.4)},
 	]
 	var d2 := _make_world(walls)
 	await frames(3)
@@ -362,6 +376,14 @@ func _takeover_during_return_test() -> void:
 	check(root.get_viewport().get_camera_3d() == cam, "gameplay camera can resume after the other camera releases")
 	await _free_world(d)
 
+func _point_segment_distance(point: Vector3, a: Vector3, b: Vector3) -> float:
+	var ab := b - a
+	var len_sq := ab.length_squared()
+	if len_sq < 0.000001:
+		return point.distance_to(a)
+	var t := clampf((point - a).dot(ab) / len_sq, 0.0, 1.0)
+	return point.distance_to(a + ab * t)
+
 func _exclusions(player: Node3D, speaker: Node3D) -> Array[RID]:
 	var rids: Array[RID] = []
 	for n in [player, speaker]:
@@ -458,6 +480,17 @@ func _world_test() -> void:
 			check(shot_pos.y > ground_h + 0.15, "world shot camera stays above terrain (y=%.2f ground=%.2f)" % [shot_pos.y, ground_h])
 		var fwd := -shot.global_transform.basis.z
 		check(fwd.dot((head - shot_pos).normalized()) > 0.85, "world shot frames the speaker (dot %.3f)" % fwd.dot((head - shot_pos).normalized()))
+		var vp := root.get_viewport().get_visible_rect().size
+		var p_head := player.global_position + Vector3.UP * DialogueCamera.PLAYER_HEAD_HEIGHT
+		var s_head := npc.global_position + Vector3.UP * DialogueCamera.SPEAKER_HEAD_HEIGHT
+		var p_pt := shot.unproject_position(p_head)
+		var s_pt := shot.unproject_position(s_head)
+		var sep := absf(s_pt.x - p_pt.x) / vp.x
+		var hy := s_pt.y / vp.y
+		check(sep >= 0.22, "world two-shot: heads are horizontally separated by >= 22%% of the width (%.1f%%)" % (sep * 100.0))
+		check(hy >= 0.25 and hy <= 0.40, "world two-shot: speaker head sits at 25-40%% of screen height (%.1f%%)" % (hy * 100.0))
+		var head_clear := _point_segment_distance(p_head, shot_pos, s_head)
+		check(head_clear >= 0.35, "world two-shot: camera-to-speaker-head ray clears the player's head by >= 0.35 m (%.2f m)" % head_clear)
 		var axis := npc.global_position - player.global_position
 		axis.y = 0.0
 		axis = axis.normalized()
