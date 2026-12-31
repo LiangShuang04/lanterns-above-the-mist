@@ -23,6 +23,7 @@ var terrain: Terrain3D
 var rig
 var wall: StaticBody3D
 const RobeDyes = preload("res://scripts/character/robe_dyes.gd")
+const TMP_CFG := "user://test_wall_robe_tmp.cfg"
 const WALL_TOP := 33.4
 const PLATFORM_Y := 30.0
 
@@ -71,7 +72,13 @@ func tap(action: String) -> void:
 	await physics_frame
 	Input.action_release(action)
 
+func _remove_cfg() -> void:
+	if FileAccess.file_exists(TMP_CFG):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(TMP_CFG))
+
 func _run() -> void:
+	_remove_cfg()
+	RobeDyes.config_path = TMP_CFG
 	main = load("res://scenes/main.tscn").instantiate() as Node3D
 	root.add_child(main)
 	current_scene = main
@@ -114,6 +121,8 @@ func _run() -> void:
 	await robe_refresh_checks()
 	main.queue_free()
 	await frames(3)
+	_remove_cfg()
+	RobeDyes.config_path = ""
 	print("Result: %d failure(s)" % failures)
 	quit(0 if failures == 0 else 1)
 
