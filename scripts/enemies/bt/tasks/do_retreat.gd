@@ -3,9 +3,12 @@ extends BTAction
 
 func _tick(_delta: float) -> int:
 	var enemy := agent as WastelandEnemy
-	if enemy == null or not is_instance_valid(enemy.player):
+	if enemy == null:
 		return BT.FAILURE
-	var away := enemy.global_position - enemy.player.global_position
+	var target := enemy.target_node()
+	if target == null:
+		return BT.FAILURE
+	var away := enemy.global_position - target.global_position
 	away.y = 0
 	away = away.normalized() if away.length_squared() > 0.001 else Vector3.FORWARD
 	enemy.goal = enemy.global_position + away * 5.0
