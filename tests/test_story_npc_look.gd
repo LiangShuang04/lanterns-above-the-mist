@@ -36,7 +36,7 @@ func _make_body(seed_v := 0.0, y := 0.0) -> Array:
 		"hand_l": Vector3(0.10, 0.0, 0.0),
 		"head": Vector3(-0.03, 0.0, 0.0),
 	}
-	for k in ["arm_l", "arm_r", "fore_l", "fore_r", "head"]:
+	for k in ["arm_l", "arm_r", "fore_l", "fore_r", "head", "hand_l"]:
 		var p := Node3D.new()
 		p.name = k
 		visual.add_child(p)
@@ -66,7 +66,9 @@ func _run() -> void:
 	_ac2_no_tilt_and_dialogue()
 	_ac3_idle()
 	_ac4_far()
+	_dialogue_turn_and_talk()
 	await _integration()
+	await _walk_integration()
 	print("Result: %d failure(s)" % failures)
 	quit(0 if failures == 0 else 1)
 
@@ -201,6 +203,178 @@ func _ac4_far() -> void:
 	check(per_near < 0.3, "AC-4: look update cost %.4f ms/frame near (<= 0.3)" % per_near)
 	check(per_far < 0.3, "AC-4: look update cost %.4f ms/frame far (<= 0.3)" % per_far)
 	(a[0] as Node).queue_free()
+
+func _walk_integration() -> void:
+	var holder := Node3D.new()
+	holder.name = "WalkLookHolder"
+	root.add_child(holder)
+	var npc := Npc.new()
+	npc.setup({"npc": "test_walk", "name": "Walker"})
+	holder.add_child(npc)
+	npc.set_process(false)
+	npc.set_physics_process(false)
+	npc.global_position = Vector3.ZERO
+	var player_node := Node3D.new()
+	player_node.name = "WalkTestPlayer"
+	holder.add_child(player_node)
+	player_node.global_position = Vector3(2.0, 0.0, -3.0)
+	npc.player = player_node
+	var look := npc.get("look") as NpcLook
+	var walk := npc.get("walk") as NpcWalk
+	check(walk != null, "walk: Npc builds an NpcWalk controller in _ready")
+	check(look != null, "walk: Npc still builds its NpcLook controller")
+	if walk == null or look == null:
+		holder.queue_free()
+		await process_frame
+		return
+	var thigh_l := npc.find_child("thigh_l", true, false) as Node3D
+	var shin_l := npc.find_child("shin_l", true, false) as Node3D
+	var foot_l := npc.find_child("foot_l", true, false) as Node3D
+	var arm_l := npc.find_child("arm_l", true, false) as Node3D
+	var head := npc.find_child("head", true, false) as Node3D
+	check(thigh_l != null and shin_l != null and foot_l != null, "walk: NPC has thigh, shin and foot parts")
+	check(arm_l != null and head != null, "walk: NPC has arm and head parts")
+	if thigh_l == null or shin_l == null or foot_l == null or arm_l == null or head == null:
+		holder.queue_free()
+		await process_frame
+		return
+	check(shin_l.get_parent() == thigh_l and foot_l.get_parent() == shin_l and thigh_l.get_parent() == npc.find_child("pelvis", true, false), "walk: leg parts are rigged thigh -> shin -> foot -> pelvis")
+	check(walk.weight <= 0.001, "walk AC-2: starts blended out in idle (weight %.3f)" % walk.weight)
+	var speed := 1.2
+	var prev_w := walk.weight
+	var prev_thigh := thigh_l.quaternion
+	var prev_shin := shin_l.quaternion
+	var max_dw := 0.0
+	var max_thigh_step := 0.0
+	var max_shin_step := 0.0
+	var shin_step_info := ""
+	var max_foot_err := 0.0
+	var max_foot_pitch := 0.0
+	var head_looking := 0
+	var head_yaw_max := 0.0
+	var arm_l_min := 99.0
+	var arm_l_max := -99.0
+	var leg_l_min := 99.0
+	var leg_l_max := -99.0
+	for i in 90:
+		npc.global_position += Vector3(0.0, 0.0, -speed * STEP)
+		look.update(STEP, player_node.global_position, true, false)
+		walk.update(STEP)
+		max_dw = maxf(max_dw, absf(walk.weight - prev_w))
+		prev_w = walk.weight
+		max_thigh_step = maxf(max_thigh_step, prev_thigh.angle_to(thigh_l.quaternion))
+		var shin_step := prev_shin.angle_to(shin_l.quaternion)
+		if shin_step > max_shin_step:
+			max_shin_step = shin_step
+			shin_step_info = "frame %d phase %.3f weight %.2f" % [i, walk.phase, walk.weight]
+		prev_thigh = thigh_l.quaternion
+		prev_shin = shin_l.quaternion
+		var foot_q := foot_l.global_basis.get_rotation_quaternion()
+		var shin_q := shin_l.global_basis.get_rotation_quaternion()
+		max_foot_err = maxf(max_foot_err, foot_q.angle_to(shin_q))
+		max_foot_pitch = maxf(max_foot_pitch, foot_q.angle_to(Quaternion.IDENTITY))
+		if look.is_looking():
+			head_looking += 1
+		head_yaw_max = maxf(head_yaw_max, absf(head.rotation.y))
+		arm_l_min = minf(arm_l_min, arm_l.rotation.x)
+		arm_l_max = maxf(arm_l_max, arm_l.rotation.x)
+		leg_l_min = minf(leg_l_min, thigh_l.rotation.x)
+		leg_l_max = maxf(leg_l_max, thigh_l.rotation.x)
+	check(walk.weight > 0.99, "walk AC-2: blend reaches full walk weight (%.3f)" % walk.weight)
+	check(max_dw <= NpcWalk.BLEND_SPEED * STEP * 1.05, "walk AC-2: idle -> walk blend is gradual (max weight step %.3f/frame)" % max_dw)
+	check(max_thigh_step < 0.35 and max_shin_step < 0.35, "walk AC-2: leg joints change smoothly per frame (thigh %.3f, shin %.3f rad; %s)" % [max_thigh_step, max_shin_step, shin_step_info])
+	check(max_foot_err < 0.01, "walk AC-2: foot keeps the shin's angle (max foot/shin diff %.4f rad)" % max_foot_err)
+	check(max_foot_pitch > 0.05, "walk AC-2: the foot pitches with the shin instead of staying aligned to the ground normal (max pitch %.2f rad)" % max_foot_pitch)
+	check(leg_l_max - leg_l_min > 0.25, "walk AC-1: thigh swings through a walk stride (range %.2f rad)" % (leg_l_max - leg_l_min))
+	check(arm_l_max - arm_l_min > 0.25, "walk AC-1: arm swings through a walk stride (range %.2f rad)" % (arm_l_max - arm_l_min))
+	check(head_looking == 90 and head_yaw_max > 0.2, "walk AC-2: head look still works while walking (%d/%d frames, max yaw %.2f rad)" % [head_looking, 90, head_yaw_max])
+	var stop_prev_w := walk.weight
+	var stop_max_dw := 0.0
+	for i in 60:
+		look.update(STEP, player_node.global_position, true, false)
+		walk.update(STEP)
+		stop_max_dw = maxf(stop_max_dw, absf(walk.weight - stop_prev_w))
+		stop_prev_w = walk.weight
+	check(walk.weight <= 0.001, "walk AC-2: blend back to idle when the NPC stops (weight %.3f)" % walk.weight)
+	check(stop_max_dw <= NpcWalk.BLEND_SPEED * STEP * 1.05, "walk AC-2: walk -> idle blend is gradual (max weight step %.3f/frame)" % stop_max_dw)
+	check(thigh_l.rotation.length() < 0.02 and shin_l.rotation.length() < 0.02 and foot_l.rotation.length() < 0.02, "walk AC-2: legs return to the idle rest pose")
+	holder.queue_free()
+	await process_frame
+
+func _dialogue_turn_and_talk() -> void:
+	check(NpcLook.DIALOGUE_TURN_SPEED <= 2.05 and NpcLook.DIALOGUE_TURN_SPEED > 1.5, "dialogue amendment: body turns slowly while talking (%.1f rad/s, ~2 rad/s)" % NpcLook.DIALOGUE_TURN_SPEED)
+	var a := _make_body()
+	var body: Node3D = a[0]
+	var head: Node3D = a[2]["head"]
+	var look: NpcLook = a[3]
+	var prev_yaw := body.rotation.y
+	look.update(STEP, BEHIND, true, true)
+	var first_step := absf(angle_difference(prev_yaw, body.rotation.y))
+	check(first_step > 0.0 and first_step <= NpcLook.DIALOGUE_TURN_SPEED * STEP + 0.0001, "dialogue amendment: body turn has no snap on the first frame (%.3f rad)" % first_step)
+	var max_turn_step := 0.0
+	var turned_frames := 0
+	for i in 120:
+		prev_yaw = body.rotation.y
+		look.update(STEP, BEHIND, true, true)
+		var step := absf(angle_difference(prev_yaw, body.rotation.y))
+		max_turn_step = maxf(max_turn_step, step)
+		if step > 0.0001:
+			turned_frames += 1
+	check(max_turn_step <= NpcLook.DIALOGUE_TURN_SPEED * STEP + 0.0005, "dialogue amendment: dialogue body turn stays ~2 rad/s every frame (max %.3f rad/frame)" % max_turn_step)
+	check(turned_frames > 20, "dialogue amendment: body turns gradually over many frames (%d moving frames)" % turned_frames)
+	check(_front_dot(body, BEHIND) > 0.95, "dialogue amendment: body faces the hero after the slow turn (dot %.3f)" % _front_dot(body, BEHIND))
+	check(absf(head.rotation.y) < 0.35, "dialogue amendment: head keeps looking at the hero while the body turns (yaw %.2f)" % head.rotation.y)
+	(a[0] as Node).queue_free()
+	# Talking gesture: forearm/hand gesture + slight head nods blend in and out.
+	var b := _make_body(1.3)
+	var body2: Node3D = b[0]
+	var parts2: Dictionary = b[2]
+	var fore: Node3D = parts2["fore_l"]
+	var hand: Node3D = parts2["hand_l"]
+	var head2: Node3D = parts2["head"]
+	var look2: NpcLook = b[3]
+	_step(look2, NEAR_FRONT, 30, true, false)
+	check(look2.talk_weight <= 0.001, "dialogue amendment: no talking gesture out of dialogue (weight %.3f)" % look2.talk_weight)
+	var idle_fore := fore.rotation.x
+	var idle_hand := hand.rotation.x
+	var idle_head := head2.rotation.x
+	check(absf(idle_fore - 0.62) < 0.05 and absf(idle_hand - 0.10) < 0.02, "dialogue amendment: idle hand/forearm rest at the idle pose (fore %.2f, hand %.2f)" % [idle_fore, idle_hand])
+	var prev_w := look2.talk_weight
+	var max_w_up := 0.0
+	var fore_min := 99.0
+	var fore_max := -99.0
+	var hand_min := 99.0
+	var hand_max := -99.0
+	var head_x_min := 99.0
+	var head_x_max := -99.0
+	for i in 60:
+		look2.update(STEP, NEAR_FRONT, true, true)
+		max_w_up = maxf(max_w_up, absf(look2.talk_weight - prev_w))
+		prev_w = look2.talk_weight
+		if i >= 20:
+			fore_min = minf(fore_min, fore.rotation.x)
+			fore_max = maxf(fore_max, fore.rotation.x)
+			hand_min = minf(hand_min, hand.rotation.x)
+			hand_max = maxf(hand_max, hand.rotation.x)
+			head_x_min = minf(head_x_min, head2.rotation.x)
+			head_x_max = maxf(head_x_max, head2.rotation.x)
+	check(look2.talk_weight > 0.99, "dialogue amendment: talking gesture blends in while in dialogue (weight %.3f)" % look2.talk_weight)
+	check(max_w_up <= NpcLook.TALK_BLEND_SPEED * STEP * 1.05, "dialogue amendment: gesture blends in gradually (max %.3f/frame)" % max_w_up)
+	check(fore_max - fore_min > 0.12 and fore_max > idle_fore + 0.25, "dialogue amendment: forearm talks with a visible gesture (range %.2f rad, peak %.2f vs idle %.2f)" % [fore_max - fore_min, fore_max, idle_fore])
+	check(hand_max - hand_min > 0.10, "dialogue amendment: hand waves during the talking gesture (range %.2f rad)" % (hand_max - hand_min))
+	check(head_x_max - head_x_min > 0.035, "dialogue amendment: head gives slight nods while talking (pitch range %.3f rad)" % (head_x_max - head_x_min))
+	check(look2.is_looking() and absf(head2.rotation.y) < 0.9, "dialogue amendment: head look still aims at the hero during the gesture")
+	prev_w = look2.talk_weight
+	var max_w_down := 0.0
+	for i in 60:
+		look2.update(STEP, NEAR_FRONT, true, false)
+		max_w_down = maxf(max_w_down, absf(look2.talk_weight - prev_w))
+		prev_w = look2.talk_weight
+	check(look2.talk_weight <= 0.001, "dialogue amendment: talking gesture blends out when dialogue ends (weight %.3f)" % look2.talk_weight)
+	check(max_w_down <= NpcLook.TALK_BLEND_SPEED * STEP * 1.05, "dialogue amendment: gesture blends out gradually (max %.3f/frame)" % max_w_down)
+	check(absf(fore.rotation.x - 0.62) < 0.05 and absf(hand.rotation.x - 0.10) < 0.03, "dialogue amendment: hand/forearm return to the idle pose (fore %.2f, hand %.2f)" % [fore.rotation.x, hand.rotation.x])
+	check(absf(head2.rotation.x - idle_head) < 0.08, "dialogue amendment: head nods stop after dialogue (pitch %.3f vs idle %.3f)" % [head2.rotation.x, idle_head])
+	(b[0] as Node).queue_free()
 
 func _integration() -> void:
 	var holder := Node3D.new()

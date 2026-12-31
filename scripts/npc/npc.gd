@@ -34,6 +34,7 @@ var _parts := {}
 var _base_pose := {}
 var _state_ref: Object
 var look: NpcLook
+var walk: NpcWalk
 
 func setup(d: Dictionary) -> void:
 	data = d
@@ -97,12 +98,19 @@ func _build_visual() -> void:
 	_add_hair(look)
 	_add_prop(str(look.get("prop", "none")), look)
 	_build_look()
+	_build_walk()
 
 func _build_look() -> void:
 	look = NpcLook.new()
 	look.name = "Look"
 	add_child(look)
 	look.setup(self, _visual, _parts, _base_pose, _pose_seed)
+
+func _build_walk() -> void:
+	walk = NpcWalk.new()
+	walk.name = "Walk"
+	add_child(walk)
+	walk.setup(self, _visual, _parts, _base_pose, _pose_seed)
 
 func _apply_look(model: Node3D, look: Dictionary) -> void:
 	var has_hair_color := look.has("hair_color")
@@ -146,10 +154,16 @@ func _apply_look(model: Node3D, look: Dictionary) -> void:
 func _pose_idle(model: Node3D, look: Dictionary) -> void:
 	_parts.clear()
 	_base_pose.clear()
-	for pname in ["arm_l", "arm_r", "fore_l", "fore_r", "hand_l", "hand_r", "head"]:
+	for pname in ["arm_l", "arm_r", "fore_l", "fore_r", "hand_l", "hand_r", "head", "pelvis", "thigh_l", "thigh_r", "shin_l", "shin_r", "foot_l", "foot_r"]:
 		var p := model.get_node_or_null(pname) as Node3D
 		if p != null:
 			_parts[pname] = p
+	for pair in [["shin_l", "thigh_l"], ["shin_r", "thigh_r"], ["foot_l", "shin_l"], ["foot_r", "shin_r"], ["thigh_l", "pelvis"], ["thigh_r", "pelvis"]]:
+		if _parts.has(pair[0]) and _parts.has(pair[1]):
+			var child := _parts[pair[0]] as Node3D
+			var parent := _parts[pair[1]] as Node3D
+			if child.get_parent() != parent:
+				child.reparent(parent, true)
 	_base_pose = {
 		"arm_r": Vector3(0.10, 0.0, 0.09),
 		"arm_l": Vector3(0.06, 0.0, -0.09),
@@ -676,14 +690,21 @@ func _can_talk() -> bool:
 		return false
 	return _distance_to_player() <= TALK_REACH
 
+func _physics_process(delta: float) -> void:
+	if player == null or not is_instance_valid(player):
+		player = _find_player()
+	var has_player := player != null and is_instance_valid(player)
+	if look != null and look.is_inside_tree():
+		look.update(delta, player.global_position if has_player else Vector3.ZERO, has_player, _ui_open())
+	if walk != null and walk.is_inside_tree():
+		walk.update(delta, look.idle_bob_y if look != null else 0.0)
+
 func _process(delta: float) -> void:
 	_watch_state()
 	if player == null or not is_instance_valid(player):
 		player = _find_player()
 	var d := _distance_to_player()
 	var has_player := player != null and is_instance_valid(player)
-	if look != null and look.is_inside_tree():
-		look.update(delta, player.global_position if has_player else Vector3.ZERO, has_player, _ui_open())
 	_bob_t += delta
 	if marker != null and marker.visible:
 		marker.position.y = 2.52 + sin(_bob_t * 2.6) * 0.05
