@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "factions": {
+    "beast": ["raider"],
+    "raider": ["beast"]
+  },
+  "immune_factions": ["construct"],
+  "immune_enemies": ["mistsea_ray", "hollow_antler_king", "bell_warden"],
+  "search_radius": 16.0,
+  "leash_radius": 26.0,
+  "min_start_distance": 45.0,
+  "player_watch_radius": 32.0,
+  "player_leave_radius": 40.0,
+  "player_notice_radius": 5.0,
+  "damage_scale": 0.6,
+  "encounter_health_floor": 1.0,
+  "scan_interval": 0.5
+}

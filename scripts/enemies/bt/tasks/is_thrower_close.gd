@@ -3,6 +3,6 @@ extends BTCondition
 
 func _tick(_delta: float) -> int:
 	var enemy := agent as WastelandEnemy
-	if enemy and enemy.behaviour == "thrower" and enemy.distance_to_player() < float(enemy.data.attack_range) * 0.6:
+	if enemy and enemy.behaviour == "thrower" and enemy.target_distance() < float(enemy.data.attack_range) * 0.6:
 		return BT.SUCCESS
 	return BT.FAILURE
