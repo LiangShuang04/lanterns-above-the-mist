@@ -982,7 +982,9 @@
    "Book_5",
    "Book_7",
    "Coin",
-   "Key_Metal"
+   "Key_Metal",
+   "Chest_Wood",
+   "Cauldron"
   ]
  },
  {
