@@ -24,6 +24,17 @@ const GROUND_ROWS := [
 	["road_sign_pauldrons", "scrap_armplates", "scrap_helmet", "scrap_chestplate", "scrap_coat", "pre_war_coffee_tin"],
 ]
 
+const NOTES_ITEMS := [
+	"note_last_train_out", "note_depot_closure_memo", "note_last_will_and_canteen", "note_foremans_safety_notice",
+	"note_map_fragment_hint", "note_childs_drawing_caption",
+	"note_merchants_price_list", "note_water_purifier_instructions", "note_shelter_diary_scrap",
+	"note_raider_toll_tally", "note_scavengers_pickings_ledger",
+	"note_track_warning_sign", "note_graffiti_on_track_sign", "note_raider_gate_rules", "note_old_town_sign",
+	"emberheart_pill_crude", "emberheart_pill_sound", "emberheart_pill_sublime",
+	"marrowspring_pill_crude", "marrowspring_pill_sound", "marrowspring_pill_sublime",
+	"ninefold_dew_pill_crude", "ninefold_dew_pill_sound", "ninefold_dew_pill_sublime",
+]
+
 func _initialize() -> void:
 	call_deferred("_run")
 	create_timer(150.0).timeout.connect(func():
@@ -193,8 +204,114 @@ func _run() -> void:
 	await _capture(out_dir, "ground_close")
 	_report_ground(pickups, "ground_close")
 
-	print("item_shots: saved 6 PNGs into %s" % out_dir)
+	# --- notes pack: all 15 note_* items and the 9 pill grades -----------------
+	rig.set_process(true)
+	rig.set_physics_process(true)
+	player.model.visible = true
+	if pack.visible:
+		pack.toggle()
+	inv.clear()
+	for id in NOTES_ITEMS:
+		if inv.add(id, 1) <= 0:
+			push_warning("item_shots: could not add %s to the pack" % id)
+	var note_filled := 0
+	for s in inv.slots:
+		if not s.is_empty():
+			note_filled += 1
+	print("item_shots: notes pack slots filled %d / %d" % [note_filled, Game.Pack.SLOTS])
+	if not pack.visible:
+		pack.toggle()
+	await _frames(10)
+	pack.select(0)
+	await _frames(6)
+	var img_notes := await _capture(out_dir, "notes")
+	_report_ui_region(img_notes, "notes")
+	if pack.visible:
+		pack.toggle()
+	await _frames(6)
+
+	# --- story notes: one unread and one read prop side by side ---------------
+	var story_stub := Story.new()
+	story_stub.name = "StoryNotesShotStory"
+	main.add_child(story_stub)
+	var note_holder := Node3D.new()
+	note_holder.name = "StoryNotesShot"
+	main.add_child(note_holder)
+	var unread_data: Dictionary = story_stub._make_note_prop("note_pilgrims_stele", false)
+	var read_data: Dictionary = story_stub._make_note_prop("note_pilgrims_stele", true)
+	var unread_prop: Node3D = unread_data["node"]
+	var read_prop: Node3D = read_data["node"]
+	var pairs: Array = [[unread_prop, -0.42], [read_prop, 0.42]]
+	for pair in pairs:
+		var pr: Node3D = pair[0]
+		note_holder.add_child(pr)
+		var x: float = player.global_position.x + float(pair[1])
+		var z: float = player.global_position.z - 2.2
+		var gy: float = terrain.data.get_height(Vector3(x, 0.0, z)) + 0.005
+		pr.position = Vector3(x, gy + 1.05, z)
+		pr.rotation.y = PI
+	rig.set("yaw", 0.0)
+	rig.set("pitch", deg_to_rad(8.0))
+	_set_camera_length(rig, 1.5)
+	await _frames(25)
+	rig.set_process(false)
+	rig.set_physics_process(false)
+	player.model.visible = false
+	await _frames(4)
+	var img_story := await _capture(out_dir, "story_notes")
+	var shot_cam := root.get_viewport().get_camera_3d()
+	if shot_cam != null:
+		for pair in [["unread", unread_prop], ["read", read_prop]]:
+			var pn: Node3D = pair[1]
+			var screen_pos := shot_cam.unproject_position(pn.global_position)
+			var rect := Rect2i(int(screen_pos.x) - 55, int(screen_pos.y) - 75, 110, 150)
+			_region_stats(img_story, rect, "story_notes %s" % str(pair[0]))
+	else:
+		print("  story_notes: no camera to sample")
+	print("  story_notes: unread emission %.2f vs read emission %.2f" % [
+		_emission_of(unread_data["mats"]), _emission_of(read_data["mats"])])
+
+	# --- story notes: one prop of each look side by side -----------------------
+	note_holder.visible = false
+	var looks_holder := Node3D.new()
+	looks_holder.name = "StoryNotesLooksShot"
+	main.add_child(looks_holder)
+	var looks: Array = [
+		["letter", "note_letter_rival"],
+		["map", "note_map_fragment_hint"],
+		["torn_page", "note_keepers_case"],
+		["ledger", "note_tidewatch_ledger"],
+		["tablet", "note_pilgrims_stele"],
+	]
+	var look_props: Array = []
+	for li in looks.size():
+		var ldata: Dictionary = story_stub._make_note_prop(str(looks[li][1]), false)
+		var lprop: Node3D = ldata["node"]
+		looks_holder.add_child(lprop)
+		var lx: float = player.global_position.x - 1.1 + 0.55 * float(li)
+		var lz: float = player.global_position.z - 2.2
+		var lgy: float = terrain.data.get_height(Vector3(lx, 0.0, lz)) + 0.005
+		lprop.position = Vector3(lx, lgy + 1.05, lz)
+		lprop.rotation.y = PI
+		look_props.append([str(looks[li][0]), lprop])
+	await _frames(10)
+	var img_looks := await _capture(out_dir, "story_notes4")
+	if shot_cam != null:
+		for lp in look_props:
+			var lpn: Node3D = lp[1]
+			var lscreen := shot_cam.unproject_position(lpn.global_position)
+			_region_stats(img_looks, Rect2i(int(lscreen.x) - 36, int(lscreen.y) - 50, 72, 100), "story_notes4 %s" % str(lp[0]))
+
+	print("item_shots: saved 9 PNGs into %s" % out_dir)
 	quit(0)
+
+func _emission_of(mats: Variant) -> float:
+	var e := 0.0
+	if mats is Array:
+		for m in mats:
+			if m is StandardMaterial3D:
+				e = maxf(e, (m as StandardMaterial3D).emission_energy_multiplier)
+	return e
 
 func _slot_of(inv, id: String) -> int:
 	for i in inv.slots.size():
@@ -248,7 +365,7 @@ func _region_stats(img: Image, rect: Rect2i, label: String) -> void:
 
 func _report_ui_region(img: Image, what: String) -> void:
 	match what:
-		"backpack", "backpack2":
+		"backpack", "backpack2", "notes":
 			_region_stats(img, Rect2i(810, 50, 446, 620), what)
 		"craft":
 			_region_stats(img, Rect2i(40, 150, 460, 420), what)

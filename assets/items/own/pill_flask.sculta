@@ -1,0 +1,11 @@
+# pill_flask - original round-bellied flask: ball body, foot ring, slim neck, flared lip and cork.
+# Z-up, metres, ground at z=0.
+smooth(35)
+def ceramic(mesh) = mesh | mat("flask_ceramic", color=(0.86, 0.84, 0.78), metallic=0.0, roughness=0.55)
+def cork(mesh) = mesh | mat("flask_cork", color=(0.55, 0.40, 0.26), metallic=0.0, roughness=0.90)
+_foot = ceramic(cyl(0.036, 0.010, segs=18, at=(0, 0, 0.005)))
+_belly = ceramic(sphere(0.080, segs=18, rings=10) | scale(1, 1, 1.02) | move(0, 0, 0.086))
+_neck = ceramic(cyl(0.023, 0.050, segs=16, at=(0, 0, 0.185)))
+_lip = ceramic(cyl(0.032, 0.012, segs=18, at=(0, 0, 0.214)))
+_stopper = cork(cyl(0.019, 0.022, segs=14, at=(0, 0, 0.231)))
+flask = union([_foot, _belly, _neck, _lip, _stopper])

@@ -272,46 +272,73 @@ func _spawn_notes() -> void:
 		var y := 0.0
 		if terrain != null and terrain.data != null:
 			y = terrain.data.get_height(Vector3(p.x, 0.0, p.y))
-		var prop := Node3D.new()
-		prop.name = "StoryNote_%s" % id.validate_node_name()
-		prop.add_to_group("story_note")
+		var prop_data := _make_note_prop(id, id in read_notes)
+		var prop: Node3D = prop_data["node"]
+		var mats: Array[StandardMaterial3D] = prop_data["mats"]
+		prop.position = Vector3(p.x, y + 0.5, p.y)
+		prop.rotation.y = ang + PI
+		add_child(prop)
+		_note_props.append({
+			"node": prop,
+			"mat": mats[0] if not mats.is_empty() else null,
+			"mats": mats,
+			"id": id,
+			"title": str(note.get("title", id)),
+			"text": str(note.get("text", "")),
+			"read": id in read_notes,
+			"base_y": y + 0.5,
+			"phase": float(index),
+		})
+		index += 1
+
+## Builds one story-note prop: the ItemArt model for the note when it has one (its own
+## material copies), else the plain glowing box. Returns {node, mats}.
+func _make_note_prop(id: String, is_read: bool) -> Dictionary:
+	var prop := Node3D.new()
+	prop.name = "StoryNote_%s" % id.validate_node_name()
+	prop.add_to_group("story_note")
+	var mats: Array[StandardMaterial3D] = []
+	var holder := ItemArt.story_note_node(id)
+	if holder != null:
+		holder.name = "NoteModel"
+		prop.add_child(holder)
+		mats = ItemArt.story_note_materials(holder)
+	else:
 		var mi := MeshInstance3D.new()
+		mi.name = "NoteBox"
 		var box := BoxMesh.new()
 		box.size = Vector3(0.36, 0.025, 0.26)
 		mi.mesh = box
 		mi.rotation = Vector3(-1.05, 0.0, 0.0)
 		var mat := StandardMaterial3D.new()
 		mat.roughness = 0.7
+		mat.set_meta("flat_paint", true)
 		mi.material_override = mat
 		prop.add_child(mi)
-		var is_read := id in read_notes
+		mats.append(mat)
+	for mat in mats:
+		mat.set_meta("base_albedo", mat.albedo_color)
 		_paint_note(mat, is_read)
-		prop.position = Vector3(p.x, y + 0.5, p.y)
-		prop.rotation.y = ang + PI
-		add_child(prop)
-		_note_props.append({
-			"node": prop,
-			"mat": mat,
-			"id": id,
-			"title": str(note.get("title", id)),
-			"text": str(note.get("text", "")),
-			"read": is_read,
-			"base_y": y + 0.5,
-			"phase": float(index),
-		})
-		index += 1
+	return {"node": prop, "mats": mats}
 
 func _paint_note(mat: StandardMaterial3D, is_read: bool) -> void:
+	if mat.has_meta("flat_paint"):
+		mat.albedo_color = Color(0.42, 0.38, 0.30) if is_read else Color(0.82, 0.72, 0.52)
+		mat.emission_enabled = true
+		mat.emission = Color(0.75, 0.62, 0.42) if is_read else Color(1.0, 0.78, 0.45)
+		mat.emission_energy_multiplier = 0.10 if is_read else 0.9
+		return
+	var base: Color = mat.get_meta("base_albedo", mat.albedo_color)
 	if is_read:
-		mat.albedo_color = Color(0.42, 0.38, 0.30)
+		mat.albedo_color = Color(base.r * 0.42, base.g * 0.38, base.b * 0.30, base.a)
 		mat.emission_enabled = true
 		mat.emission = Color(0.75, 0.62, 0.42)
-		mat.emission_energy_multiplier = 0.10
+		mat.emission_energy_multiplier = 0.03
 	else:
-		mat.albedo_color = Color(0.82, 0.72, 0.52)
+		mat.albedo_color = Color(base.r, base.g * 0.97, base.b * 0.92, base.a)
 		mat.emission_enabled = true
-		mat.emission = Color(1.0, 0.78, 0.45)
-		mat.emission_energy_multiplier = 0.9
+		mat.emission = Color(1.0, 0.45, 0.20)
+		mat.emission_energy_multiplier = 0.15
 
 func _build_prompt() -> void:
 	_prompt_layer = CanvasLayer.new()
@@ -515,9 +542,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	if id == LANTERN_NOTE and _can_decide():
 		_pending_lantern_choice = true
 	entry["read"] = true
-	var mat: Variant = entry.get("mat")
-	if mat is StandardMaterial3D:
-		_paint_note(mat, true)
+	var mats: Variant = entry.get("mats", [])
+	if mats is Array:
+		for mat in mats:
+			if mat is StandardMaterial3D:
+				_paint_note(mat, true)
 	if _prompt != null:
 		_prompt_text = ""
 		_prompt.text = ""
