@@ -51,15 +51,23 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	_restore_time()
 	for node in _world_strokes:
-		if is_instance_valid(node) and (node as Node).is_inside_tree():
-			(node as Node).queue_free()
+		if is_instance_valid(node):
+			if (node as Node).get_parent() == null:
+				(node as Node).free()
+			else:
+				(node as Node).queue_free()
 	_world_strokes.clear()
 	for mark in _mark_visuals:
-		if is_instance_valid(mark) and (mark as Node).is_inside_tree():
-			(mark as Node).queue_free()
+		if is_instance_valid(mark):
+			if (mark as Node).get_parent() == null:
+				(mark as Node).free()
+			else:
+				(mark as Node).queue_free()
 	_mark_visuals.clear()
 	if _indicator != null and is_instance_valid(_indicator):
-		if _indicator.is_inside_tree():
+		if _indicator.get_parent() == null:
+			_indicator.free()
+		else:
 			_indicator.queue_free()
 	_indicator = null
 	_indicator_strokes.clear()
@@ -114,7 +122,7 @@ func _paint(attacker: Node3D) -> void:
 		marks.append(attacker)
 		_add_mark_visual(attacker)
 	var dir := Vector3.FORWARD
-	if attacker is Node3D and is_instance_valid(player):
+	if attacker is Node3D and is_instance_valid(player) and (attacker as Node3D).is_inside_tree() and player.is_inside_tree():
 		var off := (attacker as Node3D).global_position - player.global_position
 		off.y = 0.0
 		if off.length_squared() > 0.001:
@@ -183,7 +191,11 @@ func _fade_out(node: Node3D) -> void:
 	tw.tween_callback(node.queue_free)
 
 func _release_seal() -> void:
-	var from: Vector3 = player.global_position if is_instance_valid(player) else global_position
+	var from := Vector3.ZERO
+	if is_instance_valid(player) and player.is_inside_tree():
+		from = player.global_position
+	elif is_inside_tree():
+		from = global_position
 	var targets: Array = []
 	for m in marks:
 		if not is_instance_valid(m) or not (m is Node3D) or not m.has_method("take_hit"):
@@ -198,6 +210,8 @@ func _release_seal() -> void:
 	seal_released.emit(targets)
 
 func _strike(enemy: Node3D, from: Vector3) -> void:
+	if not enemy.is_inside_tree():
+		return
 	var away := enemy.global_position - from
 	away.y = 0.0
 	if away.length_squared() < 0.0001:
@@ -205,7 +219,7 @@ func _strike(enemy: Node3D, from: Vector3) -> void:
 	var force := away.normalized() * 2.0 + Vector3.UP * 0.5
 	var point: Variant = Vector3.INF
 	var weak := enemy.find_child("weak_point", true, false) as Node3D
-	if weak != null:
+	if weak != null and weak.is_inside_tree():
 		point = weak.global_position
 	var count := _take_hit_args(enemy)
 	match count:
@@ -234,7 +248,7 @@ func _take_hit_args(enemy: Object) -> int:
 	return count
 
 func _find_threat() -> Node3D:
-	if not is_inside_tree() or not is_instance_valid(player):
+	if not is_inside_tree() or not is_instance_valid(player) or not player.is_inside_tree():
 		return null
 	var ppos := player.global_position
 	var best: Node3D = null
@@ -307,7 +321,7 @@ func _attack_time_to_hit(e: Node3D, ppos: Vector3, elapsed: float) -> float:
 		remaining = active - elapsed
 	elif shape == "ring":
 		var origin_value: Variant = e.get("attack_origin")
-		var origin: Vector3 = origin_value if origin_value is Vector3 else e.global_position
+		var origin: Vector3 = origin_value if origin_value is Vector3 else (e.global_position if e.is_inside_tree() else ppos)
 		var offset := ppos - origin
 		offset.y = 0.0
 		var reach := float((attack as Dictionary).get("range", _attack_range(e, attack_name)))
@@ -344,11 +358,11 @@ func _would_hit_player(e: Node3D, ppos: Vector3) -> bool:
 				return offset.length() <= float(cfg.get("radius", 2.4)) + 0.5
 			elif shape == "ring":
 				var origin_value: Variant = e.get("attack_origin")
-				var origin: Vector3 = origin_value if origin_value is Vector3 else e.global_position
+				var origin: Vector3 = origin_value if origin_value is Vector3 else (e.global_position if e.is_inside_tree() else ppos)
 				offset = ppos - origin
 				offset.y = 0.0
 				return offset.length() <= reach + 0.5
-	offset = ppos - e.global_position
+	offset = ppos - (e.global_position if e.is_inside_tree() else ppos)
 	offset.y = 0.0
 	return offset.length() <= reach + 0.6
 
@@ -376,7 +390,7 @@ func _find_debris_threat(ppos: Vector3) -> Variant:
 		return null
 	var target := ppos + Vector3.UP * 0.8
 	for child in container.get_children():
-		if not is_instance_valid(child) or not (child is Node3D):
+		if not is_instance_valid(child) or not (child is Node3D) or not (child as Node3D).is_inside_tree():
 			continue
 		if child.has_method("take_hit"):
 			continue
@@ -428,11 +442,22 @@ func _seal_burst(targets: Array, from: Vector3) -> void:
 	rng.seed = hash(Time.get_ticks_usec())
 	_flare_glyph(world, from)
 	for e in targets:
-		if is_instance_valid(e) and e is Node3D:
+		if is_instance_valid(e) and e is Node3D and (e as Node3D).is_inside_tree():
 			var target: Vector3 = (e as Node3D).global_position
 			_sky_bolt(world, target, rng)
 			_flash_light(world, target + Vector3.UP * 1.2)
 			_spark_burst(world, target + Vector3.UP * 1.0)
+
+func _attach(world: Node3D, node: Node) -> bool:
+	if world == null or not is_instance_valid(world) or not world.is_inside_tree() or not is_inside_tree():
+		if not node.is_inside_tree():
+			node.free()
+		return false
+	world.add_child(node)
+	if not node.is_inside_tree():
+		node.free()
+		return false
+	return true
 
 func _sky_bolt(world: Node3D, target: Vector3, rng: RandomNumberGenerator) -> void:
 	var bottom := target + Vector3.UP * 1.0
@@ -458,14 +483,16 @@ func _sky_bolt(world: Node3D, target: Vector3, rng: RandomNumberGenerator) -> vo
 	outer.mesh = _camera_ribbon_mesh(points, 0.5, cam_pos, has_cam)
 	outer.material_override = _additive_material(Color(BURST_COLOR, 0.75))
 	outer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	world.add_child(outer)
+	if not _attach(world, outer):
+		return
 	_fade_node(outer, outer.material_override as StandardMaterial3D, BURST_TIME)
 	var core := MeshInstance3D.new()
 	core.name = "SealBoltCore"
 	core.mesh = _camera_ribbon_mesh(points, 0.2, cam_pos, has_cam)
 	core.material_override = _additive_material(BURST_CORE)
 	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	world.add_child(core)
+	if not _attach(world, core):
+		return
 	_fade_node(core, core.material_override as StandardMaterial3D, BURST_TIME)
 	var fork_start := int(steps * 0.45)
 	var fork_pts := PackedVector3Array()
@@ -479,8 +506,8 @@ func _sky_bolt(world: Node3D, target: Vector3, rng: RandomNumberGenerator) -> vo
 	fork.mesh = _camera_ribbon_mesh(fork_pts, 0.16, cam_pos, has_cam)
 	fork.material_override = _additive_material(Color(BURST_COLOR, 0.7))
 	fork.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	world.add_child(fork)
-	_fade_node(fork, fork.material_override as StandardMaterial3D, BURST_TIME)
+	if _attach(world, fork):
+		_fade_node(fork, fork.material_override as StandardMaterial3D, BURST_TIME)
 
 func _flash_light(world: Node3D, at: Vector3) -> void:
 	var light := OmniLight3D.new()
@@ -490,7 +517,8 @@ func _flash_light(world: Node3D, at: Vector3) -> void:
 	light.omni_range = 8.0
 	light.omni_attenuation = 1.6
 	light.shadow_enabled = false
-	world.add_child(light)
+	if not _attach(world, light):
+		return
 	light.global_position = at
 	var tw := light.create_tween()
 	tw.tween_property(light, "light_energy", 0.0, BURST_TIME).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
@@ -527,7 +555,8 @@ func _spark_burst(world: Node3D, at: Vector3) -> void:
 	mat.albedo_texture = _soft_dot()
 	quad.material = mat
 	sparks.mesh = quad
-	world.add_child(sparks)
+	if not _attach(world, sparks):
+		return
 	sparks.global_position = at
 	sparks.emitting = true
 	var tw := sparks.create_tween()
@@ -554,7 +583,8 @@ func _flare_glyph(world: Node3D, from: Vector3) -> void:
 	var base := Vector3(from.x, _ground_at(from) + 0.07, from.z)
 	var glyph := Node3D.new()
 	glyph.name = "SealGlyph"
-	world.add_child(glyph)
+	if not _attach(world, glyph):
+		return
 	glyph.global_position = base
 	glyph.scale = Vector3(0.45, 1.0, 0.45)
 	var mats: Array = []
@@ -602,7 +632,11 @@ func _ground_at(at: Vector3) -> float:
 	return at.y
 
 func _follow_player() -> void:
-	if _indicator == null or not is_instance_valid(_indicator) or not is_instance_valid(player):
+	if _indicator == null or not is_instance_valid(_indicator):
+		return
+	if not _indicator.is_inside_tree():
+		return
+	if not is_instance_valid(player) or not player.is_inside_tree():
 		return
 	_indicator.global_position = player.global_position + Vector3(0.0, INDICATOR_Y, 0.0)
 
@@ -614,8 +648,7 @@ func _build_indicator() -> void:
 		return
 	_indicator = Node3D.new()
 	_indicator.name = "SealIndicator"
-	world.add_child(_indicator)
-	_follow_player()
+	_indicator.position = Vector3.ZERO
 	_indicator_strokes.clear()
 	for i in STROKE_COUNT:
 		var points := PackedVector3Array()
@@ -631,6 +664,26 @@ func _build_indicator() -> void:
 		stroke.visible = false
 		_indicator.add_child(stroke)
 		_indicator_strokes.append(stroke)
+	# The player's _ready can run while the world is still setting up children.
+	var world_parent := _world()
+	_attach_indicator_deferred.call_deferred(world_parent, _indicator)
+
+func _attach_indicator_deferred(world: Node3D, indicator: Node3D) -> void:
+	if not is_inside_tree():
+		return
+	if not is_instance_valid(world) or not is_instance_valid(indicator):
+		return
+	if indicator != _indicator:
+		return
+	if not world.is_inside_tree() or indicator.get_parent() != null:
+		return
+	world.add_child(indicator)
+	if indicator.is_inside_tree():
+		_follow_player()
+	elif is_instance_valid(indicator):
+		indicator.free()
+		_indicator = null
+		_indicator_strokes.clear()
 
 func _update_indicator() -> void:
 	if _indicator == null or not is_instance_valid(_indicator):
@@ -662,7 +715,7 @@ func _add_mark_visual(enemy: Node3D) -> void:
 
 func _paint_world_stroke(dir: Vector3) -> void:
 	var world := _world()
-	if world == null or not world.is_inside_tree() or not is_instance_valid(player):
+	if world == null or not world.is_inside_tree() or not is_instance_valid(player) or not player.is_inside_tree():
 		return
 	var origin := player.global_position
 	var forward := Vector3(dir.x, 0.0, dir.z)
@@ -678,8 +731,8 @@ func _paint_world_stroke(dir: Vector3) -> void:
 		p.y = origin.y + 0.95 + sin(t * PI) * 0.28
 		points.append(p)
 	var stroke := _ribbon(points, 0.09, STROKE_COLOR)
-	world.add_child(stroke)
-	_world_strokes.append(stroke)
+	if _attach(world, stroke):
+		_world_strokes.append(stroke)
 
 func _ribbon(points: PackedVector3Array, width: float, color: Color) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()

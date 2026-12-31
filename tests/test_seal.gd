@@ -286,6 +286,26 @@ func _run() -> void:
 	holder.queue_free()
 	await frames(2)
 	Engine.time_scale = 1.0
+
+	# --- real world scene: the world is still setting up when the seal is created
+	var main := load("res://scenes/main.tscn").instantiate() as Node3D
+	root.add_child(main)
+	current_scene = main
+	await frames(20)
+	var main_player := main.get_node_or_null("Player") as Node3D
+	var main_seal := main.get_node_or_null("Player/Seal") as Node
+	var main_indicator := main.get_node_or_null("SealIndicator") as Node3D
+	check(main_player != null and main_seal != null and main_indicator != null and main_indicator.is_inside_tree(), "Real main: SealIndicator is a world child inside the tree")
+	var seal_under_player: Array = []
+	if main_player != null and main_seal != null:
+		for mesh in main_player.find_children("*", "MeshInstance3D", true, false):
+			if main_seal.is_ancestor_of(mesh):
+				seal_under_player.append(mesh)
+	check(seal_under_player.is_empty(), "Real main: no Seal MeshInstance3D descends from the player")
+	check(int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)) == 0, "Real main: no orphan nodes after world load")
+	main.queue_free()
+	await frames(3)
+	check(int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)) == 0, "Real main: no orphan nodes after the scene is freed")
 	print("Result: %d failure(s)" % failures)
 	quit(0 if failures == 0 else 1)
 
