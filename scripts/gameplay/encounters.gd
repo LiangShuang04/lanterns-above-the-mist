@@ -47,6 +47,7 @@ var _patrol_clock := 0.0
 var _has_rising := false
 var _rng := RandomNumberGenerator.new()
 var _prompt: Label
+var _prompt_layer: CanvasLayer
 var _pending_sidecar: Dictionary = {}
 var _has_pending_sidecar := false
 var _start_point := Vector2.ZERO
@@ -638,7 +639,9 @@ func _make_prompt() -> void:
 	var layer := CanvasLayer.new()
 	layer.name = "EncounterPrompt"
 	layer.layer = 5
+	layer.visible = false
 	add_child(layer)
+	_prompt_layer = layer
 	var root := UiRoot.on(layer)
 	_prompt = Label.new()
 	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -690,6 +693,13 @@ func _nearest_interactable() -> Node3D:
 func _update_prompt() -> void:
 	if _prompt == null:
 		return
+	var allowed := not Gameplay.cinematic_active(self)
+	if _prompt_layer != null and is_instance_valid(_prompt_layer):
+		_prompt_layer.visible = allowed
+	if not allowed:
+		if _prompt.text != "":
+			_prompt.text = ""
+		return
 	var it := _nearest_interactable()
 	var hands := _interactor()
 	var pickup_target: Variant = hands.get("target") if hands else null
@@ -707,6 +717,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not _built or event.is_echo():
 		return
 	if not event.is_action_pressed("interact"):
+		return
+	if Gameplay.cinematic_active(self):
 		return
 	if player == null or not is_instance_valid(player) or Game.vitals().dead:
 		return

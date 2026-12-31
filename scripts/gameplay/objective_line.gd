@@ -214,6 +214,14 @@ func _copy_column(tracker: Control) -> void:
 	label.offset_right = tracker.offset_right
 
 func _update() -> void:
+	if Gameplay.cinematic_active(self):
+		_shown = false
+		visible = false
+		if label:
+			label.visible = false
+		if fallback_layer:
+			fallback_layer.visible = false
+		return
 	# Only in a live run (the backend GameState attached to a world). UI-only setups with a
 	# stand-in or unattached state keep the tracker purely for story jobs.
 	var st_live := Game.state()
