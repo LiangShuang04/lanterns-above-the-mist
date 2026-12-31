@@ -14,5 +14,6 @@
   "player_notice_radius": 5.0,
   "damage_scale": 0.6,
   "encounter_health_floor": 1.0,
+  "aftermath_health_ratio": 0.4,
   "scan_interval": 0.5
 }
