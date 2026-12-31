@@ -100,6 +100,14 @@ perks={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,"physical_keycode":75)]
 }
+fly={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":71)]
+}
+fly_down={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":88)]
+}
 meditate={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,"physical_keycode":81)]
@@ -112,4 +120,12 @@ map_expand={
 spirit_sense={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,"physical_keycode":86)]
+}
+cycle_robe={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":66)]
+}
+cycle_emote={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":90)]
 }
