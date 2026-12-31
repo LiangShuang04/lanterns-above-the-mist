@@ -83,6 +83,9 @@ var nrm := ScanLibrary.texture("ground_forest_high", "nrm_r")
 var tint := Color(1.17, 1.15, 1.10)  # layer tint; lift it when the scan is darker than the old layer
 ```
 
+- Pale weathered stone for columns and steps: `carved_stone` (`rock_08`, 2 m tile, surface,
+  no `replaces`) — `material("carved_stone")` / `triplanar_material("carved_stone")` answer
+  null/plain and callers keep their fallback until `tools/fetch_assets.py` downloads it.
 - `ground_forest` (the start area's mossy forest floor) has `"cc0": ""`: it no longer swaps the
   original `forrest_ground_01` ground; a Megascans `ground_forest` in the manifest still wins
   (the manifest is checked first). `forest_floor` stays pinned on `ground_forest_high` for

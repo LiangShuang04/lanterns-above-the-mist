@@ -107,6 +107,22 @@
       "title": "",
       "url": ""
     },
+    "carved_stone": {
+      "cc0": "rock_08",
+      "cc0_size_m": 2.0,
+      "kind": "surface",
+      "match": [
+        "carved stone",
+        "pale stone",
+        "column stone",
+        "weathered stone"
+      ],
+      "priority": "B",
+      "replaces": "",
+      "size_m": 2.0,
+      "title": "",
+      "url": ""
+    },
     "cloth_cotton": {
       "cc0": "",
       "kind": "surface",

@@ -42,7 +42,7 @@ TEXTURES = {  # slug: real width in metres of one tile
     "forest_floor": 4, "forest_leaves_02": 3, "japanese_stone_wall": 2.7,
     "mossy_stone_wall": 2, "worn_mossy_plasterwall": 2, "grey_roof_tiles_02": 2,
     "mossy_cobblestone": 2, "cliff_side": 4, "rock_face_04": 4, "mud_forest": 3,
-    "snow_02": 3, "dry_decay_leaves": 3,
+    "snow_02": 3, "dry_decay_leaves": 3, "rock_08": 2,
 }
 TERRAIN = ["coast_sand_01", "dry_ground_rocks", "forrest_ground_01", "rock_face_03", "leafy_grass",
            "brown_mud_leaves_01", "monastery_stone_floor",
