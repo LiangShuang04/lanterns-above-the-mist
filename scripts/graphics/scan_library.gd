@@ -14,6 +14,7 @@ extends RefCounted
 ##   size_m(need_or_slug) -> float
 ##   model_path(need_or_slug, lod := 0) -> String        ("" when there is no scan)
 ##   material(need_or_slug, fallback := null) -> Material (scan, else Poly Haven for the slug, else fallback/plain)
+##   triplanar_material(need_or_slug, tint, tile_m) -> BaseMaterial3D or null (procedural meshes)
 ##   multimesh(need_or_slug, transforms, visibility_end := 0.0) -> Node3D or null
 ## Plus two helpers the world scripts hook into:
 ##   meshes(need_or_slug, lod := 0) -> Array of {mesh, local, material}
@@ -159,9 +160,13 @@ static func _cc0_tex_file(slug: String, kind: String) -> String:
 		return ""
 	var names: Array = _CC0_TEX_NAMES[kind]
 	for n in names:
-		var p := cc0_root.path_join("textures/%s/%s_%s" % [slug, slug, String(n)])
-		if FileAccess.file_exists(p) or ResourceLoader.exists(p):
-			return p
+		var rel := "%s_%s" % [slug, String(n)]
+		# Poly Haven keeps surface textures in textures/<slug>/ and model textures in
+		# models/<slug>/textures/; both are used by triplanar materials (rock_cliff, ...).
+		for pattern in ["textures/%s/%s", "models/%s/textures/%s"]:
+			var p := cc0_root.path_join(String(pattern) % [slug, rel])
+			if FileAccess.file_exists(p) or ResourceLoader.exists(p):
+				return p
 	return ""
 
 static func texture(need_or_slug: String, kind: String) -> Texture2D:
@@ -334,6 +339,66 @@ static func material(need_or_slug: String, fallback: Material = null) -> Materia
 	var plain := StandardMaterial3D.new()
 	plain.resource_name = "plain_%s" % need_or_slug
 	return plain
+
+## World-space triplanar scan material for procedural meshes (peaks, ridges, caps): scan
+## albedo + normal (and ORM/roughness when the scan has one), tinted, tiled in metres
+## (tile_m; 0 = the need's real size_m, i.e. 1 texture tile = size_m metres). Returns null
+## when the need has no downloaded scan, so the caller keeps its old material untouched.
+static func triplanar_material(need_or_slug: String, tint := Color(1, 1, 1), tile_m := 0.0) -> BaseMaterial3D:
+	_load()
+	var m: BaseMaterial3D = null
+	var entry := _entry(need_or_slug)
+	if not entry.is_empty():
+		var alb := texture(need_or_slug, "albedo")
+		if alb != null:
+			var sm := StandardMaterial3D.new()
+			sm.albedo_texture = alb
+			var nor := texture(need_or_slug, "normal")
+			if nor != null:
+				sm.normal_enabled = true
+				sm.normal_texture = nor
+			var rough := texture(need_or_slug, "roughness")
+			if rough != null:
+				sm.roughness_texture = rough
+				sm.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GRAYSCALE
+			var ao := texture(need_or_slug, "ao")
+			if ao != null:
+				sm.ao_enabled = true
+				sm.ao_texture = ao
+			m = sm
+	if m == null:
+		var cc0 := _cc0_slug(need_or_slug)
+		if cc0 != "":
+			var alb_path := _cc0_tex_file(cc0, "albedo")
+			var alb := _load_texture(alb_path) if alb_path != "" else null
+			if alb != null:
+				var arm_path := _cc0_tex_file(cc0, "arm")
+				var nor_path := _cc0_tex_file(cc0, "normal")
+				var bm: BaseMaterial3D
+				if arm_path != "":
+					var om := ORMMaterial3D.new()
+					om.orm_texture = _load_texture(arm_path)
+					bm = om
+				else:
+					bm = StandardMaterial3D.new()
+				bm.albedo_texture = alb
+				if nor_path != "":
+					var nor := _load_texture(nor_path)
+					if nor != null:
+						bm.normal_enabled = true
+						bm.normal_texture = nor
+				m = bm
+	if m == null:
+		return null
+	var tile := tile_m if tile_m > 0.0 else size_m(need_or_slug)
+	m.albedo_color = tint
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.uv1_triplanar = true
+	m.uv1_world_triplanar = true
+	m.uv1_triplanar_sharpness = 4.0
+	m.uv1_scale = Vector3.ONE / maxf(tile, 0.01)
+	m.resource_name = "triplanar_%s" % need_or_slug
+	return m
 
 ## Folds a grayscale opacity map into an albedo's alpha channel (decals).
 static func _fold_opacity(alb: Texture2D, op: Texture2D) -> Texture2D:

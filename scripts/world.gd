@@ -5,6 +5,7 @@ extends Node3D
 
 const TEX := "res://assets/polyhaven/textures/%s/%s"
 const SUN_YAW := deg_to_rad(55.0)  # the low sun stands 55 degrees left of the opening view
+const MUD_SCAN_TINT := Color(3.0, 2.7, 2.2)  # lifted albedo tint for the dark CC0 mud_forest scan
 
 var height_noise := FastNoiseLite.new()
 var detail_noise := FastNoiseLite.new()
@@ -105,6 +106,7 @@ func _terrain_textures() -> void:
 		var alb_tex: ImageTexture = null
 		var nrm_tex: ImageTexture = null
 		var uv_scale := 1.0 / float(l[2])
+		var used_scan := false
 		# A Megascans scan replaces the layer when it is downloaded (uv scale from size_m).
 		if ScanLibrary.has_scan(slug):
 			var s_alb := ScanLibrary.texture(slug, "alb_h")
@@ -113,6 +115,7 @@ func _terrain_textures() -> void:
 				alb_tex = _terrain_texture(s_alb)
 				nrm_tex = _terrain_texture(s_nrm)
 				uv_scale = 1.0 / ScanLibrary.size_m(slug)
+				used_scan = true
 		if alb_tex == null:
 			var alb := TEX % [slug, slug + "_alb_h.png"]
 			var nrm := TEX % [slug, slug + "_nrm_r.png"]
@@ -132,7 +135,9 @@ func _terrain_textures() -> void:
 		t.name = l[0]
 		t.albedo_texture = alb_tex
 		t.normal_texture = nrm_tex
-		t.albedo_color = l[3]
+		# The CC0 mud_forest scan is ~4x darker than brown_mud_leaves_01; lift its tint only
+		# when the scan is used so the low basins read as brown earth in shadow.
+		t.albedo_color = MUD_SCAN_TINT if (used_scan and String(l[0]) == "mud") else l[3]
 		t.uv_scale = uv_scale
 		t.roughness = 0.0
 		t.detiling_rotation = 0.36
