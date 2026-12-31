@@ -143,6 +143,10 @@ const SPAWN_FLAT_OUTER := 95.0
 ## Stepped rock cliffs: terrace band height and blend weight in the mountains.
 const CLIFF_STEP := 5.0
 const CLIFF_BLEND := 0.45
+## Snow cover band on the smooth terrain (metres): none below LOW, full above HIGH.
+## Steep cliff faces stay rock; gentle high ground turns to snow.
+const SNOW_HEIGHT_LOW := 78.0
+const SNOW_HEIGHT_HIGH := 98.0
 ## query_surface scans the loaded block column up to this many metres above the smooth
 ## surface for build roofs; limited=true when that range is incomplete or hit its cap.
 const ROOF_SCAN_ABOVE := 96
@@ -158,6 +162,10 @@ var world_seed: int = 1337
 var slot: String = "default"
 var initial_origin: Vector3i = Vector3i.ZERO
 var origin_shift: Vector3i = Vector3i.ZERO
+## Test hook: set before add_child to a Callable returning a VoxelGraphFunction (or
+## graph_data Dictionary) to stand in for the built-in generator graph. Used to verify
+## that a failed VoxelGeneratorGraph.compile() refuses the world with no terrain built.
+var graph_builder: Callable = Callable()
 
 var smooth_terrain: VoxelLodTerrain
 var block_terrain: VoxelTerrain
@@ -222,9 +230,11 @@ func _ready() -> void:
 	_load_or_create_metadata()
 	if not _usable:
 		return
-	add_to_group("ground_provider")
 	_manual_logical = Vector3(0, base_height_at(0, 0), 0)
 	_build_smooth_terrain()
+	if not _usable:
+		return
+	add_to_group("ground_provider")
 	_build_block_terrain()
 	_build_instancer()
 	_build_near_foliage()
@@ -367,6 +377,22 @@ func _g_noise2d(gf: VoxelGraphFunction, x: int, z: int, noise: FastNoiseLite, po
 
 func _make_generator() -> VoxelGeneratorGraph:
 	var g := VoxelGeneratorGraph.new()
+	if graph_builder.is_valid():
+		var built: Variant = graph_builder.call()
+		if built is VoxelGraphFunction:
+			g.graph_data = (built as VoxelGraphFunction).graph_data
+		elif built is Dictionary:
+			g.graph_data = built
+	else:
+		var gf := _build_graph_function()
+		g.graph_data = gf.graph_data
+	var result: Dictionary = g.compile()
+	if not result.get("success", false):
+		_refuse("generator graph compile failed: %s" % str(result))
+		return null
+	return g
+
+func _build_graph_function() -> VoxelGraphFunction:
 	var gf := VoxelGraphFunction.new()
 	var x := gf.create_node(VoxelGraphFunction.NODE_INPUT_X, Vector2(0, 0))
 	var z := gf.create_node(VoxelGraphFunction.NODE_INPUT_Z, Vector2(0, 80))
@@ -434,11 +460,7 @@ func _make_generator() -> VoxelGeneratorGraph:
 	gf.add_connection(height, 0, plane, 1)
 	var out := gf.create_node(VoxelGraphFunction.NODE_OUTPUT_SDF, Vector2(1640, 340))
 	gf.add_connection(plane, 0, out, 0)
-	g.graph_data = gf.graph_data
-	var result: Dictionary = g.compile()
-	if not result.get("success", false):
-		push_error("world_gen: VoxelGeneratorGraph compile failed: %s" % str(result))
-	return g
+	return gf
 
 func _ensure_stream_dir() -> void:
 	var abs_dir := ProjectSettings.globalize_path(STREAM_DIR)
@@ -569,24 +591,44 @@ func _smooth_material() -> Material:
 		return fallback
 	var mat := ShaderMaterial.new()
 	mat.shader = load(TERRAIN_SHADER)
+	# [ScanLibrary need id, current Poly Haven slug (fallback), tint]. Scans win when
+	# downloaded/listed (docs/megascans/INTERFACE.md); otherwise the current Poly Haven
+	# paths (or procedural colour textures) are used unchanged.
+	# Ground and grass keep the Poly Haven files: the ground_forest scan (brown leaf
+	# litter) and ground_grass need (sand/leafy_grass) turned the spawn meadow brown,
+	# so only rock_surface, ground_mud and snow come from ScanLibrary.
 	var layers := {
-		"ground": ["forrest_ground_01", Color(0.82, 0.92, 0.80)],
-		"grass": ["leafy_grass", Color(0.74, 0.92, 0.68)],
-		"rock": ["rock_face_03", Color(0.82, 0.84, 0.90)],
-		"mud": ["brown_mud_leaves_01", Color(0.95, 0.92, 0.84)],
+		"ground": ["", "forrest_ground_01", Color(0.82, 0.92, 0.80)],
+		"grass": ["", "leafy_grass", Color(0.74, 0.92, 0.68)],
+		"rock": ["rock_surface", "rock_face_03", Color(0.82, 0.84, 0.90)],
+		"mud": ["ground_mud", "brown_mud_leaves_01", Color(0.95, 0.92, 0.84)],
+		"snow": ["snow", "", Color(0.92, 0.95, 1.0)],
 	}
 	for key in layers:
-		var slug: String = layers[key][0]
-		var tint: Color = layers[key][1]
-		var alb := "%s/%s/%s_diff_1k.jpg" % [TEX_DIR, slug, slug]
-		var nrm := "%s/%s/%s_nor_gl_1k.jpg" % [TEX_DIR, slug, slug]
-		mat.set_shader_parameter("%s_albedo" % key, _tex_or(alb, tint))
-		mat.set_shader_parameter("%s_normal" % key, _tex_or(nrm, Color(0.5, 0.5, 1.0)))
+		var need: String = layers[key][0]
+		var slug: String = layers[key][1]
+		var tint: Color = layers[key][2]
+		mat.set_shader_parameter("%s_albedo" % key, _layer_tex(need, slug, "albedo", "_diff_1k.jpg", tint))
+		mat.set_shader_parameter("%s_normal" % key, _layer_tex(need, slug, "normal", "_nor_gl_1k.jpg", Color(0.5, 0.5, 1.0)))
 		mat.set_shader_parameter("%s_tint" % key, tint)
+	mat.set_shader_parameter("snow_height_low", SNOW_HEIGHT_LOW)
+	mat.set_shader_parameter("snow_height_high", SNOW_HEIGHT_HIGH)
 	return mat
 
+## ScanLibrary texture first (need id, kind "albedo"|"normal"), else the current Poly Haven
+## file path for the slug, else a procedural fallback texture.
+func _layer_tex(need: String, slug: String, kind: String, suffix: String, fallback: Color) -> Texture2D:
+	var scan: Texture2D = null
+	if need != "":
+		scan = ScanLibrary.texture(need, kind)
+	if scan != null:
+		return scan
+	if slug == "":
+		return _tex_or("", fallback)
+	return _tex_or("%s/%s/%s%s" % [TEX_DIR, slug, slug, suffix], fallback)
+
 func _tex_or(path: String, fallback: Color) -> Texture2D:
-	if ResourceLoader.exists(path):
+	if path != "" and ResourceLoader.exists(path):
 		return load(path) as Texture2D
 	var img := Image.create(4, 4, false, Image.FORMAT_RGB8)
 	img.fill(fallback)
@@ -596,9 +638,12 @@ func _terrain_pos() -> Vector3:
 	return -Vector3(origin_shift)
 
 func _build_smooth_terrain() -> void:
+	var generator := _make_generator()
+	if generator == null:
+		return
 	var lod := VoxelLodTerrain.new()
 	lod.name = "SmoothTerrain"
-	lod.generator = _make_generator()
+	lod.generator = generator
 	lod.mesher = VoxelMesherTransvoxel.new()
 	var stream := VoxelStreamSQLite.new()
 	stream.database_path = smooth_db_path()
