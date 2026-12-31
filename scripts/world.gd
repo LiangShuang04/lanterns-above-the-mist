@@ -5,7 +5,6 @@ extends Node3D
 
 const TEX := "res://assets/polyhaven/textures/%s/%s"
 const SUN_YAW := deg_to_rad(55.0)  # the low sun stands 55 degrees left of the opening view
-const MUD_SCAN_TINT := Color(3.0, 2.7, 2.2)  # lifted albedo tint for the dark CC0 mud_forest scan
 
 var height_noise := FastNoiseLite.new()
 var detail_noise := FastNoiseLite.new()
@@ -151,12 +150,11 @@ func _terrain_textures() -> void:
 		t.name = l[0]
 		t.albedo_texture = _terrain_texture(src["albedo"] as Texture2D)
 		t.normal_texture = _terrain_texture(src["normal"] as Texture2D)
-		# The CC0 mud_forest scan is ~4x darker than brown_mud_leaves_01; lift its tint only
-		# when the scan is used so the low basins read as brown earth in shadow.
-		t.albedo_color = MUD_SCAN_TINT if (bool(src["used_scan"]) and String(l[0]) == "mud") else l[3]
+		t.albedo_color = l[3]
 		t.uv_scale = float(src["uv_scale"])
 		t.roughness = 0.0
-		t.detiling_rotation = 0.36
+		# Slot 0 fills the flat world background, where detiling rotation would show as a checkerboard.
+		t.detiling_rotation = 0.0 if slot == 0 else 0.36
 		t.detiling_shift = 0.45
 		terrain.assets.set_texture_asset(slot, t)
 		slot += 1

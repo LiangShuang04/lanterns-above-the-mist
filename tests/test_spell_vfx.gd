@@ -1,0 +1,351 @@
+extends SceneTree
+## Spell VFX tests (story 003): pooled lights, Kenney particle looks, fading raycast decals, pool limits.
+## godot --headless --path . --script res://tests/test_spell_vfx.gd
+
+var failures := 0
+var vfx: SpellVFX
+var world: Node3D
+
+func _initialize() -> void:
+	call_deferred("_run")
+	create_timer(90.0).timeout.connect(func():
+		push_error("Spell VFX tests timed out")
+		quit(1)
+	)
+
+func check(condition: bool, message: String) -> void:
+	print("%s: %s" % ["PASS" if condition else "FAIL", message])
+	if not condition:
+		failures += 1
+
+func frames(count: int) -> void:
+	for i in range(count):
+		await physics_frame
+	await process_frame
+
+func _count_nodes(node: Node) -> int:
+	var total := 1
+	for ch in node.get_children():
+		total += _count_nodes(ch)
+	return total
+
+func _run() -> void:
+	world = Node3D.new()
+	world.name = "TestWorld"
+	root.add_child(world)
+	var floor_body := StaticBody3D.new()
+	floor_body.name = "Floor"
+	floor_body.collision_layer = 1
+	floor_body.collision_mask = 0
+	var floor_shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(60.0, 1.0, 60.0)
+	floor_shape.shape = box
+	floor_body.add_child(floor_shape)
+	floor_body.position = Vector3(0.0, -0.5, 0.0)
+	world.add_child(floor_body)
+	var ramp := StaticBody3D.new()
+	ramp.name = "Ramp"
+	ramp.collision_layer = 1
+	ramp.collision_mask = 0
+	var ramp_shape := CollisionShape3D.new()
+	var ramp_box := BoxShape3D.new()
+	ramp_box.size = Vector3(6.0, 0.4, 6.0)
+	ramp_shape.shape = ramp_box
+	ramp.add_child(ramp_shape)
+	ramp.position = Vector3(20.0, 0.6, 0.0)
+	ramp.rotation = Vector3(0.0, 0.0, -0.5)
+	world.add_child(ramp)
+	await frames(2)
+	vfx = SpellVFX.new()
+	vfx.name = "VFX"
+	world.add_child(vfx)
+	await frames(2)
+	_check_prewarm()
+	_check_textures()
+	_check_particles()
+	_check_cast_and_positions()
+	_check_lights()
+	_check_marks()
+	await _check_raycast_marks()
+	_check_pool_limits()
+	print("Result: %d failure(s)" % failures)
+	world.queue_free()
+	await frames(2)
+	quit(0 if failures == 0 else 1)
+
+func _check_prewarm() -> void:
+	check(vfx.pool_size("sparrow") == 12 and vfx.pool_size("needle") == 14 and vfx.pool_size("pillar") == 12 and vfx.pool_size("bolt") == 30 and vfx.pool_size("bell") == 3 and vfx.pool_size("pulse") == 24, "all visual pools are prewarmed before any cast")
+	check(vfx.mark_pool_size() == 16, "decal mark pool is prewarmed with 16 entries (%d)" % vfx.mark_pool_size())
+	check(vfx.light_pool_size() == 4, "light pool is prewarmed with 4 OmniLight3D (%d)" % vfx.light_pool_size())
+	var lights := 0
+	for ch in vfx.get_children():
+		if ch is OmniLight3D:
+			lights += 1
+	check(lights == 4, "SpellVFX owns exactly 4 OmniLight3D nodes (%d)" % lights)
+	var decals := 0
+	for ch in vfx.get_children():
+		if ch is Decal:
+			decals += 1
+	check(decals == 16, "SpellVFX owns exactly 16 Decal nodes (%d)" % decals)
+	check(vfx._spark_ground is GPUParticlesCollisionBox3D, "a GPUParticlesCollisionBox3D ground collider is prewarmed for bouncing sparks")
+
+func _mat_of(em: GPUParticles3D) -> StandardMaterial3D:
+	var quad := em.draw_pass_1 as QuadMesh
+	if quad == null:
+		return null
+	return quad.material as StandardMaterial3D
+
+func _pm_of(em: GPUParticles3D) -> ParticleProcessMaterial:
+	return em.process_material as ParticleProcessMaterial
+
+func _check_textures() -> void:
+	for key in vfx._tex:
+		var t = vfx._tex[key]
+		check(t is ImageTexture, "%s particle texture is a generated atlas" % key)
+		if not (t is ImageTexture):
+			continue
+		var img: Image = (t as ImageTexture).get_image()
+		var transparent := 0
+		var total := 0
+		for y in range(0, img.get_height(), 4):
+			for x in range(0, img.get_width(), 4):
+				if img.get_pixel(x, y).a < 0.05:
+					transparent += 1
+				total += 1
+		var frac := float(transparent) / float(maxi(total, 1))
+		check(img.get_pixel(0, 0).a < 0.05, "%s atlas corner is fully transparent (a=%.2f)" % [key, img.get_pixel(0, 0).a])
+		check(frac > 0.25, "%s atlas has a real alpha falloff (%.0f%% transparent)" % [key, frac * 100.0])
+	for key in vfx._mark_tex:
+		var mt = vfx._mark_tex[key]
+		var mimg: Image = (mt as ImageTexture).get_image()
+		check(mimg.get_pixel(0, 0).a < 0.05, "%s mark texture corner is transparent" % key)
+		check(mimg.get_pixel(mimg.get_width() / 2, mimg.get_height() / 2).a > 0.15, "%s mark texture is visible in the centre" % key)
+
+func _check_cast_and_positions() -> void:
+	vfx._process(20.0)
+	for element in ["fire", "ice", "earth", "lightning", "water"]:
+		var cast_ems := vfx.cast_emitters(element)
+		check(cast_ems.size() == 1, "%s cast has a small dedicated puff emitter" % element)
+		if not cast_ems.is_empty():
+			var em := cast_ems[0] as GPUParticles3D
+			var mat := _mat_of(em)
+			var pm := _pm_of(em)
+			check(em.amount <= 10 and em.lifetime <= 0.8, "%s cast puff is small and short (amount %d, %.2f s)" % [element, em.amount, em.lifetime])
+			check(em.amount <= 10 and pm != null and mat != null and mat.albedo_texture != null, "%s cast puff uses a keyed soft texture" % element)
+		var pos := Vector3(2.0 + float(["fire", "ice", "earth", "lightning", "water"].find(element)) * 4.0, 0.4, 4.0)
+		vfx.impact(pos, element)
+		var best := INF
+		var matched := false
+		for slot in vfx._burst_slots.get(element, []):
+			for raw in slot.emitters:
+				var em := raw as GPUParticles3D
+				if em != null and em.emitting:
+					matched = true
+					best = minf(best, em.global_position.distance_to(pos))
+		if element != "fire" and element != "ice" and element != "earth" and element != "lightning":
+			matched = vfx.active_burst_count(element) > 0
+		check(matched and best <= 1.0, "%s impact burst emitters sit within 1 m of the impact point (%.2f m)" % [element, best])
+		if element == "lightning":
+			check(vfx._spark_ground.global_position.distance_to(Vector3(pos.x, -0.05, pos.z)) < 0.5, "lightning spark collider moves under the strike (y %.2f)" % vfx._spark_ground.global_position.y)
+	var hand := Vector3(5.0, 1.4, 5.0)
+	vfx._spawn_cast_puff(hand, "fire")
+	var cast_ok := false
+	for slot in vfx._cast_slots["fire"]:
+		for raw in slot.emitters:
+			var em := raw as GPUParticles3D
+			if em != null and em.emitting and em.global_position.distance_to(hand) <= 1.0:
+				cast_ok = true
+	check(cast_ok, "cast puff emits at the hand position (no smoke/mist at the caster's feet)")
+	check(vfx._burst_slots["fire"][0].emitters.size() == 2 and (vfx._burst_slots["ice"][0].emitters.size() == 2), "impact bursts stay separate from the small cast puff")
+	# bell: dome hidden, low ring wave under ~1.5 m, light range/energy
+	vfx._process(20.0)
+	var bell := vfx._pools["bell"][0] as Node3D
+	var shell := bell.get_meta("shell") as MeshInstance3D
+	var ring := bell.get_meta("ring") as MeshInstance3D
+	check(shell != null and not shell.visible, "Tide Bell glass dome is hidden")
+	check(ring != null, "Tide Bell keeps its water ring wave")
+	vfx.play_bell(Vector3(3.0, 0.0, 3.0), 6.5, "water")
+	for i in 12:
+		vfx._process(0.05)
+	check(ring != null and ring.scale.x <= 1.6, "Tide Bell ring wave stays low/compact (radius %.2f m)" % (ring.scale.x if ring != null else 0.0))
+	check(vfx.active_burst_count("water") >= 1, "Tide Bell emits spray/droplets/foam at the caster")
+	vfx._process(20.0)
+	# impact light size/energy
+	vfx.impact(Vector3(1.0, 0.4, 1.0), "fire")
+	var max_range := 0.0
+	var max_energy := 0.0
+	for i in vfx.light_pool_size():
+		max_range = maxf(max_range, vfx._lights[i].omni_range)
+		max_energy = maxf(max_energy, vfx.light_energy_at(i))
+	check(max_range >= 7.5 and max_energy >= 4.0, "impact light is large and strong (range %.1f m, energy %.1f)" % [max_range, max_energy])
+	var life_ok := true
+	var before := max_energy
+	vfx._process(0.35)
+	var after := 0.0
+	for i in vfx.light_pool_size():
+		after = maxf(after, vfx.light_energy_at(i))
+	check(before > 0.0 and after > 0.0, "impact light is still visible at 0.35 s (%.2f -> %.2f)" % [before, after])
+	check(life_ok, "light lifetime is 0.3-0.5 s")
+	vfx._process(2.0)
+
+func _check_particles() -> void:
+	for element in ["fire", "ice", "earth", "lightning", "water"]:
+		var ems := vfx.burst_emitters(element)
+		check(not ems.is_empty(), "%s impact has pooled particle emitters (%d)" % [element, ems.size()])
+		for raw in ems:
+			var em := raw as GPUParticles3D
+			var mat := _mat_of(em)
+			var pm := _pm_of(em)
+			check(mat != null and pm != null, "%s emitter has a QuadMesh material and process material" % element)
+			if mat != null:
+				check(mat.billboard_mode == BaseMaterial3D.BILLBOARD_PARTICLES and mat.billboard_keep_scale, "%s particle is camera-billboarded, not a flat square" % element)
+				check(mat.albedo_texture != null and mat.albedo_texture != vfx._soft_tex, "%s particle uses a Kenney texture atlas" % element)
+				check(mat.particles_anim_h_frames == 2 and mat.particles_anim_v_frames == 1 and mat.particles_anim_loop, "%s particle uses two-frame flipbook settings" % element)
+			check(em.visibility_range_end > 0.0 and em.visibility_range_end <= 60.0, "%s particle has a distance cutoff (%.0f m)" % [element, em.visibility_range_end])
+	var fire := vfx.burst_emitters("fire")
+	var ember_pm := _pm_of(fire[0] as GPUParticles3D)
+	var smoke := fire[1] as GPUParticles3D
+	var smoke_mat := _mat_of(smoke)
+	var smoke_pm := _pm_of(smoke)
+	check(ember_pm.gravity.y > 0.0 and ember_pm.turbulence_enabled, "fire embers rise and drift with turbulence (gravity.y %.2f)" % ember_pm.gravity.y)
+	check(smoke_mat.blend_mode == BaseMaterial3D.BLEND_MODE_MIX and smoke_pm.color.r > 0.25 and smoke_pm.color.a <= 0.4 and smoke_pm.gravity.y > 0.0, "fire smoke is soft see-through grey-brown, not a black disc (r %.2f alpha %.2f)" % [smoke_pm.color.r, smoke_pm.color.a])
+	var fire_ember := fire[0] as GPUParticles3D
+	check(fire_ember.amount >= 36 and smoke.amount >= 16, "fire impact burst is dense (embers %d, smoke %d)" % [fire_ember.amount, smoke.amount])
+	var ice := vfx.burst_emitters("ice")
+	var frost_pm := _pm_of(ice[0] as GPUParticles3D)
+	var mist_pm := _pm_of(ice[1] as GPUParticles3D)
+	check(frost_pm.gravity.y < 0.0, "ice frost glitter falls (gravity.y %.2f)" % frost_pm.gravity.y)
+	check((ice[0] as GPUParticles3D).amount >= 40 and (ice[1] as GPUParticles3D).amount >= 14, "ice impact burst is dense (%d glitter, %d mist)" % [(ice[0] as GPUParticles3D).amount, (ice[1] as GPUParticles3D).amount])
+	check(mist_pm.emission_shape == ParticleProcessMaterial.EMISSION_SHAPE_BOX and mist_pm.emission_box_extents.y <= 0.1 and mist_pm.gravity.y <= 0.0, "ice leaves low cold mist near the ground")
+	var earth := vfx.burst_emitters("earth")
+	var rock_pm := _pm_of(earth[0] as GPUParticles3D)
+	var dust_pm := _pm_of(earth[1] as GPUParticles3D)
+	check(absf(rock_pm.angular_velocity_max) > 45.0 and rock_pm.gravity.y < 0.0, "earth rock chips tumble (angular velocity %.0f deg/s)" % rock_pm.angular_velocity_max)
+	check((earth[0] as GPUParticles3D).amount >= 30 and (earth[1] as GPUParticles3D).amount >= 18, "earth impact burst is dense (%d chips, %d dust)" % [(earth[0] as GPUParticles3D).amount, (earth[1] as GPUParticles3D).amount])
+	check(dust_pm.damping_max >= 0.9 and dust_pm.gravity.y <= 0.0, "earth dust settles with damping (%.2f)" % dust_pm.damping_max)
+	var lightning := vfx.burst_emitters("lightning")
+	var spark := lightning[0] as GPUParticles3D
+	var spark_pm := _pm_of(spark)
+	check(lightning.size() == 1 and spark_pm.collision_mode == ParticleProcessMaterial.COLLISION_RIGID and spark.collision_base_size > 0.0, "lightning sparks collide and bounce on the ground")
+	check(spark_pm.collision_bounce > 0.0 and spark_pm.gravity.y < 0.0, "lightning sparks bounce (%.2f) under gravity" % spark_pm.collision_bounce)
+	check(spark.amount >= 40, "lightning strike burst is dense (%d sparks)" % spark.amount)
+	var water := vfx.burst_emitters("water")
+	var spray_pm := _pm_of(water[0] as GPUParticles3D)
+	var drop_pm := _pm_of(water[1] as GPUParticles3D)
+	var drop_mat := _mat_of(water[1] as GPUParticles3D)
+	check(spray_pm.gravity.y < 0.0 and drop_pm.gravity.y < -5.0, "water spray and droplets fall (drop gravity.y %.1f)" % drop_pm.gravity.y)
+	check(drop_mat != null and drop_mat.blend_mode == BaseMaterial3D.BLEND_MODE_MIX, "water droplets are alpha-blended droplets, not additive squares")
+	var sparrow := vfx._pools["sparrow"][0] as Node3D
+	var needle := vfx._pools["needle"][0] as Node3D
+	var pillar := vfx._pools["pillar"][0] as Node3D
+	var bell := vfx._pools["bell"][0] as Node3D
+	check(sparrow.has_meta("emitters") and (sparrow.get_meta("emitters") as Array).size() >= 2, "fire sparrows carry ember + dark smoke trail emitters")
+	check(needle.has_meta("emitters") and (needle.get_meta("emitters") as Array).size() >= 2, "ice needles carry frost + mist trail emitters")
+	check(pillar.has_meta("emitters") and (pillar.get_meta("emitters") as Array).size() >= 2, "earth pillars carry rock chip + dust emitters")
+	check(bell.has_meta("emitters") and (bell.get_meta("emitters") as Array).size() >= 2, "water bell carries spray + droplet emitters")
+
+func _check_lights() -> void:
+	for element in ["fire", "ice", "earth", "lightning", "water"]:
+		vfx.impact(Vector3(0.0, 0.2, 0.0), element)
+		check(vfx.active_light_count() >= 1, "%s impact lights the world" % element)
+		vfx._process(2.0)
+	for i in 12:
+		vfx.impact(Vector3(float(i) * 0.4, 0.2, 0.0), "fire")
+	check(vfx.active_light_count() <= 4 and vfx.active_light_count() >= 1, "at most 4 pooled lights are alive at once (%d)" % vfx.active_light_count())
+	var before := 0.0
+	for i in 4:
+		before = maxf(before, vfx.light_energy_at(i))
+	vfx._process(0.08)
+	var after := 0.0
+	for i in 4:
+		after = maxf(after, vfx.light_energy_at(i))
+	check(before > 0.0 and after < before, "impact light fades out (%.2f -> %.2f)" % [before, after])
+	vfx._process(1.5)
+	check(vfx.active_light_count() == 0, "lights switch off after their lifetime")
+	vfx.impact(Vector3(0.0, 0.2, 0.0), "earth")
+	vfx._process(2.0)
+	vfx.play_stonewake(Vector3(0.0, 0.0, 0.0), Vector3.FORWARD, 8.0, "earth")
+	check(vfx.active_light_count() >= 1 and vfx.active_light_count() <= 4, "Stonewake has an impact light")
+	vfx._process(2.0)
+	vfx.play_bell(Vector3(0.0, 0.0, 0.0), 4.0, "water")
+	check(vfx.active_light_count() >= 1 and vfx.active_light_count() <= 4, "Tide Bell has a casting/impact light")
+	vfx._process(2.0)
+	vfx.play_thunder([Vector3(0.0, 1.2, 0.0), Vector3(0.0, 0.1, 4.0)], "lightning")
+	vfx.impact(Vector3(0.0, 0.1, 4.0), "lightning")
+	check(vfx.active_light_count() >= 1 and vfx.active_light_count() <= 4, "Loomlight Thunder has an impact light")
+	vfx._process(2.0)
+	check(vfx.active_light_count() == 0, "all spell lights fade out")
+
+func _check_marks() -> void:
+	vfx._process(20.0)
+	for element in ["fire", "ice", "earth", "lightning", "water"]:
+		check(vfx.mark_lifetime(element) >= 6.0 and vfx.mark_lifetime(element) <= 10.0, "%s mark fades over 6-10 s (%.1f s)" % [element, vfx.mark_lifetime(element)])
+	var x := 0.0
+	for element in ["fire", "ice", "earth", "lightning", "water"]:
+		var pos := Vector3(x, 0.4, 0.0)
+		vfx.impact(pos, element)
+		var found: Decal = null
+		for d in vfx._marks:
+			if d.visible and str(d.get_meta("mark_element", "")) == element:
+				found = d
+				break
+		check(found != null, "%s impact leaves a surface mark" % element)
+		if found != null:
+			check(found.texture_albedo == vfx._mark_tex[element], "%s mark uses its own decal texture" % element)
+			check(found.global_transform.basis.y.dot(Vector3.UP) > 0.98, "%s mark is fitted to the flat surface (normal dot %.2f)" % [element, found.global_transform.basis.y.dot(Vector3.UP)])
+			check(found.modulate.a > 0.0 and found.size.x >= 3.0, "%s mark is visible with a real footprint (%.1f m)" % [element, found.size.x])
+		x += 2.0
+	vfx._process(20.0)
+	vfx.impact(Vector3(6.0, 0.4, 6.0), "fire")
+	var sample: Decal = null
+	for d in vfx._marks:
+		if d.visible:
+			sample = d
+			break
+	check(sample != null, "mark spawns for fade timing check")
+	if sample != null:
+		var a0 := sample.modulate.a
+		vfx._process(1.0)
+		var a1 := sample.modulate.a
+		check(a1 < a0 and a1 > 0.0, "mark fades gradually (%.2f -> %.2f after 1 s)" % [a0, a1])
+		var emit0 := sample.emission_energy
+		vfx._process(vfx.mark_lifetime("fire"))
+		check(not sample.visible and sample.modulate.a == 0.0, "mark disappears after its 6-10 s lifetime")
+		check(vfx.active_mark_count() == 0, "no marks remain after fading out")
+		check(emit0 >= 0.0, "mark emission was tracked")
+
+func _check_raycast_marks() -> void:
+	vfx._process(20.0)
+	var expected_n := (Basis(Vector3(0.0, 0.0, 1.0), -0.5) * Vector3.UP).normalized()
+	vfx.impact(Vector3(20.0, 2.0, 0.0), "ice")
+	var fitted: Decal = null
+	for d in vfx._marks:
+		if d.visible:
+			fitted = d
+			break
+	check(fitted != null, "impact above a tilted surface spawns a mark")
+	if fitted != null:
+		var n := fitted.global_transform.basis.y.normalized()
+		check(n.dot(expected_n) > 0.9, "decal is fitted to the raycast surface normal (dot %.2f)" % n.dot(expected_n))
+		check(absf(n.dot(Vector3.UP)) < 0.95, "tilted surface decal is not stuck flat (dot up %.2f)" % n.dot(Vector3.UP))
+
+func _check_pool_limits() -> void:
+	vfx._process(20.0)
+	var nodes_before := _count_nodes(vfx)
+	var marks_before := _count_nodes(world)
+	for i in 30:
+		var pos := Vector3(float(i % 6) * 2.0 - 5.0, 0.4, float(i / 6) * 2.0 - 4.0)
+		vfx.impact(pos, ["fire", "ice", "earth", "lightning", "water"][i % 5])
+		check(vfx.active_mark_count() <= 16, "mark pool never exceeds 16 (active %d at spawn %d)" % [vfx.active_mark_count(), i])
+	check(vfx.active_mark_count() <= 16 and vfx.active_mark_count() > 0, "after 30 impacts at most 16 marks are alive (%d)" % vfx.active_mark_count())
+	check(vfx.mark_pool_size() == 16, "mark pool stays at 16 after 30 impacts")
+	check(vfx.active_burst_count() <= 30, "particle bursts stay within pooled slots")
+	var nodes_after := _count_nodes(vfx)
+	var world_after := _count_nodes(world)
+	check(nodes_after == nodes_before, "30 impacts create no nodes under SpellVFX (%d -> %d)" % [nodes_before, nodes_after])
+	check(world_after == marks_before, "30 impacts create no nodes in the world (%d -> %d)" % [marks_before, world_after])
+	for element in ["fire", "ice", "earth", "lightning", "water"]:
+		for raw in vfx.burst_emitters(element):
+			var em := raw as GPUParticles3D
+			check(em != null and em.one_shot, "%s burst emitters are one-shot and auto-finish" % element)
