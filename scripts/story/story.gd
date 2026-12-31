@@ -80,6 +80,7 @@ func _populate() -> void:
 	Cinematics.install(self)
 	NpcBarks.install(self)
 	Rival.install(self)
+	NpcRoutine.install(self)
 
 static func _sites() -> Dictionary:
 	if not _site_cache.is_empty():
