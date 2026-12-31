@@ -252,7 +252,7 @@ func _run() -> void:
 				min_pine_y = minf(min_pine_y, xf.origin.y)
 		bad_pines = 0 if min_pine_rad > 60.6 else 1
 		pine_ok = pine_ok and pine_instances >= 20 and pine_tris > 0 and bad_pines == 0 and min_pine_y > 5.0 and pines_mmi.material_override is StandardMaterial3D
-	check(pine_ok, "Pine clumps on crowns/ledges: MultiMesh 'Pines', %d instances of %d-tri pines (min radius %.0f m, lowest %.1f m)" % [pine_instances, pine_tris, min_pine_rad, min_pine_y])
+	check(pine_ok and pine_instances >= 600, "Pine clumps on crowns/ledges: MultiMesh 'Pines', %d instances of %d-tri pines (min radius %.0f m, lowest %.1f m)" % [pine_instances, pine_tris, min_pine_rad, min_pine_y])
 
 	var floats := scenery.get_node_or_null("FloatingPeaks") as Node3D
 	var float_nodes: Array = floats.get_children() if floats else []
