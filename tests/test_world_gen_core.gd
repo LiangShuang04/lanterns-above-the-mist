@@ -608,6 +608,229 @@ func _test_save_safety() -> void:
 func _initialize() -> void:
 	call_deferred("_run")
 
+func _write_fixture_png(path: String, color: Color) -> void:
+	var img := Image.create(8, 8, false, Image.FORMAT_RGBA8)
+	img.fill(color)
+	assert(img.save_png(path) == OK)
+
+func _tex_pixel(tex: Variant) -> Color:
+	if not (tex is Texture2D):
+		return Color(-1, -1, -1, -1)
+	var img: Image = (tex as Texture2D).get_image()
+	if img == null or img.is_empty():
+		return Color(-1, -1, -1, -1)
+	if img.is_compressed():
+		img.decompress()
+	return img.get_pixel(0, 0)
+
+func _color_close(a: Color, b: Color, tol := 0.04) -> bool:
+	return absf(a.r - b.r) <= tol and absf(a.g - b.g) <= tol and absf(a.b - b.b) <= tol
+
+## AC-1: ground.gd layers come from ScanLibrary.texture(need, "albedo"|"normal") first,
+## current Poly Haven paths as fallback; rock_surface for cliffs, snow above a height.
+func _test_ground_material() -> void:
+	var fx := "user://wc_mat_%d" % Time.get_ticks_usec()
+	var layers := {
+		"ground": ["ground_forest", Color(0.18, 0.26, 0.34)],
+		"grass": ["ground_grass", Color(0.28, 0.36, 0.44)],
+		"rock": ["rock_surface", Color(0.38, 0.46, 0.54)],
+		"mud": ["ground_mud", Color(0.48, 0.56, 0.64)],
+		"snow": ["snow", Color(0.58, 0.66, 0.74)],
+	}
+	var files := {}
+	for key in layers:
+		var need: String = layers[key][0]
+		var col: Color = layers[key][1]
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(fx.path_join(need)))
+		_write_fixture_png(fx.path_join(need + "/albedo.png"), col)
+		_write_fixture_png(fx.path_join(need + "/normal.png"), Color(col.r, col.g, 0.9))
+		files[need] = {"kind": "terrain", "size_m": 2.0, "files": {
+			"albedo": need + "/albedo.png", "normal": need + "/normal.png"}}
+	var mf := FileAccess.open(fx.path_join("manifest.json"), FileAccess.WRITE)
+	mf.store_string(JSON.stringify(files))
+	mf.close()
+	var prev_root := ScanLibrary.root
+	var prev_cc0 := ScanLibrary.cc0_root
+	ScanLibrary.set_root(fx)
+	ScanLibrary.set_cc0_root(fx.path_join("empty_cc0"))
+	var g: Node3D = load("res://scripts/world_gen/ground.gd").new()
+	var mat: Material = g.call("_smooth_material")
+	check(mat is ShaderMaterial, "ground material is a ShaderMaterial")
+	if mat is ShaderMaterial:
+		var sm := mat as ShaderMaterial
+		check(sm.shader != null and sm.shader.resource_path == "res://scripts/world_gen/ground_terrain.gdshader", "ground material uses ground_terrain.gdshader")
+		var code := String(sm.shader.code)
+		check(code.contains("snow_albedo") and code.contains("snow_normal") and code.contains("snow_height_low") and code.contains("smoothstep(snow_height_low, snow_height_high, h)"), "shader blends snow above a height band")
+		check(code.contains("c_rock") and code.contains("rock_albedo"), "shader keeps the rock layer for cliffs")
+		for key in layers:
+			var want: Color = layers[key][1]
+			var alb: Variant = sm.get_shader_parameter("%s_albedo" % key)
+			var nrm: Variant = sm.get_shader_parameter("%s_normal" % key)
+			check(_color_close(_tex_pixel(alb), want), "%s albedo comes from ScanLibrary scan first" % key)
+			check(_color_close(_tex_pixel(nrm), Color(want.r, want.g, 0.9)), "%s normal comes from ScanLibrary scan first" % key)
+		check(float(sm.get_shader_parameter("snow_height_low")) == 78.0 and float(sm.get_shader_parameter("snow_height_high")) == 98.0, "snow height band parameters set (%s..%s m)" % [str(sm.get_shader_parameter("snow_height_low")), str(sm.get_shader_parameter("snow_height_high"))])
+	# No manifest and no CC0 files: current Poly Haven paths (or procedural colour) are used.
+	ScanLibrary.set_root(fx.path_join("missing_root"))
+	ScanLibrary.set_cc0_root(fx.path_join("empty_cc0"))
+	var mat2: Material = g.call("_smooth_material")
+	check(mat2 is ShaderMaterial, "fallback ground material is still a ShaderMaterial")
+	if mat2 is ShaderMaterial:
+		var sm2 := mat2 as ShaderMaterial
+		for key in layers:
+			check(sm2.get_shader_parameter("%s_albedo" % key) is Texture2D and sm2.get_shader_parameter("%s_normal" % key) is Texture2D, "%s fallback albedo/normal non-null without scans" % key)
+		var rock_alb := sm2.get_shader_parameter("rock_albedo") as Texture2D
+		var rock_path := "res://assets/polyhaven/textures/rock_face_03/rock_face_03_diff_1k.jpg"
+		if ResourceLoader.exists(rock_path):
+			check(rock_alb != null and rock_alb.resource_path == rock_path, "rock falls back to the current Poly Haven rock_face_03 path (%s)" % (rock_alb.resource_path if rock_alb != null else "null"))
+		var ground_alb := sm2.get_shader_parameter("ground_albedo") as Texture2D
+		var ground_path := "res://assets/polyhaven/textures/forrest_ground_01/forrest_ground_01_diff_1k.jpg"
+		if ResourceLoader.exists(ground_path):
+			check(ground_alb != null and ground_alb.resource_path == ground_path, "ground falls back to the current Poly Haven forrest_ground_01 path (%s)" % (ground_alb.resource_path if ground_alb != null else "null"))
+	ScanLibrary.set_root(prev_root)
+	ScanLibrary.set_cc0_root(prev_cc0)
+	g.free()
+
+## AC-2: a failed VoxelGeneratorGraph compile refuses the world (is_usable false,
+## error_text set, no terrain built).
+func _test_generator_refusal(host: Node3D) -> void:
+	var slot := _slot("wc_genfail")
+	var g: Node3D = load("res://scripts/world_gen/ground.gd").new()
+	g.call("configure", 4242, slot)
+	g.set("graph_builder", func() -> VoxelGraphFunction: return VoxelGraphFunction.new())
+	var refused := [false]
+	g.connect("load_refused", func(_reason): refused[0] = true)
+	host.add_child(g)
+	check(not g.call("is_usable"), "failed generator compile makes is_usable() false")
+	check(String(g.call("error_text")).to_lower().contains("generator"), "failed generator compile records error_text() (%s)" % String(g.call("error_text")))
+	check(refused[0], "failed generator compile emits load_refused")
+	check(g.get("smooth_terrain") == null and g.get("block_terrain") == null and g.get("instancer") == null, "failed generator compile builds no terrain nodes")
+	check(g.get_child_count() == 0, "failed generator compile adds no child nodes (%d)" % g.get_child_count())
+	check(not g.is_in_group("ground_provider"), "refused generator ground does not join ground_provider")
+	check(bool(g.call("dig", Vector3.ZERO, 1.0)) == false and bool(g.call("place_block", Vector3i.ZERO, 1)) == false and bool((g.call("raycast", Vector3.ZERO, Vector3.DOWN, 1.0) as Dictionary).get("hit", true)) == false, "refused generator ground rejects edits and queries")
+	host.remove_child(g)
+	g.free()
+
+func _install_sfx_spy() -> Node:
+	var sc := GDScript.new()
+	sc.source_code = "extends Node\nvar events: Array = []\nfunc play(event: String, at := Vector3.INF) -> void:\n\tevents.append(event)\nfunc has_event(event: String) -> bool:\n\treturn true\n"
+	sc.reload()
+	var n := Node.new()
+	n.set_script(sc)
+	n.name = "Sfx"
+	var real := root.get_node_or_null("Sfx")
+	if real:
+		root.remove_child(real)
+		real.queue_free()
+	root.add_child(n)
+	return n
+
+func _aim_camera(cam: Camera3D, ground, from_logical: Vector3, at_logical: Vector3) -> void:
+	var fw: Vector3 = ground.logical_to_world(from_logical)
+	var tw: Vector3 = ground.logical_to_world(at_logical)
+	cam.global_position = fw
+	cam.look_at(tw, Vector3.BACK)
+
+## AC-3: prototype.gd plays edit sounds only when the edit succeeded, and a stone/wood
+## sound that fits the block.
+func _test_edit_sounds() -> void:
+	var spy := _install_sfx_spy()
+	var stamp := Time.get_ticks_usec()
+	var packed: PackedScene = load("res://scenes/world_gen/prototype.tscn")
+	var scene: Node3D = packed.instantiate()
+	var ground = scene.get_node("Ground")
+	ground.call("configure", 1337, "wc_snd_%d" % stamp)
+	root.add_child(scene)
+	var spawn := Vector3(0, float(ground.call("base_height_at", 0, 0)) + 1.0, 0)
+	var ready := false
+	for i in 1800:
+		await physics_frame
+		if bool(ground.call("is_ready_at", spawn)):
+			ready = true
+			break
+	check(ready, "edit-sound prototype ground ready")
+	if not ready:
+		scene.queue_free()
+		await process_frame
+		return
+	var cam := scene.get_node("Player/CameraRig/SpringArm3D/Camera3D") as Camera3D
+	# Failed edits (aimed at the sky): no sound, failure message kept.
+	_aim_camera(cam, ground, Vector3(0, 90, 0), Vector3(0, 110, 0.01))
+	spy.events.clear()
+	scene.call("_do_dig")
+	var dig_miss: String = String(scene.get("_last_action"))
+	scene.call("_do_raise")
+	var raise_miss: String = String(scene.get("_last_action"))
+	scene.call("_do_place")
+	var place_miss: String = String(scene.get("_last_action"))
+	scene.call("_do_remove")
+	var remove_miss: String = String(scene.get("_last_action"))
+	check(spy.events.is_empty(), "failed/missed edits play no sound (%s, %s, %s, %s)" % [dig_miss, raise_miss, place_miss, remove_miss])
+	check(spy.events.is_empty() and dig_miss.contains("no terrain") and raise_miss.contains("no terrain") and place_miss.contains("no target") and remove_miss.contains("no target"), "missed edit actions report why and stay silent")
+	# Successful dig and raise: stone/earth hit_block.
+	var defs: Array = ground.get("blocks")
+	var wood_id := 0
+	var stone_id := 0
+	for b in defs:
+		var tag := (String(b.get("key", "")) + " " + String(b.get("name", ""))).to_lower()
+		if wood_id == 0 and (tag.contains("timber") or tag.contains("wood") or tag.contains("plank")):
+			wood_id = int(b.get("id", 0))
+		elif stone_id == 0 and tag.contains("stone"):
+			stone_id = int(b.get("id", 0))
+	if wood_id == 0:
+		wood_id = 1
+	if stone_id == 0:
+		stone_id = 2
+	var top_dig := float(ground.call("query_height", 4.0, 0.0))
+	_aim_camera(cam, ground, Vector3(4.0, top_dig + 6.0, 0.0), Vector3(4.0, top_dig, 0.0))
+	spy.events.clear()
+	scene.call("_do_dig")
+	check(String(scene.get("_last_action")).begins_with("dug"), "successful dig reports dug (%s)" % String(scene.get("_last_action")))
+	check(spy.events == ["hit_block"], "successful dig plays hit_block (%s)" % str(spy.events))
+	var top_raise := float(ground.call("query_height", -4.0, 0.0))
+	_aim_camera(cam, ground, Vector3(-4.0, top_raise + 6.0, 0.0), Vector3(-4.0, top_raise, 0.0))
+	spy.events.clear()
+	scene.call("_do_raise")
+	check(String(scene.get("_last_action")).begins_with("raised"), "successful raise reports raised (%s)" % String(scene.get("_last_action")))
+	check(spy.events == ["hit_block"], "successful raise plays hit_block (%s)" % str(spy.events))
+	# Failed place (unknown block id): no sound.
+	var top_stone := float(ground.call("query_height", 6.0, 0.0))
+	_aim_camera(cam, ground, Vector3(6.0, top_stone + 6.0, 0.0), Vector3(6.0, top_stone, 0.0))
+	scene.set("selected_block", 999)
+	spy.events.clear()
+	scene.call("_do_place")
+	check(String(scene.get("_last_action")).begins_with("place failed") and spy.events.is_empty(), "failed place plays no sound (%s, %s)" % [String(scene.get("_last_action")), str(spy.events)])
+	# Place stone block: hit_block.
+	top_stone = float(ground.call("query_height", 6.0, 0.0))
+	_aim_camera(cam, ground, Vector3(6.0, top_stone + 6.0, 0.0), Vector3(6.0, top_stone, 0.0))
+	scene.set("selected_block", stone_id)
+	spy.events.clear()
+	scene.call("_do_place")
+	check(String(scene.get("_last_action")).begins_with("placed") and spy.events == ["hit_block"], "placing a stone block plays hit_block (%s, %s)" % [String(scene.get("_last_action")), str(spy.events)])
+	# Place wood block: hit_wood.
+	var top_wood := float(ground.call("query_height", 8.0, 0.0))
+	_aim_camera(cam, ground, Vector3(8.0, top_wood + 6.0, 0.0), Vector3(8.0, top_wood, 0.0))
+	scene.set("selected_block", wood_id)
+	spy.events.clear()
+	scene.call("_do_place")
+	check(String(scene.get("_last_action")).begins_with("placed") and spy.events == ["hit_wood"], "placing a timber block plays hit_wood (%s, %s)" % [String(scene.get("_last_action")), str(spy.events)])
+	# Remove a placed wood block: hit_wood only on success; empty cell stays silent.
+	var top_cell := float(ground.call("query_height", -8.5, 0.5))
+	var rcell := Vector3i(-9, int(floor(top_cell)) + 2, 0)
+	check(bool(ground.call("place_block", rcell, wood_id)), "edit-sound setup wood block placed at %s" % str(rcell))
+	check(await ground.call("await_block_collision", rcell, true, 8000), "edit-sound wood block collision ready")
+	_aim_camera(cam, ground, Vector3(float(rcell.x) + 0.5, float(rcell.y) + 6.0, float(rcell.z) + 0.5), Vector3(float(rcell.x) + 0.5, float(rcell.y) + 1.0, float(rcell.z) + 0.5))
+	spy.events.clear()
+	scene.call("_do_remove")
+	check(String(scene.get("_last_action")).begins_with("removed") and spy.events == ["hit_wood"], "removing a timber block plays hit_wood (%s, %s)" % [String(scene.get("_last_action")), str(spy.events)])
+	var top_empty := float(ground.call("query_height", 10.0, 0.0))
+	_aim_camera(cam, ground, Vector3(10.0, top_empty + 6.0, 0.0), Vector3(10.0, top_empty, 0.0))
+	spy.events.clear()
+	scene.call("_do_remove")
+	check(String(scene.get("_last_action")).begins_with("no block") and spy.events.is_empty(), "removing from an empty cell plays no sound (%s, %s)" % [String(scene.get("_last_action")), str(spy.events)])
+	scene.queue_free()
+	await process_frame
+	await physics_frame
+
 func _run() -> void:
 	var host := Node3D.new()
 	root.add_child(host)
@@ -618,10 +841,13 @@ func _run() -> void:
 	await _test_origin_shift(host)
 	await _test_far_coordinate_smoke(host)
 	await _test_spawn_meadow(host)
+	_test_ground_material()
+	await _test_generator_refusal(host)
 	host.queue_free()
 	await process_frame
 	await _test_prototype()
 	await _test_save_safety()
+	await _test_edit_sounds()
 	if checks < 100:
 		failures += 1
 		print("FAIL: only %d checks ran (expected >= 100); a script/parse error aborted a section" % checks)
