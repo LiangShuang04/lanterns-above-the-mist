@@ -40,6 +40,8 @@ const JumpClips = preload("res://scripts/character/clip_pose.gd")
 const CLIP_TAKEOFF_TIME := 0.38
 const CLIP_LOOP_RATE := 2.5
 const CLIP_LAND_TIME := 0.55
+const LAND_CLIP_MIN_SPEED := 2.0
+const LAND_CLIP_FULL_SPEED := 8.5
 const CLIP_FADE_IN := 14.0
 const CLIP_FADE_OUT := 5.0
 const CLIP_FADE_FAST := 14.0
@@ -158,6 +160,7 @@ var spring_ripple_clock := 0.0
 var jump_clip_weight := 0.0
 var jump_clip_clock := 0.0
 var land_clip_clock := 0.0
+var land_clip_strength := 0.0
 var jump_clip_local := {}
 var last_clip_state := ""
 
@@ -228,6 +231,8 @@ func _set_state(next: String) -> void:
 	state = next
 	state_age = 0.0
 	changed_state = true
+	if next == "land":
+		land_clip_strength = 0.0
 	if next != "dodge":
 		invulnerable = false
 
@@ -414,6 +419,7 @@ func _physics_process(delta: float) -> void:
 			landing_compression = clampf(impact_speed / 22.0, 0.04, 0.34)
 			landing_penalty = 0.55 if impact_speed > 8.5 else 0.0
 			_set_state("land")
+			land_clip_strength = smoothstep(LAND_CLIP_MIN_SPEED, LAND_CLIP_FULL_SPEED, impact_speed)
 		fall_peak = global_position.y
 		if state != "land" or state_age > 0.26:
 			_set_state("idle" if speed < 0.1 else ("run" if speed > SPEED + 0.5 else "walk"))
@@ -980,7 +986,12 @@ func _update_jump_clips(delta: float) -> void:
 	else:
 		var land_len := JumpClips.length("Jump_Land")
 		var land_t := clampf(land_clip_clock * (land_len / CLIP_LAND_TIME), 0.0, land_len)
-		local = _clip_quats(JumpClips.sample("Jump_Land", land_t))
+		var land_quats := _clip_quats(JumpClips.sample("Jump_Land", land_t))
+		if land_clip_strength >= 0.999:
+			local = land_quats
+		else:
+			for n in land_quats:
+				local[n] = Quaternion.IDENTITY.slerp(land_quats[n], land_clip_strength)
 	jump_clip_local = local
 
 func _clip_quats(pose: Dictionary) -> Dictionary:
@@ -1243,6 +1254,7 @@ func set_ragdoll(on: bool) -> void:
 		landing_compression = 0.25
 		landing_penalty = 0.6
 		_set_state("land")
+		land_clip_strength = 0.75
 
 ## Cloth with weave (37): the sculpt's colours stay, the scanned weave gives the light
 ## something to break on.
