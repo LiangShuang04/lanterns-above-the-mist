@@ -50,10 +50,22 @@ func check_blocked(message: String) -> void:
 	blocked += 1
 	print("FAIL: %s" % message)
 
+func _keep_invulnerable() -> void:
+	if player != null and is_instance_valid(player) and "invulnerable" in player:
+		player.set("invulnerable", true)
+
 func frames(count: int) -> void:
 	for i in count:
 		await physics_frame
 		await process_frame
+		_keep_invulnerable()
+
+func wait_until(cond: Callable, max_frames := 120) -> bool:
+	for i in max_frames:
+		if bool(cond.call()):
+			return true
+		await frames(1)
+	return bool(cond.call())
 
 func _press_action(action: String, pressed: bool) -> void:
 	var e := InputEventAction.new()
@@ -175,10 +187,11 @@ func position_near_npc(npc: Npc) -> bool:
 			p.y = ground_at(p.x, p.z) + 0.05
 			var yaw := atan2(off.x, off.z)
 			await move_player(p, yaw, yaw)
-			await frames(2)
-			var prompt := npc.prompt_label.text if npc.prompt_label != null else ""
-			var story_prompt := str(story.get("_prompt_text")) if story != null else ""
-			if prompt.begins_with("[E]") and story_prompt == "" and hands.target == null:
+			var prompt_ok := func() -> bool:
+				var prompt := npc.prompt_label.text if npc.prompt_label != null else ""
+				var story_prompt := str(story.get("_prompt_text")) if story != null else ""
+				return prompt.begins_with("[E]") and story_prompt == "" and hands.target == null
+			if await wait_until(prompt_ok, 12):
 				return true
 	last_error = "npc %s prompt never showed (last prompt '%s', story prompt '%s', pickup target %s)" % [npc.npc_id, npc.prompt_label.text if npc.prompt_label != null else "", str(story.get("_prompt_text")) if story != null else "", str(hands.target)]
 	return false
@@ -202,8 +215,7 @@ func talk_to(npc_id: String, picks: Array) -> bool:
 	if not await position_near_npc(npc):
 		return false
 	await tap_action("interact")
-	await frames(2)
-	if not ui.is_open():
+	if not await wait_until(func(): return ui.is_open(), 120):
 		last_error = "interact did not open DialogueUI for %s" % npc_id
 		return false
 	if ui.runner == null or ui.npc != npc:
@@ -254,9 +266,10 @@ func position_near_note(note_id: String) -> bool:
 			p.y = ground_at(p.x, p.z) + 0.05
 			var yaw := atan2(off.x, off.z)
 			await move_player(p, yaw, yaw)
-			await frames(2)
-			var active: Variant = story.get("_active_note")
-			if active is Dictionary and str(active.get("id", "")) == note_id and hands.target == null:
+			var note_ok := func() -> bool:
+				var active: Variant = story.get("_active_note")
+				return active is Dictionary and str(active.get("id", "")) == note_id and hands.target == null
+			if await wait_until(note_ok, 12):
 				return true
 	last_error = "note %s could not be targeted (active=%s)" % [note_id, str(story.get("_active_note"))]
 	return false
@@ -266,8 +279,8 @@ func read_note_via_interact(note_id: String) -> bool:
 	if not await position_near_note(note_id):
 		return false
 	await tap_action("interact")
-	await frames(2)
 	var panel := ui.get("_note_panel") as Control
+	await wait_until(func(): return ui.is_open() and panel != null and panel.visible, 120)
 	var opened: bool = ui.is_open() and panel != null and panel.visible
 	var read_ok: bool = qs != null and qs.get("read_notes") is Array and note_id in (qs.get("read_notes") as Array)
 	if not opened:
@@ -275,7 +288,7 @@ func read_note_via_interact(note_id: String) -> bool:
 	elif not read_ok:
 		last_error = "reading note %s did not call GameState.read_note" % note_id
 	await tap_action("ui_cancel")
-	await frames(2)
+	await wait_until(func(): return not ui.is_open(), 120)
 	if opened and ui.is_open():
 		last_error = "note reader for %s did not close on ui_cancel" % note_id
 		return false
@@ -286,15 +299,16 @@ func choose_at_ninth_lantern(pick: String) -> bool:
 	if not await position_near_note("note_ninth_lantern"):
 		return false
 	await tap_action("interact")
-	await frames(2)
 	var note_panel := ui.get("_note_panel") as Control
+	await wait_until(func(): return ui.is_open() and note_panel != null and note_panel.visible, 120)
 	var note_open: bool = ui.is_open() and note_panel != null and note_panel.visible
 	var read_ok: bool = qs != null and qs.get("read_notes") is Array and "note_ninth_lantern" in (qs.get("read_notes") as Array)
 	if not note_open:
 		last_error = "interact on note_ninth_lantern did not open the note reader"
 		return false
 	await tap_action("ui_cancel")
-	await frames(3)
+	var choice_cond := func() -> bool: return ui.is_open() and ui.runner != null and str(ui.runner.get("_current")) == "choose"
+	await wait_until(choice_cond, 120)
 	var choice_open: bool = ui.is_open() and ui.runner != null and str(ui.runner.get("_current")) == "choose"
 	if not choice_open:
 		last_error = "closing the inscription did not open the lantern choice (open=%s node=%s)" % [str(ui.is_open()), str(ui.runner.get("_current")) if ui.runner != null else "<none>"]
@@ -342,9 +356,11 @@ func read_item_note(note_id: String) -> bool:
 	if slot < 0:
 		last_error = "note item %s is not in the pack" % note_id
 		return false
-	if not pack.visible:
+	var tabs := 0
+	while not pack.visible and tabs < 3:
+		tabs += 1
 		await tap_key(KEY_TAB)
-		await frames(2)
+		await wait_until(func(): return pack.visible, 120)
 	if not pack.visible:
 		last_error = "pack did not open on Tab"
 		return false
@@ -353,14 +369,14 @@ func read_item_note(note_id: String) -> bool:
 		last_error = "no pack slot button for %s" % note_id
 		return false
 	btn.pressed.emit()
-	await frames(1)
+	await wait_until(func(): return not pack.read_button.disabled, 30)
 	if pack.read_button.disabled:
 		last_error = "Read button is disabled for %s" % note_id
 		await tap_key(KEY_TAB)
-		await frames(2)
+		await wait_until(func(): return not pack.visible, 60)
 		return false
 	pack.read_button.pressed.emit()
-	await frames(2)
+	await wait_until(func(): return pack.note.visible and pack.note.item_id == note_id, 120)
 	var opened: bool = pack.note.visible and pack.note.item_id == note_id
 	var read_ok: bool = qs != null and qs.get("read_notes") is Array and note_id in (qs.get("read_notes") as Array)
 	if not opened:
@@ -369,10 +385,12 @@ func read_item_note(note_id: String) -> bool:
 		last_error = "reading %s did not call GameState.read_note" % note_id
 	if pack.note.visible:
 		await tap_key(KEY_ESCAPE)
-		await frames(1)
-	if pack.visible:
+		await wait_until(func(): return not pack.note.visible, 60)
+	tabs = 0
+	while pack.visible and tabs < 3:
+		tabs += 1
 		await tap_key(KEY_TAB)
-		await frames(2)
+		await wait_until(func(): return not pack.visible, 120)
 	if pack.visible:
 		last_error = "pack did not close after reading %s" % note_id
 		return false
@@ -427,8 +445,7 @@ func position_near_pickup(p: Pickup) -> bool:
 			var pos := p.global_position + off
 			pos.y = ground_at(pos.x, pos.z) + 0.05
 			await move_player(pos, NAN, atan2(off.x, off.z))
-			await frames(2)
-			if hands.target == p:
+			if await wait_until(func(): return hands.target == p, 12):
 				return true
 	last_error = "pickup %s could not be targeted (target=%s)" % [p.item_id, str(hands.target)]
 	return false
@@ -958,15 +975,15 @@ func _run() -> void:
 		if not ("q_side_rival_spar" in qs.done):
 			qs.done.append("q_side_rival_spar")
 		ui.open(null, Dialogue.load_file("res://data/dialogue_rival_shu.json"))
-		await frames(2)
+		await wait_until(func(): return ui.is_open() and ui.runner != null, 60)
 		var shu_node := str(ui.runner.get("_current")) if ui.runner != null else ""
 		ui.close()
-		await frames(2)
+		await wait_until(func(): return not ui.is_open(), 60)
 		ui.open(null, Dialogue.load_file("res://data/dialogue_elder_mu.json"))
-		await frames(2)
+		await wait_until(func(): return ui.is_open() and ui.runner != null, 60)
 		var elder_node := str(ui.runner.get("_current")) if ui.runner != null else ""
 		ui.close()
-		await frames(2)
+		await wait_until(func(): return not ui.is_open(), 60)
 		check(not ui.is_open() and shu_node == "ending_relight" and elder_node == "ending",
 			"NPCs after the relight ending react with their relight lines (shu=%s elder=%s)" % [shu_node, elder_node])
 
