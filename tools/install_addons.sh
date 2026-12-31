@@ -3,7 +3,9 @@
 # rerun this after cloning. Needs: gh (logged in, for the voxel CI artifact), unzip.
 set -euo pipefail
 with_templates=0
+with_anim=0
 if [ "${1:-}" = "--with-templates" ]; then with_templates=1; shift; fi
+if [ "${1:-}" = "--with-anim" ]; then with_anim=1; shift; fi
 PROJECT="${1:-$(cd "$(dirname "$0")/.." && pwd)}"
 TERRAIN3D_TAG="v1.1.0-stable"          # TokisanGames/Terrain3D, supports Godot 4.5-4.8
 EFFEKSEER_TAG="1.80.5.1"               # effekseer/EffekseerForGodot4
@@ -85,5 +87,32 @@ if [ "$with_templates" = "1" ]; then
     unzip -qo -j "$tmp/templates/$TEMPLATE_TPZ" "templates/macos.zip" -d "$template_root/$TEMPLATE_VERSION"
     printf '%s' "$TEMPLATE_VERSION" > "$template_root/$TEMPLATE_VERSION/version.txt"
     echo "  installed $(du -sh "$template_root/$TEMPLATE_VERSION/macos.zip" | cut -f1) macOS template in $template_root/$TEMPLATE_VERSION"
+  fi
+fi
+
+# Optional (--with-anim): dev-only source for tools/bake_jump_anim.gd. Downloads the
+# Quaternius "Universal Animation Library (Standard)" zip (CC0 1.0), verifies its sha256 and
+# extracts its .glb to .dl/ual.glb (ignored by Godot via .dl/.gdignore; not committed).
+if [ "$with_anim" = "1" ]; then
+  ANIM_URL="https://store.godotengine.org/asset/quaternius/universal-animation-library/download/44/"
+  ANIM_SHA256="18ff1a7215f4852b320203e8aaf02a1578b5c8eef9027fbaedfcedc7b85a3ac2"
+  if [ -f "$PROJECT/.dl/ual.glb" ]; then
+    echo "Universal Animation Library source already present in $PROJECT/.dl/ual.glb"
+  else
+    echo "Universal Animation Library (Quaternius, CC0 1.0)"
+    mkdir -p "$PROJECT/.dl"
+    curl -fL --retry 3 -o "$tmp/ual.zip" "$ANIM_URL"
+    echo "$ANIM_SHA256  $tmp/ual.zip" | shasum -a 256 -c -
+    unzip -qo "$tmp/ual.zip" -d "$tmp/ual"
+    glb="$(find "$tmp/ual" -type f \( -iname '*animation*.glb' -o -iname '*standard*.glb' -o -iname '*ual*.glb' \) | head -n 1 || true)"
+    if [ -z "$glb" ]; then
+      glb="$(find "$tmp/ual" -type f -iname '*.glb' | head -n 1 || true)"
+    fi
+    if [ -z "$glb" ]; then
+      echo "  no .glb found in $ANIM_URL" >&2; exit 1
+    fi
+    cp "$glb" "$PROJECT/.dl/ual.glb"
+    touch "$PROJECT/.dl/.gdignore"
+    echo "  saved $PROJECT/.dl/ual.glb (dev-only, not committed)"
   fi
 fi
