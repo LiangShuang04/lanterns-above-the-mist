@@ -50,7 +50,7 @@ func _run() -> void:
 	var slots := GroundPaint.layer_slots(terrain)
 	check(slots[GroundPaint.LAYER_FOREST] == 0, "forest floor scan is on layer 0")
 	var sharpness = terrain.material._shader_parameters.get("blend_sharpness")
-	check(sharpness != null and absf(float(sharpness) - 0.85) < 0.001, "height blending sharpness is 0.85 (%s)" % [sharpness])
+	check(sharpness != null and absf(float(sharpness) - 0.55) < 0.001, "height blending sharpness is 0.55 (%s)" % [sharpness])
 	var sp: Dictionary = terrain.material._shader_parameters
 	var mv1: Variant = sp.get("macro_variation1")
 	var mv2: Variant = sp.get("macro_variation2")

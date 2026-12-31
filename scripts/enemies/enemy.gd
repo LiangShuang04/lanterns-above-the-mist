@@ -516,15 +516,59 @@ func _notice_player_in_brawl() -> void:
 		other._turn_to_player()
 	_turn_to_player()
 
-func _on_player_damaged(from: Vector3) -> void:
+func _on_player_damaged(from: Vector3, damage: float, force: Vector3, shield_blocked: bool) -> void:
 	player_damaged = true
 	var other := rival
-	rival = null
-	can_see_rival = false
-	if other != null and is_instance_valid(other) and other.rival == self:
-		other.rival = null
-		other.can_see_rival = false
-		other._abort_to_idle()
+	if other != null and is_instance_valid(other):
+		rival = null
+		can_see_rival = false
+		if other.rival == self:
+			other.rival = null
+			other.can_see_rival = false
+			other._abort_to_idle()
+		_turn_to_player()
+		return
+	if state in ["idle", "patrol"]:
+		if is_instance_valid(player):
+			last_seen = 0.0
+			last_seen_pos = player.global_position
+			can_see_player = true
+			var to_player := player.global_position - global_position
+			to_player.y = 0.0
+			if to_player.length_squared() > 0.001:
+				attack_direction = to_player.normalized()
+			attack_target_point = player.global_position
+		else:
+			attack_direction = global_position - from
+			attack_direction.y = 0.0
+			if attack_direction.length_squared() > 0.001:
+				attack_direction = attack_direction.normalized()
+		transition("alert")
+		return
+	# Light hits interrupt a windup only in its first third; heavy hits (damage >= heavy_fraction
+	# of max health or force length >= heavy_force) cancel windup/attack/recover. Shield-blocked
+	# hits count as light. Bosses shrug off light hits at any point. Flee is never interrupted.
+	var cfg: Dictionary = Infighting.config()
+	var heavy_fraction := float(cfg.get("heavy_fraction", 0.15))
+	var heavy_force := float(cfg.get("heavy_force", 8.0))
+	var windup_share := float(cfg.get("windup_interrupt_share", 0.333))
+	var is_heavy := false
+	if not shield_blocked:
+		is_heavy = damage >= heavy_fraction * max_health or force.length() >= heavy_force
+	var boss := is_boss_enemy() or bool(data.get("king", false))
+	if state == "windup":
+		if boss:
+			if is_heavy:
+				_interrupt_attack_from(from)
+			return
+		if is_heavy or state_time < windup_duration() * windup_share:
+			_interrupt_attack_from(from)
+		return
+	if state in ["attack", "recover"]:
+		if is_heavy:
+			_interrupt_attack_from(from)
+
+func _interrupt_attack_from(from: Vector3) -> void:
 	if is_instance_valid(player):
 		last_seen = 0.0
 		last_seen_pos = player.global_position
@@ -539,11 +583,8 @@ func _on_player_damaged(from: Vector3) -> void:
 		attack_direction.y = 0.0
 		if attack_direction.length_squared() > 0.001:
 			attack_direction = attack_direction.normalized()
-	if state == "chase":
-		return
-	if state in ["idle", "patrol", "alert", "windup", "attack", "recover", "flee"]:
-		_cancel_attack()
-		transition("alert")
+	_cancel_attack()
+	transition("alert")
 
 func take_hit_from_enemy(attacker: WastelandEnemy, damage: float, from: Vector3, force := Vector3.ZERO) -> void:
 	if attacker == null or attacker == self:
@@ -563,7 +604,7 @@ func bark(event: String) -> void:
 		return
 	var other := rival
 	var brawling := other != null and is_instance_valid(other) and other.health > 0.0 and other.state != "dead"
-	if brawling:
+	if brawling and event != "death":
 		var window := maxf(0.0, float(Infighting.config().get("bark_suppress_seconds", BARK_SUPPRESS_FALLBACK_SECONDS)))
 		if bark_clock < bark_suppressed_until:
 			return
@@ -1182,8 +1223,6 @@ func _incoming_element() -> String:
 func take_hit(damage: float, from: Vector3, force := Vector3.ZERO, point: Variant = Vector3.INF, element := "") -> void:
 	if health <= 0 or damage <= 0:
 		return
-	if _enemy_hit_source == null:
-		_on_player_damaged(from)
 	if point is String:
 		element = str(point)
 		point = Vector3.INF
@@ -1200,17 +1239,23 @@ func take_hit(damage: float, from: Vector3, force := Vector3.ZERO, point: Varian
 			weak_hit = true
 			damage *= weak_multiplier
 	since_hit = 0
+	var shield_blocked := false
 	if shield > 0:
 		var blocked := minf(shield, damage)
 		shield -= blocked
 		damage -= blocked
+		shield_blocked = blocked > 0.0
 		Game.sfx("hit_block", global_position)
 		if effect_visual:
 			effect_visual.visible = shield > 0
 		if state in ["idle", "patrol"]:
 			transition("alert")
 		if damage <= 0:
+			if _enemy_hit_source == null:
+				_on_player_damaged(from, damage, force, true)
 			return
+	if _enemy_hit_source == null:
+		_on_player_damaged(from, damage, force, shield_blocked)
 	if elite.get("effect") == "armored":
 		damage -= minf(float(elite.effect_value), damage * 0.8)
 	if _enemy_hit_source != null and Infighting.is_encounter_member(self):
