@@ -24,7 +24,10 @@ const HINT_TOP := 18.0
 const HINT_W := 400.0          # top-left corner, clear of the compass (starts at x = 440)
 const BANNER_MAX_W := 540.0    # keeps the top banner clear of the tracker and minimap
 const ROW_W := 240.0
+const BAR_INSET := 5.0
 const NEED_W := 28.0
+const HINT_PAD_X := 8.0
+const HINT_PAD_Y := 5.0
 const QI_COLOR := Color(0.46, 0.76, 0.66)
 ## Pale jade: keeps a spent-qi trail clearly apart from the orange damage trail in both modes.
 const QI_TRAIL := Color(0.82, 0.97, 0.86)
@@ -263,6 +266,12 @@ func _adopt_hint() -> void:
 	hint.reparent(root, false)
 	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hint.clip_text = false
+	var sb := UiTheme.box(Color(UiTheme.INK, 0.62), Color(UiTheme.WARM, 0.35), 1, 0.0, 3)
+	sb.content_margin_left = HINT_PAD_X
+	sb.content_margin_right = HINT_PAD_X
+	sb.content_margin_top = HINT_PAD_Y
+	sb.content_margin_bottom = HINT_PAD_Y
+	hint.add_theme_stylebox_override("normal", sb)
 	hint.grow_horizontal = Control.GROW_DIRECTION_END
 	hint.grow_vertical = Control.GROW_DIRECTION_END
 	root.resized.connect(_fit_hint)
@@ -336,6 +345,7 @@ func _wrap_hint() -> void:
 		_hint_raw = current.replace("\n", " · ")
 	var f := hint.get_theme_font("font")
 	var fs := hint.get_theme_font_size("font_size")
+	var wrap_w := HINT_W - HINT_PAD_X * 2.0
 	var entries := _hint_raw.split(" · ", false)
 	var lines := PackedStringArray()
 	var line := ""
@@ -347,7 +357,7 @@ func _wrap_hint() -> void:
 			line = e
 			continue
 		var cand := line + " · " + e
-		if f.get_string_size(cand, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x <= HINT_W:
+		if f.get_string_size(cand, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x <= wrap_w:
 			line = cand
 		else:
 			lines.append(line)
@@ -377,7 +387,7 @@ func _update_vignette_visible() -> void:
 
 func _panel(anchor_x: float) -> VBoxContainer:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", UiTheme.box(Color(0.09, 0.08, 0.07, 0.62), Color(0.45, 0.38, 0.30, 0.55), 1, 10.0))
+	p.add_theme_stylebox_override("panel", UiTheme.panel_style())
 	p.anchor_left = anchor_x
 	p.anchor_right = anchor_x
 	p.anchor_top = 1.0
@@ -412,7 +422,7 @@ func _build_vitals() -> void:
 	root.add_child(stack)
 	_build_needs(stack)
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", UiTheme.box(Color(UiTheme.INK, 0.74), Color(UiTheme.BORDER, 0.55), 1, 10.0, 4))
+	panel.add_theme_stylebox_override("panel", UiTheme.panel_style())
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stack.add_child(panel)
 	vitals_panel = panel
@@ -427,6 +437,7 @@ func _build_vitals() -> void:
 	head.add_theme_constant_override("separation", 8)
 	realm_box.add_child(head)
 	realm_label = UiTheme.label(head, 14, UiTheme.WARM)
+	realm_label.add_theme_font_override("font", UiTheme.title_font())
 	realm_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	realm_stage = UiTheme.label(head, 11, UiTheme.DIM)
 	realm_stage.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -446,7 +457,7 @@ func _build_vitals() -> void:
 ## A compact strip above the vitals panel: one chip per need, each visible only when low.
 func _build_needs(stack: VBoxContainer) -> void:
 	needs_panel = PanelContainer.new()
-	needs_panel.add_theme_stylebox_override("panel", UiTheme.box(Color(UiTheme.INK, 0.62), Color(UiTheme.BORDER, 0.42), 1, 6.0, 4))
+	needs_panel.add_theme_stylebox_override("panel", UiTheme.panel_style())
 	needs_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stack.add_child(needs_panel)
 	var row := HBoxContainer.new()
@@ -480,14 +491,27 @@ func _row(col: VBoxContainer, name: String, color: Color, height := 11.0, damage
 	var l := UiTheme.label(row, 11, UiTheme.DIM)
 	l.text = name
 	l.custom_minimum_size.x = 24
+	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var b: ProgressBar
 	if damage:
-		b = UiTheme.damage_bar(row, color, Vector2(ROW_W, height))
+		var frame := PanelContainer.new()
+		var fs := UiTheme.bar_frame_style()
+		fs.content_margin_left = BAR_INSET
+		fs.content_margin_right = BAR_INSET
+		fs.content_margin_top = BAR_INSET
+		fs.content_margin_bottom = BAR_INSET
+		frame.add_theme_stylebox_override("panel", fs)
+		frame.custom_minimum_size = Vector2(ROW_W, height + BAR_INSET * 2.0)
+		frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(frame)
+		b = UiTheme.damage_bar(frame, color, Vector2(ROW_W - BAR_INSET * 2.0, height))
 	else:
 		b = UiTheme.bar(row, color, Vector2(ROW_W, height))
 	var v := UiTheme.label(row, 13)
 	v.custom_minimum_size.x = 32
 	v.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	v.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	values.append(v)
 	return b
 
@@ -767,6 +791,7 @@ func _build_banner() -> void:
 	v.spacing_glyph = 3
 	top.add_theme_font_override("font", v)
 	banner_site = UiTheme.label(banner, 26, UiTheme.WARM)
+	banner_site.add_theme_font_override("font", UiTheme.title_font())
 	banner_site.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	banner_site.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
 	banner_site.add_theme_constant_override("shadow_outline_size", 6)
@@ -916,11 +941,20 @@ func _build_tracker() -> void:
 	tracker.offset_top = 18
 	tracker.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	tracker.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tracker.add_theme_constant_override("separation", 1)
+	tracker.add_theme_constant_override("separation", 4)
 	root.add_child(tracker)
-	tracker_title = UiTheme.label(tracker, 14, UiTheme.WARM)
+	var title_row := PanelContainer.new()
+	title_row.add_theme_stylebox_override("panel", UiTheme.entry_style())
+	title_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tracker.add_child(title_row)
+	tracker_title = UiTheme.label(title_row, 14, UiTheme.WARM)
 	tracker_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	tracker_step = UiTheme.label(tracker, 13)
+	tracker_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var step_row := PanelContainer.new()
+	step_row.add_theme_stylebox_override("panel", UiTheme.entry_style())
+	step_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tracker.add_child(step_row)
+	tracker_step = UiTheme.label(step_row, 13)
 	tracker_step.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	tracker_step.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	for l in [tracker_title, tracker_step]:
@@ -1053,14 +1087,14 @@ class Hotbar extends Control:
 	var has_qi := false
 	var has_spells := false
 	var _sig := ""
-	var _slot_bg: StyleBoxFlat
-	var _slot_sel: StyleBoxFlat
-	var _slot_empty: StyleBoxFlat
+	var _slot_bg: StyleBoxTexture
+	var _slot_sel: StyleBoxTexture
+	var _slot_empty: StyleBoxTexture
 
 	func _init() -> void:
-		_slot_bg = UiTheme.box(Color(0.075, 0.095, 0.085, 0.82), Color(UiTheme.BORDER, 0.6), 1, 0.0, 4)
-		_slot_sel = UiTheme.box(Color(0.12, 0.145, 0.12, 0.9), UiTheme.WARM, 2, 0.0, 4)
-		_slot_empty = UiTheme.box(Color(0.055, 0.07, 0.065, 0.55), Color(UiTheme.BORDER, 0.28), 1, 0.0, 4)
+		_slot_bg = UiTheme.slot_style("filled")
+		_slot_sel = UiTheme.slot_style("selected")
+		_slot_empty = UiTheme.slot_style("empty")
 
 	func clear() -> void:
 		slots = []
@@ -1144,9 +1178,7 @@ class Hotbar extends Control:
 			if i < slots.size() and slots[i] is Dictionary:
 				d = slots[i]
 			if d.is_empty():
-				draw_style_box(_slot_empty, r)
-				if i == selected and has_spells:
-					draw_style_box(_slot_sel, r)
+				draw_style_box(_slot_sel if (i == selected and has_spells) else _slot_empty, r)
 				var c := r.get_center()
 				var dr := 6.0
 				var diamond := PackedVector2Array([c + Vector2(0, -dr), c + Vector2(dr, 0), c + Vector2(0, dr), c + Vector2(-dr, 0), c + Vector2(0, -dr)])
@@ -1156,9 +1188,7 @@ class Hotbar extends Control:
 			var cost := float(d.get("qi_cost", 0.0))
 			var dim := has_qi and cost > 0.0 and qi < cost
 			var a := DIM_ALPHA if dim else 1.0
-			draw_style_box(_slot_bg, r)
-			if i == selected:
-				draw_style_box(_slot_sel, r)
+			draw_style_box(_slot_sel if i == selected else _slot_bg, r)
 			var ic: Variant = d.get("icon_color")
 			var col: Color = ic if ic is Color else UiTheme.JADE
 			draw_string(f, r.position + Vector2(5, 13), str(i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(UiTheme.DIM, a))
@@ -1200,7 +1230,7 @@ class Hotbar extends Control:
 class Compass extends Control:
 	const SPAN := PI * 0.75   # the strip shows 135 degrees
 	const POINTS := ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
-	const BG := Color(0.09, 0.08, 0.07, 0.85)   # opaque enough to read over world labels
+	const BG := Color(0.045, 0.060, 0.055, 0.85)   # dark ink, opaque enough to read over world labels
 	var heading := 0.0
 	var marks: Array = []   # Landmarks.Mark, kept up to date by Landmarks (same array)
 	var _sig := 0.0
@@ -1226,7 +1256,7 @@ class Compass extends Control:
 		var f := UiTheme.font()
 		var row := 22.0   # cardinal points above, landmarks below
 		draw_rect(Rect2(Vector2.ZERO, size), BG)
-		draw_line(Vector2(0, size.y - 0.5), Vector2(w, size.y - 0.5), Color(0.45, 0.38, 0.30, 0.6), 1.0)
+		draw_line(Vector2(0, size.y - 0.5), Vector2(w, size.y - 0.5), Color(UiTheme.WARM, 0.65), 1.0)
 		# landmarks: every diamond, but a name only where it does not run into another;
 		# sites first, then the marks nearest the middle (where the player looks)
 		var order: Array = []
