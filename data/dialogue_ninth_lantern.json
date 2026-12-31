@@ -1,0 +1,55 @@
+{
+  "npc": "ninth_lantern",
+  "name": "The Ninth Lantern",
+  "title": "Top of the Lantern Stair",
+  "start": [
+    {"if": {"flag": "lantern_choice_rest"}, "node": "already_rest"},
+    {"if": {"flag": "lantern_choice_relight"}, "node": "already_relight"},
+    {"node": "choose"}
+  ],
+  "nodes": {
+    "choose": {
+      "lines": [
+        {"speaker": "npc", "text": "The Unstruck Bell lies silent among its own stones. The ninth lantern waits before you, cold and dry, its wick open to the sky."},
+        {"speaker": "npc", "text": "The flask of living oil is warm in your hand. One flame would wake the stair, push the fog down and begin the old ebb again. Or you can keep the flask closed and leave the wick bare, as the Quiet Tide begged, and let the sea answer for itself."},
+        {"speaker": "npc", "text": "The Hall never asked whether the sea could heal without a lantern. The Quiet Tide never proved that it would. Both were certain; you are the one standing here with both hands free."}
+      ],
+      "choices": [
+        {"text": "Pour the living oil. Relight the ninth lantern.", "do": [{"flag": "lantern_choice_relight"}], "next": "relight"},
+        {"text": "Keep the flask closed. Let the ninth lantern rest.", "do": [{"flag": "lantern_choice_rest"}], "next": "rest"}
+      ]
+    },
+    "relight": {
+      "lines": [
+        {"speaker": "npc", "text": "You pour. The living oil catches slowly, a smaller flame than the old ledgers describe, and the night around the stair grows warm and gold."}
+      ],
+      "choices": [
+        {"text": "Go down to Elder Mu.", "next": null}
+      ]
+    },
+    "rest": {
+      "lines": [
+        {"speaker": "npc", "text": "You close the flask and set it at the lantern's foot. The wick stays bare. For a moment the only light is the pale shimmer of the mist far below."}
+      ],
+      "choices": [
+        {"text": "Go down to Elder Mu.", "next": null}
+      ]
+    },
+    "already_relight": {
+      "lines": [
+        {"speaker": "npc", "text": "The living oil has already been poured. The ninth lantern keeps its small gold flame, and the stair remembers it."}
+      ],
+      "choices": [
+        {"text": "Leave the lantern.", "next": null}
+      ]
+    },
+    "already_rest": {
+      "lines": [
+        {"speaker": "npc", "text": "The flask stays closed at the lantern's foot. The wick is bare, and the cool mist keeps its own light below the stair."}
+      ],
+      "choices": [
+        {"text": "Leave the lantern.", "next": null}
+      ]
+    }
+  }
+}

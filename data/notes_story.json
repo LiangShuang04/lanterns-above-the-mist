@@ -76,5 +76,17 @@
     "title": "Ambient: An Xiao's List",
     "site": "The Lantern Stair",
     "text": "A folded list tucked under the lantern stair post, in a young trader's quick hand: 'Things the climbers always need: lamp-oil, springwater, Gloomcap Mushrooms, dry cloth, a spare wick, and somebody to sell it to them at a fair price. Things they forget: a second gourd, a warm coat, and that the fog takes the careless first. If you find this and I am not at Mistgrange, buy the oil from Lin and tell my aunt I went up the stair.'"
+  },
+  {
+    "id": "note_keepers_case",
+    "title": "A Keeper's Argument, Pinned at the Weirs",
+    "site": "The Old Weirs",
+    "text": "Pinned to the weir gate in a steady old hand: 'To whoever climbs with oil: the Quiet Tide was not wicked, but weigh what they bought. Eight lanterns dark and thirteen years of fog climbing the paths. Gardens on the lower terraces went under; the herds strayed and the Hounds grew bold where children once played. A lantern asks for oil and care, and a valley asks for air. If Lin's living oil can feed a flame without theft, then a keeper who refuses to light it chooses the fog for everyone who cannot climb above it. Weigh both hands before you leave the stair dark.'"
+  },
+  {
+    "id": "note_sea_case",
+    "title": "The Quiet Tide's Last Word, Left on the Stair",
+    "site": "The Lantern Stair",
+    "text": "Left under a stone on the top landing: 'Whoever reads this has passed the Bell, so read it plainly. We did not quench the lanterns to spite the valleys. Every ordinary flame the Hall fed drew its breath from the living heart of the Mistsea, and each year that heart grew thinner while the lamp-tenders called it a good ebb. The sea that climbs is not punishing us; it is a wounded thing trying to breathe. Set no fire on its heart. Let the ninth stay cold and see whether the sea can find its own light. If we were wrong, the fog will tell you soon enough. If we were right, no flame was ever worth the thing it burned.'"
   }
 ]

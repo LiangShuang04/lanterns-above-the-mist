@@ -42,7 +42,8 @@ class Poi:
 	var hint_left := 0.0
 
 ## Tests point this elsewhere so they never touch the player's own file.
-static var default_cfg_path := "user://map_poi.cfg"
+const PROD_CFG := "user://map_poi.cfg"
+static var default_cfg_path := PROD_CFG
 
 var cfg_path := ""
 var pois: Array[Poi] = []
@@ -273,6 +274,8 @@ func _world_name(node: Node, kind: String) -> String:
 func load_cfg() -> void:
 	if cfg_path == "":
 		cfg_path = default_cfg_path
+	if data != null and data.uses_slot_store:
+		return
 	if cfg_path == "" or not FileAccess.file_exists(cfg_path):
 		return
 	var cfg := ConfigFile.new()
@@ -286,11 +289,40 @@ func load_cfg() -> void:
 func save_cfg() -> bool:
 	if cfg_path == "":
 		cfg_path = default_cfg_path
+	if data != null and data.uses_slot_store:
+		# Slot state is written with the save (MapData listens to GameState.saved), so
+		# changes after loading a slot never clobber that slot's file before it is saved.
+		return true
 	var cfg := ConfigFile.new()
 	for p in pois:
 		if p.discovered:
 			cfg.set_value("discovered", p.id, true)
 	return cfg.save(cfg_path) == OK
+
+## The discovery state as plain data, for the save-slot sidecar (MapData).
+func to_state() -> Dictionary:
+	var ids: Array = []
+	for p in pois:
+		if p.discovered:
+			ids.append(p.id)
+	return {"discovered": ids}
+
+## Replaces the discovered places and their markers with saved state.
+func apply_state(d: Dictionary) -> void:
+	var want := {}
+	for id in d.get("discovered", []):
+		want[str(id)] = true
+	for p in pois:
+		_drop_hint(p)
+		if want.has(p.id):
+			if not p.discovered:
+				p.discovered = true
+				_place_marker(p)
+		else:
+			p.discovered = false
+			if p.mark != null and data != null:
+				data.remove_marker(p.mark)
+			p.mark = null
 
 func _place_marker(p: Poi) -> void:
 	if p.mark != null or data == null:
