@@ -1,0 +1,143 @@
+# beacon_mast - original carved stone-and-wood spirit beacon pillar: a weathered round
+# stone plinth with a lotus collar, a tapered timber post bound by two carved stone
+# collars and four cloud-scroll brackets, a fluted lotus bowl holding the beacon pearl
+# (added separately in code), and a four-ribbed stone lantern crown with upturned eaves.
+# Z-up, metres, ground at z=0. Footprint 0.86 m, top 2.725 m.
+smooth(35)
+
+# ---- material helpers (names drive Materials.dress) ----
+def stone(mesh) = mesh | mat("stone_mast", color=(0.44, 0.42, 0.38), metallic=0.0, roughness=0.95)
+def stone_dark(mesh) = mesh | mat("stone_mast_dark", color=(0.30, 0.29, 0.27), metallic=0.0, roughness=0.93)
+def stone_worn(mesh) = mesh | mat("stone_mast_worn", color=(0.54, 0.52, 0.47), metallic=0.0, roughness=0.88)
+def moss(mesh) = mesh | mat("stone_moss", color=(0.27, 0.34, 0.20), metallic=0.0, roughness=1.0)
+def wood(mesh) = mesh | mat("wood_mast", color=(0.33, 0.23, 0.14), metallic=0.0, roughness=0.90)
+def wood_groove(mesh) = mesh | mat("wood_mast_groove", color=(0.20, 0.13, 0.08), metallic=0.0, roughness=0.93)
+
+# ---- ring helpers ----
+def _ring(r, n=12, a0=0.0) = [(r*cos(a0 + i*2*pi/n), r*sin(a0 + i*2*pi/n)) for i in range(n)]
+# fluted ring: alternating radius lobes (carved lotus petals)
+def _flute(r, n=14, amp=0.05, a0=0.0) = [((r if i % 2 == 0 else r*(1.0 - amp))*cos(a0 + i*2*pi/n), (r if i % 2 == 0 else r*(1.0 - amp))*sin(a0 + i*2*pi/n)) for i in range(n)]
+# rounded-square loft ring for the lamp canopy
+def _sq(h, p=0.7, n=10) = [((h if cos(i*2*pi/n) >= 0 else -h)*abs(cos(i*2*pi/n))**p, (h if sin(i*2*pi/n) >= 0 else -h)*abs(sin(i*2*pi/n))**p) for i in range(n)]
+
+# =====================================================================
+# 1. plinth: chipped round stone base, footprint 0.86 m, height 0.18 m
+# =====================================================================
+_plinth = loft([
+    (0.000, _ring(0.400, 12)),
+    (0.018, _ring(0.422, 12)),
+    (0.060, _ring(0.428, 12)),
+    (0.130, _ring(0.424, 12)),
+    (0.162, _ring(0.404, 12)),
+    (0.180, _ring(0.378, 12))
+  ]) | deform("noise", amount=0.006, scale=0.08, seed=3) | stone()
+_plinth_rim = torus(0.386, 0.020, segs=16, rings=3) | move(0, 0, 0.164) | deform("noise", amount=0.004, scale=0.07, seed=4) | stone_worn()
+
+# 2. lotus collar on the plinth: 0.58 m across, 0.18-0.32 m
+_collar_base = loft([
+    (0.150, _ring(0.282, 12)),
+    (0.180, _ring(0.295, 12)),
+    (0.204, _ring(0.312, 12)),
+    (0.252, _ring(0.306, 12)),
+    (0.288, _ring(0.272, 12)),
+    (0.320, _ring(0.190, 12)),
+    (0.335, _ring(0.125, 12))
+  ]) | deform("noise", amount=0.004, scale=0.07, seed=5) | stone_dark()
+
+# four worn carved relief plaques on the collar faces (cardinal points)
+_plaques = union([
+    box(0.150, 0.036, 0.070, at=(0, 0.300, 0.242)) | stone_worn(),
+    box(0.150, 0.036, 0.070, at=(0, -0.300, 0.242)) | stone_worn(),
+    box(0.036, 0.150, 0.070, at=(0.300, 0, 0.242)) | stone_worn(),
+    box(0.036, 0.150, 0.070, at=(-0.300, 0, 0.242)) | stone_worn()
+  ])
+
+# =====================================================================
+# 3. timber post: tapered weathered trunk, 0.30-2.20 m
+# =====================================================================
+_post = loft([
+    (0.300, _ring(0.104, 10)),
+    (0.360, _ring(0.100, 10)),
+    (0.620, _ring(0.096, 10)),
+    (0.940, _ring(0.090, 10)),
+    (1.250, _ring(0.085, 10)),
+    (1.600, _ring(0.080, 10)),
+    (1.900, _ring(0.076, 10)),
+    (2.070, _ring(0.079, 10)),
+    (2.150, _ring(0.092, 10)),
+    (2.200, _ring(0.112, 10))
+  ]) | deform("noise", amount=0.005, scale=0.07, seed=11) | wood()
+
+# carved stone collars on the post at 0.75 m and 1.25 m (octagonal, 0.28 m across flats)
+def _collar(zc, seed) = loft([
+    (zc - 0.032, _ring(0.126, 8, pi/8)),
+    (zc - 0.018, _ring(0.152, 8, pi/8)),
+    (zc + 0.018, _ring(0.152, 8, pi/8)),
+    (zc + 0.032, _ring(0.126, 8, pi/8))
+  ]) | deform("noise", amount=0.003, scale=0.06, seed=seed) | stone_dark()
+_collars = union([_collar(0.750, 13), _collar(1.250, 17)])
+_groove_hi = torus(0.080, 0.012, segs=12, rings=3) | move(0, 0, 1.700) | wood_groove()
+_groove_lo = torus(0.098, 0.012, segs=12, rings=3) | move(0, 0, 0.520) | wood_groove()
+
+# four cloud-scroll brackets under the bowl (2.04-2.20 m)
+def _bracket(ang) = extrude2d([
+    (0.040, 2.200), (0.250, 2.200), (0.266, 2.170), (0.236, 2.140),
+    (0.170, 2.120), (0.196, 2.086), (0.166, 2.050), (0.104, 2.038),
+    (0.056, 2.066), (0.040, 2.110)
+  ], -0.028, 0.028, plane="xz") | rot(0, 0, ang) | wood()
+_brackets = union([_bracket(0), _bracket(90), _bracket(180), _bracket(270)])
+
+# =====================================================================
+# 4. fluted lotus bowl holding the beacon pearl (2.20-2.36 m, 0.52 m wide)
+# =====================================================================
+_bowl = loft([
+    (2.170, _ring(0.070, 14)),
+    (2.205, _flute(0.120, 14, 0.06)),
+    (2.232, _flute(0.178, 14, 0.06)),
+    (2.280, _flute(0.232, 14, 0.055)),
+    (2.320, _flute(0.260, 14, 0.05)),
+    (2.342, _flute(0.258, 14, 0.045)),
+    (2.362, _flute(0.222, 14, 0.03))
+  ]) | stone()
+_bowl_rim = torus(0.246, 0.012, segs=16, rings=3) | move(0, 0, 2.340) | stone_worn()
+
+# =====================================================================
+# 5. lantern crown: four slim carved ribs (pearl sits inside), canopy and finial
+# =====================================================================
+_ribs = union([
+    box(0.048, 0.048, 0.320, at=(sx*0.150, sy*0.150, 2.490)) | stone_dark()
+    for sx in (-1, 1) for sy in (-1, 1)
+  ])
+_canopy = loft([
+    (2.610, _sq(0.262, 0.62)),
+    (2.632, _sq(0.268, 0.60)),
+    (2.660, _sq(0.228, 0.68)),
+    (2.692, _sq(0.148, 0.74)),
+    (2.714, _sq(0.032, 0.86))
+  ]) | deform("noise", amount=0.003, scale=0.06, seed=23) | stone_dark()
+# upturned eave tips at the four corners (worn stone)
+_eaves = union([
+    sweep(circle2d(0.030, segs=4), bezier([
+      (sx*0.170, sy*0.170, 2.614),
+      (sx*0.250, sy*0.250, 2.630),
+      (sx*0.318, sy*0.318, 2.660),
+      (sx*0.352, sy*0.352, 2.700)
+    ], segs=4), scale_end=0.30) | stone_worn()
+    for sx in (-1, 1) for sy in (-1, 1)
+  ])
+_finial = loft([
+    (2.706, _ring(0.038, 8)),
+    (2.716, _ring(0.026, 8)),
+    (2.725, _ring(0.007, 8))
+  ]) | stone_worn()
+
+# =====================================================================
+# 6. moss in the damp fold at the foot of the collar
+# =====================================================================
+_moss_base = icosphere(0.1, subdiv=0) | scale(1.05, 0.85, 0.42) | deform("noise", amount=0.02, scale=0.12, seed=31) | move(0.270, -0.240, 0.168) | moss()
+
+beacon = union([
+    _plinth, _plinth_rim, _collar_base, _plaques, _post,
+    _collars, _groove_hi, _groove_lo, _brackets,
+    _bowl, _bowl_rim, _ribs, _canopy, _eaves, _finial, _moss_base
+])

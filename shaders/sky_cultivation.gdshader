@@ -9,6 +9,8 @@ uniform vec3 sun_direction = vec3(0.0, 0.3, -1.0);
 uniform vec3 sun_color : source_color = vec3(1.0, 0.88, 0.66);
 uniform float sun_energy = 1.0;
 uniform float night = 0.0;
+uniform float twilight = 0.0;
+uniform vec3 twilight_color : source_color = vec3(1.0, 0.60, 0.42);
 uniform float storm = 0.0;
 uniform float lightning = 0.0;
 uniform float belt_glow = 1.0;
@@ -43,21 +45,31 @@ void sky() {
 	float storm_vis = 1.0 - smoothstep(0.55, 0.95, storm);
 	float sun_up = smoothstep(-0.035, 0.02, L.y);
 	vec3 sun_tint = sun_color;
+	float tw = clamp(twilight, 0.0, 1.0);
 
 	// --- atmosphere: azure zenith melting into jade, warm pale-gold horizon ---
 	vec3 day_zen = vec3(0.10, 0.30, 0.60);
 	vec3 day_jade = vec3(0.26, 0.54, 0.52);
 	vec3 day_hor = vec3(0.86, 0.77, 0.56);
-	vec3 night_zen = vec3(0.010, 0.020, 0.044);
-	vec3 night_hor = vec3(0.030, 0.060, 0.088);
+	vec3 night_zen = vec3(0.018, 0.022, 0.034);
+	vec3 night_hor = vec3(0.055, 0.064, 0.086);
 	vec3 zen = mix(night_zen, day_zen, day);
-	vec3 jade = mix(night_zen * 1.4, day_jade, day);
+	vec3 jade = mix(night_zen * 1.3, day_jade, day);
 	vec3 hor = mix(night_hor, day_hor, day);
 	float up = max(h, 0.0);
 	float hz = exp(-up * 7.5);
 	float jb = exp(-up * 2.2);
 	vec3 col = mix(zen, jade, jb);
 	col = mix(col, hor, hz);
+
+	// --- twilight afterglow: warm violet zenith, pink-to-orange horizon ---
+	float sun_side_tw = clamp(mu * 0.5 + 0.5, 0.0, 1.0);
+	vec3 tw_hor = mix(vec3(0.86, 0.42, 0.52), twilight_color, pow(sun_side_tw, 1.6));
+	if (tw > 0.0005) {
+		col = mix(col, mix(vec3(0.10, 0.09, 0.19), vec3(0.22, 0.18, 0.28), jb), tw * 0.88);
+		col = mix(col, tw_hor, hz * tw * 0.92);
+		col += tw_hor * exp(-up * 9.0) * (0.28 + 0.55 * sun_side_tw) * tw * 0.55;
+	}
 
 	// gentle warm glow around the sun
 	float mie_wide = pow(max(mu, 0.0), 5.0) * 0.22 + pow(max(mu, 0.0), 36.0) * 0.42;
@@ -72,7 +84,8 @@ void sky() {
 	// --- ground below the horizon, misty mountain green ---
 	float g = smoothstep(0.0, 0.32, -h);
 	vec3 ground = mix(hor * 0.84, vec3(0.09, 0.13, 0.10) * (0.18 + 0.82 * day), g);
-	ground = mix(ground, vec3(0.08, 0.06, 0.13) * (0.2 + 0.8 * day), st * 0.75);
+	ground = mix(ground, vec3(0.14, 0.15, 0.19), tw * 0.75);
+	ground = mix(ground, vec3(0.20, 0.21, 0.23) * (0.55 + 0.45 * day), st * 0.75);
 	col = mix(col, ground, 1.0 - smoothstep(-0.012, 0.008, h));
 
 	// --- clouds: soft layered clouds + a sea of cloud hugging the horizon (3 lookups) ---
@@ -118,19 +131,22 @@ void sky() {
 		// sea of cloud catches pale gold near the horizon
 		float sea_mix = sea * smoothstep(0.0, 0.06, h) * (1.0 - smoothstep(0.06, 0.14, h));
 		c_day = mix(c_day, mix(vec3(0.86, 0.88, 0.84), vec3(1.0, 0.90, 0.68), sun_side), 0.35 * (1.0 - sun_side) + 0.25 * sea_mix);
-		vec3 c_night = vec3(0.045, 0.062, 0.095) * (0.65 + 0.35 * sun_side);
-		vec3 c_storm_dark = vec3(0.045, 0.032, 0.080) + vec3(0.10, 0.075, 0.16) * swirl_n;
-		vec3 c_storm_lit = vec3(0.24, 0.18, 0.36) * (0.55 + 0.45 * swirl_n);
+		vec3 c_night = vec3(0.048, 0.054, 0.068) * (0.65 + 0.35 * sun_side);
+		vec3 c_storm_dark = vec3(0.20, 0.21, 0.23) + vec3(0.10, 0.105, 0.115) * swirl_n;
+		vec3 c_storm_lit = vec3(0.36, 0.37, 0.39) * (0.65 + 0.35 * swirl_n);
 		vec3 c_storm = mix(c_storm_dark, c_storm_lit, smoothstep(0.35, 0.85, n1 * 0.5 + n2 * 0.5));
 		lit_cloud = mix(c_day * (0.25 + 0.75 * day), c_night, night * 0.85);
-		lit_cloud = mix(lit_cloud, c_storm * (0.45 + 0.55 * day), st);
+		// twilight clouds catch orange near the sunset and pink-mauve further away
+		vec3 c_tw = mix(vec3(0.34, 0.24, 0.32), vec3(1.0, 0.56, 0.40), pow(sun_side, 1.5));
+		lit_cloud = mix(lit_cloud, c_tw, tw * 0.9);
+		lit_cloud = mix(lit_cloud, c_storm * (0.55 + 0.45 * day), st);
 		cloud_lit_mix = 1.0 - 0.25 * st;
 		col = mix(col, lit_cloud, clamp(cover * cfade * cloud_lit_mix, 0.0, 1.0));
 	}
 
 	// --- stars (hash based, twinkling, hidden by day and storm) ---
 	if (!AT_CUBEMAP_PASS) {
-		float star_vis = night * (1.0 - smoothstep(0.15, 0.6, st)) * smoothstep(0.015, 0.14, h);
+		float star_vis = night * (1.0 - smoothstep(0.15, 0.6, st)) * smoothstep(0.015, 0.14, h) * (1.0 - 0.9 * tw);
 		if (star_vis > 0.001) {
 			vec3 sp = ev * 190.0;
 			vec3 cid = floor(sp);
@@ -161,7 +177,7 @@ void sky() {
 	float flow = smoothstep(0.28, 0.72, dn1 * 0.68 + dn2 * 0.32);
 	float dens = mix(0.32, 1.0, flow);
 	vec3 river_col = mix(vec3(0.30, 0.92, 0.70), vec3(1.0, 0.84, 0.46), smoothstep(0.28, 0.72, dn1 * 0.62 + dn2 * 0.38));
-	float river_vis = mix(0.38, 1.0, night) * (0.40 + 0.60 * clamp(belt_glow, 0.0, 1.0)) * (1.0 - smoothstep(0.42, 0.95, st));
+	float river_vis = mix(0.38, 1.0, night) * (0.40 + 0.60 * clamp(belt_glow, 0.0, 1.0)) * (1.0 - smoothstep(0.42, 0.95, st)) * (1.0 - 0.45 * tw);
 	float river_amt = river_vis * (1.0 - 0.55 * cover);
 	col += river_col * (band * dens * 0.62 + soft * 0.10 * dens) * river_amt;
 
@@ -190,7 +206,7 @@ void sky() {
 	float ma = clamp(dot(ev, mdir), -1.0, 1.0);
 	float mang = atan(length(cross(ev, mdir)), ma);
 	float disc_r = 0.046;
-	float mvis = clamp(glare_strength, 0.0, 2.0) * storm_vis * mix(0.06, 1.0, night);
+	float mvis = clamp(glare_strength, 0.0, 2.0) * storm_vis * mix(0.06, 1.0, night) * (1.0 - 0.85 * tw);
 	if (mvis > 0.0005) {
 		vec3 rel = ev - mdir * ma;
 		vec3 mu_t = normalize(cross(mdir, vec3(0.0, 1.0, 0.0)) + vec3(0.00001, 0.0, 0.0));
@@ -210,7 +226,7 @@ void sky() {
 	// --- spirit aurora: occasional azure/gold ribbons at night, subtle ---
 	if (!AT_CUBEMAP_PASS) {
 		float astr = clamp(curtain_strength, 0.0, 1.0);
-		float avis = night * (0.24 + 0.76 * astr) * (1.0 - smoothstep(0.25, 0.7, st));
+		float avis = night * (0.24 + 0.76 * astr) * (1.0 - smoothstep(0.25, 0.7, st)) * (1.0 - tw);
 		if (avis > 0.001 && h > 0.10) {
 			vec2 hd = normalize(ev.xz + vec2(0.00001));
 			float az = atan(hd.x, hd.y);
@@ -239,10 +255,10 @@ void sky() {
 	float halo = exp(-ang * ang / 0.010) * 0.34 + exp(-ang * 13.0) * 0.16;
 	col += vec3(1.0, 0.88, 0.62) * halo * sun_show;
 
-	// --- tribulation storm: violet-black sky ---
-	vec3 tbase = mix(vec3(0.020, 0.014, 0.036), vec3(0.070, 0.050, 0.110), day);
-	tbase *= 0.65 + 0.35 * smoothstep(-0.25, 0.35, h);
-	col = mix(col, tbase, st * 0.90);
+	// --- tribulation storm: grey overcast deck (violet lightning flashes still read on it) ---
+	vec3 tbase = mix(vec3(0.17, 0.18, 0.20), vec3(0.34, 0.35, 0.37), day);
+	tbase *= 0.72 + 0.28 * smoothstep(-0.25, 0.35, h);
+	col = mix(col, tbase, st * 0.82);
 
 	// distant branching lightning: one soft flash every few seconds, never strobing;
 	// weather drives the lightning uniform (0..1 flash envelope) and only lights it
