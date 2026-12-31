@@ -65,13 +65,31 @@ func _snap(label: String) -> Dictionary:
 			elif y > img.get_height() * 2 / 3:
 				bot_sum += l
 				bot_n += 1
+	var top_r := 0.0
+	var top_g := 0.0
+	var top_b := 0.0
+	var top_cn := 0
+	var y1 := maxi(1, int(img.get_height() * 0.04))
+	var x0 := int(img.get_width() * 0.32)
+	var x1 := int(img.get_width() * 0.68)
+	for y in range(0, y1, 2):
+		for x in range(x0, x1, 2):
+			var c := img.get_pixel(x, y)
+			top_r += c.r
+			top_g += c.g
+			top_b += c.b
+			top_cn += 1
+	top_r /= maxf(1.0, float(top_cn))
+	top_g /= maxf(1.0, float(top_cn))
+	top_b /= maxf(1.0, float(top_cn))
 	var st := {
 		"mean": sum / maxf(1.0, float(n)),
 		"white": float(white) / maxf(1.0, float(n)),
 		"sky": top_sum / maxf(1.0, float(top_n)),
 		"ground": bot_sum / maxf(1.0, float(bot_n)),
+		"top": Color(top_r, top_g, top_b),
 	}
-	print("saved %s/%s.png (mean lum %.3f, white %.1f%%, sky %.3f, ground %.3f)" % [shots_dir, label, st.mean, st.white * 100.0, st.sky, st.ground])
+	print("saved %s/%s.png (mean lum %.3f, white %.1f%%, sky %.3f, ground %.3f, top rgb %.2f %.2f %.2f)" % [shots_dir, label, st.mean, st.white * 100.0, st.sky, st.ground, top_r, top_g, top_b])
 	return st
 
 func _streak_visibility(weather: Node) -> Dictionary:
@@ -101,8 +119,15 @@ func _streak_visibility(weather: Node) -> Dictionary:
 	var n := 0
 	var dark_changed := 0
 	var mean := 0.0
-	for y in range(0, off.get_height(), 4):
-		for x in range(0, off.get_width(), 4):
+	var step := 2
+	var gw := int(ceil(float(off.get_width()) / step))
+	var gh := int(ceil(float(off.get_height()) / step))
+	var mask := PackedByteArray()
+	mask.resize(gw * gh)
+	for gy in gh:
+		for gx in gw:
+			var x := gx * step
+			var y := gy * step
 			var a := _lum(on.get_pixel(x, y))
 			var b := _lum(off.get_pixel(x, y))
 			var d := absf(a - b)
@@ -110,9 +135,63 @@ func _streak_visibility(weather: Node) -> Dictionary:
 			n += 1
 			if d > 0.02:
 				changed += 1
+				mask[gy * gw + gx] = 1
 				if b < 0.22:
 					dark_changed += 1
-	return {"changed": float(changed) / maxf(1.0, float(n)), "mean": mean / maxf(1.0, float(n)), "dark_changed": dark_changed}
+	# connected components of the changed mask: streak count and thinness
+	var seen := PackedByteArray()
+	seen.resize(gw * gh)
+	var comps := 0
+	var thin := 0
+	var widths: Array[int] = []
+	var heights: Array[int] = []
+	var areas: Array[int] = []
+	for i in gw * gh:
+		if mask[i] == 1 and seen[i] == 0:
+			var stack: Array[int] = [i]
+			seen[i] = 1
+			var cnt := 0
+			var minx := gw
+			var maxx := 0
+			var miny := gh
+			var maxy := 0
+			while not stack.is_empty():
+				var j: int = stack.pop_back()
+				cnt += 1
+				var jx := j % gw
+				var jy := j / gw
+				minx = mini(minx, jx)
+				maxx = maxi(maxx, jx)
+				miny = mini(miny, jy)
+				maxy = maxi(maxy, jy)
+				for dy in [-1, 0, 1]:
+					for dx in [-1, 0, 1]:
+						var nx: int = jx + int(dx)
+						var ny: int = jy + int(dy)
+						if nx >= 0 and ny >= 0 and nx < gw and ny < gh:
+							var k: int = ny * gw + nx
+							if mask[k] == 1 and seen[k] == 0:
+								seen[k] = 1
+								stack.append(k)
+			if cnt >= 3:
+				comps += 1
+				var cw := maxx - minx + 1
+				var ch := maxy - miny + 1
+				var diag := sqrt(float(cw * cw + ch * ch))
+				widths.append(cw)
+				heights.append(ch)
+				areas.append(cnt)
+				# a thin slanted streak: its area is ~thickness * diagonal, not a blob
+				if diag >= 8.0 and cnt / diag <= 2.6 and ch >= cw:
+					thin += 1
+	widths.sort()
+	heights.sort()
+	areas.sort()
+	var med_w := widths[widths.size() / 2] if not widths.is_empty() else 0
+	var med_h := heights[heights.size() / 2] if not heights.is_empty() else 0
+	var med_a := areas[areas.size() / 2] if not areas.is_empty() else 0
+	return {"changed": float(changed) / maxf(1.0, float(n)), "mean": mean / maxf(1.0, float(n)), "dark_changed": dark_changed,
+		"components": comps, "thin": thin, "median_w": med_w, "median_h": med_h, "median_area": med_a}
 
 func _run() -> void:
 	var main := load("res://scenes/main.tscn").instantiate() as Node3D
@@ -155,6 +234,7 @@ func _run() -> void:
 	var env: Environment = main.get_node("WorldEnvironment").environment
 	var clear_sun := sun.light_energy if sun != null else 0.0
 	var clear_shadow_opacity := sun.shadow_opacity if sun != null else 1.0
+	var clear_ambient := env.ambient_light_energy
 
 	# capture the terrain texture layer's dry look (darkening + gloss are uniform per layer)
 	var tex_asset: Terrain3DTextureAsset = terrain.assets.get_texture_asset(0) if terrain.assets.get_texture_count() > 0 else null
@@ -193,8 +273,24 @@ func _run() -> void:
 	check(ripples.amount_ratio > 0.9 and rain_node.amount_ratio > 0.9, "particle emitters run at full ratio in full rain")
 	var cam := root.get_viewport().get_camera_3d()
 	if cam != null:
+		var cam_fwd := -cam.global_transform.basis.z
+		cam_fwd.y = 0.0
+		cam_fwd = cam_fwd.normalized()
 		var dpos := rain_node.global_position - cam.global_position
-		check(Vector2(dpos.x, dpos.z).length() < 1.0 and dpos.y > 4.0, "rain box follows the camera (offset %s)" % str(dpos.round()))
+		var ahead := Vector2(dpos.x, dpos.z).dot(Vector2(cam_fwd.x, cam_fwd.z))
+		check(ahead >= 4.0 and ahead <= 25.0 and absf(dpos.y) < 8.0, "near rain volume sits in the 2-25 m cone ahead of the camera (ahead %.1f m, y %.1f)" % [ahead, dpos.y])
+		var far_rain0 := weather.get_node_or_null("RainFar") as GPUParticles3D
+		if far_rain0 != null:
+			var fpos := far_rain0.global_position - cam.global_position
+			var fahead := Vector2(fpos.x, fpos.z).dot(Vector2(cam_fwd.x, cam_fwd.z))
+			check(fahead >= 8.0 and fahead <= 30.0, "far rain volume sits ahead of the camera too (ahead %.1f m)" % fahead)
+	# dense, camera-following emitter: local_coords true, preprocessed full, AABB covers the fall
+	check(rain_node.amount >= 1500, "near rain layer is dense enough for hundreds of visible streaks (%d particles)" % rain_node.amount)
+	check(rain_node.local_coords, "rain particles are local_coords so the volume follows the camera and stays in its AABB")
+	check(rain_node.preprocess >= rain_node.lifetime * 0.9, "rain preprocess fills the volume before the first frame (%.2f s of %.2f s)" % [rain_node.preprocess, rain_node.lifetime])
+	check(rain_node.visibility_aabb.size.y > 18.0 and rain_node.visibility_aabb.size.x > 18.0 and rain_node.visibility_aabb.size.z > 18.0, "rain visibility AABB covers the emission box and full fall distance (%s)" % str(rain_node.visibility_aabb.size))
+	var rpm := rain_node.process_material as ParticleProcessMaterial
+	check(rpm != null and rpm.emission_shape == ParticleProcessMaterial.EMISSION_SHAPE_BOX and rpm.emission_box_extents.x >= 8.0 and rpm.emission_box_extents.y >= 4.0, "rain emission box fills a large volume around the camera path (%s)" % (str(rpm.emission_box_extents) if rpm != null else "none"))
 	var rpos := ripples.global_position - player.global_position
 	check(Vector2(rpos.x, rpos.z).length() < 20.0, "ripple emitter follows the player/camera area")
 	# wetness rises deterministically: after 1 s from dry it is ~0.1
@@ -228,19 +324,32 @@ func _run() -> void:
 	if streak_mat != null:
 		var fd: Variant = streak_mat.get_shader_parameter("fall_dir")
 		check(fd is Vector3 and absf((fd as Vector3).x) > 0.15 and (fd as Vector3).y < -0.5, "streak fall direction is slanted (%s)" % str(fd))
-		check(float(streak_mat.get_shader_parameter("length")) > 0.5 and float(streak_mat.get_shader_parameter("opacity")) > 0.3, "near streaks have visible length and opacity")
+		var n_len := float(streak_mat.get_shader_parameter("length"))
+		var n_op := float(streak_mat.get_shader_parameter("opacity"))
+		var n_w := float(streak_mat.get_shader_parameter("width"))
+		var n_px := float(streak_mat.get_shader_parameter("px_width"))
+		check(n_len >= 0.4 and n_len <= 0.9, "near streaks are 0.4-0.9 m long (%.2f m)" % n_len)
+		check(n_op >= 0.25 and n_op <= 0.45, "near streak alpha is 0.25-0.45 (%.2f)" % n_op)
+		check(n_w <= 0.06 and n_px >= 0.001 and n_px <= 0.003, "streaks are thin: screen-constant ~2 px width at 1080p (world px factor %.4f, max %.3f m)" % [n_px, n_w])
 	var far_rain := weather.get_node_or_null("RainFar") as GPUParticles3D
 	var far_mat: ShaderMaterial = far_rain.draw_pass_1.material as ShaderMaterial if far_rain != null and far_rain.draw_pass_1 != null else null
 	check(far_rain != null and far_rain.emitting and far_mat != null and far_mat.shader != null and far_mat.shader.resource_path.ends_with("rain_streak.gdshader"), "a far rain layer emits with slanted streaks too")
 	check(far_mat != null and streak_mat != null and float(far_mat.get_shader_parameter("length")) > float(streak_mat.get_shader_parameter("length")), "far streaks are longer than near streaks")
+	if far_mat != null:
+		var f_len := float(far_mat.get_shader_parameter("length"))
+		var f_op := float(far_mat.get_shader_parameter("opacity"))
+		check(f_len >= 0.4 and f_len <= 0.9 and f_op >= 0.25 and f_op <= 0.45, "far streaks are also thin, 0.4-0.9 m long with alpha 0.25-0.45 (%.2f m, %.2f)" % [f_len, f_op])
+	check(far_rain.local_coords and far_rain.preprocess >= far_rain.lifetime * 0.9, "far rain also follows the camera with a full preprocess")
 	# overcast sky, dim soft sun
 	var rain_sky: ShaderMaterial = env.sky.sky_material as ShaderMaterial if env != null and env.sky != null else null
 	check(rain_sky != null and rain_sky.shader != null and rain_sky.shader.resource_path.ends_with("rain_sky.gdshader"), "rain swaps in the grey overcast rain sky")
 	if rain_sky != null and rain_sky.shader != null and rain_sky.shader.resource_path.ends_with("rain_sky.gdshader"):
 		check(float(rain_sky.get_shader_parameter("rain")) > 0.8 and float(rain_sky.get_shader_parameter("tribulation")) < 0.05, "ordinary rain sky is overcast, not tribulation violet")
 	if sun != null:
-		check(sun.light_energy < clear_sun * 0.35 and sun.light_energy > 0.01, "sun is dimmed softly while raining (%.2f -> %.2f)" % [clear_sun, sun.light_energy])
-		check(sun.light_angular_distance > 1.5 and sun.shadow_opacity < 0.7, "rain shadows are soft and faint (angle %.1f, opacity %.2f)" % [sun.light_angular_distance, sun.shadow_opacity])
+		check(sun.light_energy <= clear_sun * 0.30 and sun.light_energy > 0.01, "sun energy is <= 30%% of dry while raining (%.2f -> %.2f, %.0f%%)" % [clear_sun, sun.light_energy, 100.0 * sun.light_energy / maxf(0.001, clear_sun)])
+		check(sun.light_angular_distance > 1.5 and sun.shadow_opacity <= 0.30 and not sun.shadow_enabled, "rain shadows are soft and faint and the overcast sun casts none (angle %.1f, opacity %.2f)" % [sun.light_angular_distance, sun.shadow_opacity])
+	check(env.ambient_light_energy >= clear_ambient * 0.8, "ambient stays readable while raining (%.2f vs dry %.2f)" % [env.ambient_light_energy, clear_ambient])
+	check(dn != null and dn.rain_factor > 0.9 or dn == null, "DayNight rain dimming factor follows the rain")
 	# puddles: dark low-roughness water conforming to the terrain
 	check(pmat != null and pmat.get_shader_parameter("water_color") is Color and _lum(pmat.get_shader_parameter("water_color")) < 0.15, "puddle water albedo is dark, not white")
 	check(pmat != null and pmat.get_shader_parameter("water_roughness") != null and float(pmat.get_shader_parameter("water_roughness")) > 0.0 and float(pmat.get_shader_parameter("water_roughness")) <= 0.15, "puddle water has low roughness for sky reflection")
@@ -259,15 +368,36 @@ func _run() -> void:
 	if not rain_stats.is_empty():
 		check(float(rain_stats.white) < 0.01, "rain frame has no blown-out white puddle discs (white %.1f%%)" % (100.0 * float(rain_stats.white)))
 		check(float(rain_stats.mean) < 0.20 and float(rain_stats.mean) > 0.05, "rain frame is overcast dim, not sunny (mean lum %.3f)" % float(rain_stats.mean))
+		var rtc: Color = rain_stats.get("top", Color(0, 0, 0))
+		var rmax := maxf(rtc.r, maxf(rtc.g, rtc.b))
+		var rmin := minf(rtc.r, minf(rtc.g, rtc.b))
+		check(rmax - rmin < 0.14 and _lum(rtc) > 0.10 and _lum(rtc) < 0.72, "rain sky reads as neutral grey overcast (top rgb %.2f %.2f %.2f)" % [rtc.r, rtc.g, rtc.b])
 	if shots_dir != "":
 		var vis: Dictionary = await _streak_visibility(weather)
 		print("streak visibility: %s" % str(vis))
 		if not vis.is_empty():
 			check(float(vis.changed) > 0.004 and float(vis.mean) > 0.001, "rain streaks visibly change the frame (changed %.2f%%, mean %.4f)" % [100.0 * float(vis.changed), float(vis.mean)])
 			check(int(vis.dark_changed) > 0, "streaks are visible against dark background (%d dark pixels changed)" % int(vis.dark_changed))
+			check(int(vis.thin) >= 200, "several hundred thin streaks are visible at once (%d thin components of %d, median %dx%d px at step 2)" % [int(vis.thin), int(vis.components), int(vis.median_w), int(vis.median_h)])
 		var probed := await _puddle_probe(puddles)
 		if not probed.is_empty():
 			check(float(probed.in) < 0.45 and float(probed.in) > 0.02, "puddle surface reads as dark reflective water, not a white disc (lum %.3f, around %.3f)" % [float(probed.in), float(probed.around)])
+		# the review capture: 600 rendered frames in rain, then screenshot
+		for i in 600:
+			await process_frame
+		await _snap("rain_600")
+		var old_vsync := DisplayServer.window_get_vsync_mode()
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+		Engine.max_fps = 0
+		for i in 20:
+			await process_frame
+		var t0 := Time.get_ticks_usec()
+		for i in 180:
+			await process_frame
+		var fps := 180.0 / maxf(0.001, (Time.get_ticks_usec() - t0) / 1e6)
+		DisplayServer.window_set_vsync_mode(old_vsync)
+		print("rain fps %.1f (window %dx%d)" % [fps, root.size.x, root.size.y])
+		check(fps >= 60.0, "rain runs at >= 60 fps at the test resolution (%.1f fps)" % fps)
 
 	# --- presets: low uses fewer rain and ripple particles
 	var go := main.get_node_or_null("GraphicsOptions")
@@ -304,9 +434,10 @@ func _run() -> void:
 	var dry_stats: Dictionary = await _snap("clear_dry")
 	if env != null and env.sky != null:
 		check(env.sky.sky_material == sky_mat, "clear weather restores the normal cultivation sky")
+	check(dn == null or dn.rain_factor < 0.01, "DayNight rain dimming clears with the rain")
 	if sun != null:
 		check(absf(sun.light_energy - clear_sun) < 0.05, "sun brightness returns after the rain (%.2f vs %.2f)" % [sun.light_energy, clear_sun])
-		check(absf(sun.shadow_opacity - clear_shadow_opacity) < 0.05 and sun.light_angular_distance < 0.5, "sharp shadows return after the rain (opacity %.2f, angle %.2f)" % [sun.shadow_opacity, sun.light_angular_distance])
+		check(absf(sun.shadow_opacity - clear_shadow_opacity) < 0.05 and sun.light_angular_distance < 0.5 and sun.shadow_enabled, "sharp shadows return after the rain (opacity %.2f, angle %.2f)" % [sun.shadow_opacity, sun.light_angular_distance])
 	if not rain_stats.is_empty() and not dry_stats.is_empty():
 		check(float(dry_stats.mean) > float(rain_stats.mean) * 1.25, "dry scene is brighter than the overcast rain scene (%.3f vs %.3f)" % [float(dry_stats.mean), float(rain_stats.mean)])
 
@@ -354,9 +485,12 @@ func _run() -> void:
 	check(trib_sky != null and trib_sky.shader != null and trib_sky.shader.resource_path.ends_with("rain_sky.gdshader") and float(trib_sky.get_shader_parameter("tribulation")) > 0.95, "tribulation uses the dark violet storm sky")
 	if sun != null:
 		check(sun.light_energy < rain_sun * 0.75, "tribulation sun is dimmer than plain rain (%.2f vs %.2f)" % [sun.light_energy, rain_sun])
+		check(sun.shadow_opacity <= 0.30 and sun.light_angular_distance > 1.5, "tribulation shadows stay faint and soft (opacity %.2f, angle %.1f)" % [sun.shadow_opacity, sun.light_angular_distance])
 	if not trib_stats.is_empty() and not rain_stats.is_empty():
 		check(float(trib_stats.mean) < float(rain_stats.mean) * 0.85, "tribulation is much darker than plain rain (%.3f vs %.3f)" % [float(trib_stats.mean), float(rain_stats.mean)])
 		check(float(trib_stats.sky) < float(rain_stats.sky) * 0.7, "tribulation sky is much darker than the grey overcast (%.3f vs %.3f)" % [float(trib_stats.sky), float(rain_stats.sky)])
+		var ttc: Color = trib_stats.get("top", Color(0, 0, 0))
+		check(ttc.b > ttc.r * 1.25 and ttc.b > ttc.g * 1.15 and _lum(ttc) < 0.25, "tribulation sky reads as dark violet (top rgb %.2f %.2f %.2f)" % [ttc.r, ttc.g, ttc.b])
 
 	weather.force_state("storm")
 	_step(weather, 1.0, 0.05)

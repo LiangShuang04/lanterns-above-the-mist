@@ -45,6 +45,10 @@ const MOTE_COL := Color(0.80, 0.94, 0.70, 0.55)       # faint jade-gold spirit l
 const MOTE_EMISSION := Color(0.55, 0.95, 0.65)
 const VEIL_COL := Color(0.78, 0.84, 0.90, 0.10)       # low veils, now drifting mist
 const RAIN_COL := Color(0.72, 0.80, 0.88, 0.22)
+const RAIN_NEAR_LEAD := 10.0               # camera-space centre of the near rain volume (m ahead)
+const RAIN_NEAR_LIFT := 2.0
+const RAIN_FAR_LEAD := 24.0
+const RAIN_FAR_LIFT := 3.0
 
 var _rng := RandomNumberGenerator.new()
 var _rain_rng := RandomNumberGenerator.new()
@@ -133,6 +137,8 @@ func tick(delta: float) -> void:
 			_air_tries += 1
 			_find_air()
 	_update_rain()
+	if _day_night != null:
+		_day_night.set_rain(rain)
 	_update_wetness(delta)
 	if _fx != null and not _fx_bound and _world != null and _env != null:
 		_fx.bind(_world, _env)
@@ -140,11 +146,8 @@ func tick(delta: float) -> void:
 	var focus := _focus_position()
 	if _player != null and is_instance_valid(_player):
 		_apply_motes()
-		if _rain != null:
-			_rain.global_position = focus + Vector3(0, 9.0, 0)
-			if _rain_far != null:
-				_rain_far.global_position = focus + Vector3(0, 17.0, 0)
-			_apply_rain()
+		_position_rain(focus)
+		_apply_rain()
 	if _fx != null and _fx_bound:
 		_fx.update(delta, wetness, rain, _is_tribulation(), focus, storm)
 
@@ -430,6 +433,25 @@ func _apply_motes() -> void:
 		p.amount_ratio = ratio
 		p.speed_scale = speed
 
+func _position_rain(focus: Vector3) -> void:
+	## Keep the rain volumes in front of the camera, world-aligned so streaks stay vertical
+	## while the emitter follows the camera (particles are local_coords = true, so the whole
+	## volume travels with it and never falls out of its visibility AABB).
+	var fwd := Vector3(0.0, 0.0, -1.0)
+	var vp := get_viewport()
+	if vp != null:
+		var cam := vp.get_camera_3d()
+		if cam != null:
+			fwd = -cam.global_transform.basis.z
+	fwd.y = 0.0
+	if fwd.length_squared() < 0.0001:
+		fwd = Vector3(0.0, 0.0, -1.0)
+	fwd = fwd.normalized()
+	if _rain != null:
+		_rain.global_position = focus + fwd * RAIN_NEAR_LEAD + Vector3(0.0, RAIN_NEAR_LIFT, 0.0)
+	if _rain_far != null:
+		_rain_far.global_position = focus + fwd * RAIN_FAR_LEAD + Vector3(0.0, RAIN_FAR_LIFT, 0.0)
+
 func _apply_rain() -> void:
 	if _rain == null:
 		return
@@ -474,26 +496,33 @@ func _make_banks() -> void:
 		_bank_mats.append(mat)
 
 func _make_rain() -> void:
-	_rain = _make_rain_layer("Rain", 650, 0.8, Vector3(13.0, 0.6, 13.0), 14.0, 19.0,
-		0.85, 0.045, 0.62, tint_light(), AABB(Vector3(-18, -14, -18), Vector3(36, 28, 36)), 0.5)
-	_rain_far = _make_rain_layer("RainFar", 420, 1.45, Vector3(42.0, 10.0, 42.0), 22.0, 30.0,
-		2.1, 0.16, 0.34, Color(0.72, 0.80, 0.90, 1.0), AABB(Vector3(-58, -40, -58), Vector3(116, 74, 116)), 0.8)
+	# Several hundred thin streaks fill the 2-25 m cone in front of the camera: the near
+	# layer is dense and short-lived (lifetime 0.7 s, preprocessed full), the far layer is
+	# sparser, longer and slightly slower to read as a distant veil.
+	_rain = _make_rain_layer("Rain", 2600, 0.70, Vector3(11.0, 7.0, 11.0), 13.0, 18.0,
+		0.65, 0.045, 0.38, tint_light(), 0.70)
+	_rain_far = _make_rain_layer("RainFar", 1100, 1.0, Vector3(17.0, 9.0, 17.0), 16.0, 23.0,
+		0.85, 0.060, 0.30, Color(0.72, 0.80, 0.90, 1.0), 1.0)
 
 func tint_light() -> Color:
 	return Color(0.82, 0.89, 0.97, 1.0)
 
 func _make_rain_layer(node_name: String, amount: int, lifetime: float, extents: Vector3,
 		speed_min: float, speed_max: float, length: float, width: float, opacity: float,
-		tint: Color, aabb: AABB, preprocess: float) -> GPUParticles3D:
+		tint: Color, preprocess: float) -> GPUParticles3D:
 	var p := GPUParticles3D.new()
 	p.name = node_name
 	p.amount = amount
 	p.lifetime = lifetime
 	p.preprocess = preprocess
 	p.emitting = false
-	p.local_coords = false
+	p.local_coords = true
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	p.visibility_aabb = aabb
+	var fall_dist := speed_max * lifetime + 0.5 * 5.0 * lifetime * lifetime
+	var drift := fall_dist * 0.45 + 1.5
+	p.visibility_aabb = AABB(
+		Vector3(-extents.x - drift, -extents.y - fall_dist - 1.5, -extents.z - drift),
+		Vector3(2.0 * (extents.x + drift), 2.0 * extents.y + fall_dist + 3.0, 2.0 * (extents.z + drift)))
 	var fall := Vector3(WIND.x * 0.36, -1.0, WIND.z * 0.36).normalized()
 	var pm := ParticleProcessMaterial.new()
 	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
@@ -511,6 +540,8 @@ func _make_rain_layer(node_name: String, amount: int, lifetime: float, extents: 
 	mat.set_shader_parameter("fall_dir", fall)
 	mat.set_shader_parameter("tint", tint)
 	mat.set_shader_parameter("width", width)
+	mat.set_shader_parameter("px_width", 0.0017)
+	mat.set_shader_parameter("min_width", 0.0035)
 	mat.set_shader_parameter("length", length)
 	mat.set_shader_parameter("opacity", opacity)
 	q.material = mat
