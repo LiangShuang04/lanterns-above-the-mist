@@ -38,7 +38,6 @@ const GOLDEN_BOOST := 2.9                 # warm low sun keeps the 18.3 golden m
 const GOLDEN_EXPOSURE := 1.46
 const GOLDEN_EL_MAX := 27.0
 const RAIN_SUN_DIM := 0.80                # rain leaves the sun at 20 % of its dry energy
-const STORM_RAIN_DIM_KEEP := 0.5          # a storm is overcast: only half of the rain dimming applies
 const TWILIGHT_ENERGY := 1.55              # warm afterglow key light below the horizon
 const TWILIGHT_AMB_ENERGY := 1.20          # dusk is brighter than night, darker than day
 const TWILIGHT_EXPOSURE := 1.36
@@ -205,8 +204,10 @@ func _refresh() -> void:
 	var low_sun := (1.0 - smoothstep(0.0, GOLDEN_EL_MAX, el)) * (1.0 - night)
 	var golden := SUN_ENERGY * sun_fade * lerpf(1.0, GOLDEN_BOOST, low_sun)
 	var twilight_key := TWILIGHT_ENERGY * twilight
-	# a storm is overcast (diffuse sky light), so only part of the rain dimming applies
-	var rain_dim := RAIN_SUN_DIM * rain_factor * lerpf(1.0, STORM_RAIN_DIM_KEEP, _storm)
+	# overcast storm dimming (1 - 0.65 * storm) applies on top of the full rain dimming, so
+	# the direct sun in a tribulation storm stays clearly below plain rain; the grey storm
+	# stays readable through the ambient boost, exposure, fog and sky instead.
+	var rain_dim := RAIN_SUN_DIM * rain_factor
 	var sun_energy := (golden + twilight_key) * (1.0 - 0.65 * _storm) * (1.0 - rain_dim)
 	_sun.light_energy = sun_energy
 	_sun.light_color = SUN_HORIZON_COL.lerp(SUN_DAY_COL, smoothstep(0.0, 25.0, el)).lerp(TWILIGHT_SUN_COL, twilight)
