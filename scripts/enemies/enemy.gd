@@ -48,6 +48,7 @@ var flash_time := 0.0
 var phase := 0.0
 var idle_phase := 0.0
 var reaction := 0.0
+var hit_react: HitReact
 var model: Node3D
 var parts := {}
 var materials: Array[ShaderMaterial] = []
@@ -236,6 +237,7 @@ func _ready() -> void:
 		bark_data = JSON.parse_string(FileAccess.get_file_as_string("res://data/barks.json"))
 	last_seen_pos = global_position
 	fx_script = _resolve_fx_script()
+	hit_react = HitReact.attach(self)
 	_refresh_weak_point_fx(true)
 	_build_ai()
 
@@ -610,6 +612,8 @@ func _tick(delta: float) -> void:
 	update_elite(delta)
 	cooldown = maxf(0, cooldown - delta)
 	reaction = move_toward(reaction, 0, delta * 4)
+	if hit_react != null:
+		hit_react.tick(self, delta)
 	if state == "dead":
 		model.rotation.z = lerpf(model.rotation.z, 1.45, 1 - exp(-delta * 5))
 		model.position.y = lerpf(model.position.y, -0.15, 1 - exp(-delta * 4))
@@ -702,7 +706,7 @@ func _tick(delta: float) -> void:
 			EnemyProfiler.add("movement", movement_started)
 	animation_clock += delta
 	animation_distance += Vector2(global_position.x - before.x, global_position.z - before.z).length()
-	if distance < 12 or ((state not in ["idle", "alert"] or reaction > 0) and animation_clock >= (0.1 if distance < 30 else 0.2)):
+	if distance < 12 or ((state not in ["idle", "alert"] or reaction > 0 or (hit_react != null and hit_react.active)) and animation_clock >= (0.1 if distance < 30 else 0.2)):
 		var rig_started := Time.get_ticks_usec() if EnemyProfiler.enabled else 0
 		animate(animation_clock, animation_distance)
 		if EnemyProfiler.enabled:
@@ -1221,6 +1225,8 @@ func take_hit(damage: float, from: Vector3, force := Vector3.ZERO, point: Varian
 	var taken := minf(health, damage)
 	health -= taken
 	impulse += force
+	if hit_react != null:
+		hit_react.trigger(self, taken, from, force, weak_hit)
 	reaction = 0.65
 	flash_time = FLASH_SECONDS
 	_set_hit_flash(true)
@@ -1309,6 +1315,8 @@ func pose(key: String, rotation_offset: Vector3) -> void:
 		return
 	var part: Node3D = parts[key]
 	var rest: Transform3D = part.get_meta("rest")
+	if hit_react != null:
+		rotation_offset += hit_react.pose_offset(key)
 	part.transform = Transform3D(rest.basis * Basis.from_euler(rotation_offset), rest.origin)
 
 func tinted_mesh(original: Mesh) -> ArrayMesh:
