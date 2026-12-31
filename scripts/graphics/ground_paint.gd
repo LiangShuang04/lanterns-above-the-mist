@@ -3,6 +3,9 @@ class_name GroundPaint
 ## steep slopes, mountain grass, damp mud in the low basins and old sect stone paving along
 ## the former track and around the ruins. Every layer falls back gracefully when its scan
 ## is missing (terrain.assets keeps only the layers world.gd could load).
+## Every border between two layers is a wide band, metres across, broken up by edge and
+## fringe noise, so soil and mud meet grass as soft, noisy transitions and never as hard
+## 1 m blobs. install_quality() adds the preset hook for the far-plain background.
 
 const SCAR_CENTRE := Vector2(110.0, 40.0)
 const SCAR_RADIUS := 150.0
@@ -105,9 +108,15 @@ static func _paint_box(terrain: Terrain3D, rects: Array[Rect2], x0i: int, x1i: i
 	n_col.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	n_col.frequency = 0.05
 	n_col.fractal_octaves = 2
+	# Fine 1-3 m breakup noise: keeps every border from reading as a clean isoline.
+	var n_fringe := FastNoiseLite.new()
+	n_fringe.seed = 307
+	n_fringe.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	n_fringe.frequency = 0.31
+	n_fringe.fractal_octaves = 2
 
-	var track_lo := Dressing.TRACK_HALF - 0.45
-	var track_hi := Dressing.TRACK_HALF + 0.45
+	var track_lo := Dressing.TRACK_HALF - 0.55
+	var track_hi := Dressing.TRACK_HALF + 0.55
 	for wx in range(x0i, x1i + 1):
 		var gx := wx - x0i + 1
 		var track_z := Dressing.track_z(wx)
@@ -120,20 +129,27 @@ static func _paint_box(terrain: Terrain3D, rects: Array[Rect2], x0i: int, x1i: i
 			var slope := 0.5 * sqrt(hx * hx + hz * hz)
 			var ragged := n_edge.get_noise_2d(wx, wz)
 			var nc := n_col.get_noise_2d(wx, wz)
+			var fringe := n_fringe.get_noise_2d(wx, wz)
 
 			var w0 := 0.5 + 0.25 * nc
 			var gn := n_grass.get_noise_2d(wx * 1.7 + 19.0, wz * 1.7 - 7.0)
 			var w1 := 0.0
 			if rock_ok:
-				w1 = smoothstep(0.13, 0.22, slope + ragged * 0.04)
+				# Wide slope band (0.10-0.28) with edge + fringe breakup: rock creeps
+				# onto flanks over metres instead of switching on at one contour.
+				w1 = smoothstep(0.10, 0.28, slope + ragged * 0.05 + fringe * 0.035)
 				w1 = maxf(w1, smoothstep(0.45, 0.65, gn) * 0.85)
 			var w2 := 0.0
 			if grass_ok:
-				w2 = smoothstep(-0.05, 0.45, gn + 0.25 * smoothstep(-0.5, 0.8, h)) * (1.0 - w1)
+				# Same midpoint as before (-0.05..0.45 -> 0.20), double the width,
+				# plus fringe so the grass edge is ragged at the 1-3 m scale.
+				w2 = smoothstep(-0.28, 0.68, gn + 0.25 * smoothstep(-0.5, 0.8, h) + fringe * 0.08) * (1.0 - w1)
 			var w3 := 0.0
 			if mud_ok:
+				# Basin mud: the height window is +-0.50 m (was +-0.22) so damp ground
+				# meets grass and forest floor over a wide, noisy shore instead of a blob.
 				var thr := -0.35 + n_low.get_noise_2d(wx, wz) * 0.30
-				w3 = (1.0 - smoothstep(thr - 0.22, thr + 0.22, h + ragged * 0.10)) * (1.0 - 0.85 * w1)
+				w3 = (1.0 - smoothstep(thr - 0.50, thr + 0.50, h + ragged * 0.12 + fringe * 0.06)) * (1.0 - 0.85 * w1)
 				w2 *= 1.0 - w3
 			var w4 := 0.0
 			if paving_ok:
@@ -217,3 +233,46 @@ static func _paint_box(terrain: Terrain3D, rects: Array[Rect2], x0i: int, x1i: i
 				tint_b = 0.97
 			var nv := 0.93 + 0.07 * (nc * 0.5 + 0.5)
 			data.set_color(p, Color(c.r * tint_r * nv, c.g * tint_g * nv, c.b * tint_b * nv, c.a))
+
+
+## Quality hook for the ground look. The soft borders above are baked data with no runtime
+## cost; the far-plain NOISE background is the runtime part, and its noise octaves are the
+## quality knob (low ends machines render the plain with coarser relief). Joins the
+## "graphics_options" group so GraphicsPresets calls apply_preset() on every preset change;
+## unknown option keys are ignored.
+class Quality extends Node:
+	var _terrain: Terrain3D
+
+	func setup(t: Terrain3D) -> void:
+		_terrain = t
+
+	func apply_preset(preset: String, options: Dictionary) -> void:
+		if _terrain == null or not is_instance_valid(_terrain):
+			return
+		var key := preset.to_lower()
+		if key == "auto" or not ["low", "medium", "high", "ultra"].has(key):
+			key = "high"
+		var octaves := 4
+		match key:
+			"low":
+				octaves = 2
+			"medium":
+				octaves = 3
+		var material := _terrain.material
+		if material == null:
+			return
+		material.set_shader_param("world_noise_max_octaves", octaves)
+		if options.has("ground_noise_octaves"):
+			var v: Variant = options["ground_noise_octaves"]
+			if typeof(v) == TYPE_INT or typeof(v) == TYPE_FLOAT:
+				material.set_shader_param("world_noise_max_octaves", clampi(int(v), 0, 15))
+
+
+## Adds the Quality node under the terrain and puts it in the "graphics_options" group.
+static func install_quality(terrain: Terrain3D) -> Node:
+	var q := Quality.new()
+	q.name = "GroundQuality"
+	q.setup(terrain)
+	q.add_to_group("graphics_options")
+	terrain.add_child(q)
+	return q

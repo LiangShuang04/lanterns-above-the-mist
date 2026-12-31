@@ -125,6 +125,12 @@
       "glyph": "sect",
       "color": "#e8c16a",
       "priority": 4
+    },
+    "rumor": {
+      "label": "Rumour",
+      "glyph": "rumor",
+      "color": "#d96bb0",
+      "priority": 4
     }
   },
   "legend_title": "Mistsea Legend",

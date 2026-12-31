@@ -24,6 +24,10 @@ uniform float mist_strength : hint_range(0.0, 1.0) = 0.85;
 uniform float detail : hint_range(0.0, 1.0) = 1.0;
 uniform float seed = 0.0;
 uniform float noise_scale = 0.012;
+uniform sampler2D cliff_tex : source_color, filter_linear_mipmap, repeat_enable;
+uniform float cliff_mix : hint_range(0.0, 1.0) = 0.0;
+uniform float cliff_scale = 0.02;
+uniform vec3 cliff_tint = vec3(0.86, 0.82, 0.78);
 
 varying vec3 v_wpos;
 varying vec3 v_nrm;
@@ -87,6 +91,14 @@ void fragment() {
 	vec3 rock = mix(low_rock, high_rock, smoothstep(0.15, 0.85, t + (macro - 0.5) * 0.25));
 	rock *= 0.80 + 0.34 * strata + (macro - 0.5) * 0.26;
 	rock *= 1.0 + detail * (fine - 0.5) * 0.34;
+	// Scanned cliff albedo (main's CC0 rock_cliff/rock_surface need, or the old rocky terrain
+	// scan when none is fetched) modulates the procedural rock in world space.
+	if (cliff_mix > 0.001) {
+		vec2 uva = wp * cliff_scale;
+		vec2 uvb = vec2(v_wpos.x * 0.7 - v_wpos.z * 0.7 + v_wpos.y * 0.35, v_wpos.y + wp.x * 0.2) * cliff_scale;
+		vec3 sc = mix(texture(cliff_tex, uvb).rgb, texture(cliff_tex, uva).rgb, clamp(n.y * 1.4 - 0.1, 0.0, 1.0));
+		rock *= mix(vec3(1.0), sc * cliff_tint * 2.2, cliff_mix * (0.35 + 0.65 * detail));
+	}
 	rock = mix(rock, rock * vec3(0.82, 0.86, 0.94), steep * 0.5);
 
 	// Forest: deep muted mountain greens with tree-crown grain.

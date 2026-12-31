@@ -7,6 +7,11 @@ class_name Dressing
 const MODELS := "res://assets/polyhaven/models/%s/%s_%s.gltf"
 const TEX := "res://assets/polyhaven/textures/%s/%s_%s_1k.%s"
 const TRACK_HALF := 1.7
+# japanese_stone_wall has 4 blocks across x 7 courses per texture tile (counted on its
+# displacement map). 2.0 m per tile gives 49 x 29 cm blocks (the ruin shader samples half
+# the tile width: 2 blocks x 7 courses), i.e. the 25-40 cm block scale; the old 2.7 m
+# gave 67 cm wide slabs. Without the scan the ruin keeps its old 2.7 m trim sheet.
+const RUIN_SCAN_METRES := 2.0
 
 static var rubble: Array[Transform3D] = []
 ## where things were put, for the loot: car and barrel-cluster centres (x, z)
@@ -106,7 +111,7 @@ static func ruin_material() -> Material:
 		var nor := ScanLibrary.texture("trim_ruin", "normal")
 		if nor != null:
 			sm.set_shader_parameter("normal_tex", nor)
-		sm.set_shader_parameter("metres", ScanLibrary.size_m("trim_ruin"))
+		sm.set_shader_parameter("metres", RUIN_SCAN_METRES)
 		sm.set_shader_parameter("tint", Color(0.80, 0.77, 0.72))
 		return sm
 	var path := "res://assets/polyhaven/textures/trim_ruin/trim_ruin_%s.png"
@@ -744,6 +749,19 @@ const RIDGE_SHADER := "res://shaders/far_ridge.gdshader"
 ## sharing shaders/far_ridge.gdshader. The driver follows the day/night fog colour and the
 ## graphics quality preset.
 static func far_ridges(world: Node3D) -> void:
+	var path := TEX % ["rocky_terrain_02", "rocky_terrain_02", "diff", "jpg"]
+	var rock_tex: Texture2D = ScanLibrary.texture("rocky_terrain_02", "albedo")
+	if rock_tex == null and ResourceLoader.exists(path):
+		rock_tex = load(path)
+	# The ridges take the CC0 cliff scan (rock_cliff / rock_surface) when it is fetched; with no
+	# CC0 files the old rocky terrain scan is used instead, and with neither the ridge shader
+	# keeps its procedural rock detail alone.
+	var scan_mat: BaseMaterial3D = ScanLibrary.triplanar_material("rock_cliff", Color(0.86, 0.82, 0.78))
+	if scan_mat == null:
+		scan_mat = ScanLibrary.triplanar_material("rock_surface", Color(0.86, 0.82, 0.78))
+	var cliff_tex: Texture2D = rock_tex
+	if scan_mat != null and scan_mat.albedo_texture != null:
+		cliff_tex = scan_mat.albedo_texture
 	var old := world.get_node_or_null("FarRidges")
 	if old != null:
 		world.remove_child(old)
@@ -769,6 +787,11 @@ static func far_ridges(world: Node3D) -> void:
 		m.set_shader_parameter("noise_scale", float(spec["noise_scale"]))
 		m.set_shader_parameter("mist_strength", 0.85)
 		m.set_shader_parameter("detail", 1.0)
+		if cliff_tex != null:
+			m.set_shader_parameter("cliff_tex", cliff_tex)
+			m.set_shader_parameter("cliff_mix", 1.0)
+			m.set_shader_parameter("cliff_scale", 1.0 / (55.0 * float(i + 1)))
+			m.set_shader_parameter("cliff_tint", Vector3(0.86, 0.82, 0.78))
 		mi.material_override = m
 		mi.set_meta("ridge_layer", i)
 		mi.set_meta("ridge_radius", float(spec["radius"]))

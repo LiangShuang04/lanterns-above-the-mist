@@ -8,6 +8,7 @@ import hashlib
 import io
 import json
 import os
+import struct
 import subprocess
 import sys
 import tempfile
@@ -57,7 +58,7 @@ def make_png(path, mode="RGB", size=(4, 4), color=(120, 80, 40)):
     Image.new(mode, size, color).save(path, format="PNG")
 
 
-def make_gltf(path, bin_name, images):
+def make_gltf(path, bin_name, images, tris=1):
     doc = {
         "asset": {"version": "2.0"},
         "scene": 0,
@@ -67,9 +68,9 @@ def make_gltf(path, bin_name, images):
         "materials": [{"pbrMetallicRoughness": {"baseColorTexture": {"index": 0}}}],
         "textures": [{"source": i} for i in range(len(images))],
         "images": [{"uri": name} for name in images],
-        "buffers": [{"uri": bin_name, "byteLength": 12}],
-        "bufferViews": [{"buffer": 0, "byteOffset": 0, "byteLength": 12}],
-        "accessors": [{"bufferView": 0, "componentType": 5126, "count": 1,
+        "buffers": [{"uri": bin_name, "byteLength": tris * 12}],
+        "bufferViews": [{"buffer": 0, "byteOffset": 0, "byteLength": tris * 12}],
+        "accessors": [{"bufferView": 0, "componentType": 5126, "count": tris,
                        "type": "VEC3", "min": [0, 0, 0], "max": [0, 0, 0]}],
     }
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -106,6 +107,8 @@ def write_library(path):
                         "title": "Statue Test", "url": "", "match": ["statue"]},
         "shrine_test": {"kind": "model", "replaces": "", "size_m": 2.0, "priority": "B",
                         "title": "Shrine Test", "url": "", "match": ["shrine"]},
+        "lodcap_test": {"kind": "model", "replaces": "", "size_m": 2.0, "priority": "B",
+                        "title": "", "url": "", "match": ["lodcap"]},
         "fbx_test": {"kind": "model", "replaces": "", "size_m": 2.0, "priority": "C",
                      "title": "FBX Test", "url": "", "match": ["fbxtest"]},
         "broken_test": {"kind": "surface", "replaces": "", "size_m": 1.0, "priority": "C",
@@ -159,6 +162,17 @@ def build_drop(drop):
     (shrine / "Shrine.bin").write_bytes(b"\x00" * 12)
     for n in range(3):
         make_gltf(shrine / ("Shrine_LOD%d.gltf" % n), "Shrine.bin", ["Shrine_BaseColor.png"])
+
+    # F6: lod0 must be the highest-detail LOD within LOD0_TRI_BUDGET (100k tris).
+    # LOD0 = 100001 tris (over), LOD1 = 100000 tris (at budget), LOD2 = 20000 tris.
+    lodcap = drop / "LodCapTest"
+    lodcap.mkdir(parents=True, exist_ok=True)
+    make_png(lodcap / "LodCap_BaseColor.png")
+    for n, count in ((0, 300003), (1, 300000), (2, 60000)):
+        bin_path = lodcap / ("LodCap_LOD%d.bin" % n)
+        bin_path.write_bytes(b"\x00" * (count * 12))
+        make_gltf(lodcap / ("LodCap_LOD%d.gltf" % n), "LodCap_LOD%d.bin" % n,
+                  ["LodCap_BaseColor.png"], tris=count)
 
     fbx = drop / "FbxTest"
     fbx.mkdir(parents=True, exist_ok=True)
@@ -220,6 +234,93 @@ def call_input(call):
     return call[idx + 1]
 
 
+def _write_min_glb(path):
+    doc = {"asset": {"version": "2.0"}}
+    j = json.dumps(doc).encode("utf-8")
+    j += b" " * ((4 - len(j) % 4) % 4)
+    chunk = struct.pack("<II", len(j), 0x4E4F534A) + j
+    path.write_bytes(b"glTF" + struct.pack("<II", 2, 12 + len(chunk)) + chunk)
+
+
+def unit_lod_logic():
+    """F6: triangle counting and the lod0/lod1 budget policy, directly."""
+    sys.path.insert(0, str(HERE))
+    import import_megascans as im
+    with tempfile.TemporaryDirectory(prefix="ms_lod_test_") as tmp:
+        td = Path(tmp)
+        g = td / "m.gltf"
+        g.write_text(json.dumps({
+            "meshes": [{"primitives": [{"attributes": {"POSITION": 0}, "indices": 1}]}],
+            "accessors": [{"count": 30}, {"count": 30}],
+        }), encoding="utf-8")
+        assert im._gltf_triangles(g) == 10, "indexed primitive: indices count // 3"
+        g2 = td / "p.gltf"
+        g2.write_text(json.dumps({
+            "meshes": [{"primitives": [{"attributes": {"POSITION": 0}}]}],
+            "accessors": [{"count": 7}],
+        }), encoding="utf-8")
+        assert im._gltf_triangles(g2) == 2, "no indices: POSITION count // 3"
+        g3 = td / "junk.gltf"
+        g3.write_text("{not json", encoding="utf-8")
+        assert im._gltf_triangles(g3) is None, "unreadable glTF is unknown, not zero"
+        # No LOD fits the budget -> keep the coarsest, no simplify flag.
+        over = []
+        for n in (0, 1):
+            p = td / ("x_LOD%d.gltf" % n)
+            p.write_text(json.dumps({
+                "meshes": [{"primitives": [{"attributes": {"POSITION": 0}}]}],
+                "accessors": [{"count": 1000000}],
+            }), encoding="utf-8")
+            over.append(p)
+        picks = im._pick_lods(over)
+        assert len(picks) == 1 and picks[0][0].name == "x_LOD1.gltf", picks
+        assert picks[0][1] is False
+    print("ok lod logic")
+
+
+def unit_caps():
+    """F8: the zip-expansion and GLB-read caps are enforced before any I/O."""
+    sys.path.insert(0, str(HERE))
+    import import_megascans as im
+    with tempfile.TemporaryDirectory(prefix="ms_cap_test_") as tmp:
+        td = Path(tmp)
+        zpath = td / "small.zip"
+        make_zip(zpath, [("a.txt", b"hello"), ("b.txt", b"world")])
+        orig_cap = im.MAX_UNCOMPRESSED_BYTES
+        try:
+            im.MAX_UNCOMPRESSED_BYTES = 5
+            dest = td / "dest"
+            raised = ""
+            try:
+                im.extract_zip(zpath, dest)
+            except im.BrokenError as exc:
+                raised = str(exc)
+            assert "cap" in raised, "zip over the uncompressed cap must be rejected: %r" % raised
+            assert not dest.exists() or not any(dest.iterdir()), "rejected zip wrote files"
+        finally:
+            im.MAX_UNCOMPRESSED_BYTES = orig_cap
+        dest_ok = td / "dest_ok"
+        im.extract_zip(zpath, dest_ok)
+        assert (dest_ok / "a.txt").read_bytes() == b"hello", "zip under the cap extracts"
+
+        glb = td / "m.glb"
+        _write_min_glb(glb)
+        orig_asset = im.MAX_ASSET_BYTES
+        try:
+            im.MAX_ASSET_BYTES = glb.stat().st_size - 1
+            raised = ""
+            try:
+                im._unpack_glb(glb)
+            except im.BrokenError as exc:
+                raised = str(exc)
+            assert "cap" in raised, "glb over the read cap must be rejected: %r" % raised
+        finally:
+            im.MAX_ASSET_BYTES = orig_asset
+        doc, _ = im._unpack_glb(glb)
+        assert doc.get("asset", {}).get("version") == "2.0", "glb under the cap unpacks"
+    print("ok caps")
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix="ms_scan_test_") as tmp:
         td = Path(tmp)
@@ -254,7 +355,7 @@ def main():
 
         manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
         assert manifest.get("keep_me") == keep_entry, "existing manifest entry was not kept"
-        for nid in ("sand_test", "wall_test", "statue_test", "shrine_test"):
+        for nid in ("sand_test", "wall_test", "statue_test", "shrine_test", "lodcap_test"):
             assert nid in manifest, "missing manifest entry %s\n%s" % (nid, text)
         for nid in ("broken_test", "trap_test", "fbx_test", "amb_a", "amb_b", "zeta_a",
                     "evil_dotdot", "evil_abs", "evil_link", "evil_img_link"):
@@ -312,8 +413,15 @@ def main():
         assert shf["lod1"] == "shrine_test/lod1.gltf"
         assert (out / shf["lod0"]).is_file() and (out / shf["lod1"]).is_file()
 
+        lodcap = manifest["lodcap_test"]
+        lcf = lodcap["files"]
+        assert set(lcf.keys()) == {"lod0", "lod1"}, lcf
+        assert lcf["lod0"] == "lodcap_test/lod0.gltf"
+        assert lcf["lod1"] == "lodcap_test/lod1.gltf"
+        assert (out / lcf["lod0"]).is_file() and (out / lcf["lod1"]).is_file()
+
         calls = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines() if line.strip()]
-        assert len(calls) == 3, calls
+        assert len(calls) == 5, calls
         for call in calls:
             for flag in ("-noq", "-tr", "-kn", "-km"):
                 assert flag in call, "missing gltfpack flag %s in %s" % (flag, call)
@@ -325,7 +433,13 @@ def main():
         for c in shrine_calls:
             assert "-si" not in c, c
         shrine_inputs = sorted(Path(call_input(c)).name for c in shrine_calls)
-        assert shrine_inputs == ["Shrine_LOD1.gltf", "Shrine_LOD2.gltf"], shrine_inputs
+        assert shrine_inputs == ["Shrine_LOD0.gltf", "Shrine_LOD1.gltf"], shrine_inputs
+        lodcap_calls = [c for c in calls if "LodCap_" in call_input(c)]
+        assert len(lodcap_calls) == 2, lodcap_calls
+        for c in lodcap_calls:
+            assert "-si" not in c, c
+        lodcap_inputs = sorted(Path(call_input(c)).name for c in lodcap_calls)
+        assert lodcap_inputs == ["LodCap_LOD1.gltf", "LodCap_LOD2.gltf"], lodcap_inputs
 
         assert "Broken (8)" in text, text
         assert "Unknown (2)" in text, text
@@ -356,6 +470,8 @@ def main():
         assert "already imported" in r2.stdout, r2.stdout
         assert snapshot(drop) == drop_before, "rerun modified the drop directory"
 
+    unit_lod_logic()
+    unit_caps()
     print("scan_test_import: OK")
     return 0
 

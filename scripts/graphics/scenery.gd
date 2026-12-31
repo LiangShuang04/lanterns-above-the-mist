@@ -19,6 +19,23 @@ const PLAY_LIMIT := 55.0
 const GROVE_MIN_DIST := 18.0
 const VIEW_CORRIDOR_HALF := 9.0
 const SCAN_PATHS := ["res://assets/polyhaven/models/%s/%s_lite.gltf", "res://assets/polyhaven/models/%s/%s_1k.gltf"]
+const COVER_LEAF_BASE := 30.0
+const COVER_LEAF_FULL := 48.0
+const COVER_SNOW_BASE := 72.0
+const COVER_SNOW_FULL := 96.0
+const COVER_OFFSET := 0.35
+const COVER_SLOPE_MIN := 0.35
+const COVER_SLOPE_FULL := 0.80
+const COVER_PATCH_LO := -0.05
+const COVER_PATCH_HI := 0.42
+const PEAK_STREAK_MIN := 0.68
+const PEAK_STREAK_AMP := 0.52
+const PEAK_SCAN_STONE_SCALE := 0.07
+const PEAK_SCAN_NORMAL_STRENGTH := 1.45
+const PEAK_SCAN_ROCK_CONTRAST := 2.15
+const PEAK_SCAN_DETAIL_CONTRAST := 1.12
+const PEAK_SCAN_STRATA_GAIN := 1.35
+const PINE_SCAN_SPOTS := 20
 
 var spring_position := Vector3.ZERO
 var spring_water_mat: ShaderMaterial = null
@@ -26,6 +43,7 @@ var spring_light: OmniLight3D = null
 var spring_mote_mat: StandardMaterial3D = null
 var _floaters: Array = []  # [node, base_y, phase, amp, speed]
 var _peak_mats: Array = []
+var _peak_extras: Array = []  # [node, ring_node] visibility follows the ring (quality presets)
 var _clock := 0.0
 var _night := -1.0
 
@@ -33,6 +51,19 @@ static var _scan_cache := {}
 static var _rock_variants := []
 static var _fern_variants := []
 static var _grass_variants := []
+static var _cliff_cache := {}
+static var _pine_scan_cache: Array = []
+static var _peak_scan := false
+
+## Drops the static scan caches (tests switch the CC0 root and rebuild the peaks).
+static func reset_scan_caches() -> void:
+	_scan_cache = {}
+	_rock_variants = []
+	_fern_variants = []
+	_grass_variants = []
+	_cliff_cache = {}
+	_pine_scan_cache = []
+	_peak_scan = false
 
 static func build(world: Node3D, terrain: Terrain3D, rects: Array[Rect2]) -> Node3D:
 	var old := world.get_node_or_null("Scenery")
@@ -73,6 +104,11 @@ func _process(delta: float) -> void:
 		for pm in _peak_mats:
 			if pm is ShaderMaterial:
 				(pm as ShaderMaterial).set_shader_parameter("night", night)
+	for e in _peak_extras:
+		var node: Node3D = e[0]
+		var ring: Node3D = e[1]
+		if is_instance_valid(node) and is_instance_valid(ring) and node.visible != ring.visible:
+			node.visible = ring.visible
 
 # ------------------------------------------------------------------ helpers
 
@@ -137,14 +173,27 @@ static func _stone_texture() -> Texture2D:
 	return _fallback_texture(31)
 
 static func _peak_stone_texture() -> Texture2D:
-	# The peaks take the rock_surface scan by need id (BATCH_A: "cliff and peak texture");
-	# the rock_face_03 slug belongs to the ground_soil_rocky terrain layer, so it is not asked here.
-	var scan := ScanLibrary.texture("rock_surface", "albedo")
-	if scan != null:
-		return scan
+	# Cliff scans by need id, best fit first: rock_cliff (mountainside) and rock_formation
+	# (rock_face_01) are models whose texture folders ScanLibrary now reads, rock_surface
+	# (cliff_side) is a surface scan. Without CC0 files every call is null and the old
+	# Poly Haven rock_face_03 texture is used as before.
+	for key in ["rock_cliff", "rock_formation", "rock_surface"]:
+		var scan := ScanLibrary.texture(key, "albedo")
+		if scan != null:
+			return scan
 	if ResourceLoader.exists(PEAK_ROCK_TEX):
 		return load(PEAK_ROCK_TEX)
 	return _stone_texture()
+
+## Scan normal map for the karst towers and floating peaks (rock_cliff -> rock_formation ->
+## rock_surface, the same order as the albedo). Null when the CC0 files are missing.
+static func _peak_scan_normal() -> Texture2D:
+	for key in ["rock_cliff", "rock_formation", "rock_surface"]:
+		if ScanLibrary.texture(key, "albedo") != null:
+			var nor := ScanLibrary.texture(key, "normal")
+			if nor != null:
+				return nor
+	return null
 
 static func _moss_texture() -> Texture2D:
 	var scan := ScanLibrary.texture("dry_ground_rocks", "albedo")
@@ -364,6 +413,60 @@ static func _foliage_scan_variants(slug: String, cache: Array, sway: float, flut
 	cache.assign(all)
 	return cache
 
+## CC0 rock scans used for the floating mountains and the far peak rings (rock_cliff ->
+## mountainside, rock_formation -> rock_face_01): centred, with LODs, textured by the scan's
+## own albedo+normal material. Empty when the CC0 files are missing (callers keep today's mesh).
+static func _scan_rock_variants(need: String) -> Array:
+	if _cliff_cache.has(need):
+		return _cliff_cache[need]
+	var out := []
+	for raw in ScanLibrary.meshes(need):
+		var mesh: Mesh = raw["mesh"]
+		var local: Transform3D = raw["local"]
+		if mesh.get_surface_count() == 0:
+			continue
+		var mats := []
+		for s in mesh.get_surface_count():
+			mats.append(mesh.surface_get_material(s))
+		var lod := _mesh_with_lods(mesh, mats)
+		var c := _centred(local, mesh)
+		var aabb: AABB = c[1]
+		var max_d := maxf(aabb.size.x, aabb.size.z)
+		if max_d < 0.05:
+			continue
+		out.append({"mesh": lod, "local": c[0], "size": aabb.size, "diameter": max_d, "height": maxf(aabb.size.y, 0.05), "tris": _mesh_tris(lod)})
+	_cliff_cache[need] = out
+	return out
+
+## Scanned pine saplings (pine_tree -> pine_sapling_small), centred with LODs, scaled up to
+## tree height when instanced. Empty when the CC0 files are missing (today's cone pines stay).
+static func _pine_scan_variants() -> Array:
+	if not _pine_scan_cache.is_empty():
+		return _pine_scan_cache
+	var out := []
+	for raw in ScanLibrary.meshes("pine_tree"):
+		var mesh: Mesh = raw["mesh"]
+		var local: Transform3D = raw["local"]
+		if mesh.get_surface_count() == 0:
+			continue
+		var mats := []
+		for s in mesh.get_surface_count():
+			var m: Material = mesh.surface_get_material(s)
+			if m is BaseMaterial3D:
+				var bm: BaseMaterial3D = (m as BaseMaterial3D).duplicate()
+				bm.cull_mode = BaseMaterial3D.CULL_DISABLED
+				m = bm
+			mats.append(m)
+		var lod := _mesh_with_lods(mesh, mats)
+		var c := _centred(local, mesh)
+		var aabb: AABB = c[1]
+		var max_d := maxf(aabb.size.x, aabb.size.z)
+		if max_d < 0.05:
+			continue
+		out.append({"mesh": lod, "local": c[0], "size": aabb.size, "diameter": max_d, "height": maxf(aabb.size.y, 0.05)})
+	_pine_scan_cache.assign(out)
+	return _pine_scan_cache
+
 # ------------------------------------------------------------------ spirit spring
 
 func _build_spring(terrain: Terrain3D, rects: Array[Rect2]) -> Vector3:
@@ -423,6 +526,19 @@ func _build_spring(terrain: Terrain3D, rects: Array[Rect2]) -> Vector3:
 	var water_y := best_rim - 0.22
 	spring_position = Vector3(best.x, water_y, best.y)
 
+	# the small cascade spills from a spout rock on the far rim (seen across the pool from the
+	# start) and lands just inside the near edge, feeding ripples and foam in the pool shader
+	var to_origin := Vector2(-best.x, -best.y)
+	if to_origin.length() < 0.1:
+		to_origin = Vector2(0.0, 1.0)
+	to_origin = to_origin.normalized()
+	var fall_dir := -to_origin
+	var fall_side := Vector2(-fall_dir.y, fall_dir.x)
+	var fall_top_r := 2.30
+	var fall_land_r := 1.92
+	var fall_top_y := 0.90
+	var fall_land := Vector2(best.x + fall_dir.x * fall_land_r, best.y + fall_dir.y * fall_land_r)
+
 	var spring := Node3D.new()
 	spring.name = "Spring"
 	add_child(spring)
@@ -430,17 +546,189 @@ func _build_spring(terrain: Terrain3D, rects: Array[Rect2]) -> Vector3:
 
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(SPRING_RADIUS * 2.0, SPRING_RADIUS * 2.0)
+	plane.subdivide_width = 18
+	plane.subdivide_depth = 18
 	var wmat := ShaderMaterial.new()
 	wmat.shader = load("res://shaders/spring_water.gdshader")
 	wmat.set_shader_parameter("centre", Vector2(spring_position.x, spring_position.z))
 	wmat.set_shader_parameter("night", 0.0)
+	wmat.set_shader_parameter("fall_pos", fall_land)
+	wmat.set_shader_parameter("refraction", 0.02)
+	wmat.set_shader_parameter("ripple_strength", 1.2)
+	wmat.set_shader_parameter("normal_scale", 0.30)
+	wmat.set_shader_parameter("shallow_color", Color(0.05, 0.22, 0.17))
+	wmat.set_shader_parameter("deep_color", Color(0.006, 0.055, 0.065))
+	wmat.set_shader_parameter("foam_color", Color(0.86, 0.94, 0.90))
+	wmat.set_shader_parameter("absorption", Vector3(2.6, 0.95, 1.25))
+	wmat.set_shader_parameter("foam", 0.8)
+	wmat.set_shader_parameter("shore_width", 0.09)
+	wmat.set_shader_parameter("fall_radius", 0.78)
+	wmat.set_shader_parameter("fall_foam", 1.0)
+	wmat.set_shader_parameter("roughness", 0.06)
+	wmat.set_shader_parameter("glow", 0.5)
+	wmat.set_shader_parameter("glow_color", Color(0.30, 0.95, 0.80))
+	# two seamless noise normal maps scrolled in the shader for the moving ripples
+	var noise_specs := [[SEED + 71, 0.018, 4.0], [SEED + 72, 0.031, 3.4]]
+	var noise_tex := []
+	for spec in noise_specs:
+		var fl := FastNoiseLite.new()
+		fl.seed = int(spec[0])
+		fl.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+		fl.frequency = float(spec[1])
+		fl.fractal_octaves = 3
+		var nt := NoiseTexture2D.new()
+		nt.width = 128
+		nt.height = 128
+		nt.seamless = true
+		nt.as_normal_map = true
+		nt.bump_strength = float(spec[2])
+		nt.generate_mipmaps = true
+		nt.noise = fl
+		noise_tex.append(nt)
+	wmat.set_shader_parameter("normal_a", noise_tex[0])
+	wmat.set_shader_parameter("normal_b", noise_tex[1])
 	plane.material = wmat
 	spring_water_mat = wmat
 	var water := MeshInstance3D.new()
 	water.name = "Water"
 	water.mesh = plane
 	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	water.visibility_range_end = 110.0
 	spring.add_child(water)
+
+	# small waterfall into the pool: a spout rock on the far rim and a curved ribbon of falling
+	# water (shared waterfall.gdshader, tuned so it fades only at the water's surface)
+	var fall_holder := Node3D.new()
+	fall_holder.name = "Fall"
+	spring.add_child(fall_holder)
+	var spout := MeshInstance3D.new()
+	spout.name = "FallRock"
+	spout.mesh = _fallback_rock_mesh(SEED + 44, 0.55, 0.5)
+	spout.material_override = _boulder_material()
+	spout.position = Vector3(fall_dir.x * 2.62, 0.52, fall_dir.y * 2.62)
+	spout.rotation.y = atan2(fall_dir.x, fall_dir.y)
+	spout.scale = Vector3(1.15, 1.0, 0.95)
+	fall_holder.add_child(spout)
+	var ribbon_st := SurfaceTool.new()
+	ribbon_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var fall_point := func(tt: float, side_off: float) -> Vector3:
+		var rr := lerpf(fall_top_r, fall_land_r, tt) + 0.04 * sin(tt * PI)
+		var yy := fall_top_y * (1.0 - tt * 0.55 - tt * tt * 0.45)
+		var ww := 0.66 + 0.22 * tt
+		var v2 := fall_dir * rr + fall_side * (side_off * ww * 0.5)
+		return Vector3(v2.x, yy, v2.y)
+	var fall_segs := 10
+	var fall_n := Vector3(-fall_dir.x, 0.25, -fall_dir.y).normalized()
+	for j in fall_segs:
+		var t0 := float(j) / float(fall_segs)
+		var t1 := float(j + 1) / float(fall_segs)
+		var q00: Vector3 = fall_point.call(t0, -1.0)
+		var q01: Vector3 = fall_point.call(t0, 1.0)
+		var q10: Vector3 = fall_point.call(t1, -1.0)
+		var q11: Vector3 = fall_point.call(t1, 1.0)
+		for tri in [[q00, Vector2(0.0, t0)], [q01, Vector2(1.0, t0)], [q11, Vector2(1.0, t1)],
+				[q00, Vector2(0.0, t0)], [q11, Vector2(1.0, t1)], [q10, Vector2(0.0, t1)]]:
+			ribbon_st.set_normal(fall_n)
+			ribbon_st.set_uv(tri[1])
+			ribbon_st.add_vertex(tri[0])
+	var fall_mat := ShaderMaterial.new()
+	fall_mat.shader = load("res://shaders/waterfall.gdshader")
+	fall_mat.set_shader_parameter("flow_speed", 1.9)
+	fall_mat.set_shader_parameter("opacity", 0.92)
+	fall_mat.set_shader_parameter("foot_fade", 0.88)
+	fall_mat.set_shader_parameter("foam_amount", 0.85)
+	fall_mat.set_shader_parameter("night", 0.0)
+	var ribbon := MeshInstance3D.new()
+	ribbon.name = "FallRibbon"
+	ribbon.mesh = ribbon_st.commit()
+	ribbon.material_override = fall_mat
+	ribbon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ribbon.visibility_range_end = 90.0
+	fall_holder.add_child(ribbon)
+
+	# pooled mist puffs at the foot of the fall; hidden and stopped on the low preset
+	var mist := GPUParticles3D.new()
+	mist.name = "FallMist"
+	mist.amount = 18
+	mist.lifetime = 1.9
+	mist.preprocess = 1.9
+	mist.local_coords = false
+	mist.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mist.visibility_aabb = AABB(Vector3(-2.0, -0.3, -2.0), Vector3(4.0, 3.5, 4.0))
+	mist.visibility_range_end = 42.0
+	var mpm := ParticleProcessMaterial.new()
+	mpm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	mpm.emission_box_extents = Vector3(0.42, 0.05, 0.42)
+	mpm.direction = Vector3(0.0, 1.0, 0.0)
+	mpm.spread = 55.0
+	mpm.initial_velocity_min = 0.12
+	mpm.initial_velocity_max = 0.42
+	mpm.gravity = Vector3(0.0, 0.06, 0.0)
+	mpm.turbulence_enabled = true
+	mpm.turbulence_noise_strength = 0.35
+	mpm.turbulence_noise_scale = 1.8
+	mpm.scale_min = 0.55
+	mpm.scale_max = 1.45
+	mpm.color = Color(0.86, 0.94, 1.0, 0.5)
+	var mist_alpha := Curve.new()
+	mist_alpha.add_point(Vector2(0.0, 0.0))
+	mist_alpha.add_point(Vector2(0.14, 1.0))
+	mist_alpha.add_point(Vector2(0.70, 0.55))
+	mist_alpha.add_point(Vector2(1.0, 0.0))
+	var mist_curve := CurveTexture.new()
+	mist_curve.curve = mist_alpha
+	mpm.alpha_curve = mist_curve
+	mist.process_material = mpm
+	var mist_quad := QuadMesh.new()
+	mist_quad.size = Vector2(0.5, 0.5)
+	var mist_mat := StandardMaterial3D.new()
+	mist_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	mist_mat.billboard_keep_scale = true
+	mist_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mist_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mist_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mist_mat.vertex_color_use_as_albedo = true
+	mist_mat.albedo_color = Color(0.80, 0.90, 0.96, 0.8)
+	mist_mat.albedo_texture = Dressing._soft_dot()
+	mist_mat.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+	mist_mat.distance_fade_min_distance = 0.8
+	mist_mat.distance_fade_max_distance = 3.5
+	mist_quad.material = mist_mat
+	mist.draw_pass_1 = mist_quad
+	mist.position = Vector3(fall_dir.x * fall_land_r, 0.06, fall_dir.y * fall_land_r)
+	fall_holder.add_child(mist)
+
+	# quality + day/night watch for the spring extras (polled 4x/s, freed with the spring):
+	# low turns refraction off and stops/hides the fall mist; the fall ribbon follows the night
+	var world_ref: Node = get_parent()
+	var watch := Timer.new()
+	watch.name = "QualityWatch"
+	watch.wait_time = 0.25
+	watch.one_shot = false
+	watch.autostart = true
+	fall_holder.add_child(watch)
+	watch.timeout.connect(func() -> void:
+		if not is_instance_valid(wmat):
+			return
+		var go: Node = world_ref.get_node_or_null("GraphicsOptions") if is_instance_valid(world_ref) else null
+		var preset := "ultra"
+		if go != null:
+			var pv: Variant = go.get("preset")
+			if pv is String:
+				preset = pv
+		var low := preset == "low"
+		wmat.set_shader_parameter("refraction", 0.0 if low else 0.02)
+		wmat.set_shader_parameter("normal_scale", 0.22 if low else 0.30)
+		if is_instance_valid(mist):
+			mist.emitting = not low
+			mist.visible = not low
+		if is_instance_valid(fall_mat) and is_instance_valid(world_ref):
+			var dn: Node = world_ref.get_node_or_null("DayNight")
+			var night := 0.0
+			if dn != null and dn.has_method("_night_factor"):
+				night = clampf(float(dn.call("_night_factor")), 0.0, 1.0)
+			fall_mat.set_shader_parameter("night", night)
+	)
 
 	# pebble bed under the water (always above the dug terrain, below the water surface)
 	var bed := MeshInstance3D.new()
@@ -1099,7 +1387,18 @@ func _build_grass(terrain: Terrain3D, rects: Array[Rect2], spring: Vector3) -> v
 
 # ------------------------------------------------------------------ karst cliffs and floating mountains
 
+## Vertical water-streak variation baked into the stone vertex colour (enabled only when the
+## CC0 rock scans are present): bands vary around the tower and only slowly with height.
+static func _karst_streaked(rgb: Color, p: Vector3) -> Color:
+	var s1 := 0.5 + 0.5 * sin(p.x * 0.115 + p.z * 0.083 + sin(p.y * 0.035) * 1.1)
+	var s2 := 0.5 + 0.5 * sin(p.x * 0.29 - p.z * 0.17 + sin(p.y * 0.07 + 0.8) * 0.7 + 1.7)
+	var s := 0.55 * s1 + 0.45 * s2
+	var v := PEAK_STREAK_MIN + PEAK_STREAK_AMP * s
+	return Color(rgb.r * v, rgb.g * v * (0.985 + 0.03 * s), rgb.b * v * 0.95)
+
 static func _karst_vert(st: SurfaceTool, p: Vector3, veg: float, n: Vector3, rgb: Color) -> void:
+	if _peak_scan:
+		rgb = _karst_streaked(rgb, p)
 	st.set_color(Color(rgb.r, rgb.g, rgb.b, veg))
 	st.set_normal(n.normalized())
 	st.set_uv(Vector2(p.x + p.z, p.y) * 0.01)
@@ -1114,13 +1413,66 @@ static func _karst_tri(st: SurfaceTool, a: Array, b: Array, c: Array, rgb: Color
 	for q in [a, b, c]:
 		_karst_vert(st, q[0], q[1], q[2], rgb)
 
+## Snow (snow) and dry leaf litter (red_leaf_ground) on the high peaks: blended by world
+## height (cross-fading between dry leaves and snow), only on up-facing ledges and tops, and
+## broken into patches by position noise so it reads as patches, never a flat wash. Returns
+## (leaf alpha, snow alpha, patch shade). cover is [leaf dict or null, snow dict or null];
+## empty when no CC0 files are fetched.
+static func _cover_patch(p: Vector3) -> float:
+	var q1 := sin(p.x * 0.052 + sin(p.z * 0.041 + 1.3) * 1.6 + sin(p.y * 0.037))
+	var q2 := sin(p.z * 0.081 - p.x * 0.029 + sin(p.y * 0.06 + p.x * 0.02) * 1.1 + 2.1)
+	var q3 := sin(p.x * 0.21 + p.z * 0.17 + p.y * 0.13 + 0.6)
+	return smoothstep(COVER_PATCH_LO, COVER_PATCH_HI, q1 * 0.5 + q2 * 0.32 + q3 * 0.18)
+
+static func _cover_weights(p: Vector3, n: Vector3) -> Vector3:
+	var snow_h := smoothstep(COVER_SNOW_BASE, COVER_SNOW_FULL, p.y)
+	var leaf_h := smoothstep(COVER_LEAF_BASE, COVER_LEAF_FULL, p.y) * (1.0 - snow_h)
+	var up := smoothstep(COVER_SLOPE_MIN, COVER_SLOPE_FULL, n.y)
+	var patch := _cover_patch(p)
+	var cover := up * patch
+	return Vector3(leaf_h * cover, snow_h * cover, patch)
+
+static func _cover_put(st: SurfaceTool, p: Vector3, n: Vector3, alpha: float, shade: float) -> void:
+	var tone := 0.76 + 0.26 * shade
+	st.set_color(Color(tone, tone, tone, clampf(alpha, 0.0, 1.0)))
+	st.set_normal(n)
+	st.set_uv(Vector2(p.x + p.z, p.y) * 0.1)
+	st.set_uv2(Vector2.ZERO)
+	st.add_vertex(p + n * COVER_OFFSET)
+
+static func _cover_tri(cover: Array, p0: Vector3, p1: Vector3, p2: Vector3, n0: Vector3, n1: Vector3, n2: Vector3) -> void:
+	if cover.size() != 2:
+		return
+	var w0 := _cover_weights(p0, n0)
+	var w1 := _cover_weights(p1, n1)
+	var w2 := _cover_weights(p2, n2)
+	var leaf: Dictionary = cover[0]
+	var leaf_st: SurfaceTool = leaf.get("st", null)
+	if leaf_st != null and maxf(w0.x, maxf(w1.x, w2.x)) > 0.02:
+		_cover_put(leaf_st, p0, n0, w0.x, w0.z)
+		_cover_put(leaf_st, p1, n1, w1.x, w1.z)
+		_cover_put(leaf_st, p2, n2, w2.x, w2.z)
+		leaf["count"] = int(leaf.get("count", 0)) + 3
+	var snow: Dictionary = cover[1]
+	var snow_st: SurfaceTool = snow.get("st", null)
+	if snow_st != null and maxf(w0.y, maxf(w1.y, w2.y)) > 0.02:
+		_cover_put(snow_st, p0, n0, w0.y, w0.z)
+		_cover_put(snow_st, p1, n1, w1.y, w1.z)
+		_cover_put(snow_st, p2, n2, w2.y, w2.z)
+		snow["count"] = int(snow.get("count", 0)) + 3
+
+static func _cover_quad(cover: Array, a: Array, b: Array, c: Array, d: Array, na: Vector3, nb: Vector3, nc: Vector3, nd: Vector3) -> void:
+	_cover_tri(cover, a[0] as Vector3, b[0] as Vector3, c[0] as Vector3, na, nb, nc)
+	_cover_tri(cover, a[0] as Vector3, c[0] as Vector3, d[0] as Vector3, na, nc, nd)
+
 ## One karst tower: near-vertical cliffs carved by deep vertical fluting and sharp cracks,
 ## horizontal erosion shelves, non-circular sections and strongly irregular silhouettes.
 ## kind: 0 flat/table top, 1 broken jagged top, 2 shoulder bench, 3 overhang + undercut,
 ## 4 slender spire, 5 twin summit. Vertex tuples are [position, vegetation hint]; normals are
 ## computed from the grid and oriented outward. Tree spots [position, scale] are collected
-## for the pine clumps on crowns and ledges.
-static func _add_karst(st: SurfaceTool, noise: FastNoiseLite, cx: float, cz: float, base_radius: float, height: float, sides: int, segs: int, tint: Color, phase: float, lean_x: float, lean_z: float, kind: int, tree_spots: Array) -> void:
+## for the pine clumps on crowns and ledges. cover (optional) receives the height-blended
+## snow / leaf-litter copy of the upper faces.
+static func _add_karst(st: SurfaceTool, noise: FastNoiseLite, cx: float, cz: float, base_radius: float, height: float, sides: int, segs: int, tint: Color, phase: float, lean_x: float, lean_z: float, kind: int, tree_spots: Array, cover: Array = []) -> void:
 	var rgb := Color(tint.r, tint.g, tint.b * 0.97)
 	var flutes := int(4.0 + fmod(absf(phase * 1.37), 4.0))
 	var crown_amt := 0.25
@@ -1245,6 +1597,8 @@ static func _add_karst(st: SurfaceTool, noise: FastNoiseLite, cx: float, cz: flo
 			_karst_vert(st, a[0], a[1], na, rgb)
 			_karst_vert(st, c[0], c[1], nc, rgb)
 			_karst_vert(st, d[0], d[1], nd, rgb)
+			if not cover.is_empty():
+				_cover_quad(cover, a, b, c, d, na, nb, nc, nd)
 	# flat / broken / twin crown: crisp rim, inner ring, center point
 	var top_row: Array = grid[segs]
 	var mean_top := 0.0
@@ -1283,6 +1637,10 @@ static func _add_karst(st: SurfaceTool, noise: FastNoiseLite, cx: float, cz: flo
 		_karst_vert(st, in0, 0.85, ni0, cap_rgb)
 		_karst_vert(st, in1, 0.85, ni1, cap_rgb)
 		_karst_vert(st, center, 0.85, Vector3.UP, cap_rgb)
+		if not cover.is_empty():
+			_cover_tri(cover, tp0, tp1, in1, n0, n1, ni1)
+			_cover_tri(cover, tp0, in1, in0, n0, ni1, ni0)
+			_cover_tri(cover, in0, in1, center, ni0, ni1, Vector3.UP)
 	# tree spots on the crown (and on the shoulder bench)
 	var n_trees := 1
 	match kind:
@@ -1510,22 +1868,167 @@ static func _add_floating_mountain(st: SurfaceTool, noise: FastNoiseLite, rng: R
 		_add_tree(st, tx, ty, tz, rng.randf_range(2.4, 4.2), rng)
 
 static func _peak_material(haze := 0.0) -> ShaderMaterial:
+	var scan_normal := _peak_scan_normal()
+	var scanned := scan_normal != null
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/karst_stone.gdshader")
 	m.set_shader_parameter("stone_tex", _peak_stone_texture())
 	m.set_shader_parameter("moss_tex", _moss_texture())
-	m.set_shader_parameter("stone_scale", 0.04)
+	m.set_shader_parameter("stone_scale", PEAK_SCAN_STONE_SCALE if scanned else 0.04)
 	m.set_shader_parameter("moss_scale", 0.12)
-	m.set_shader_parameter("stone_tint", Color(0.58, 0.52, 0.42))
-	m.set_shader_parameter("grey_tint", Color(0.48, 0.47, 0.44))
-	m.set_shader_parameter("dark_tint", Color(0.27, 0.26, 0.24))
+	m.set_shader_parameter("stone_tint", Color(0.53, 0.47, 0.38) if scanned else Color(0.58, 0.52, 0.42))
+	m.set_shader_parameter("grey_tint", Color(0.485, 0.465, 0.435) if scanned else Color(0.48, 0.47, 0.44))
+	m.set_shader_parameter("dark_tint", Color(0.22, 0.21, 0.20) if scanned else Color(0.27, 0.26, 0.24))
 	m.set_shader_parameter("moss_tint", Color(0.11, 0.25, 0.08))
 	m.set_shader_parameter("grass_tint", Color(0.18, 0.34, 0.10))
 	m.set_shader_parameter("veg_coverage", 0.40)
 	m.set_shader_parameter("haze", haze)
 	m.set_shader_parameter("haze_color", Vector3(0.24, 0.29, 0.36))
 	m.set_shader_parameter("night", 0.0)
+	if scanned:
+		m.set_shader_parameter("normal_tex", scan_normal)
+		m.set_shader_parameter("normal_strength", PEAK_SCAN_NORMAL_STRENGTH)
+		m.set_shader_parameter("rock_contrast", PEAK_SCAN_ROCK_CONTRAST)
+		m.set_shader_parameter("detail_contrast", PEAK_SCAN_DETAIL_CONTRAST)
+		m.set_shader_parameter("strata_gain", PEAK_SCAN_STRATA_GAIN)
+	else:
+		m.set_shader_parameter("normal_strength", 0.0)
+		m.set_shader_parameter("rock_contrast", 1.76)
+		m.set_shader_parameter("detail_contrast", 0.84)
+		m.set_shader_parameter("strata_gain", 1.0)
 	return m
+
+## Alpha-blended, height-dithered cover material for the snow / leaf-litter shell on the
+## peak tops. Null when the scan is not fetched (the cover mesh is then not built at all).
+static func _cover_material(key: String, tint: Color, priority: int) -> BaseMaterial3D:
+	var m: BaseMaterial3D = ScanLibrary.triplanar_material(key, tint)
+	if m == null:
+		return null
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.vertex_color_use_as_albedo = true
+	m.render_priority = priority
+	return m
+
+static func _new_cover_st() -> SurfaceTool:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	return st
+
+static func _build_cover_mesh(cover: Array) -> ArrayMesh:
+	var im := ImporterMesh.new()
+	var any := false
+	for ci in cover.size():
+		var d: Dictionary = cover[ci]
+		if int(d.get("count", 0)) <= 0:
+			continue
+		var st: SurfaceTool = d["st"]
+		if st == null:
+			continue
+		st.index()
+		st.generate_tangents()
+		var arr: Array = st.commit_to_arrays()
+		if arr.is_empty() or arr[Mesh.ARRAY_VERTEX] == null:
+			continue
+		var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		if verts.is_empty():
+			continue
+		var mat: BaseMaterial3D = d.get("mat", null)
+		im.add_surface(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, mat, "", Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES)
+		any = true
+	if not any:
+		return null
+	im.generate_lods(25.0, 60.0, [])
+	return im.get_mesh()
+
+static func _add_scan_mesh_child(parent: Node3D, node_name: String, mesh: Mesh, xf: Transform3D) -> void:
+	var mi := MeshInstance3D.new()
+	mi.name = node_name
+	mi.mesh = mesh
+	mi.transform = xf
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+
+## CC0 cliff rock (rock_cliff -> mountainside, rock_formation -> rock_face_01) tucked into the
+## floating mountains: a hanging cliff core inside the procedural root and two outcrops on
+## the underside. Nothing is added when the CC0 files are missing.
+static func _add_floating_rocks(parent: MeshInstance3D, index: int, rng: RandomNumberGenerator, plateau_r: float) -> void:
+	var cliffs := _scan_rock_variants("rock_cliff")
+	var forms := _scan_rock_variants("rock_formation")
+	if cliffs.is_empty() and forms.is_empty():
+		return
+	var core_y := -8.2 - 1.4 * absf(sin(float(index) * 1.9 + 0.7))
+	if not cliffs.is_empty():
+		var core: Dictionary = cliffs[index % cliffs.size()]
+		var target_h := clampf(plateau_r * 0.62, 7.5, 12.0)
+		var sc := target_h / maxf(float(core["height"]), 0.1)
+		var basis := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(sc, sc * 0.92, sc))
+		var xf := Transform3D(basis, Vector3(rng.randf_range(-1.2, 1.2), core_y, rng.randf_range(-1.2, 1.2))) * (core["local"] as Transform3D)
+		_add_scan_mesh_child(parent, "ScanCliff", core["mesh"], xf)
+	if not forms.is_empty():
+		for k in 2:
+			var rock: Dictionary = forms[rng.randi() % forms.size()]
+			var a := TAU * (float(index) / 4.0 + float(k) * 0.5) + rng.randf_range(-0.3, 0.3)
+			var rr := plateau_r * rng.randf_range(0.45, 0.78)
+			var target_h := rng.randf_range(4.2, 6.6)
+			var sc := target_h / maxf(float(rock["height"]), 0.1)
+			var basis := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(sc, sc * rng.randf_range(0.9, 1.15), sc))
+			var y := rng.randf_range(-6.8, -4.2)
+			var xf := Transform3D(basis, Vector3(cos(a) * rr, y, sin(a) * rr)) * (rock["local"] as Transform3D)
+			_add_scan_mesh_child(parent, "ScanRock%d" % k, rock["mesh"], xf)
+
+## CC0 cliff outcrops at the feet of the far peak towers (one MultiMesh per ring and scan need,
+## sharing the scan's albedo+normal material, synced to the ring's quality-preset visibility).
+static func _add_ring_scan_rocks(ring_mi: MeshInstance3D, towers: Array, ri: int, holder: Node3D, extras: Array) -> void:
+	if towers.is_empty():
+		return
+	var plans := [["rock_cliff", [3, 2, 1, 1]], ["rock_formation", [4, 3, 2, 1]]]
+	for plan in plans:
+		var need: String = plan[0]
+		var counts: Array = plan[1]
+		var count: int = counts[mini(ri, counts.size() - 1)]
+		var variants := _scan_rock_variants(need)
+		if count <= 0 or variants.is_empty():
+			continue
+		var rng := RandomNumberGenerator.new()
+		rng.seed = SEED + 160 + ri * 11 + (0 if need == "rock_cliff" else 5)
+		var groups := {}
+		for k in count:
+			var tw: Dictionary = towers[rng.randi() % towers.size()]
+			var vi := rng.randi() % variants.size()
+			var rock: Dictionary = variants[vi]
+			var tx := float(tw["x"])
+			var tz := float(tw["z"])
+			var dir := Vector2(tx, tz).normalized()
+			var pos := Vector2(tx, tz) + dir * float(tw["br"]) * rng.randf_range(0.55, 0.95)
+			if pos.length() < 66.0:
+				pos = pos.normalized() * 66.0
+			var h := float(tw["h"])
+			var target_h: float
+			if need == "rock_cliff":
+				target_h = clampf(h * rng.randf_range(0.42, 0.62), 11.0, 55.0)
+			else:
+				target_h = clampf(h * rng.randf_range(0.22, 0.34), 6.0, 26.0)
+			var sc := target_h / maxf(float(rock["height"]), 0.1)
+			var xf := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(sc, sc, sc)), Vector3(pos.x, rng.randf_range(-5.0, -2.5), pos.y))
+			if not groups.has(vi):
+				groups[vi] = []
+			groups[vi].append(xf * (rock["local"] as Transform3D))
+		for vi in groups:
+			var xfs: Array = groups[vi]
+			if xfs.is_empty():
+				continue
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.mesh = variants[vi]["mesh"]
+			mm.instance_count = xfs.size()
+			for j in xfs.size():
+				mm.set_instance_transform(j, xfs[j])
+			var mmi := MultiMeshInstance3D.new()
+			mmi.name = "%s_%s" % [String(ring_mi.name), need]
+			mmi.multimesh = mm
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			holder.add_child(mmi)
+			extras.append([mmi, ring_mi])
 
 func _build_peaks() -> void:
 	var holder := Node3D.new()
@@ -1541,9 +2044,24 @@ func _build_peaks() -> void:
 		{"name": "KarstFar", "count": 10, "rmin": 330.0, "rmax": 480.0, "hmin": 70.0, "hmax": 180.0, "smin": 0.13, "smax": 0.40, "sides": 16, "segs": 8, "sats": [0, 2], "sky_gap": false, "haze": 0.27},
 		{"name": "KarstHorizon", "count": 9, "rmin": 540.0, "rmax": 730.0, "hmin": 100.0, "hmax": 250.0, "smin": 0.12, "smax": 0.36, "sides": 14, "segs": 7, "sats": [0, 1], "sky_gap": false, "haze": 0.40},
 	]
+	# CC0 rock scans present: world-triplanar normal + deeper contrast + vertex streaks.
+	_peak_scan = _peak_scan_normal() != null
 	# azimuth of the start view's forward direction (camera yaw 0 looks down -Z)
 	var forward := -PI * 0.5
 	var pine_spots := []
+	# High-peak snow and dry leaf litter: only built when those CC0 scans are fetched.
+	var leaf_mat: BaseMaterial3D = _cover_material("red_leaf_ground", Color(0.84, 0.78, 0.70), 0)
+	var snow_mat: BaseMaterial3D = _cover_material("snow", Color(0.88, 0.91, 0.95), 1)
+	var cover_holder: Node3D = null
+	if leaf_mat != null or snow_mat != null:
+		cover_holder = Node3D.new()
+		cover_holder.name = "PeakCover"
+		add_child(cover_holder)
+	var rock_holder: Node3D = null
+	if not _scan_rock_variants("rock_cliff").is_empty() or not _scan_rock_variants("rock_formation").is_empty():
+		rock_holder = Node3D.new()
+		rock_holder.name = "PeakRocks"
+		add_child(rock_holder)
 	for ri in rings.size():
 		var spec: Dictionary = rings[ri]
 		var ring_mat := _peak_material(float(spec["haze"]))
@@ -1555,6 +2073,13 @@ func _build_peaks() -> void:
 		noise.fractal_octaves = 3
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var cover: Array = []
+		if cover_holder != null:
+			cover = [
+				{"st": _new_cover_st() if leaf_mat != null else null, "mat": leaf_mat, "count": 0},
+				{"st": _new_cover_st() if snow_mat != null else null, "mat": snow_mat, "count": 0},
+			]
+		var towers := []
 		var count: int = spec["count"]
 		# clusters of 1-3 towers with real gaps between them; the opening view keeps a sky gap
 		var az_list: Array[float] = []
@@ -1587,7 +2112,8 @@ func _build_peaks() -> void:
 			if br / maxf(h, 1.0) < 0.20 and kind != 4:
 				kind = 4 if rng.randf() < 0.65 else kind
 			kinds_used[kind] = true
-			_add_karst(st, noise, x, z, br, h, int(spec["sides"]), int(spec["segs"]), col, phase, rng.randf_range(-br * 0.28, br * 0.28), rng.randf_range(-br * 0.28, br * 0.28), kind, pine_spots)
+			_add_karst(st, noise, x, z, br, h, int(spec["sides"]), int(spec["segs"]), col, phase, rng.randf_range(-br * 0.28, br * 0.28), rng.randf_range(-br * 0.28, br * 0.28), kind, pine_spots, cover)
+			towers.append({"x": x, "z": z, "br": br, "h": h})
 			# satellite towers make clusters / massifs of varied width
 			var sats := rng.randi_range(int(spec["sats"][0]), int(spec["sats"][1]))
 			for k in sats:
@@ -1604,7 +2130,8 @@ func _build_peaks() -> void:
 				var skind := rng.randi() % 6
 				kinds_used[skind] = true
 				var st_tone := tone * rng.randf_range(0.9, 1.05)
-				_add_karst(st, noise, sx, sz, sb, sh, maxi(9, int(spec["sides"]) - 8), maxi(6, int(spec["segs"]) - 2), Color(st_tone, st_tone, st_tone * 0.96), phase + (k + 1) * 7.3, rng.randf_range(-sb * 0.24, sb * 0.24), rng.randf_range(-sb * 0.24, sb * 0.24), skind, pine_spots)
+				_add_karst(st, noise, sx, sz, sb, sh, maxi(9, int(spec["sides"]) - 8), maxi(6, int(spec["segs"]) - 2), Color(st_tone, st_tone, st_tone * 0.96), phase + (k + 1) * 7.3, rng.randf_range(-sb * 0.24, sb * 0.24), rng.randf_range(-sb * 0.24, sb * 0.24), skind, pine_spots, cover)
+				towers.append({"x": sx, "z": sz, "br": sb, "h": sh})
 		st.index()
 		var mi := MeshInstance3D.new()
 		mi.name = String(spec["name"])
@@ -1613,12 +2140,79 @@ func _build_peaks() -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.set_meta("peak_kinds", kinds_used.keys())
 		holder.add_child(mi)
+		if cover_holder != null and not cover.is_empty():
+			var cover_mesh := _build_cover_mesh(cover)
+			if cover_mesh != null:
+				var cmi := MeshInstance3D.new()
+				cmi.name = "%sCover" % String(spec["name"])
+				cmi.mesh = cover_mesh
+				cmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				cover_holder.add_child(cmi)
+				_peak_extras.append([cmi, mi])
+		if rock_holder != null:
+			_add_ring_scan_rocks(mi, towers, ri, rock_holder, _peak_extras)
 
-	# pine clumps on the crowns and ledges, batched into one MultiMesh under Peaks
+	# pine clumps on the crowns and ledges, batched into MultiMeshes under Peaks: the nearest
+	# crowns use the CC0 pine saplings scaled up to tree height when fetched, the rest keep
+	# today's procedural cone pines; without CC0 files every clump is procedural as before.
 	if not pine_spots.is_empty():
 		var pine_mesh := _pine_mesh(SEED + 91)
 		var pine_xf := []
-		for sp in pine_spots:
+		var upgraded := {}
+		var pine_scan := _pine_scan_variants()
+		if not pine_scan.is_empty():
+			var order := []
+			for si in pine_spots.size():
+				var b: Vector3 = pine_spots[si][0]
+				if b.y >= 8.0:
+					order.append([Vector2(b.x, b.z).length(), si])
+			order.sort_custom(func(p1, p2): return float(p1[0]) < float(p2[0]))
+			var take := mini(PINE_SCAN_SPOTS, order.size())
+			var rngp := RandomNumberGenerator.new()
+			rngp.seed = SEED + 95
+			var scan_groups := {}
+			for k in take:
+				var si: int = order[k][1]
+				upgraded[si] = true
+				var sbase: Vector3 = pine_spots[si][0]
+				var sc0: float = pine_spots[si][1]
+				var trees := 1 + (1 if rngp.randf() < 0.45 else 0)
+				for t in trees:
+					var vi := rngp.randi() % pine_scan.size()
+					var pv: Dictionary = pine_scan[vi]
+					var target_h := (8.5 + 4.5 * absf(sin(sbase.x * 0.13 + sbase.z * 0.17 + float(t) * 1.7))) * clampf(sc0, 0.85, 1.25)
+					var s := target_h / maxf(float(pv["height"]), 0.1)
+					var off := Vector3.ZERO
+					if t > 0:
+						var oa := rngp.randf() * TAU
+						off = Vector3(cos(oa) * rngp.randf_range(1.4, 2.8), 0.0, sin(oa) * rngp.randf_range(1.4, 2.8))
+					var basis := Basis(Vector3.UP, rngp.randf() * TAU).scaled(Vector3(s, s * rngp.randf_range(0.9, 1.1), s))
+					var xf := Transform3D(basis, sbase + off + Vector3(0.0, -0.25, 0.0)) * (pv["local"] as Transform3D)
+					if not scan_groups.has(vi):
+						scan_groups[vi] = []
+					scan_groups[vi].append(xf)
+			for vi in scan_groups:
+				var sxf: Array = scan_groups[vi]
+				if sxf.is_empty():
+					continue
+				var smm := MultiMesh.new()
+				smm.transform_format = MultiMesh.TRANSFORM_3D
+				smm.mesh = pine_scan[vi]["mesh"]
+				smm.instance_count = sxf.size()
+				for j in sxf.size():
+					smm.set_instance_transform(j, sxf[j])
+				var smmi := MultiMeshInstance3D.new()
+				smmi.name = "PinesScan%d" % vi
+				smmi.multimesh = smm
+				smmi.visibility_range_end = 420.0
+				smmi.visibility_range_end_margin = 20.0
+				smmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+				smmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				holder.add_child(smmi)
+		for si in pine_spots.size():
+			if upgraded.has(si):
+				continue
+			var sp: Array = pine_spots[si]
 			var base: Vector3 = sp[0]
 			if base.y < 8.0:
 				continue
@@ -1703,4 +2297,5 @@ func _build_peaks() -> void:
 		mi.rotation.y = fi * 0.9
 		mi.set_meta("base_position", mi.position)
 		float_holder.add_child(mi)
+		_add_floating_rocks(mi, fi, rng_f, float(spec["R"]))
 		_floaters.append([mi, base_y, fi * 1.7 + 0.4, 0.75 + fi * 0.18, 0.24 + fi * 0.05])

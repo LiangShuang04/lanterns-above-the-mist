@@ -269,6 +269,12 @@ static func _build_glyphs() -> void:
 		Vector2(0.1, 0.45), Vector2(-0.12, 0.45), Vector2(-0.14, 0.18), Vector2(0.1, -0.08),
 		Vector2(0.3, -0.3), Vector2(0.28, -0.55), Vector2(0.08, -0.68), Vector2(-0.18, -0.68),
 		Vector2(-0.35, -0.5), Vector2(-0.35, -0.2)]), [_dot(Vector2(0, 0.78), 0.2, 1)])
+	# Rumour: a speech bubble with a tail and three dark dots
+	add.call("rumor", PackedVector2Array([
+		Vector2(-0.9, -0.7), Vector2(-0.7, -0.9), Vector2(0.7, -0.9), Vector2(0.9, -0.7),
+		Vector2(0.9, 0.1), Vector2(0.7, 0.3), Vector2(-0.25, 0.3), Vector2(-0.65, 0.85),
+		Vector2(-0.55, 0.3), Vector2(-0.7, 0.3), Vector2(-0.9, 0.1)]),
+		[_dot(Vector2(-0.42, -0.3), 0.14), _dot(Vector2(0.0, -0.3), 0.14), _dot(Vector2(0.42, -0.3), 0.14)])
 
 # ---------------------------------------------------------------- fonts
 
