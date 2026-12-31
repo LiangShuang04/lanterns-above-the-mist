@@ -11,6 +11,14 @@ const META_COUNT := "model_dresser_surfaces"
 const META_QUEUED := "model_dresser_queued"
 const META_TRIES := "model_dresser_tries"
 const RETRY_LIMIT := 12
+const RobeDyes = preload("res://scripts/character/robe_dyes.gd")
+## Render layer reserved for the player's visual meshes: only the camera-side fill light
+## uses it, so the world stays untouched.
+const PLAYER_VISUAL_LAYER := 1 << 4
+const FILL_NAME := "PlayerFillLight"
+## Surfaces the player script weaves with its own normal-map overlay (keeps the raw
+## albedo tint, so the dye is applied on top of that exact tint).
+const PLAYER_WEAVE := ["coat", "trousers", "scarf", "wrap", "canvas", "bedroll"]
 
 static var _skinned_cache: Dictionary = {}
 
@@ -153,7 +161,9 @@ func _process_root(root: Node) -> void:
 		return
 	if root.has_meta(META_TRIES):
 		root.remove_meta(META_TRIES)
-	var changed := _dress_meshes(meshes)
+	if _is_player_root(root):
+		_prep_player_visual(root)
+	var changed := _dress_meshes(meshes, root)
 	root.set_meta(META_DONE, true)
 	root.set_meta(META_COUNT, changed)
 	dressed_roots += 1
@@ -167,8 +177,11 @@ func _collect_meshes(root: Node) -> Array:
 		meshes.append(m)
 	return meshes
 
-func _dress_meshes(meshes: Array) -> int:
+func _dress_meshes(meshes: Array, root: Node = null) -> int:
 	var changed := 0
+	var player_root := root != null and _is_player_root(root)
+	var player_overrides := _player_material_overrides(root) if player_root else {}
+	var dyed_touched := false
 	for entry in meshes:
 		var mi := entry as MeshInstance3D
 		if mi == null or not is_instance_valid(mi):
@@ -181,6 +194,41 @@ func _dress_meshes(meshes: Array) -> int:
 		for i in range(mesh.get_surface_count()):
 			var base_mat := mesh.surface_get_material(i)
 			var ov := mi.get_surface_override_material(i)
+			if player_root and base_mat != null:
+				var base_name := String(base_mat.resource_name)
+				if RobeDyes.role_for_material(base_name) != "":
+					# A dyed robe surface: decide from the MESH material, never from the dye
+					# override (a duplicate of an older dressed material), then re-dye below.
+					if ov is ShaderMaterial or (ov is BaseMaterial3D and _name_is_effect(ov.resource_name)):
+						continue
+					if ov != null and not ov.get_meta_list().is_empty():
+						continue
+					if _is_protected(base_mat, null, base_mat):
+						continue
+					var mesh_tint := Color(1, 1, 1)
+					if base_mat is BaseMaterial3D:
+						mesh_tint = (base_mat as BaseMaterial3D).albedo_color
+					var mesh_kind := _kind_for_surface(base_mat, base_name, mesh_tint)
+					if not player_overrides.is_empty():
+						var lname := base_name.to_lower()
+						for key in player_overrides:
+							if String(key).to_lower() in lname:
+								mesh_kind = String(player_overrides[key])
+								if mesh_kind == "spirit_glow" and mesh_tint.v < 0.45:
+									mesh_kind = "stone"
+								elif mesh_kind == "cloth" and mesh_tint.s < 0.25 and mesh_tint.v < 0.3:
+									mesh_kind = "stone"
+								break
+					var mesh_skinned := _surface_is_skinned(mi, mesh, i)
+					var mesh_mat: Material
+					if base_name.to_lower() in PLAYER_WEAVE:
+						mesh_mat = _owner_material(mesh_kind, mesh_tint, mesh_skinned)
+					else:
+						mesh_mat = _material(mesh_kind, mesh_tint, mesh_skinned)
+					mi.set_surface_override_material(i, mesh_mat)
+					changed += 1
+					dyed_touched = true
+					continue
 			var src: Material = ov if ov != null else base_mat
 			if src == null:
 				src = mi.get_active_material(i)
@@ -203,7 +251,68 @@ func _dress_meshes(meshes: Array) -> int:
 				mat = _material(kind, tint, skinned)
 			mi.set_surface_override_material(i, mat)
 			changed += 1
+	if dyed_touched:
+		_reapply_robe(root)
 	return changed
+
+func _is_player_root(root: Node) -> bool:
+	if root == null or not is_instance_valid(root):
+		return false
+	if root == _player or (root is Node3D and (root as Node3D).is_in_group("player")):
+		return true
+	if root.has_method("_apply_robe") or root.has_method("refresh_robe"):
+		return true
+	return root.name == &"Player" and root.get_parent() == _world
+
+func _player_material_overrides(root: Node) -> Dictionary:
+	if root == null or not is_instance_valid(root):
+		return {}
+	var script: Script = root.get_script() as Script
+	if script == null:
+		return {}
+	var map := script.get_script_constant_map()
+	var overrides: Variant = map.get("PLAYER_MATERIALS")
+	return overrides if overrides is Dictionary else {}
+
+func _reapply_robe(root: Node) -> void:
+	if root == null or not is_instance_valid(root):
+		return
+	if root.has_method("refresh_robe"):
+		root.call("refresh_robe")
+		return
+	if root.has_method("_apply_robe") and root.has_method("robe_id"):
+		var cache: Variant = root.get("_robe_base")
+		if cache is Dictionary:
+			(cache as Dictionary).clear()
+		root.call("_apply_robe", str(root.call("robe_id")))
+
+func _prep_player_visual(root: Node) -> void:
+	for m in root.find_children("*", "MeshInstance3D", true, false):
+		var mi := m as MeshInstance3D
+		if mi != null:
+			mi.layers |= PLAYER_VISUAL_LAYER
+	_ensure_fill_light(root)
+
+func _ensure_fill_light(root: Node) -> void:
+	if root == null or not is_instance_valid(root):
+		return
+	if root.find_child(FILL_NAME, true, false) != null:
+		return
+	var rig := root.get_node_or_null("CameraRig") as Node3D
+	var host: Node3D = rig if rig != null else (root as Node3D)
+	if host == null:
+		return
+	var light := OmniLight3D.new()
+	light.name = FILL_NAME
+	light.light_color = Color(1.0, 0.96, 0.9)
+	light.light_energy = 1.3
+	light.light_specular = 0.25
+	light.omni_range = 7.0
+	light.omni_attenuation = 1.2
+	light.shadow_enabled = false
+	light.light_cull_mask = PLAYER_VISUAL_LAYER
+	light.position = Vector3(0.0, 0.3, 3.2) if rig != null else Vector3(0.0, 1.4, -1.5)
+	host.add_child(light)
 
 func _is_protected(base_mat: Material, ov: Material, src: Material) -> bool:
 	if ov != null:
