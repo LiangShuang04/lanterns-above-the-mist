@@ -246,11 +246,11 @@ func _draw() -> void:
 	if w <= 0.0 or h <= 0.0 or _max <= 0.0:
 		return
 	var vr := clampf(value / _max, 0.0, 1.0)
-	var tr := clampf(trail / _max, 0.0, 1.0)
-	if tr <= vr:
+	var trail_f := clampf(trail / _max, 0.0, 1.0)
+	if trail_f <= vr:
 		return
 	var x0 := w * vr
-	var x1 := w * tr
+	var x1 := w * trail_f
 	draw_rect(Rect2(x0, 0.0, x1 - x0, h), trail_color())
 	if _accent_t > 0.0:
 		var a := clampf(_accent_t / ACCENT_TIME, 0.0, 1.0)
