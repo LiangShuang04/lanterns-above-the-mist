@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "_about": "Planned extra spawns (used when encounters.json replace_random_spawns is true). rules are read by scripts/enemies/spawner.gd: distances are from the start point, min_spacing is metres between planned spawns, max_alive caps the total planned enemy count, per_species caps each spawn entry, min_elite_distance keeps random affixes off enemies nearer than that, min_player_distance keeps spawns away from the player. Spawns are placed inside the ring [min_start_distance, max_start_distance], not tied to the current map edge.",
+  "rules": {
+    "min_start_distance": 46.0,
+    "max_start_distance": 56.0,
+    "min_spacing": 8.0,
+    "max_alive": 30,
+    "per_species": 1,
+    "min_elite_distance": 45.0,
+    "min_player_distance": 25.0
+  },
+  "spawns": [
+    {"enemy": "sleeve_silk_weaver", "count": 1},
+    {"enemy": "slagtusk", "count": 1},
+    {"enemy": "cairnback_mimic", "count": 1},
+    {"enemy": "thousandwick_motes", "count": 1},
+    {"enemy": "petalgill_serpent", "count": 1},
+    {"enemy": "cinderbill", "count": 1},
+    {"enemy": "rimebelly_toad", "count": 1},
+    {"enemy": "stormknot_elder", "count": 1},
+    {"enemy": "mistsea_ray", "count": 1, "min_distance": 52.0},
+    {"enemy": "hollow_antler_king", "count": 1, "min_distance": 52.0},
+    {"enemy": "pangolin", "count": 1},
+    {"enemy": "heron", "count": 1}
+  ]
+}

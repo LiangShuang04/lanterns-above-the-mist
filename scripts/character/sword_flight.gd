@@ -14,8 +14,13 @@ const BLADE_PATH := "res://assets/models/flying_blade.glb"
 const HINT := "Sword flight: G dismount · Space rise · X descend · Shift boost · LMB plunge"
 const QI_DRAIN_TIME := 25.0
 const BOOST_DRAIN := 1.25
-const CEILING := 25.0
-const WALL_LIMIT := 59.5
+const DEFAULT_CEILING := 25.0
+const DEFAULT_WALL_LIMIT := 59.5
+const CEILING := DEFAULT_CEILING
+const WALL_LIMIT := DEFAULT_WALL_LIMIT
+## Pass to set_bounds()/assign to wall_limit or ceiling to disable that bound.
+const BOUND_NONE := INF
+const GROUND_PROVIDER_GROUP := "ground_provider"
 const FLY_SPEED := 11.0
 const BOOST_SPEED := 17.0
 const RISE_SPEED := 6.5
@@ -40,6 +45,16 @@ var player: CharacterBody3D
 var model: Node3D
 var camera_rig: Node3D
 var terrain: Terrain3D
+## Horizontal half-extent of the flight area (default WALL_LIMIT = 59.5 m).
+## Set to BOUND_NONE (INF) or any value <= 0 to remove the wall.
+var wall_limit: float = DEFAULT_WALL_LIMIT
+## Maximum height above the ground (default CEILING = 25 m).
+## Set to BOUND_NONE (INF) or any value <= 0 to remove the ceiling.
+var ceiling: float = DEFAULT_CEILING
+## Optional ground-height provider with height_at(x, z) -> float. When unset, the
+## first node in group "ground_provider" that has the method is used, else Terrain3D.
+var ground_provider: Node
+var _group_ground_provider: Node
 var blade: Node3D
 var trail: Trail3D
 var active := false
@@ -214,8 +229,6 @@ func mount() -> void:
 	player.attack_buffer_clock = 0.0
 	player.dodge_buffer = Vector3.ZERO
 	player.dodge_buffer_clock = 0.0
-	player.air_leap_clock = -1.0
-	player.leap_float_clock = 0.0
 	player.fall_peak = player.global_position.y
 	if not _has_vital_qi():
 		local_qi = local_max_qi
@@ -640,27 +653,61 @@ func _on_vitals_hurt(_amount: float, _from: Vector3 = Vector3.INF) -> void:
 func _on_vitals_died() -> void:
 	on_hit()
 
+## Sets the flight bounds. Use BOUND_NONE (INF) or a value <= 0 for no limit on that axis.
+func set_bounds(wall: float = BOUND_NONE, top: float = BOUND_NONE) -> void:
+	wall_limit = wall
+	ceiling = top
+
+## Restores the default bounds (WALL_LIMIT and CEILING).
+func reset_bounds() -> void:
+	wall_limit = DEFAULT_WALL_LIMIT
+	ceiling = DEFAULT_CEILING
+
+func _limit_active(limit: float) -> bool:
+	return limit > 0.0 and not is_nan(limit) and not is_inf(limit)
+
 func _clamp_bounds(ground: float) -> void:
 	var p := player.global_position
-	if p.x > WALL_LIMIT:
-		p.x = WALL_LIMIT
-		player.velocity.x = minf(player.velocity.x, 0.0)
-	elif p.x < -WALL_LIMIT:
-		p.x = -WALL_LIMIT
-		player.velocity.x = maxf(player.velocity.x, 0.0)
-	if p.z > WALL_LIMIT:
-		p.z = WALL_LIMIT
-		player.velocity.z = minf(player.velocity.z, 0.0)
-	elif p.z < -WALL_LIMIT:
-		p.z = -WALL_LIMIT
-		player.velocity.z = maxf(player.velocity.z, 0.0)
-	var ceiling := ground + CEILING
-	if p.y > ceiling:
-		p.y = ceiling
-		player.velocity.y = minf(player.velocity.y, 0.0)
+	if _limit_active(wall_limit):
+		if p.x > wall_limit:
+			p.x = wall_limit
+			player.velocity.x = minf(player.velocity.x, 0.0)
+		elif p.x < -wall_limit:
+			p.x = -wall_limit
+			player.velocity.x = maxf(player.velocity.x, 0.0)
+		if p.z > wall_limit:
+			p.z = wall_limit
+			player.velocity.z = minf(player.velocity.z, 0.0)
+		elif p.z < -wall_limit:
+			p.z = -wall_limit
+			player.velocity.z = maxf(player.velocity.z, 0.0)
+	if _limit_active(ceiling):
+		var top := ground + ceiling
+		if p.y > top:
+			p.y = top
+			player.velocity.y = minf(player.velocity.y, 0.0)
 	player.global_position = p
 
+func _resolve_ground_provider() -> Node:
+	if ground_provider != null:
+		if is_instance_valid(ground_provider) and ground_provider.is_inside_tree() and ground_provider.has_method("height_at"):
+			return ground_provider
+		if not is_instance_valid(ground_provider):
+			ground_provider = null
+	if _group_ground_provider != null:
+		if not is_instance_valid(_group_ground_provider) or not _group_ground_provider.is_inside_tree() or not _group_ground_provider.has_method("height_at"):
+			_group_ground_provider = null
+	if _group_ground_provider == null and is_inside_tree():
+		for node in get_tree().get_nodes_in_group(GROUND_PROVIDER_GROUP):
+			if is_instance_valid(node) and node.has_method("height_at"):
+				_group_ground_provider = node
+				break
+	return _group_ground_provider
+
 func _ground_height(x: float, z: float) -> float:
+	var provider := _resolve_ground_provider()
+	if provider != null:
+		return float(provider.call("height_at", x, z))
 	if terrain == null or not is_instance_valid(terrain):
 		var parent := player.get_parent() if player else null
 		if parent:

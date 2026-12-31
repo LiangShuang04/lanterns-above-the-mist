@@ -95,22 +95,9 @@ func _run() -> void:
 	var terrain := main.get_node("Terrain") as Terrain3D
 	var container := main.get_node("Enemies")
 	var nav := container.get_node("Navigation") as EnemyNavigation
+	await frames(4)
 	var enemies := get_nodes_in_group("enemy")
-	check(enemies.size() >= 20, "All data-driven groups spawn (%d enemies)" % enemies.size())
-	var random_ids := {}
-	for entry: Dictionary in Spawner.definitions():
-		if int((entry.get("spawn", {}) as Dictionary).get("groups", 0)) > 0:
-			random_ids[str(entry.get("id", ""))] = true
-	var random_spawns := enemies.filter(func(e): return random_ids.has(str(e.spawn_uid).get_slice("#", 0)))
-	var valid := random_spawns.size() >= 20
-	for enemy in random_spawns:
-		valid = valid and Spawner.valid_location(Vector2(enemy.position.x, enemy.position.z), main.ruin_rects, Vector2.ZERO)
-	check(valid, "Enemies spawn inside walls, outside ruins/props, >=40 m from start (%d random spawns)" % random_spawns.size())
-	var far_from_start := true
-	for enemy in random_spawns:
-		if Vector2(enemy.position.x, enemy.position.z).distance_to(Vector2.ZERO) < 40.0:
-			far_from_start = false
-	check(far_from_start, "Every random spawn stays at least 40 m from the start")
+	await calm_opening_tests(main)
 	await frames(4)
 	check(nav.ready_for_paths and nav.navigation_mesh.get_polygon_count() > 0 and nav.bake_ms < 300, "Runtime Recast bake %.2f ms, %d polygons" % [nav.bake_ms, nav.navigation_mesh.get_polygon_count()])
 	for enemy in enemies:
@@ -987,10 +974,18 @@ func spawner_tests(main: Node3D, player: CharacterBody3D, nav: EnemyNavigation) 
 	var alt_enemies := alt.get_node_or_null("Enemies")
 	var alt_had := alt_enemies != null
 	var alt_count := 0
+	var alt_random_packs := 0
+	var planned_total := 0
+	for entry in Spawner.planned_spawn_entries():
+		if entry is Dictionary:
+			planned_total += maxi(1, int(entry.get("count", 1)))
 	if alt_had:
 		for child in alt_enemies.get_children():
 			if child.is_in_group("enemy"):
 				alt_count += 1
+				var uid := str(child.get("spawn_uid"))
+				if not uid.begins_with("planned_") and not uid.begins_with("quest_"):
+					alt_random_packs += 1
 	alt.queue_free()
 	await frames(2)
 	current_scene = main
@@ -1001,7 +996,7 @@ func spawner_tests(main: Node3D, player: CharacterBody3D, nav: EnemyNavigation) 
 			restore.close()
 	else:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(enc_path))
-	check(flags_ok and alt_had and alt_count == 0, "encounters.json replace_random_spawns skips the random spawn loop")
+	check(flags_ok and alt_had and alt_random_packs == 0 and alt_count <= planned_total, "encounters.json replace_random_spawns skips the random spawn loop (planned spawns only: %d of %d, %d random packs)" % [alt_count, planned_total, alt_random_packs])
 
 	var custom: Dictionary = base.duplicate(true)
 	custom.id = "custom_body_test"
@@ -1036,37 +1031,210 @@ func type_definitions() -> Array:
 				result.append(item)
 	return result
 
+func calm_opening_tests(main: Node3D) -> void:
+	var under30 := 0
+	var under45 := 0
+	var total := 0
+	var elite_under45 := 0
+	var nearest_elite := 999.0
+	var alive_by_id := {}
+	var king_min := 9999.0
+	for n in get_nodes_in_group("enemy"):
+		var e := n as Node3D
+		if e == null or e.is_queued_for_deletion() or not main.is_ancestor_of(e):
+			continue
+		if not bool(e.get("visible")) or e.process_mode == Node.PROCESS_MODE_DISABLED:
+			continue
+		var hp: Variant = e.get("health")
+		if hp != null and float(hp) <= 0.0:
+			continue
+		if str(e.get("state")) == "dead":
+			continue
+		total += 1
+		var d := Vector2(e.global_position.x, e.global_position.z).length()
+		if d < 30.0:
+			under30 += 1
+		if d < 45.0:
+			under45 += 1
+		var elite: Variant = e.get("elite")
+		var is_elite := elite is Dictionary and not (elite as Dictionary).is_empty()
+		if is_elite:
+			nearest_elite = minf(nearest_elite, d)
+			if d < 45.0:
+				elite_under45 += 1
+		var eid := str(e.get("enemy_id"))
+		alive_by_id[eid] = int(alive_by_id.get(eid, 0)) + 1
+		if eid in ["mistsea_ray", "hollow_antler_king"]:
+			king_min = minf(king_min, d)
+	print("Calm opening counts: <30 m %d, <45 m %d, total %d, nearest elite %.1f m" % [under30, under45, total, nearest_elite])
+	check(under30 == 0, "Calm opening: no hostile within 30 m of the start (%d)" % under30)
+	check(under45 <= 8, "Calm opening: at most 8 hostiles within 45 m of the start (%d)" % under45)
+	check(total <= 34, "Calm opening: total alive hostiles <= 34 hard cap (%d)" % total)
+	check(elite_under45 == 0, "Calm opening: no elite within 45 m of the start (nearest elite %.1f m)" % nearest_elite)
+	var enc := main.get_node_or_null("Encounters") as Encounters
+	var patrol_min := 9999.0
+	var patrol_ok := enc != null
+	if enc:
+		for rec_id in enc.records:
+			var rec: Dictionary = enc.records[rec_id]
+			if str(rec.get("kind", "")) != "patrol":
+				continue
+			var route: Array = rec.get("route", [])
+			for i in route.size():
+				var a := Vector2((route[i] as Vector3).x, (route[i] as Vector3).z)
+				patrol_min = minf(patrol_min, a.length())
+				if a.length() < 30.0:
+					patrol_ok = false
+				if i + 1 < route.size():
+					var b := Vector2((route[i + 1] as Vector3).x, (route[i + 1] as Vector3).z)
+					for k in 21:
+						var p := a.lerp(b, float(k) / 20.0)
+						patrol_min = minf(patrol_min, p.length())
+						if p.length() < 30.0:
+							patrol_ok = false
+	check(patrol_ok and patrol_min >= 30.0, "Calm opening: patrol routes stay >=30 m from the start along whole route (closest %.1f m)" % patrol_min)
+	var cfg: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/enemy_spawns.json"))
+	var rules: Dictionary = cfg.get("rules", {}) if cfg is Dictionary else {}
+	check(cfg is Dictionary and int((cfg as Dictionary).get("version", 0)) == 1 and rules.has("min_start_distance") and rules.has("min_spacing") and rules.has("max_alive") and rules.has("per_species"), "enemy_spawns.json carries planned spawn rules in data (distances, spacing, cap, per-species)")
+	var bestiary: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/bestiary.json"))
+	var missing_bestiary: Array[String] = []
+	var species_count := 0
+	if bestiary is Array:
+		for entry in bestiary:
+			if not entry is Dictionary:
+				continue
+			var id := str(entry.get("id", ""))
+			if id == "" or id == "bell_warden":
+				continue
+			species_count += 1
+			if int(alive_by_id.get(id, 0)) < 1:
+				missing_bestiary.append(id)
+	check(missing_bestiary.is_empty() and species_count >= 12, "Every bestiary species except bell_warden is present at load (%d species)%s" % [species_count, (" missing " + str(missing_bestiary)) if not missing_bestiary.is_empty() else ""])
+	check(int(alive_by_id.get("mistsea_ray", 0)) == 1 and int(alive_by_id.get("hollow_antler_king", 0)) == 1 and king_min >= 45.0, "Both beast kings are present once each, far out (%s, nearest %.1f m)" % [str(int(alive_by_id.get("mistsea_ray", 0))) + " ray / " + str(int(alive_by_id.get("hollow_antler_king", 0))) + " antler", king_min])
+	check(not alive_by_id.has("bell_warden"), "bell_warden stays story-spawned (not present at load)")
+
+func _enemy_before_ids(main: Node3D) -> Dictionary:
+	var out := {}
+	for n in get_nodes_in_group("enemy"):
+		if n is Node3D and main.is_ancestor_of(n):
+			out[str(n.get("spawn_uid"))] = true
+	return out
+
+func _enemy_new_nodes(main: Node3D, before: Dictionary) -> Array:
+	var out: Array = []
+	for n in get_nodes_in_group("enemy"):
+		if n is Node3D and main.is_ancestor_of(n) and not before.has(str(n.get("spawn_uid"))):
+			out.append(n)
+	return out
+
+func _alive_targets(main: Node3D, target: String) -> int:
+	var count := 0
+	for node in get_nodes_in_group("enemy"):
+		var e := node as Node3D
+		if e == null or not main.is_ancestor_of(e) or e.is_queued_for_deletion():
+			continue
+		if str(e.get("enemy_id")) != target:
+			continue
+		if not bool(e.get("visible")) or e.process_mode == Node.PROCESS_MODE_DISABLED:
+			continue
+		var hp: Variant = e.get("health")
+		if hp != null and float(hp) <= 0.0:
+			continue
+		if str(e.get("state")) == "dead":
+			continue
+		count += 1
+	return count
+
 func quest_spawn_tests(main: Node3D) -> void:
+	var spawner := main.get_node_or_null("Enemies/QuestSpawner")
+	check(spawner != null and spawner.has_method("top_up"), "World/Enemies has a QuestSpawner node that tops up active kill quests")
+	var gs := Game.state()
+	var qs: Variant = gs.get("quests") if gs else null
+	check(qs != null and gs != null, "Quest log and GameState are present")
+	if spawner == null or qs == null or gs == null:
+		return
 	var quests: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/quests.json"))
-	var need := {}
+	var active: Dictionary = qs.get("active")
+	var defs: Dictionary = qs.get("defs")
+	var saved_active: Dictionary = active.duplicate(true)
+	var saved_done: Array = (qs.get("done") as Array).duplicate()
+	var saved_killed: Array = (gs.get("killed") as Array).duplicate()
+	var problems: Array[String] = []
+	var checked := 0
+	active.clear()
+	var probe_def := {"id": "q_topup_probe", "steps": [{"type": "kill", "target": "cinder_ghoul", "count": 2}], "reward": {"caps": 0, "items": []}}
+	defs["q_topup_probe"] = probe_def
+	active["q_topup_probe"] = {"step": 0, "progress": 0}
+	var killed_probe := "quest_cinder_ghoul#0"
+	(gs.get("killed") as Array).append(killed_probe)
+	var probe_before := _enemy_before_ids(main)
+	var probe_spawned_count := int(spawner.call("top_up"))
+	var probe_spawned := _enemy_new_nodes(main, probe_before)
+	var probe_ok := probe_spawned_count >= 3 and probe_spawned.size() >= 3
+	for e in probe_spawned:
+		if str(e.get("spawn_uid")) == killed_probe:
+			probe_ok = false
+	check(probe_ok, "Quest top-up spawns remaining+1 targets and skips Game.state().killed (%d spawned for cinder_ghoul x2)" % probe_spawned.size())
+	for e in probe_spawned:
+		if is_instance_valid(e):
+			e.queue_free()
+	active.erase("q_topup_probe")
+	defs.erase("q_topup_probe")
+	await frames(2)
+	var bell_steps := 0
 	if quests is Array:
 		for quest in quests:
-			if quest is Dictionary:
-				for step in quest.get("steps", []):
-					if step is Dictionary and str(step.get("type", "")) == "kill":
-						var target := str(step.get("target", ""))
-						need[target] = int(need.get(target, 0)) + int(step.get("count", 0))
-	var spawned := {}
-	for node in get_nodes_in_group("enemy"):
-		if node is Node3D and main.is_ancestor_of(node):
-			var id := str(node.get("enemy_id"))
-			spawned[id] = int(spawned.get(id, 0)) + 1
-	var spawner_script := load("res://scripts/enemies/spawner.gd") as Script
-	var has_spawn_boss := false
-	for method in spawner_script.get_script_method_list():
-		if str(method.get("name", "")) == "spawn_boss":
-			has_spawn_boss = true
-	var problems: Array[String] = []
-	for target in need:
-		if str(target) == "bell_warden":
-			if not spawned.has(target) and not has_spawn_boss:
-				problems.append("bell_warden missing")
+			if not quest is Dictionary:
+				continue
+			var qid := str(quest.get("id", ""))
+			var steps: Array = quest.get("steps", [])
+			for step_index in steps.size():
+				var step: Dictionary = steps[step_index]
+				if str(step.get("type", "")) != "kill":
+					continue
+				var target := str(step.get("target", ""))
+				var count := int(step.get("count", 0))
+				if target == "bell_warden":
+					bell_steps += 1
+					continue
+				active.clear()
+				active[qid] = {"step": step_index, "progress": 0}
+				var before_ids := _enemy_before_ids(main)
+				spawner.call("top_up")
+				var fresh := _enemy_new_nodes(main, before_ids)
+				var alive := _alive_targets(main, target)
+				checked += 1
+				if alive < count + 1:
+					problems.append("%s step %d %s alive %d < %d" % [qid, step_index, target, alive, count + 1])
+				for e in fresh:
+					var uid := str(e.get("spawn_uid"))
+					if uid in (gs.get("killed") as Array):
+						problems.append("spawned killed uid " + uid)
+					if not uid.begins_with("quest_"):
+						problems.append("unexpected uid " + uid)
+				for e in fresh:
+					if is_instance_valid(e):
+						e.queue_free()
+				await frames(2)
+	check(bell_steps >= 1, "bell_warden kill step stays story-spawned (spawn_boss), not topped up")
+	check(problems.is_empty() and checked >= 8, "Quest top-up supplies remaining+1 live targets for every kill quest step (%d steps checked)%s" % [checked, (" " + str(problems.slice(0, 5))) if not problems.is_empty() else ""])
+	var uids := {}
+	var dup := ""
+	for n in get_nodes_in_group("enemy"):
+		var uid := str(n.get("spawn_uid"))
+		if uid == "":
 			continue
-		var have := int(spawned.get(str(target), 0))
-		var required := int(need[target]) + 1
-		if have < required:
-			problems.append("%s %d<%d" % [str(target), have, required])
-	check(problems.is_empty(), "Spawned enemy counts cover every quest kill target with >=1 spare (%d targets)%s" % [need.size(), (" missing " + str(problems)) if not problems.is_empty() else ""])
+		if uids.has(uid):
+			dup = uid
+		uids[uid] = true
+	check(dup == "", "Every enemy spawn_uid is unique (%d uids)%s" % [uids.size(), (" duplicate " + dup) if dup != "" else ""])
+	var connected := gs.is_connected("quest_updated", Callable(spawner, "_on_state_changed")) and gs.is_connected("quest_started", Callable(spawner, "_on_state_changed")) and gs.is_connected("loaded", Callable(spawner, "_on_state_changed"))
+	check(connected, "QuestSpawner listens to quest and load signals (immediate top-up, works after loading a save)")
+	active.clear()
+	qs.set("active", saved_active)
+	qs.set("done", saved_done)
+	(gs.get("killed") as Array).clear()
+	(gs.get("killed") as Array).append_array(saved_killed)
 
 func roster_tests(main: Node3D, player: CharacterBody3D, nav: EnemyNavigation) -> void:
 	var type_ids := {}

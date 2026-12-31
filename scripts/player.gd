@@ -22,8 +22,6 @@ const RUN_STANCE := 0.065
 const COYOTE_TIME := 0.12
 const INPUT_BUFFER := 0.15
 const RUN_LEAN := 0.227
-const LEAP_VELOCITY := 4.1
-const LEAP_FLOAT_TIME := 0.42
 const AIR_DASH_TIME := 0.22
 const AIR_DASH_SPEED := 13.0
 const GROUND_ACCEL := 320.0
@@ -38,6 +36,15 @@ const SwordFlight = preload("res://scripts/character/sword_flight.gd")
 const RobeDyes = preload("res://scripts/character/robe_dyes.gd")
 const Emotes = preload("res://scripts/character/emotes.gd")
 const CharacterFx = preload("res://scripts/character/character_fx.gd")
+const JumpClips = preload("res://scripts/character/clip_pose.gd")
+const CLIP_TAKEOFF_TIME := 0.38
+const CLIP_LOOP_RATE := 2.5
+const CLIP_LAND_TIME := 0.55
+const LAND_CLIP_MIN_SPEED := 2.0
+const LAND_CLIP_FULL_SPEED := 8.5
+const CLIP_FADE_IN := 14.0
+const CLIP_FADE_OUT := 5.0
+const CLIP_FADE_FAST := 14.0
 const WALLRUN_TIME := 1.2
 const WALLRUN_CLIMB := 3.4
 const WALLRUN_KICK_OUT := 5.2
@@ -92,7 +99,6 @@ var turn_rate := 0.0
 var chain := Vector3.ZERO
 var state_age := 0.0
 var changed_state := false
-var anticipation := 0.0
 var jump_pending := false
 var landing_compression := 0.0
 var landing_penalty := 0.0
@@ -115,10 +121,6 @@ var attack_buffer := ""
 var attack_buffer_clock := 0.0
 var dodge_buffer := Vector3.ZERO
 var dodge_buffer_clock := 0.0
-var air_leap_available := true
-var air_leap_clock := -1.0
-var leap_weight := 0.0
-var leap_float_clock := 0.0
 var air_dash_available := true
 var air_dashing := false
 var air_dash_clock := 0.0
@@ -155,6 +157,12 @@ var spring_radius := 0.0
 var wade_fx_clock := 0.0
 var spring_meditate_clock := 0.0
 var spring_ripple_clock := 0.0
+var jump_clip_weight := 0.0
+var jump_clip_clock := 0.0
+var land_clip_clock := 0.0
+var land_clip_strength := 0.0
+var jump_clip_local := {}
+var last_clip_state := ""
 
 func _ready() -> void:
 	body = model.get_child(0)
@@ -223,6 +231,8 @@ func _set_state(next: String) -> void:
 	state = next
 	state_age = 0.0
 	changed_state = true
+	if next == "land":
+		land_clip_strength = 0.0
 	if next != "dodge":
 		invulnerable = false
 
@@ -344,11 +354,8 @@ func _physics_process(delta: float) -> void:
 			return
 	if action_just_pressed("jump"):
 		jump_buffer = INPUT_BUFFER
-		if state not in ["attack", "dodge", "cast", "climb", "ragdoll", "meditate"]:
-			if _can_ground_jump():
-				_start_ground_jump(direction)
-			elif state in ["jump", "fall"] and _can_air_leap():
-				_try_air_leap(direction)
+		if state not in ["attack", "dodge", "cast", "climb", "ragdoll", "meditate"] and _can_ground_jump():
+			_start_ground_jump(direction)
 	if jump_buffer > 0.0 and not jump_pending and state not in ["attack", "dodge", "cast", "climb", "ragdoll", "meditate"] and _can_ground_jump():
 		_start_ground_jump(direction)
 	jump_buffer = maxf(0.0, jump_buffer - delta)
@@ -389,19 +396,9 @@ func _physics_process(delta: float) -> void:
 		response = AIR_ACCEL
 	velocity.x = move_toward(velocity.x, target_velocity.x, response * delta)
 	velocity.z = move_toward(velocity.z, target_velocity.z, response * delta)
-	if jump_pending:
-		anticipation -= delta
-		velocity.x *= 0.3
-		velocity.z *= 0.3
-		if anticipation <= 0.0:
-			jump_pending = false
-			velocity.y = 3.1
-			coyote_clock = 0.0
-			jump_buffer = 0.0
-			_set_state("jump")
-	elif not is_on_floor():
+	if not is_on_floor():
 		velocity.y -= gravity * delta * _air_gravity(delta)
-	else:
+	elif velocity.y < 0.0:
 		velocity.y = 0.0
 	var old_yaw := model.rotation.y
 	if direction.length_squared() > 0.0001:
@@ -417,14 +414,12 @@ func _physics_process(delta: float) -> void:
 	var speed := Vector2(actual.x, actual.z).length()
 	if is_on_floor():
 		coyote_clock = COYOTE_TIME
-		air_leap_available = true
 		air_dash_available = true
-		if air_leap_clock >= 0.0:
-			air_leap_clock = -1.0
 		if not was_floor and impact_speed > 2.0:
 			landing_compression = clampf(impact_speed / 22.0, 0.04, 0.34)
 			landing_penalty = 0.55 if impact_speed > 8.5 else 0.0
 			_set_state("land")
+			land_clip_strength = smoothstep(LAND_CLIP_MIN_SPEED, LAND_CLIP_FULL_SPEED, impact_speed)
 		fall_peak = global_position.y
 		if state != "land" or state_age > 0.26:
 			_set_state("idle" if speed < 0.1 else ("run" if speed > SPEED + 0.5 else "walk"))
@@ -466,40 +461,15 @@ func _start_ground_jump(direction: Vector3) -> void:
 	if _try_mantle(direction if direction.length() > 0.1 else -model.global_basis.z):
 		jump_buffer = 0.0
 		return
-	jump_pending = true
-	anticipation = 0.13
+	jump_pending = false
 	coyote_clock = 0.0
 	jump_buffer = 0.0
-
-func _near_ground() -> bool:
-	var hit := _ground(global_position)
-	return not hit.is_empty() and global_position.y - hit.position.y < 0.35
-
-func _can_air_leap() -> bool:
-	if not air_leap_available or jump_pending:
-		return false
-	return not (velocity.y < 0.0 and _near_ground())
-
-func _try_air_leap(direction: Vector3) -> void:
-	air_leap_available = false
-	air_leap_clock = 0.0
-	leap_float_clock = LEAP_FLOAT_TIME
-	velocity.y = LEAP_VELOCITY
-	if direction.length_squared() > 0.01:
-		var target := direction * SPEED
-		velocity.x = lerpf(velocity.x, target.x, 0.5)
-		velocity.z = lerpf(velocity.z, target.z, 0.5)
-	_spend_qi(MoveKit.QI_LEAP)
+	velocity.y = 3.1
 	Game.sfx("jump", global_position)
 	_set_state("jump")
 
-func _air_gravity(delta: float) -> float:
-	var scale := 0.42 if absf(velocity.y) < 0.4 else 1.0
-	if leap_float_clock > 0.0:
-		leap_float_clock = maxf(0.0, leap_float_clock - delta)
-		if velocity.y > -0.3:
-			scale = 0.5
-	return scale
+func _air_gravity(_delta: float) -> float:
+	return 0.42 if absf(velocity.y) < 0.4 else 1.0
 
 ## Wall-run (qinggong): only ruin walls and pillars, never enemies or the map boundary.
 func _wallrun_allowed(collider: Object) -> bool:
@@ -575,8 +545,6 @@ func _begin_wallrun(normal: Vector3, flat_dir: Vector3, collider: Object) -> voi
 	jump_pending = false
 	jump_buffer = 0.0
 	air_dashing = false
-	air_leap_clock = -1.0
-	leap_float_clock = 0.0
 	if wall_mode == "along":
 		model.rotation.y = atan2(-t.x, -t.z)
 	else:
@@ -674,9 +642,6 @@ func _try_wall_mantle() -> bool:
 func _kick_off_wall() -> void:
 	wall_cooldown = WALLRUN_COOLDOWN
 	jump_buffer = 0.0
-	air_leap_available = true
-	air_leap_clock = -1.0
-	leap_float_clock = 0.0
 	air_dash_available = true
 	velocity = wall_normal * WALLRUN_KICK_OUT + wall_tangent * clampf(wall_along_speed * 0.4, 0.0, 2.4) + Vector3.UP * WALLRUN_KICK_UP
 	Game.sfx("jump", global_position)
@@ -813,7 +778,6 @@ func _animate(delta: float, speed: float) -> void:
 	walk = move_toward(walk, clampf(speed / SPEED, 0.0, 1.0), delta * 5.0)
 	var run_blend := clampf((speed - SPEED) / (RUN_SPEED - SPEED), 0.0, 1.0)
 	meditate_weight = move_toward(meditate_weight, 1.0 if state == "meditate" else 0.0, delta * 6.0)
-	leap_weight = move_toward(leap_weight, 1.0 if air_leap_clock >= 0.0 else 0.0, delta * 7.0)
 	wallrun_weight = move_toward(wallrun_weight, 1.0 if state == "wallrun" else 0.0, delta * 9.0)
 	# Distance drives the clock; cadence increases with speed, stride grows for running.
 	var cycle_distance := lerpf(1.0, 5.6, run_blend)
@@ -823,7 +787,7 @@ func _animate(delta: float, speed: float) -> void:
 	phase = fmod(phase + speed * delta / cycle_distance * TAU, TAU)
 	var s := sin(phase)
 	landing_compression = move_toward(landing_compression, 0.0, delta * 1.6)
-	var crouch := sin(clampf((0.13 - anticipation) / 0.13, 0.0, 1.0) * PI * 0.5) * 0.15 if jump_pending else 0.0
+	var crouch := 0.0
 	if state == "climb":
 		crouch = 0.13 * sin(clampf(state_age / 0.24, 0.0, 1.0) * PI) * (1.0 - smoothstep(0.55, 0.95, state_age))
 	if reach_time >= 0.0:
@@ -875,13 +839,17 @@ func _animate(delta: float, speed: float) -> void:
 	targets.fore_r = Vector3(0.15 + run_blend * 0.65 + maxf(0, -s) * walk * 0.25, 0, 0)
 	targets.backpack = _spring("backpack", Vector3(-lean * 0.7 + cos(phase * 2) * walk * 0.035, -chain.z * 0.6, -chain.x * 0.2), delta, 45.0)
 	targets.scarf = Vector3.ZERO
-	if state in ["jump", "fall", "ragdoll"]:
-		targets.thigh_l = Vector3(-0.35, 0, -0.08)
-		targets.thigh_r = Vector3(0.2, 0, 0.08)
-		targets.shin_l = Vector3(0.65, 0, 0)
-		targets.shin_r = Vector3(0.4, 0, 0)
+	if state == "ragdoll":
+		# Positive thigh swings the leg forward; negative shin bends the knee the human way.
+		targets.thigh_l = Vector3(0.30, 0, -0.08)
+		targets.shin_l = Vector3(-0.65, 0, 0)
+		targets.foot_l = Vector3(0.20, 0, 0)
+		targets.thigh_r = Vector3(0.12, 0, 0.08)
+		targets.shin_r = Vector3(-0.50, 0, 0)
+		targets.foot_r = Vector3(0.20, 0, 0)
 		targets.arm_l.x = -0.7
 		targets.arm_r.x = -0.7
+	_update_jump_clips(delta)
 	if wallrun_weight > 0.001:
 		var w := wallrun_weight
 		targets.torso += Vector3(-0.24, s * 0.10, 0.0) * w
@@ -891,10 +859,12 @@ func _animate(delta: float, speed: float) -> void:
 		targets.arm_r += Vector3(-0.85 - s * 0.32, 0.0, 0.62) * w
 		targets.fore_l += Vector3(0.75 - s * 0.25, 0.0, 0.0) * w
 		targets.fore_r += Vector3(0.75 + s * 0.25, 0.0, 0.0) * w
-		targets.thigh_l += Vector3(-0.35 + s * 0.55, 0.0, -0.14) * w
-		targets.thigh_r += Vector3(-0.35 - s * 0.55, 0.0, 0.14) * w
-		targets.shin_l += Vector3(0.70 - s * 0.40, 0.0, 0.0) * w
-		targets.shin_r += Vector3(0.70 + s * 0.40, 0.0, 0.0) * w
+		targets.thigh_l += Vector3(0.22 + s * 0.60, 0.0, -0.16) * w
+		targets.thigh_r += Vector3(0.22 - s * 0.60, 0.0, 0.16) * w
+		targets.shin_l += Vector3(-0.55 - s * 0.45, 0.0, 0.0) * w
+		targets.shin_r += Vector3(-0.55 + s * 0.45, 0.0, 0.0) * w
+		targets.foot_l += Vector3(0.28 + s * 0.12, 0.0, 0.0) * w
+		targets.foot_r += Vector3(0.28 - s * 0.12, 0.0, 0.0) * w
 		targets.backpack += Vector3(0.12, 0.0, 0.0) * w
 	if state == "climb":
 		# Readable hand-over-ledge arc: pull up, lead knee onto the lip, swing over, settle.
@@ -905,15 +875,14 @@ func _animate(delta: float, speed: float) -> void:
 		targets.torso.y += sin(state_age * 4.4) * 0.06 * climb_out
 		targets.head.x = 0.12 * pull
 		var lead := smoothstep(0.46, 0.80, state_age) * climb_out
-		targets.thigh_l.x = -0.80 * climb_out
-		targets.shin_l.x = 1.28 * climb_out
-		targets.thigh_r.x = lerpf(-0.18 * climb_out, -1.22, lead)
-		targets.shin_r.x = lerpf(0.30 * climb_out, 1.62, lead)
-		targets.foot_r.x = -0.35 * lead
+		targets.thigh_l.x = 0.25 * climb_out
+		targets.shin_l.x = -0.55 * climb_out
+		targets.foot_l.x = -0.20 * climb_out
+		targets.thigh_r.x = lerpf(-0.10 * climb_out, 1.05, lead)
+		targets.shin_r.x = lerpf(-0.35 * climb_out, -1.45, lead)
+		targets.foot_r.x = lerpf(-0.25 * climb_out, 0.25, lead)
 		targets.arm_l.x += -0.20 * pull
 		targets.arm_r.x += -0.20 * pull
-	if leap_weight > 0.001:
-		MoveKit.blend(targets, MoveKit.leap_pose(), leap_weight)
 	if meditate_weight > 0.001:
 		MoveKit.blend(targets, MoveKit.meditate_pose(time).get("pose", {}), meditate_weight)
 	if state == "emote" and emote_duration > 0.0:
@@ -927,7 +896,11 @@ func _animate(delta: float, speed: float) -> void:
 	for n in parts:
 		var p: Node3D = parts[n]
 		var rest: Transform3D = rests[n]
-		var goal := rest.basis.get_rotation_quaternion() * Quaternion.from_euler(targets[n])
+		var rest_q := rest.basis.get_rotation_quaternion()
+		var local_q := Quaternion.from_euler(targets[n])
+		if jump_clip_weight > 0.001 and jump_clip_local.has(n):
+			local_q = local_q.slerp(jump_clip_local[n], jump_clip_weight)
+		var goal := rest_q * local_q
 		if changed_state:
 			offsets[n] = goal.inverse() * previous_pose[n]
 		if recovery_pose.has(n):
@@ -971,6 +944,61 @@ func _animate(delta: float, speed: float) -> void:
 		previous_pose[n] = parts[n].quaternion
 	if flight and flight.active:
 		flight.fit_blade()
+
+func _update_jump_clips(delta: float) -> void:
+	var in_air := state == "jump" or state == "fall"
+	var landing := state == "land"
+	var was_air := last_clip_state == "jump" or last_clip_state == "fall"
+	if in_air and not was_air:
+		jump_clip_clock = 0.0
+	if landing and last_clip_state != "land":
+		land_clip_clock = 0.0
+	last_clip_state = state
+	jump_clip_clock += delta
+	land_clip_clock += delta
+	var target_weight := 1.0 if (in_air or landing) else 0.0
+	var fade := CLIP_FADE_IN
+	if target_weight < jump_clip_weight:
+		fade = CLIP_FADE_OUT if state in ["idle", "walk", "run"] else CLIP_FADE_FAST
+	jump_clip_weight = move_toward(jump_clip_weight, target_weight, fade * delta)
+	if jump_clip_weight <= 0.001:
+		jump_clip_weight = 0.0
+		jump_clip_local.clear()
+		return
+	var local := {}
+	if in_air:
+		var start_len := JumpClips.length("Jump_Start")
+		var start_t := clampf(jump_clip_clock * (start_len / CLIP_TAKEOFF_TIME), 0.0, start_len)
+		var start_quats := _clip_quats(JumpClips.sample("Jump_Start", start_t))
+		var takeoff_w := smoothstep(0.0, 0.8, velocity.y)
+		if takeoff_w >= 0.999:
+			local = start_quats
+		else:
+			var loop_len := JumpClips.length("Jump_Loop")
+			var loop_t := fposmod(jump_clip_clock * CLIP_LOOP_RATE, maxf(0.0001, loop_len))
+			var loop_quats := _clip_quats(JumpClips.sample("Jump_Loop", loop_t))
+			if takeoff_w <= 0.001:
+				local = loop_quats
+			else:
+				var blend_w := 1.0 - takeoff_w
+				for n in start_quats:
+					local[n] = (start_quats[n] as Quaternion).slerp(loop_quats.get(n, start_quats[n]), blend_w)
+	else:
+		var land_len := JumpClips.length("Jump_Land")
+		var land_t := clampf(land_clip_clock * (land_len / CLIP_LAND_TIME), 0.0, land_len)
+		var land_quats := _clip_quats(JumpClips.sample("Jump_Land", land_t))
+		if land_clip_strength >= 0.999:
+			local = land_quats
+		else:
+			for n in land_quats:
+				local[n] = Quaternion.IDENTITY.slerp(land_quats[n], land_clip_strength)
+	jump_clip_local = local
+
+func _clip_quats(pose: Dictionary) -> Dictionary:
+	var out := {}
+	for n in pose:
+		out[n] = Quaternion.from_euler(pose[n])
+	return out
 
 func _spring(key: String, target: Vector3, delta: float, stiffness: float) -> Vector3:
 	var value: Vector3 = springs.get(key, target)
@@ -1185,8 +1213,6 @@ func set_ragdoll(on: bool) -> void:
 		cast_clock = -1.0
 		meditating = false
 		air_dashing = false
-		air_leap_clock = -1.0
-		leap_float_clock = 0.0
 		invulnerable = false
 		jump_pending = false
 		jump_buffer = 0.0
@@ -1228,6 +1254,7 @@ func set_ragdoll(on: bool) -> void:
 		landing_compression = 0.25
 		landing_penalty = 0.6
 		_set_state("land")
+		land_clip_strength = 0.75
 
 ## Cloth with weave (37): the sculpt's colours stay, the scanned weave gives the light
 ## something to break on.
@@ -1472,10 +1499,12 @@ func _combat_pose(targets: Dictionary, delta: float) -> void:
 			targets.torso.x -= weight * 0.15
 			targets.arm_l.x -= weight * 0.9
 			targets.arm_r.x -= weight * 0.9
-			targets.thigh_l.x -= weight * 0.35
-			targets.thigh_r.x -= weight * 0.25
-			targets.shin_l.x -= weight * 0.4
-			targets.shin_r.x -= weight * 0.3
+			targets.thigh_l.x += weight * 0.45
+			targets.shin_l.x -= weight * 0.75
+			targets.foot_l.x += weight * 0.20
+			targets.thigh_r.x -= weight * 0.15
+			targets.shin_r.x -= weight * 0.45
+			targets.foot_r.x += weight * 0.30
 		else:
 			var weight := sin(clampf(dodge_clock / 0.55, 0, 1) * PI)
 			body.position.y -= weight * 0.18
