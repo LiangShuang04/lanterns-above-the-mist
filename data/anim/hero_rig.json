@@ -1,0 +1,85 @@
+{
+  "credit": "Quaternius Universal Animation Library 1 and 2 (CC0 1.0), retargeted to SkeletonProfileHumanoid at import",
+  "rig": {
+    "mesh": "res://assets/models/cultivator_anim/ual1.glb",
+    "bone_map": "res://assets/models/cultivator_anim/bone_map_ual1.tres",
+    "yaw_deg": 180.0
+  },
+  "alternate_rigs": {
+    "ual2": {
+      "mesh": "res://assets/models/cultivator_anim/ual2.glb",
+      "bone_map": "res://assets/models/cultivator_anim/bone_map_ual2.tres",
+      "yaw_deg": 180.0
+    },
+    "mixamo": {
+      "mesh": "",
+      "bone_map": "res://assets/models/cultivator_anim/bone_map_mixamo.tres",
+      "yaw_deg": 180.0
+    }
+  },
+  "crossfade": 0.15,
+  "sources": {
+    "ual1": "res://assets/models/cultivator_anim/ual1.glb",
+    "ual2": "res://assets/models/cultivator_anim/ual2.glb"
+  },
+  "clips": {
+    "idle": {"source": "ual1", "anim": "Idle", "loop": true},
+    "walk": {"source": "ual1", "anim": "Walk", "loop": true},
+    "run": {"source": "ual1", "anim": "Jog_Fwd", "loop": true},
+    "sprint": {"source": "ual1", "anim": "Sprint", "loop": true},
+    "jump_start": {"source": "ual1", "anim": "Jump_Start", "loop": false},
+    "air": {"source": "ual1", "anim": "Jump", "loop": true},
+    "land": {"source": "ual1", "anim": "Jump_Land", "loop": false},
+    "dodge": {"source": "ual1", "anim": "Roll", "loop": false},
+    "cast": {"source": "ual1", "anim": "Spell_Simple_Shoot", "loop": false},
+    "sword_1": {"source": "ual2", "anim": "Sword_Regular_A", "loop": false},
+    "sword_2": {"source": "ual2", "anim": "Sword_Regular_B", "loop": false},
+    "sword_3": {"source": "ual2", "anim": "Sword_Regular_C", "loop": false},
+    "sword_heavy": {"source": "ual1", "anim": "Sword_Attack", "loop": false},
+    "crouch": {"source": "ual1", "anim": "Crouch_Idle", "loop": true},
+    "meditate": {"source": "ual1", "anim": "Sitting_Idle", "loop": true},
+    "hit": {"source": "ual1", "anim": "Hit_Chest", "loop": false},
+    "death": {"source": "ual1", "anim": "Death01", "loop": false}
+  },
+  "locomotion": [
+    {"state": "idle", "speed": 0.0, "natural": 0.0},
+    {"state": "walk", "speed": 2.0, "natural": 1.02},
+    {"state": "run", "speed": 4.0, "natural": 5.25},
+    {"state": "sprint", "speed": 7.0, "natural": 8.34}
+  ],
+  "upper_body_states": ["cast", "sword_1", "sword_2", "sword_3", "sword_heavy"],
+  "upper_body_bones": [
+    "Spine", "Chest", "UpperChest", "Neck", "Head",
+    "LeftShoulder", "LeftUpperArm", "LeftLowerArm", "LeftHand",
+    "RightShoulder", "RightUpperArm", "RightLowerArm", "RightHand",
+    "LeftThumbMetacarpal", "LeftThumbProximal", "LeftThumbDistal",
+    "LeftIndexProximal", "LeftIndexIntermediate", "LeftIndexDistal",
+    "LeftMiddleProximal", "LeftMiddleIntermediate", "LeftMiddleDistal",
+    "LeftRingProximal", "LeftRingIntermediate", "LeftRingDistal",
+    "LeftLittleProximal", "LeftLittleIntermediate", "LeftLittleDistal",
+    "RightThumbMetacarpal", "RightThumbProximal", "RightThumbDistal",
+    "RightIndexProximal", "RightIndexIntermediate", "RightIndexDistal",
+    "RightMiddleProximal", "RightMiddleIntermediate", "RightMiddleDistal",
+    "RightRingProximal", "RightRingIntermediate", "RightRingDistal",
+    "RightLittleProximal", "RightLittleIntermediate", "RightLittleDistal"
+  ],
+  "parts": {
+    "pelvis": {"bone": "Hips", "anchor": "bone"},
+    "torso": {"bone": "Spine", "anchor": "bone"},
+    "head": {"bone": "Head", "anchor": "bone"},
+    "arm_l": {"bone": "LeftUpperArm", "anchor": "bone"},
+    "arm_r": {"bone": "RightUpperArm", "anchor": "bone"},
+    "fore_l": {"bone": "LeftLowerArm", "anchor": "bone"},
+    "fore_r": {"bone": "RightLowerArm", "anchor": "bone"},
+    "hand_l": {"bone": "LeftHand", "anchor": "bone"},
+    "hand_r": {"bone": "RightHand", "anchor": "bone"},
+    "thigh_l": {"bone": "LeftUpperLeg", "anchor": "bone"},
+    "thigh_r": {"bone": "RightUpperLeg", "anchor": "bone"},
+    "shin_l": {"bone": "LeftLowerLeg", "anchor": "bone"},
+    "shin_r": {"bone": "RightLowerLeg", "anchor": "bone"},
+    "foot_l": {"bone": "LeftFoot", "anchor": "bone"},
+    "foot_r": {"bone": "RightFoot", "anchor": "bone"},
+    "backpack": {"bone": "UpperChest", "anchor": "rest", "rest": [0.0, 1.4, 0.115]},
+    "scarf": {"bone": "UpperChest", "anchor": "rest", "rest": [-0.07, 1.52, 0.05]}
+  }
+}

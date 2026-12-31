@@ -744,70 +744,316 @@ static func _plants(world: Node, B: Batch, P: Placer, slug: String, count: int, 
 
 # ---------------------------------------------------------------- far ridges (22)
 
+## Receding ridge rings beyond the karst horizon: each spec is one silhouette layer with its
+## own seed, noise frequencies, resolution, aerial-perspective haze and foot-mist height.
+## Radius/depth/height are metres; noise_scale sets the world-space detail size in the shader;
+## f1/f2/f3 are the angular frequencies of the broad masses, ridged peaks and fine crags.
+const RIDGE_SPECS := [
+	{"radius": 860.0, "depth": 120.0, "height": 185.0, "seed": 311.0, "segs": 1040, "rows": 12, "haze": 0.10, "mist_top": 36.0, "noise_scale": 0.016, "f1": 3.2, "f2": 8.4, "f3": 24.0},
+	{"radius": 1400.0, "depth": 190.0, "height": 300.0, "seed": 733.0, "segs": 800, "rows": 11, "haze": 0.23, "mist_top": 52.0, "noise_scale": 0.010, "f1": 3.6, "f2": 9.8, "f3": 27.0},
+	{"radius": 2150.0, "depth": 280.0, "height": 440.0, "seed": 1291.0, "segs": 560, "rows": 10, "haze": 0.37, "mist_top": 76.0, "noise_scale": 0.0065, "f1": 3.9, "f2": 11.0, "f3": 30.0},
+	{"radius": 3000.0, "depth": 400.0, "height": 640.0, "seed": 2017.0, "segs": 380, "rows": 9, "haze": 0.52, "mist_top": 110.0, "noise_scale": 0.0045, "f1": 4.2, "f2": 12.2, "f3": 33.0},
+]
+const RIDGE_BASE_Y := -45.0
+const RIDGE_SHADER := "res://shaders/far_ridge.gdshader"
+
+## Builds the "FarRidges" driver node under world with four ridge rings, each one draw call
+## sharing shaders/far_ridge.gdshader. The driver follows the day/night fog colour and the
+## graphics quality preset.
 static func far_ridges(world: Node3D) -> void:
 	var path := TEX % ["rocky_terrain_02", "rocky_terrain_02", "diff", "jpg"]
 	var rock_tex: Texture2D = ScanLibrary.texture("rocky_terrain_02", "albedo")
 	if rock_tex == null and ResourceLoader.exists(path):
 		rock_tex = load(path)
-	# The ridges take the CC0 cliff scan (albedo + normal triplanar) when it is fetched; with no
-	# CC0 files this is null and the old single-texture ridge material below is used unchanged.
+	# The ridges take the CC0 cliff scan (rock_cliff / rock_surface) when it is fetched; with no
+	# CC0 files the old rocky terrain scan is used instead, and with neither the ridge shader
+	# keeps its procedural rock detail alone.
 	var scan_mat: BaseMaterial3D = ScanLibrary.triplanar_material("rock_cliff", Color(0.86, 0.82, 0.78))
 	if scan_mat == null:
 		scan_mat = ScanLibrary.triplanar_material("rock_surface", Color(0.86, 0.82, 0.78))
-	var n := FastNoiseLite.new()
-	n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	n.fractal_type = FastNoiseLite.FRACTAL_RIDGED
-	n.fractal_octaves = 5
-	for ring in [[480.0, 38.0, 70.0, 1], [1050.0, 95.0, 160.0, 2], [2100.0, 240.0, 380.0, 3]]:
-		var radius: float = ring[0]
-		var height: float = ring[1]
-		var depth: float = ring[2]
-		n.seed = 50 + ring[3]
-		n.frequency = 2.2 / ring[3]
-		var segs: int = [1400, 1000, 700][ring[3] - 1]
-		var rows := 14
-		var st := SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var grid := []
-		for j in rows + 1:
-			var t := float(j) / rows
-			var row := []
-			for i in segs + 1:
-				var a := TAU * i / segs
-				var crest := height * (0.25 + 0.75 * clampf(n.get_noise_2d(cos(a) * 3.0, sin(a) * 3.0) * 0.5 + 0.5, 0.0, 1.0))
-				crest += height * 0.06 * n.get_noise_2d(cos(a) * 22.0, sin(a) * 22.0) + height * 0.015 * n.get_noise_2d(cos(a) * 70.0, sin(a) * 70.0)
-				var bumps := n.get_noise_2d(cos(a) * 9.0 + t * 2.0, sin(a) * 9.0) * height * 0.08 * t
-				var y := -25.0 + (crest + 25.0) * pow(t, 0.75) + bumps
-				var r := radius - depth * (1.0 - t) * (1.0 - t)
-				row.append(Vector3(sin(a) * r, y, cos(a) * r))
-			grid.append(row)
-		for j in rows:
-			for i in segs:
-				for q in [grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j][i], grid[j + 1][i + 1], grid[j + 1][i]]:
-					st.set_uv(Vector2(q.x + q.z, q.y) * 0.01)
-					st.add_vertex(q)
-		st.generate_normals()
-		st.index()
-		st.generate_tangents()
+	var cliff_tex: Texture2D = rock_tex
+	if scan_mat != null and scan_mat.albedo_texture != null:
+		cliff_tex = scan_mat.albedo_texture
+	var old := world.get_node_or_null("FarRidges")
+	if old != null:
+		world.remove_child(old)
+		old.queue_free()
+	var shader: Shader = load(RIDGE_SHADER)
+	var driver := FarRidgeDriver.new()
+	driver.name = "FarRidges"
+	for i in RIDGE_SPECS.size():
+		var spec: Dictionary = RIDGE_SPECS[i]
+		var built := _ridge_mesh(spec)
+		var mesh: ArrayMesh = built[0]
+		var samples: PackedFloat32Array = built[1]
 		var mi := MeshInstance3D.new()
-		mi.mesh = _lod_mesh(st)
+		mi.name = "Layer%d" % i
+		mi.mesh = mesh
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var m: BaseMaterial3D
-		if scan_mat != null:
-			m = scan_mat.duplicate() as BaseMaterial3D
-			m.uv1_scale = Vector3.ONE / (30.0 * float(ring[3]))
-		else:
-			m = StandardMaterial3D.new()
-			m.cull_mode = BaseMaterial3D.CULL_DISABLED
-			m.albedo_color = Color(0.66, 0.56, 0.45)
-			if rock_tex != null:
-				m.albedo_texture = rock_tex
-				m.uv1_triplanar = true
-				m.uv1_world_triplanar = true
-				m.uv1_scale = Vector3.ONE / (30.0 * ring[3])
-			m.roughness = 1.0
+		mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		var m := ShaderMaterial.new()
+		m.shader = shader
+		m.set_shader_parameter("haze", float(spec["haze"]))
+		m.set_shader_parameter("mist_top", float(spec["mist_top"]))
+		m.set_shader_parameter("seed", float(spec["seed"]))
+		m.set_shader_parameter("noise_scale", float(spec["noise_scale"]))
+		m.set_shader_parameter("mist_strength", 0.85)
+		m.set_shader_parameter("detail", 1.0)
+		if cliff_tex != null:
+			m.set_shader_parameter("cliff_tex", cliff_tex)
+			m.set_shader_parameter("cliff_mix", 1.0)
+			m.set_shader_parameter("cliff_scale", 1.0 / (55.0 * float(i + 1)))
+			m.set_shader_parameter("cliff_tint", Vector3(0.86, 0.82, 0.78))
 		mi.material_override = m
-		world.add_child(mi)
+		mi.set_meta("ridge_layer", i)
+		mi.set_meta("ridge_radius", float(spec["radius"]))
+		mi.set_meta("ridge_haze", float(spec["haze"]))
+		mi.set_meta("ridge_crest", samples)
+		driver.add_child(mi)
+		driver.layers.append(mi)
+		driver.mats.append(m)
+	world.add_child(driver)
+
+## Builds one ridge ring: the crest line comes from a layered noise profile (broad masses +
+## ridged peaks + fine crags), the slope carries spurs and ribs so the normals vary, and
+## vertices keep explicit inward/up normals and UV (u = angle fraction, v = 0 foot .. 1 crest).
+## Returns [ArrayMesh, crest height samples for checks].
+static func _ridge_mesh(spec: Dictionary) -> Array:
+	var radius: float = float(spec["radius"])
+	var depth: float = float(spec["depth"])
+	var height: float = float(spec["height"])
+	var seed_v: float = float(spec["seed"])
+	var segs: int = int(spec["segs"])
+	var rows: int = int(spec["rows"])
+	var f1: float = float(spec["f1"])
+	var f2: float = float(spec["f2"])
+	var f3: float = float(spec["f3"])
+	var profile_noise := FastNoiseLite.new()
+	profile_noise.seed = int(seed_v)
+	profile_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	profile_noise.fractal_type = FastNoiseLite.FRACTAL_FBM
+	profile_noise.fractal_octaves = 3
+	profile_noise.frequency = 1.0
+	var bump_noise := FastNoiseLite.new()
+	bump_noise.seed = int(seed_v) + 97
+	bump_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	bump_noise.fractal_octaves = 2
+	bump_noise.frequency = 1.0
+	var off_x := fposmod(seed_v * 0.137, 17.0)
+	var off_y := fposmod(seed_v * 0.291, 23.0)
+	var stride := maxi(1, segs / 64)
+	var crest := PackedFloat32Array()
+	crest.resize(segs)
+	var samples := PackedFloat32Array()
+	for i in segs:
+		var a := TAU * float(i) / float(segs)
+		var ca := cos(a)
+		var sa := sin(a)
+		var low := profile_noise.get_noise_2d(ca * f1 + off_x, sa * f1 + off_y) * 0.5 + 0.5
+		var ridged := 1.0 - absf(profile_noise.get_noise_2d(ca * f2 + off_y, sa * f2 + off_x))
+		var fine := profile_noise.get_noise_2d(ca * f3 + 7.7, sa * f3 + 3.1) * 0.5 + 0.5
+		var profile := pow(clampf(low, 0.0, 1.0), 1.25) * 0.60 + pow(clampf(ridged, 0.0, 1.0), 2.2) * 0.34 + (fine - 0.5) * 0.12
+		crest[i] = height * (0.30 + 0.70 * clampf(profile, 0.0, 1.0))
+		if i % stride == 0:
+			samples.append(crest[i])
+	var grid: Array = []
+	for j in rows + 1:
+		var t := float(j) / float(rows)
+		var row: Array = []
+		for i in segs:
+			var a := TAU * float(i) / float(segs)
+			var ca := cos(a)
+			var sa := sin(a)
+			var spur := bump_noise.get_noise_2d(ca * f2 * 0.6 + 3.1, sa * f2 * 0.6 + t * 1.7)
+			var rib := bump_noise.get_noise_2d(ca * f2 * 1.4 + 9.2, sa * f2 * 1.4 + t * 2.3)
+			var rr := radius - depth * pow(1.0 - t, 1.6) + depth * 0.07 * spur * (1.0 - t * t)
+			var yy := RIDGE_BASE_Y + (crest[i] - RIDGE_BASE_Y) * pow(t, 1.12)
+			yy += height * 0.022 * rib * t * (1.0 - t) * 4.0
+			row.append(Vector3(sa * rr, yy, ca * rr))
+		grid.append(row)
+	var nrm: Array = []
+	for j in rows + 1:
+		var nrow: Array = []
+		for i in segs:
+			var im := (i - 1 + segs) % segs
+			var ip := (i + 1) % segs
+			var ta: Vector3 = grid[j][ip] - grid[j][im]
+			var tt: Vector3
+			if j == 0:
+				tt = grid[1][i] - grid[0][i]
+			elif j == rows:
+				tt = grid[rows][i] - grid[rows - 1][i]
+			else:
+				tt = grid[j + 1][i] - grid[j - 1][i]
+			var nv: Vector3 = ta.cross(tt)
+			var pv: Vector3 = grid[j][i]
+			var inward := Vector3(-pv.x, 0.0, -pv.z).normalized() + Vector3(0.0, 0.8, 0.0)
+			if nv.length_squared() < 0.000001:
+				nv = inward
+			elif nv.dot(inward) < 0.0:
+				nv = -nv
+			nrow.append(nv.normalized())
+		nrm.append(nrow)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for j in rows:
+		var t0 := float(j) / float(rows)
+		var t1 := float(j + 1) / float(rows)
+		for i in segs:
+			var i1 := (i + 1) % segs
+			var u0 := float(i) / float(segs)
+			var u1 := float(i + 1) / float(segs)
+			var p0: Vector3 = grid[j][i]
+			var p1: Vector3 = grid[j][i1]
+			var p2: Vector3 = grid[j + 1][i1]
+			var p3: Vector3 = grid[j + 1][i]
+			var n0: Vector3 = nrm[j][i]
+			var n1: Vector3 = nrm[j][i1]
+			var n2: Vector3 = nrm[j + 1][i1]
+			var n3: Vector3 = nrm[j + 1][i]
+			_ridge_vert(st, p0, n0, Vector2(u0, t0))
+			_ridge_vert(st, p1, n1, Vector2(u1, t0))
+			_ridge_vert(st, p2, n2, Vector2(u1, t1))
+			_ridge_vert(st, p0, n0, Vector2(u0, t0))
+			_ridge_vert(st, p2, n2, Vector2(u1, t1))
+			_ridge_vert(st, p3, n3, Vector2(u0, t1))
+	st.index()
+	var mesh: ArrayMesh = _lod_mesh(st)
+	return [mesh, samples]
+
+static func _ridge_vert(st: SurfaceTool, p: Vector3, n: Vector3, uv: Vector2) -> void:
+	st.set_normal(n)
+	st.set_uv(uv)
+	st.add_vertex(p)
+
+## Drives the far ridge shaders: refreshes key light, ambient, day/night haze and foot mist
+## colours from the world (Sun/Moon, Environment fog colour, DayNight, Weather) and applies
+## the graphics quality preset. Polls at 4 Hz, no per-frame shader work.
+class FarRidgeDriver:
+	extends Node3D
+	const REFRESH_SEC := 0.25
+	const COOL := Color(0.42, 0.62, 0.90)
+	const PRESETS_VISIBLE := {"low": 3, "medium": 3, "high": 4, "ultra": 4}
+	const PRESETS_DETAIL := {"low": 0.0, "medium": 0.6, "high": 1.0, "ultra": 1.0}
+
+	var layers: Array[MeshInstance3D] = []
+	var mats: Array[ShaderMaterial] = []
+	var preset := "high"
+	var env: Environment
+	var sun: DirectionalLight3D
+	var moon: DirectionalLight3D
+	var day_night: Node
+	var weather: Node
+	var go: Node
+	var _clock := 0.0
+	var _go_key := ""
+
+	func _ready() -> void:
+		var w := get_parent()
+		if w != null:
+			var we := w.get_node_or_null("WorldEnvironment") as WorldEnvironment
+			if we != null:
+				env = we.environment
+			sun = w.get_node_or_null("Sun") as DirectionalLight3D
+			moon = w.get_node_or_null("MoonLight") as DirectionalLight3D
+			day_night = w.get_node_or_null("DayNight")
+			weather = w.get_node_or_null("Weather")
+			go = w.get_node_or_null("GraphicsOptions")
+		apply_preset(preset, {})
+		update_light()
+
+	func _process(delta: float) -> void:
+		_clock += delta
+		if _clock < REFRESH_SEC:
+			return
+		_clock = 0.0
+		_sync_options()
+		update_light()
+
+	func _sync_options() -> void:
+		if go == null or not is_instance_valid(go):
+			var w := get_parent()
+			if w != null:
+				go = w.get_node_or_null("GraphicsOptions")
+		if go == null:
+			return
+		var pv: Variant = go.get("preset")
+		var preset_name: String = str(pv) if pv != null else "high"
+		var opts: Dictionary = {}
+		var lo: Variant = go.get("last_options")
+		if lo is Dictionary:
+			opts = lo
+		var key := preset_name + "|" + str(opts.get("view_distance", ""))
+		if key == _go_key:
+			return
+		_go_key = key
+		apply_preset(preset_name, opts)
+
+	## Quality: low/medium show the three nearer layers with reduced shader detail; high and
+	## ultra show all four at full detail. Unknown presets fall back to high.
+	func apply_preset(preset_name: String, _options: Dictionary) -> void:
+		var key: String = preset_name if PRESETS_VISIBLE.has(preset_name) else "high"
+		if preset_name == "auto":
+			key = "high"
+		preset = key
+		var shown: int = int(PRESETS_VISIBLE[key])
+		var detail: float = float(PRESETS_DETAIL[key])
+		for i in layers.size():
+			var mi := layers[i]
+			if is_instance_valid(mi):
+				mi.visible = i < shown
+			var m := mats[i]
+			if is_instance_valid(m):
+				m.set_shader_parameter("detail", detail)
+
+	func update_light() -> void:
+		if env == null:
+			return
+		var light: DirectionalLight3D = sun
+		if light == null or not light.visible or light.light_energy <= 0.01:
+			if moon != null and moon.visible and moon.light_energy > 0.01:
+				light = moon
+		var dir := Vector3(0.3, 0.5, -0.8)
+		var lcol := Color(1.0, 0.92, 0.82)
+		var lenergy := 1.0
+		if light != null:
+			dir = light.global_transform.basis.z.normalized()
+			lcol = light.light_color
+			lenergy = light.light_energy
+		var night := 0.0
+		if day_night != null and is_instance_valid(day_night) and day_night.has_method("light_level"):
+			night = 1.0 - clampf(float(day_night.call("light_level")), 0.0, 1.0)
+		var storm := 0.0
+		if weather != null and is_instance_valid(weather):
+			var sv: Variant = weather.get("storm")
+			if sv is float or sv is int:
+				storm = clampf(float(sv), 0.0, 1.0)
+		var fog_col: Color = env.fog_light_color
+		var lum := clampf(fog_col.get_luminance(), 0.0, 1.0)
+		var cool := COOL * clampf(lum * 1.15, 0.18, 1.0)
+		var haze_col := fog_col.lerp(cool, 0.62)
+		var mist_col := haze_col.lerp(fog_col, 0.45) * 1.06
+		mist_col = Color(clampf(mist_col.r, 0.0, 1.0), clampf(mist_col.g, 0.0, 1.0), clampf(mist_col.b, 0.0, 1.0), 1.0)
+		var amb: Color = env.ambient_light_color
+		var amb_e: float = env.ambient_light_energy
+		var lv := Vector3(lcol.r, lcol.g, lcol.b)
+		var av := Vector3(amb.r, amb.g, amb.b)
+		var hv := Vector3(haze_col.r, haze_col.g, haze_col.b)
+		var mv := Vector3(mist_col.r, mist_col.g, mist_col.b)
+		var fv := Vector3(fog_col.r, fog_col.g, fog_col.b)
+		for m in mats:
+			if not is_instance_valid(m):
+				continue
+			m.set_shader_parameter("light_dir", dir)
+			m.set_shader_parameter("light_color", lv)
+			m.set_shader_parameter("light_energy", lenergy)
+			m.set_shader_parameter("amb_color", av)
+			m.set_shader_parameter("amb_energy", amb_e)
+			m.set_shader_parameter("haze_color", hv)
+			m.set_shader_parameter("mist_color", mv)
+			m.set_shader_parameter("fog_color", fv)
+			m.set_shader_parameter("night", night)
+			m.set_shader_parameter("storm", storm)
 
 # ---------------------------------------------------------------- air (71, 72)
 
