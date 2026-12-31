@@ -1,13 +1,17 @@
 class_name RelayMast
 extends StaticBody3D
-## A dormant spirit beacon: a stone pedestal and wooden post holding a stone dish with a
-## dim pearl. Awakening it lights the pearl jade and makes it the respawn beacon
-## (Encounters handles the interaction).
+## A dormant spirit beacon: a carved stone-and-wood beacon pillar (Sculta model, with a
+## box-built fallback) holding a stone bowl with a dim pearl. Awakening it lights the
+## pearl jade and makes it the respawn beacon (Encounters handles the interaction).
 
 const LIT_COLOR := Color(0.55, 1.0, 0.78)
 const DARK_COLOR := Color(0.10, 0.11, 0.10)
 const PROMPT_AWAKEN := "[E]  Awaken spirit beacon"
 const PROMPT_CURRENT := "[E]  Make this your spirit beacon"
+const MODEL_PATH := "res://assets/items/own/beacon_mast.glb"
+
+static var _model_scene: PackedScene
+static var _model_checked := false
 
 var relay_id := ""
 var display_name := ""
@@ -30,6 +34,65 @@ func _build() -> void:
 	name = "Beacon_%s" % relay_id
 	collision_layer = 1
 	collision_mask = 1
+	if not _build_model():
+		_build_box_fallback()
+	lamp_mat = StandardMaterial3D.new()
+	lamp_mat.albedo_color = DARK_COLOR
+	lamp_mat.emission_enabled = true
+	lamp_mat.emission = DARK_COLOR
+	lamp_mat.emission_energy_multiplier = 0.1
+	lamp_mat.roughness = 0.25
+	var lamp := MeshInstance3D.new()
+	lamp.name = "Lamp"
+	var lamp_mesh := SphereMesh.new()
+	lamp_mesh.radius = 0.14
+	lamp_mesh.height = 0.28
+	lamp_mesh.radial_segments = 12
+	lamp_mesh.rings = 6
+	lamp.mesh = lamp_mesh
+	lamp.material_override = lamp_mat
+	lamp.position = Vector3(0, 2.46, 0)
+	add_child(lamp)
+	light = OmniLight3D.new()
+	light.name = "LampLight"
+	light.position = Vector3(0, 2.46, 0)
+	light.omni_range = 6.5
+	light.light_energy = 0.0
+	light.light_color = LIT_COLOR
+	add_child(light)
+	var collider := CollisionShape3D.new()
+	collider.name = "CollisionShape3D"
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(0.5, 2.6, 0.5)
+	collider.shape = shape
+	collider.position = Vector3(0, 1.3, 0)
+	add_child(collider)
+	_refresh_lamp()
+
+## One shared model scene for every mast (the imported mesh is shared by all instances).
+static func shared_model() -> PackedScene:
+	if not _model_checked:
+		_model_checked = true
+		if ResourceLoader.exists(MODEL_PATH):
+			_model_scene = load(MODEL_PATH) as PackedScene
+	return _model_scene
+
+## Builds the carved beacon mesh under the mast; false when the model is missing so
+## _build() falls back to the old box pillar.
+func _build_model() -> bool:
+	var scene := shared_model()
+	if scene == null:
+		return false
+	var instance := scene.instantiate() as Node3D
+	if instance == null:
+		return false
+	instance.name = "MastModel"
+	Materials.dress(instance)
+	add_child(instance)
+	return true
+
+## The original box-built pillar (base, step, post, bands, dish, roof), kept as fallback.
+func _build_box_fallback() -> void:
 	var stone := StandardMaterial3D.new()
 	stone.albedo_color = Color(0.44, 0.42, 0.38)
 	stone.roughness = 0.95
@@ -84,23 +147,6 @@ func _build() -> void:
 	dish.material_override = stone
 	dish.position = Vector3(0, 2.28, 0)
 	add_child(dish)
-	lamp_mat = StandardMaterial3D.new()
-	lamp_mat.albedo_color = DARK_COLOR
-	lamp_mat.emission_enabled = true
-	lamp_mat.emission = DARK_COLOR
-	lamp_mat.emission_energy_multiplier = 0.1
-	lamp_mat.roughness = 0.25
-	var lamp := MeshInstance3D.new()
-	lamp.name = "Lamp"
-	var lamp_mesh := SphereMesh.new()
-	lamp_mesh.radius = 0.14
-	lamp_mesh.height = 0.28
-	lamp_mesh.radial_segments = 12
-	lamp_mesh.rings = 6
-	lamp.mesh = lamp_mesh
-	lamp.material_override = lamp_mat
-	lamp.position = Vector3(0, 2.46, 0)
-	add_child(lamp)
 	var roof := MeshInstance3D.new()
 	var roof_mesh := BoxMesh.new()
 	roof_mesh.size = Vector3(0.54, 0.09, 0.54)
@@ -108,21 +154,6 @@ func _build() -> void:
 	roof.material_override = dark_stone
 	roof.position = Vector3(0, 2.68, 0)
 	add_child(roof)
-	light = OmniLight3D.new()
-	light.name = "LampLight"
-	light.position = Vector3(0, 2.46, 0)
-	light.omni_range = 6.5
-	light.light_energy = 0.0
-	light.light_color = LIT_COLOR
-	add_child(light)
-	var collider := CollisionShape3D.new()
-	collider.name = "CollisionShape3D"
-	var shape := BoxShape3D.new()
-	shape.size = Vector3(0.5, 2.6, 0.5)
-	collider.shape = shape
-	collider.position = Vector3(0, 1.3, 0)
-	add_child(collider)
-	_refresh_lamp()
 
 ## `is_current` = the beacon you woke at (bright jade); awakened but not current stays dim.
 func set_lit(on: bool, is_current := false) -> void:
