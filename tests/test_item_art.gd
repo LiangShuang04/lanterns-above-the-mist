@@ -432,11 +432,11 @@ func _run() -> void:
 	var b_before: Array = []
 	for m in b_entry.get("mats", []):
 		b_before.append([m.albedo_color, m.emission, m.emission_energy_multiplier, m.emission_enabled])
-	var halo_node: Node = a_entry.get("node").get_node_or_null("NoteHalo") if a_entry.get("node") != null else null
-	var halo_b: Node = b_entry.get("node").get_node_or_null("NoteHalo") if b_entry.get("node") != null else null
-	var unread_ok := halo_node is MeshInstance3D and (halo_node as Node3D).visible
+	var unread_ok := true
 	var warm_n := 0
 	var kept_n := 0
+	var warm_ratio_min := INF
+	var warm_ratio_max := 0.0
 	for entry in props:
 		for m in entry.get("mats", []):
 			var base: Color = m.get_meta("base_albedo", m.albedo_color)
@@ -445,36 +445,113 @@ func _run() -> void:
 				warm_n += 1
 				if not m.albedo_color.is_equal_approx(Color(minf(base.r * 1.12, 1.0), base.g, base.b * 0.78, base.a)) or not m.emission_enabled or m.emission_energy_multiplier > 0.12 or m.emission.g <= m.emission.b:
 					unread_ok = false
+				var warm_ratio: float = m.albedo_color.r / maxf(m.albedo_color.g, 0.0001)
+				var base_ratio: float = base.r / maxf(base.g, 0.0001)
+				var lift: float = warm_ratio / base_ratio
+				warm_ratio_min = minf(warm_ratio_min, lift)
+				warm_ratio_max = maxf(warm_ratio_max, lift)
+				if lift < 1.04 or lift > 1.15:
+					unread_ok = false
 			else:
 				kept_n += 1
 				if not m.albedo_color.is_equal_approx(base) or m.emission_enabled:
 					unread_ok = false
 			if m.rim_enabled:
 				unread_ok = false
+	# --- motes: 2-3 warm specks per unread note, shared resources, 1 draw, no shadow/light, ~15 m ---
+	var halo_n := 0
+	var light_n := 0
+	var mote_bad: Array[String] = []
+	var mote_count_bad := 0
+	var mote_period_bad := 0
+	var mote_draw_bad := 0
+	var mote_shadow_bad := 0
+	var mote_range_bad := 0
+	var mote_warm_bad := 0
+	var mote_meshes: Array = []
+	var mote_mats: Array = []
+	var mote_procs: Array = []
+	var mote_sample: GPUParticles3D = null
+	for entry in props:
+		var enode: Node3D = entry.get("node")
+		var sid := str(entry.get("id", "?"))
+		if enode == null:
+			continue
+		halo_n += enode.find_children("NoteHalo", "", true, false).size()
+		light_n += enode.find_children("*", "Light3D", true, false).size()
+		var mn := enode.get_node_or_null("NoteMotes") as GPUParticles3D
+		if mn == null:
+			mote_bad.append(sid + "#missing")
+			continue
+		mote_sample = mn
+		if mn.amount < 2 or mn.amount > 3:
+			mote_count_bad += 1
+		if mn.lifetime < 3.0 or mn.preprocess < 3.0:
+			mote_period_bad += 1
+		var pm := mn.process_material as ParticleProcessMaterial
+		if pm == null or pm.orbit_velocity_min <= 0.0 or pm.orbit_velocity_max <= 0.0 or TAU / pm.orbit_velocity_min < 3.0 or TAU / pm.orbit_velocity_max < 3.0:
+			mote_period_bad += 1
+		if mn.draw_passes != 1 or not (mn.draw_pass_1 is Mesh):
+			mote_draw_bad += 1
+		if mn.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+			mote_shadow_bad += 1
+		if mn.visibility_range_end < 10.0 or mn.visibility_range_end > 16.0:
+			mote_range_bad += 1
+		if not mn.emitting or not mn.visible:
+			mote_bad.append(sid + "#inactive")
+		if pm != null and not (pm.color.r > pm.color.g and pm.color.g > pm.color.b):
+			mote_warm_bad += 1
+		for m in entry.get("mats", []):
+			var meta_motes: Variant = m.get_meta("note_motes") if m.has_meta("note_motes") else null
+			if meta_motes != mn:
+				mote_bad.append(sid + "#meta")
+		mote_meshes.append(mn.draw_pass_1)
+		mote_mats.append((mn.draw_pass_1 as PrimitiveMesh).material if mn.draw_pass_1 is PrimitiveMesh else null)
+		mote_procs.append(mn.process_material)
+	var mesh_shared := not mote_meshes.is_empty() and mote_meshes[0] is Mesh
+	var mat_shared := not mote_mats.is_empty() and mote_mats[0] is StandardMaterial3D
+	var proc_shared := not mote_procs.is_empty() and mote_procs[0] is ParticleProcessMaterial
+	for i in mote_meshes.size():
+		mesh_shared = mesh_shared and mote_meshes[i] == mote_meshes[0]
+		mat_shared = mat_shared and mote_mats[i] == mote_mats[0]
+		proc_shared = proc_shared and mote_procs[i] == mote_procs[0]
+	var mote_mat := mote_mats[0] as StandardMaterial3D if mat_shared else null
+	var mote_mat_ok := mote_mat != null and mote_mat.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED and mote_mat.blend_mode == BaseMaterial3D.BLEND_MODE_ADD and mote_mat.billboard_mode == BaseMaterial3D.BILLBOARD_PARTICLES and mote_mat.albedo_texture != null and mote_mat.albedo_color.r > mote_mat.albedo_color.g and mote_mat.albedo_color.g > mote_mat.albedo_color.b
 	var read_ok := true
 	for m in a_entry.get("mats", []):
 		var base: Color = m.get_meta("base_albedo", m.albedo_color)
 		story._paint_note(m, true)
 		if m.albedo_color.r > base.r * 0.6 or m.albedo_color.g > base.g * 0.6 or m.albedo_color.b > base.b * 0.6 or m.emission_enabled or m.rim_enabled:
 			read_ok = false
-		if halo_node != null and (halo_node as Node3D).visible:
-			read_ok = false
-	var hm: StandardMaterial3D = (halo_node as MeshInstance3D).material_override as StandardMaterial3D if halo_node is MeshInstance3D else null
-	var halo_ok := hm != null and hm.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED and hm.blend_mode == BaseMaterial3D.BLEND_MODE_ADD and hm.billboard_mode == BaseMaterial3D.BILLBOARD_ENABLED and (halo_node as GeometryInstance3D).cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var shared_halo := halo_b is MeshInstance3D and hm != null and (halo_b as MeshInstance3D).material_override == hm and (halo_b as MeshInstance3D).mesh == (halo_node as MeshInstance3D).mesh and hm.albedo_texture is GradientTexture2D and (hm.albedo_texture as GradientTexture2D).gradient != null
-	var halo_peak := 0.0
-	var quad_x := 0.0
-	if hm != null and hm.albedo_texture is GradientTexture2D and (hm.albedo_texture as GradientTexture2D).gradient != null:
-		for gc in (hm.albedo_texture as GradientTexture2D).gradient.colors:
-			halo_peak = maxf(halo_peak, gc.a)
-	if halo_node is MeshInstance3D and (halo_node as MeshInstance3D).mesh is QuadMesh:
-		quad_x = ((halo_node as MeshInstance3D).mesh as QuadMesh).size.x
-	check(unread_ok and read_ok and warm_n > 0 and kept_n > 0, "unread paper/stone is warmed (albedo x (1.12, 1.0, 0.78) + yellow emission <= 0.12: %d mats) while seals, jade and the ledger cover stay as authored (%d mats); read is dimmer (<=60%%) with no emission, rim or halo (%s / %s)" % [warm_n, kept_n, str(unread_ok), str(read_ok)])
-	check(halo_ok and halo_node is MeshInstance3D and (halo_node as MeshInstance3D).mesh is QuadMesh and shared_halo, "unread gold halo is one additive unshaded billboard quad, no shadow casting, texture/material/quad shared by all notes")
-	check(absf(quad_x - 0.6) < 0.01 and halo_peak >= 0.35 and halo_peak <= 0.5, "halo quad 0.6 m and ring alpha %.2f (about 0.45)" % halo_peak)
+	var a_motes := a_entry.get("node").get_node_or_null("NoteMotes") as GPUParticles3D if a_entry.get("node") != null else null
+	var read_motes_ok := a_motes != null and not a_motes.visible and not a_motes.emitting
+	check(unread_ok and warm_n > 0 and kept_n > 0, "unread paper/stone is warmed (albedo x (1.12, 1.0, 0.78), paper r/g lift x%.2f..%.2f within 1.04-1.15, + yellow emission <= 0.12: %d mats) while seals, jade and ledger colour stay as authored (%d mats) (%s)" % [warm_ratio_min, warm_ratio_max, warm_n, kept_n, str(unread_ok)])
+	check(halo_n == 0 and light_n == 0, "no NoteHalo ring and no light on any note (%d halos, %d lights)" % [halo_n, light_n])
+	check(mote_bad.is_empty() and mote_count_bad == 0 and mote_period_bad == 0 and mote_draw_bad == 0 and mote_shadow_bad == 0 and mote_range_bad == 0 and mote_warm_bad == 0, "each unread note has 2-3 warm motes drifting slowly (lifetime/orbit period >= 3 s), 1 draw pass, no shadow, culled around 15 m (missing/meta %s, count %d, period %d, draw %d, shadow %d, range %d, warm %d)" % [str(mote_bad), mote_count_bad, mote_period_bad, mote_draw_bad, mote_shadow_bad, mote_range_bad, mote_warm_bad])
+	check(mesh_shared and mat_shared and proc_shared and mote_mat_ok, "all unread notes share one mote quad mesh, one warm additive unshaded particle material and one process material (%s/%s/%s, mat %s)" % [str(mesh_shared), str(mat_shared), str(proc_shared), str(mote_mat_ok)])
+	check(read_ok and read_motes_ok, "reading a note dims all its materials (<=60%%) with no emission/rim and stops/hides its motes (%s / %s)" % [str(read_ok), str(read_motes_ok)])
 	for m in a_entry.get("mats", []):
 		story._paint_note(m, false)
-	check((halo_node as Node3D).visible if halo_node != null else false, "repainting a note unread shows its gold halo again")
+	var a_repaint_ok := a_motes != null and a_motes.visible and a_motes.emitting
+	for m in a_entry.get("mats", []):
+		var base: Color = m.get_meta("base_albedo", m.albedo_color)
+		var paper_stone := m.albedo_texture == null and base.r <= base.g * 1.25 and not (base.g > base.r * 1.05 and base.g > base.b * 1.1)
+		if paper_stone:
+			if not m.emission_enabled or m.emission_energy_multiplier > 0.12 or m.emission.g <= m.emission.b:
+				a_repaint_ok = false
+		elif m.emission_enabled:
+			a_repaint_ok = false
+	check(a_repaint_ok, "repainting a note unread shows its warm glow and motes again")
+	var direct_read := story._make_note_prop("note_pilgrims_stele", true)
+	var dr_node: Node3D = direct_read.get("node")
+	var dr_ok := dr_node != null and dr_node.get_node_or_null("NoteMotes") == null and dr_node.get_node_or_null("NoteHalo") == null
+	var dr_glow := false
+	for m in direct_read.get("mats", []):
+		if m.emission_enabled and m.emission_energy_multiplier > 0.2:
+			dr_glow = true
+	check(dr_ok and not dr_glow, "a note created read has no motes, no halo and no glow")
+	if dr_node != null:
+		dr_node.free()
 	var b_changed := false
 	var b_mats: Array = b_entry.get("mats", [])
 	for i in b_mats.size():

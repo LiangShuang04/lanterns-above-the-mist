@@ -5,6 +5,7 @@ extends Node3D
 
 const TEX := "res://assets/polyhaven/textures/%s/%s"
 const SUN_YAW := deg_to_rad(55.0)  # the low sun stands 55 degrees left of the opening view
+const MUD_SCAN_TINT := Color(3.0, 2.7, 2.2)  # lifted albedo tint for the dark CC0 mud_forest scan
 
 var height_noise := FastNoiseLite.new()
 var detail_noise := FastNoiseLite.new()
@@ -90,6 +91,8 @@ func _ground_height(x: float, z: float) -> float:
 	var ripples := detail_noise.get_noise_2d(x, z) * 0.12
 	return (dunes + ripples) * edge
 
+const TERRAIN_TEX_MAX := 1024
+
 func _terrain_textures() -> void:
 	var layers := [
 		["forest floor", "forrest_ground_01", 4.0, Color(0.87, 0.99, 0.85), "coast_sand_01"],
@@ -100,21 +103,24 @@ func _terrain_textures() -> void:
 	]
 	var missing: PackedStringArray = []
 	var slot := 0
+	var sources: Array = []
 	for l in layers:
 		var slug: String = l[1]
 		var fallback: String = l[4]
-		var alb_tex: ImageTexture = null
-		var nrm_tex: ImageTexture = null
+		var alb_src: Texture2D = null
+		var nrm_src: Texture2D = null
 		var uv_scale := 1.0 / float(l[2])
+		var used_scan := false
 		# A Megascans scan replaces the layer when it is downloaded (uv scale from size_m).
 		if ScanLibrary.has_scan(slug):
-			var s_alb := ScanLibrary.texture(slug, "alb_h")
-			var s_nrm := ScanLibrary.texture(slug, "nrm_r")
+			var s_alb := ScanLibrary.texture(slug, "alb_h", TERRAIN_TEX_MAX)
+			var s_nrm := ScanLibrary.texture(slug, "nrm_r", TERRAIN_TEX_MAX)
 			if s_alb != null and s_nrm != null:
-				alb_tex = _terrain_texture(s_alb)
-				nrm_tex = _terrain_texture(s_nrm)
+				alb_src = s_alb
+				nrm_src = s_nrm
 				uv_scale = 1.0 / ScanLibrary.size_m(slug)
-		if alb_tex == null:
+				used_scan = true
+		if alb_src == null:
 			var alb := TEX % [slug, slug + "_alb_h.png"]
 			var nrm := TEX % [slug, slug + "_nrm_r.png"]
 			if not (ResourceLoader.exists(alb) and ResourceLoader.exists(nrm)) and fallback != "":
@@ -127,14 +133,29 @@ func _terrain_textures() -> void:
 			if not (ResourceLoader.exists(alb) and ResourceLoader.exists(nrm)):
 				missing.append(l[1])
 				continue
-			alb_tex = _runtime_texture(alb)
-			nrm_tex = _runtime_texture(nrm)
+			alb_src = load(alb) as Texture2D
+			nrm_src = load(nrm) as Texture2D
+		sources.append({"layer": l, "albedo": alb_src, "normal": nrm_src, "uv_scale": uv_scale, "used_scan": used_scan})
+	# Terrain3D wants every layer in one size: pick the smallest source size and downscale
+	# the larger layers to it, so a 2k scan never upscales the 1k Poly Haven layers.
+	var target := Vector2i.ZERO
+	for src in sources:
+		for tex in [src["albedo"], src["normal"]]:
+			var sz: Vector2i = (tex as Texture2D).get_size()
+			if sz.x > 0 and sz.y > 0:
+				if target == Vector2i.ZERO or maxi(sz.x, sz.y) < maxi(target.x, target.y):
+					target = sz
+	_terrain_tex_size = target
+	for src in sources:
+		var l: Array = src["layer"]
 		var t := Terrain3DTextureAsset.new()
 		t.name = l[0]
-		t.albedo_texture = alb_tex
-		t.normal_texture = nrm_tex
-		t.albedo_color = l[3]
-		t.uv_scale = uv_scale
+		t.albedo_texture = _terrain_texture(src["albedo"] as Texture2D)
+		t.normal_texture = _terrain_texture(src["normal"] as Texture2D)
+		# The CC0 mud_forest scan is ~4x darker than brown_mud_leaves_01; lift its tint only
+		# when the scan is used so the low basins read as brown earth in shadow.
+		t.albedo_color = MUD_SCAN_TINT if (bool(src["used_scan"]) and String(l[0]) == "mud") else l[3]
+		t.uv_scale = float(src["uv_scale"])
 		t.roughness = 0.0
 		t.detiling_rotation = 0.36
 		t.detiling_shift = 0.45
@@ -181,22 +202,17 @@ func _terrain_textures() -> void:
 	terrain.material.set_shader_param("mipmap_bias", 1.0)
 	terrain.material.set_shader_param("depth_blur", 5.0)
 
-# Terrain3D wants every layer in one size and format with mipmaps; imported PNGs and scans may
-# differ, so rebuild each to the size of the first layer that made it here.
+# Terrain3D wants every layer in one size and format with mipmaps; scans come in capped at
+# TERRAIN_TEX_MAX and every layer is downscaled to the shared target size.
 func _terrain_texture(tex: Texture2D) -> ImageTexture:
 	var img: Image = tex.get_image()
 	if img.is_compressed():
 		img.decompress()
 	img.convert(Image.FORMAT_RGBA8)
-	if _terrain_tex_size == Vector2i.ZERO:
-		_terrain_tex_size = img.get_size()
-	elif img.get_size() != _terrain_tex_size:
+	if _terrain_tex_size != Vector2i.ZERO and img.get_size() != _terrain_tex_size:
 		img.resize(_terrain_tex_size.x, _terrain_tex_size.y, Image.INTERPOLATE_BILINEAR)
 	img.generate_mipmaps()
 	return ImageTexture.create_from_image(img)
-
-func _runtime_texture(path: String) -> ImageTexture:
-	return _terrain_texture(load(path))
 
 ## Same seed and the same order of random draws as before: ruin sizes and places are part
 ## of the game and must not move.
