@@ -258,6 +258,14 @@ func _run() -> void:
 	await frames(3)
 	var real_seal := real_player.get_node_or_null("Seal")
 	check(real_seal is ThreeStrokeSeal, "Player scene attaches the Seal node")
+	var seal_overrides := true
+	if real_seal is Node:
+		for mesh in (real_seal as Node).find_children("*", "MeshInstance3D", true, false):
+			var mi := mesh as MeshInstance3D
+			for surface in mi.mesh.get_surface_count():
+				if mi.get_surface_override_material(surface) == null:
+					seal_overrides = false
+	check(seal_overrides, "Seal meshes under the player all carry surface override materials")
 	var dodges: Array = []
 	if real_player.has_signal("dodge_started"):
 		real_player.dodge_started.connect(func(air, dir): dodges.append([air, dir]))
