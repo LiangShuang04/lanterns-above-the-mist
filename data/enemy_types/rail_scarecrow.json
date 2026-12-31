@@ -3,34 +3,47 @@
   "attack_range": 9.0,
   "attacks": [
     {
-      "active": 0.25,
-      "counter": "The swelling gold is the tell: strafe as it brightens, because the fireball lands where you stood, then close the distance — the sac hangs wide open and vulnerable while the beast recovers its breath.",
-      "damage": 16.0,
-      "name": "spit",
-      "range": 9.0,
-      "recover": 0.8,
-      "telegraph": "The crimson throat sac swells until its paper-thin skin glows gold from within, the bronze beak clicks open twice, and a glob of spirit fire condenses at the beak tip; the fireball then arcs high and lands where you were standing.",
-      "windup": 1.1
-    },
-    {
-      "active": 0.15,
-      "counter": "The thrust is a straight line: dodge sideways as the neck uncoils, and punish the long refolding recovery at its flank, away from the beak.",
-      "damage": 12.0,
-      "name": "stab",
-      "range": 1.6,
-      "recover": 0.55,
-      "telegraph": "It folds its S-neck low like a drawn bow, crest flattening and the bronze beak tracking you level, before the neck snaps forward in a straight thrust.",
-      "windup": 0.45
-    },
-    {
       "active": 0.3,
-      "counter": "The gust shoves but barely burns: dodge through the gale or break behind a ruin wall, and strike the half-open wings — they leave the glowing sac exposed from the side.",
-      "damage": 6.0,
-      "name": "gust",
-      "range": 3.0,
-      "recover": 0.7,
-      "telegraph": "Both folded wings snap half-open with a paper-rustle roar, dragging in air; loose ink feathers lift off the flanks as the gale builds in front of the breast.",
-      "windup": 0.7
+      "arc_height": 0.25,
+      "counter": "The gale only shreds inside the fan of straw spokes: step wide of the cone during the long draw, or roll through it as the strands fly. The ward-lantern core swings free in the gap between gusts — strike it while the cloak is still flat.",
+      "damage": 14.0,
+      "fan": 3,
+      "name": "straw_gale",
+      "range": 7.0,
+      "recover": 0.75,
+      "shape": "projectile",
+      "spread": 0.34,
+      "targeted": false,
+      "telegraph": "The straw cloak inflates as it draws breath, dry bundles knotting into three amber-lit strands; the talisman paper pinned to its chest glows through the weave and a cone of loose straw lifts off the ground ahead of it.",
+      "width": 0.6,
+      "windup": 1.0
+    },
+    {
+      "active": 0.25,
+      "counter": "The stake lands only inside the ring it marked: walk off the circle before the amber light gutters, or roll through the moment of the drop. The scarecrow is rooted to its pole while the stake is hauled back down.",
+      "damage": 11.0,
+      "moving": false,
+      "name": "stake_drop",
+      "radius": 1.9,
+      "range": 8.0,
+      "recover": 0.6,
+      "shape": "leap",
+      "strength": 3.5,
+      "telegraph": "It raises one weathered stake overhead while a torn talisman strip drifts down; an amber ring brands itself across the ground at your feet and four planted marks spin up around the rim as the stake climbs.",
+      "windup": 0.85
+    },
+    {
+      "active": 0.2,
+      "arc": 130.0,
+      "counter": "The reel only catches what stands inside the sweeping arc: back out past the beam's reach or side-step as the plank comes around. The frame winds down slowly after the sweep, the crossbeam dragging overhead.",
+      "damage": 5.5,
+      "name": "crossbeam_reel",
+      "range": 3.2,
+      "recover": 0.55,
+      "shape": "arc",
+      "strength": 3.0,
+      "telegraph": "The crossbeam across its shoulders creaks as the whole frame starts to reel, a wide arc of weathered plank sweeping the ground behind it like a well-sweep; amber talismans trail dust from the beam's tip with each turn.",
+      "windup": 0.65
     }
   ],
   "behaviour": "thrower",
@@ -47,8 +60,8 @@
     "height": 2.4
   },
   "damage": 12.0,
-  "death_fx": "heron",
-  "description": "A tall wicker-and-plate ward-crow stuck on poles, flinging stone spines at passers-by.",
+  "death_fx": "rail_scarecrow",
+  "description": "A tall wicker-and-plate ward-crow lashed to poles, reaving gales of razor straw, dropping marked stakes and reeling a crossbeam in wide arcs.",
   "element": "wood",
   "faction": "construct",
   "health": 110.0,
@@ -104,7 +117,7 @@
   },
   "tier": 3.0,
   "weak_point": {
-    "exposed": "after:spit",
+    "exposed": "after:straw_gale",
     "multiplier": 2.2,
     "part": "weak_point"
   },

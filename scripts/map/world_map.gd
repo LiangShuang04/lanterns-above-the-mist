@@ -1733,6 +1733,10 @@ class WorldMapInk extends Control:
 		if type == "quest":
 			var p := fmod(_t * 0.8, 1.0)
 			draw_arc(at, r + 3.0 + p * 10.0, 0.0, TAU, 28, Color(col.darkened(0.3), 0.7 * (1.0 - p)), 2.0, true)
+		elif type == "rumor":
+			var rr := maxf(8.0, MapData.RUMOR_AREA_M * map.ppm())
+			draw_circle(at, rr, Color(col, 0.10))
+			draw_arc(at, rr, 0.0, TAU, 28, Color(col.darkened(0.25), 0.55), 1.2, true)
 		MapArt.draw_glyph(self, MapArt.glyph_of(d, type), at, r, col, MapArt.OUTLINE, 1.5)
 
 	## A simple ink compass in the lower-left corner (no bagua trigrams).

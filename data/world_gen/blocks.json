@@ -1,0 +1,8 @@
+{
+  "ids": [
+    {"id": 0, "key": "air", "name": "Air", "color": [0.0, 0.0, 0.0, 0.0]},
+    {"id": 1, "key": "pale_timber", "name": "Pale Timber", "color": [0.62, 0.48, 0.31, 1.0], "roughness": 0.85},
+    {"id": 2, "key": "mist_stone", "name": "Mist Stone", "color": [0.55, 0.56, 0.54, 1.0], "roughness": 0.95},
+    {"id": 3, "key": "slate_roof_tile", "name": "Slate Roof Tile", "color": [0.24, 0.29, 0.33, 1.0], "roughness": 0.7}
+  ]
+}
