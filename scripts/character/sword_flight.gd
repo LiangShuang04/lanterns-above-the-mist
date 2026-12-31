@@ -195,8 +195,6 @@ func tick(delta: float) -> bool:
 	return true
 
 func mount() -> void:
-	if _action_blocked("fly"):
-		return
 	if player.state == "meditate" and player.has_method("set_meditating"):
 		player.call("set_meditating", false)
 	active = true
