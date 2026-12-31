@@ -1,0 +1,100 @@
+# Mistsea Ray Sovereign ("mistsea_ray") — an original cultivation-realm spirit beast king:
+# a vast manta-shaped ray the width of a fishing skiff that swims through the spirit mist
+# about 1.5 m above the ground. Its identity, readable from the front: two thick whip tails
+# rising and curving above its back, each hung with two LARGE drowned stone lanterns
+# (>= 0.5 m, warm glowing windows) on visible bronze chains, two more lanterns hanging from
+# the wing tips, violet lightning veins glowing across the wings, and a crown-like pair of
+# long bone horns sweeping up behind the storm pearl on its crown.
+# Z-up, metres, +Y forward (the front ends up on -Z in Godot). Wingspan ~7.1 m, body
+# centred at z = 1.5 m so it reads as swimming above the ground. Articulated parts carry
+# an explicit pivot() at their joint: torso, head, arm_l/r (wings), tail, weak_point.
+smooth(40)
+
+# ---- torso: flat lens-shaped fuselage lofted along y, pale belly, bone spine ridges ----
+_body = loft([(y, [(rx * cos(2 * pi * i / 16), rz * sin(2 * pi * i / 16)) for i in range(16)]) for (y, rx, rz) in [
+    (-1.30, 0.10, 0.07),
+    (-1.05, 0.48, 0.22),
+    (-0.45, 0.72, 0.30),
+    (0.15, 0.74, 0.31),
+    (0.65, 0.58, 0.27),
+    (1.00, 0.30, 0.18),
+    (1.15, 0.12, 0.10)]]) | rot(-90, 0, 0) | move(0, 0, 1.5) | deform("noise", amount=0.008, scale=0.4, seed=9) | mat("hide", color=(0.23, 0.29, 0.31), roughness=0.85)
+_belly = union([icosphere(1.0, subdiv=1) | scale(0.52, 0.72, 0.09) | move(0, -0.45, 1.26),
+    icosphere(1.0, subdiv=1) | scale(0.56, 0.62, 0.09) | move(0, 0.20, 1.25),
+    icosphere(1.0, subdiv=1) | scale(0.36, 0.38, 0.07) | move(0, 0.72, 1.30)]) | mat("hide_belly", color=(0.63, 0.67, 0.65), roughness=0.9)
+def _ridge(y, h) = icosphere(1.0, subdiv=1) | scale(0.085, 0.16, h) | move(0, y, 1.80 - 0.015 * abs(y))
+_ridges = union([_ridge(y, 0.055) for y in (-0.85, -0.45, -0.05, 0.35, 0.65)]) | mat("bone", color=(0.71, 0.70, 0.62), roughness=0.8)
+torso = union([_body, _belly, _ridges]) | pivot((0, 0, 1.5))
+
+# ---- head: broad shovel skull, curled cephalic lobes, amber eyes, long crown horns ----
+_skull = loft([(y, [(rx * cos(2 * pi * i / 14), rz * sin(2 * pi * i / 14)) for i in range(14)]) for (y, rx, rz) in [
+    (0.90, 0.36, 0.21),
+    (1.15, 0.50, 0.23),
+    (1.40, 0.52, 0.21),
+    (1.60, 0.42, 0.16),
+    (1.76, 0.24, 0.10),
+    (1.84, 0.08, 0.05)]]) | rot(-90, 0, 0) | move(0, 0, 1.5) | deform("noise", amount=0.006, scale=0.4, seed=4) | mat("hide", color=(0.23, 0.29, 0.31), roughness=0.85)
+def _lobe(sx) = tube([(sx * 0.40, 1.42, 1.56), (sx * 0.51, 1.74, 1.50), (sx * 0.42, 2.00, 1.42), (sx * 0.20, 2.10, 1.38)], r=0.082)
+_lobes = union([_lobe(-1), _lobe(1)]) | mat("hide", color=(0.25, 0.31, 0.33), roughness=0.8)
+_eyes = union([icosphere(0.048, subdiv=1, at=(sx * 0.46, 1.28, 1.63)) for sx in (-1, 1)]) | mat("lens", color=(0.93, 0.67, 0.22), emissive=(0.85, 0.50, 0.10), roughness=0.3)
+_mouth = icosphere(1.0, subdiv=1) | scale(0.30, 0.42, 0.05) | move(0, 1.42, 1.33) | mat("hide_belly", color=(0.55, 0.58, 0.57), roughness=0.9)
+def _horn(sx) = union([
+    icosphere(0.055, subdiv=0, at=(sx * 0.26, 1.45, 1.66)),
+    tube([(sx * 0.26, 1.45, 1.66), (sx * 0.50, 1.08, 2.12)], r=0.062),
+    tube([(sx * 0.50, 1.08, 2.12), (sx * 0.62, 0.60, 2.48)], r=0.038),
+    icosphere(0.024, subdiv=0, at=(sx * 0.62, 0.60, 2.48))]) | mat("bone", color=(0.74, 0.72, 0.64), roughness=0.75)
+_horns = union([_horn(-1), _horn(1)])
+head = union([_skull, _lobes, _eyes, _mouth, _horns]) | pivot((0, 0.95, 1.5))
+
+# ---- wings (arms): solid lofted fins with violet lightning veins and a lantern at the tip ----
+def _fin_ring(a, b, uc, cz, n=14) = [(uc + a * cos(2 * pi * i / n), cz + b * sin(2 * pi * i / n)) for i in range(n)]
+def _fin() = loft([(w, _fin_ring(a, b, uc, cz)) for (w, a, b, uc, cz) in [
+    (0.00, 0.88, 0.14, 0.10, 0.00),
+    (0.55, 0.84, 0.13, 0.05, 0.05),
+    (1.30, 0.70, 0.10, -0.16, 0.13),
+    (2.05, 0.50, 0.075, -0.42, 0.22),
+    (2.70, 0.31, 0.05, -0.66, 0.28),
+    (3.05, 0.15, 0.028, -0.84, 0.31),
+    (3.20, 0.04, 0.012, -0.90, 0.32)]]) | rot(90, 0, 0) | deform("noise", amount=0.006, scale=0.3, seed=6) | mat("hide", color=(0.23, 0.29, 0.31), roughness=0.85)
+# lightning veins, built in the fin's canonical frame (u=chord, v=thickness, w=span),
+# half-embedded in the top surface so they read as glowing cracks in the hide
+def _veins() = union([
+    tube([(0.08, 0.09, 0.2), (-0.06, 0.15, 0.9), (-0.30, 0.23, 1.7), (-0.60, 0.30, 2.5), (-0.84, 0.33, 3.1)], r=0.028),
+    tube([(-0.06, 0.15, 0.9), (-0.62, 0.10, 1.0)], r=0.018),
+    tube([(-0.30, 0.23, 1.7), (-0.85, 0.17, 1.75)], r=0.018),
+    tube([(-0.60, 0.30, 2.5), (-1.05, 0.26, 2.45)], r=0.016)]) | mat("emit_violet", color=(0.68, 0.52, 1.0), emissive=(0.62, 0.42, 1.0), roughness=0.35)
+def _fin_tip(sx) = icosphere(1.0, subdiv=1) | scale(0.05, 0.15, 0.028) | move(sx * 3.52, -0.57, 1.86) | mat("hide", color=(0.23, 0.29, 0.31), roughness=0.85)
+def _chain(cx, cy, z0, z1) = union([torus(0.032, 0.009, segs=6, rings=4) | rot(90, 0, 0) | move(cx, cy, z0 - i * (z0 - z1) / 3.0) for i in range(3)]) | mat("bronze", color=(0.48, 0.38, 0.20), metallic=0.75, roughness=0.45)
+def _lantern(cx, cy, z_top) = union([
+    cone(0.17, 0.03, 0.16, segs=8, z0=z_top - 0.16) | move(cx, cy, 0) | mat("stone", color=(0.41, 0.47, 0.43), roughness=0.95),
+    union([box(0.055, 0.055, 0.28, at=(cx + px * 0.068, cy + py * 0.068, z_top - 0.30)) for px in (-1, 1) for py in (-1, 1)]) | mat("stone", color=(0.41, 0.47, 0.43), roughness=0.95),
+    union([box(0.078, 0.014, 0.20, at=(cx, cy + py * 0.033, z_top - 0.30)) for py in (-1, 1)] + [box(0.014, 0.078, 0.20, at=(cx + px * 0.033, cy, z_top - 0.30)) for px in (-1, 1)]) | mat("emit_gold", color=(1.0, 0.74, 0.26), emissive=(1.0, 0.60, 0.16), roughness=0.4),
+    icosphere(0.07, subdiv=1, at=(cx, cy, z_top - 0.30)) | mat("emit_gold", color=(1.0, 0.74, 0.26), emissive=(1.0, 0.60, 0.16), roughness=0.4),
+    box(0.21, 0.21, 0.05, at=(cx, cy, z_top - 0.465)) | bevel(all, 0.008) | mat("stone", color=(0.38, 0.44, 0.40), roughness=0.95),
+    icosphere(0.032, subdiv=0, at=(cx, cy, z_top - 0.51)) | mat("bronze", color=(0.48, 0.38, 0.20), metallic=0.75, roughness=0.45)])
+def _tip_lantern(sx) = union([
+    _chain(sx * 3.52, -0.57, 1.83, 1.60),
+    _lantern(sx * 3.52, -0.57, 1.52)])
+arm_r = union([_fin() | rot(0, 0, 90) | move(0.35, 0.35, 1.55), _fin_tip(1), _veins() | rot(90, 0, 0) | rot(0, 0, 90) | move(0.35, 0.35, 1.55), _tip_lantern(1)]) | pivot((0.35, 0.35, 1.55))
+arm_l = union([_fin() | rot(0, 0, -90) | move(-0.35, 0.35, 1.55), _fin_tip(-1), _veins() | rot(90, 0, 0) | rot(0, 0, -90) | move(-0.35, 0.35, 1.55), _tip_lantern(-1)]) | pivot((-0.35, 0.35, 1.55))
+
+# ---- tail: two thick long whips rising and curving above the back, each hung with two ----
+# ---- LARGE drowned stone lanterns (>= 0.5 m, warm glowing windows) on bronze chains ----
+def _strand(sx) = union([
+    tube([(sx * 0.10, -1.28, 1.55), (sx * 0.45, -2.30, 2.10)], r=0.11),
+    tube([(sx * 0.45, -2.30, 2.10), (sx * 0.72, -3.10, 2.50)], r=0.085),
+    tube([(sx * 0.72, -3.10, 2.50), (sx * 0.86, -3.75, 2.72)], r=0.04),
+    icosphere(0.045, subdiv=0, at=(sx * 0.86, -3.75, 2.72))]) | mat("hide", color=(0.21, 0.27, 0.29), roughness=0.85)
+def _tail_rig(sx) = union([
+    _strand(sx),
+    _chain(sx * 0.52, -2.50, 2.18, 2.02),
+    _lantern(sx * 0.52, -2.50, 1.99),
+    _chain(sx * 0.80, -3.35, 2.60, 2.44),
+    _lantern(sx * 0.80, -3.35, 2.41)])
+tail = union([_tail_rig(-1), _tail_rig(1)]) | pivot((0, -1.25, 1.5))
+
+# ---- weak point: the storm pearl cradled in a stone mound on the crown ----
+_mound = icosphere(1.0, subdiv=1) | scale(0.20, 0.20, 0.09) | move(0, 0.95, 1.84) | mat("stone", color=(0.41, 0.47, 0.43), roughness=0.95)
+_collar = torus(0.155, 0.032, segs=12, rings=6) | move(0, 0.95, 1.90) | mat("bronze", color=(0.48, 0.38, 0.20), metallic=0.75, roughness=0.45)
+_pearl = icosphere(0.13, subdiv=2, at=(0, 0.95, 1.97)) | mat("emit_violet", color=(0.68, 0.52, 1.0), emissive=(0.62, 0.42, 1.0), roughness=0.35)
+weak_point = union([_mound, _collar, _pearl]) | pivot((0, 0.95, 1.9))

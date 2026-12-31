@@ -1,0 +1,77 @@
+# Thousand-Wick Motes ("thousandwick_motes") — tier 3 spirit beast of the open mist
+# fields above the spirit sea. Not one creature but a dense twisting vortex of dozens of
+# wick-moth motes: paper-lantern bodies glowing warm amber, pale gold moth wings, and a
+# gold incense wick burning at each one's crown, all drawn into a ~2 m cyclone column by
+# the violet spirit fire at its heart (weak point). The brighter leading cluster of
+# motes at the front is its "head".
+# Z-up, metres, +Y forward. ~2.0 m tall, ~1.7 m wide. No limbs: three articulated parts
+# with explicit pivots at their joints: torso (the vortex column), head (leading
+# cluster), weak_point (the core). Mote sub-shapes sit hairline-clear of each other so
+# part unions stay cheap (boolean splits would blow the 7000-triangle budget).
+smooth(55)
+
+# ---- one wick-mote: glowing paper-lantern body, two crossed pale moth wings, wick ----
+# x, y, z = mote centre; s = size scale; th = wing yaw (rad). The wick flame leans a
+# little outward from the vortex axis so the column reads as one turning body of air.
+def _lean(rr) = 0.38 * (rr / 0.5 if rr < 0.5 else 1.0)
+def _rr(x, y) = sqrt(x * x + y * y) if sqrt(x * x + y * y) > 0.0001 else 1.0
+def _wing(x, y, z, s, th, back) = sheet([
+    [(0.120 * s, 0.010 * s, 0.0), (0.120 * s, -0.008 * s, 0.0)],
+    [(0.185 * s, 0.040 * s, 0.006 * s), (0.185 * s, -0.003 * s, 0.006 * s)],
+    [(0.240 * s, 0.066 * s, 0.020 * s), (0.240 * s, 0.014 * s, 0.020 * s)]
+  ], t=0.003) | rot(0, 0, (th + back) * 180 / pi) | move(x, y, z + 0.008 * s) | mat("emit_gold", color=(1.0, 0.88, 0.58), emissive=(0.62, 0.52, 0.30), roughness=0.5, double_sided=true)
+def _mote(x, y, z, s, th) = union([
+    icosphere(0.125 * s, subdiv=0) | scale(0.80, 1.25, 0.80) | move(x, y, z) | mat("emit_amber", color=(1.0, 0.68, 0.26), emissive=(1.0, 0.62, 0.20), roughness=0.4),
+    _wing(x, y, z, s, th, 0.0),
+    _wing(x, y, z, s, th, pi / 2),
+    cone(0.036 * s, 0.005 * s, 0.13 * s, segs=5) | rot(-_lean(_rr(x, y)) * (y / _rr(x, y)) * 180 / pi, _lean(_rr(x, y)) * (x / _rr(x, y)) * 180 / pi, 0) | move(x, y, z + 0.145 * s) | mat("emit_gold", color=(1.0, 0.84, 0.42), emissive=(1.0, 0.70, 0.26), roughness=0.35)
+  ])
+
+# ---- part torso: the vortex column — five twisting bands, streaks, strays ----
+def _brad(i) = 0.80 - 0.12 * i
+def _bang(j, i) = j / (10.0 - i) * pi * 2 + 0.55 * i + 0.26 * sin(j * 2.3 + i * 1.7)
+def _bjit(j, i) = _brad(i) * (1 + 0.15 * sin(j * 3.7 + i * 2.9))
+def _bx(j, i) = cos(_bang(j, i)) * _bjit(j, i) * 0.92
+def _by(j, i) = sin(_bang(j, i)) * _bjit(j, i) * 1.08
+def _bz(j, i) = 0.42 + 0.315 * i + 0.075 * sin(j * 1.9 + i * 2.3)
+def _bs(j, i) = 0.95 + 0.35 * sin(j * 4.1 + i * 0.9)
+_b0 = union([_mote(_bx(j, 0), _by(j, 0), _bz(j, 0), _bs(j, 0), _bang(j, 0)) for j in range(10)])
+_b1 = union([_mote(_bx(j, 1), _by(j, 1), _bz(j, 1), _bs(j, 1), _bang(j, 1)) for j in range(9)])
+_b2 = union([_mote(_bx(j, 2), _by(j, 2), _bz(j, 2), _bs(j, 2), _bang(j, 2)) for j in range(8)])
+_b3 = union([_mote(_bx(j, 3), _by(j, 3), _bz(j, 3), _bs(j, 3), _bang(j, 3)) for j in range(6)])
+_b4 = union([_mote(_bx(j, 4), _by(j, 4), _bz(j, 4), _bs(j, 4), _bang(j, 4)) for j in range(4)])
+# Motion streaks: glowing bars smeared along their tangent so the column shows its
+# spin. They sit halfway between band motes so nothing overlaps.
+def _streak(j, i) = icosphere(0.060, subdiv=0) | scale(0.45, 2.1, 0.45) | rot(0, 0, (_bang(j, i) + pi / (10.0 - i)) * 180 / pi) | move(cos(_bang(j, i) + pi / (10.0 - i)) * _bjit(j, i), sin(_bang(j, i) + pi / (10.0 - i)) * _bjit(j, i), _bz(j, i)) | mat("emit_gold", color=(1.0, 0.88, 0.58), emissive=(0.62, 0.52, 0.30), roughness=0.5, double_sided=true)
+_streaks = union([_streak(2, 0), _streak(6, 0), _streak(3, 1), _streak(7, 1), _streak(2, 2), _streak(5, 2)])
+# Strays: spent motes drifting just out of the swirl below and above it — the column is
+# never a clean shape. Three dark ash husks are already going out.
+_stray_1 = _mote(-0.38, 0.16, 0.26, 0.75, 0.9)
+_stray_2 = _mote(0.30, -0.30, 0.23, 0.70, 2.1)
+_stray_3 = _mote(0.44, 0.34, 1.86, 0.62, 4.4)
+_stray_4 = _mote(-0.48, -0.20, 1.95, 0.58, 1.6)
+_ash_1 = icosphere(0.045, subdiv=0) | scale(1.0, 1.0, 0.6) | move(-0.28, 0.26, 0.20) | mat("ink", color=(0.16, 0.14, 0.12), metallic=0.05, roughness=0.95)
+_ash_2 = icosphere(0.036, subdiv=0) | scale(1.0, 1.0, 0.6) | move(0.52, -0.08, 0.32) | mat("ink", color=(0.16, 0.14, 0.12), metallic=0.05, roughness=0.95)
+_ash_3 = icosphere(0.030, subdiv=0) | scale(1.0, 1.0, 0.6) | move(-0.56, -0.32, 2.02) | mat("ink", color=(0.16, 0.14, 0.12), metallic=0.05, roughness=0.95)
+torso = union([_b0, _b1, _b2, _b3, _b4, _streaks, _stray_1, _stray_2, _stray_3, _stray_4, _ash_1, _ash_2, _ash_3]) | pivot((0, 0, 1.05))
+
+# ---- part head: the leading cluster — brighter motes packed at the front (+Y) ----
+def _hx(j) = 0.24 * sin(j * 2.7 + 0.4) * (0.6 + 0.4 * sin(j * 1.3))
+def _hy(j) = 0.60 + 0.26 * cos(j * 1.9)
+def _hz(j) = 1.55 + 0.18 * sin(j * 3.3 + 1.0)
+def _hs(j) = 1.02 + 0.24 * sin(j * 2.1)
+_head_1 = union([_mote(_hx(j), _hy(j), _hz(j), _hs(j), j * 1.1) for j in range(10)])
+_vanguard_l = _mote(-0.14, 0.88, 1.40, 1.20, 0.7)
+_vanguard_r = _mote(0.15, 0.86, 1.66, 1.14, 2.9)
+head = union([_head_1, _vanguard_l, _vanguard_r]) | pivot((0, 0.60, 1.55))
+
+# ---- part weak_point: the violet heart of the vortex, ringed by orbiting gold wicks ----
+_orb = icosphere(0.140, subdiv=1, at=(0, 0, 1.05)) | mat("emit_violet", color=(0.74, 0.56, 1.0), emissive=(0.62, 0.42, 1.0), roughness=0.28)
+_ring_1 = torus(0.200, 0.014, segs=16, rings=4) | rot(20, 0, 0) | move(0, 0, 1.05) | mat("emit_gold", color=(1.0, 0.84, 0.42), emissive=(1.0, 0.70, 0.26), roughness=0.35)
+_ring_2 = torus(0.265, 0.010, segs=16, rings=4) | rot(65, 28, 0) | move(0, 0, 1.05) | mat("emit_gold", color=(1.0, 0.84, 0.42), emissive=(1.0, 0.70, 0.26), roughness=0.35)
+_sparks = union([
+    icosphere(0.026, subdiv=0, at=(0.193, 0.070, 1.14)),
+    icosphere(0.022, subdiv=0, at=(-0.100, -0.170, 0.99)),
+    icosphere(0.020, subdiv=0, at=(-0.233, 0.038, 1.06))
+  ]) | mat("emit_violet", color=(0.74, 0.56, 1.0), emissive=(0.62, 0.42, 1.0), roughness=0.28)
+weak_point = union([_orb, _ring_1, _ring_2, _sparks]) | pivot((0, 0, 1.05))

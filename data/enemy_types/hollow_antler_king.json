@@ -1,0 +1,110 @@
+{
+  "id": "hollow_antler_king",
+  "name": "Hollow-Antler King",
+  "faction": "beast",
+  "tier": 4,
+  "behaviour": "boss",
+  "king": true,
+  "silhouette": "A regal elk\u2011like creature with antlers of pure ice, its hooves never touch the ground as it hovers silently over mist.",
+  "element": "ice",
+  "weakness": "fire",
+  "movement": "hover",
+  "quirk": "other",
+  "habitat": "Hidden glade atop the mist\u2011shrouded peaks",
+  "description": "A monarch elk in a pale silver-blue coat that drifts a half-metre above the high peaks mist, crowned with two enormous branching antlers of glacier ice whose beams glow with seams of cold spirit light. When both crowns blaze and the glade goes dark it is gathering the cold for one eclipse; a burst of flame shatters the encroaching frost and leaves the Hollow Moon on its crown bared.",
+  "health": 1125,
+  "damage": 35,
+  "move_speed": 4,
+  "sight_range": 26,
+  "attack_range": 4.5,
+  "attack_cooldown": 2.4,
+  "windup": 1.2,
+  "pack_size": [1, 1],
+  "spawn": {
+    "groups": 0,
+    "where": ["open"]
+  },
+  "body": {
+    "build": "hollow_antler_king",
+    "height": 3.5,
+    "radius": 0.85,
+    "color": "#96a2b8",
+    "accent": "#a8e6f0",
+    "features": [
+      "pale silver-blue elk hide with a pale belly and a deep chest, hovering half a metre above the ground, cloven hooves floating over small rounded mist puffs",
+      "two enormous branching antlers of opaque pale glacier ice, each a thick main beam sweeping up, out and back with six tapering curved tines, spanning over three metres tip to tip",
+      "bright cyan spirit seams riding the antler beams and glowing hollows where the big tines root",
+      "the Hollow Moon, a glowing ice pearl cradled in a bronze crown-collar with four prongs between the antler bases",
+      "long jagged silver mane down the neck's back edge and under the chest, rime spines along the spine, mist streamers trailing from the tail",
+      "thick tapering legs that paddle the mist, frost-banded fetlocks and dark cloven hooves"
+    ]
+  },
+  "signature_technique": {
+    "name": "Glacial Eclipse",
+    "telegraph": "The monarch's antlers emit a chilling glow, dimming the surrounding light.",
+    "counter": "Unleash a burst of flame to shatter the encroaching frost."
+  },
+  "drops": [
+    {
+      "name": "Moon Core",
+      "grade": "S"
+    },
+    {
+      "name": "Frost Antler",
+      "grade": "S"
+    }
+  ],
+  "loot": [
+    {"id": "palefire_bloom", "chance": 0.7, "count": [1, 2]},
+    {"id": "dewspring_root", "chance": 0.6, "count": [1, 2]},
+    {"id": "cracked_snow_globe", "chance": 0.35, "count": [1, 1]},
+    {"id": "ninefold_dew_pill_sound", "chance": 0.4, "count": [1, 1]},
+    {"id": "ninefold_dew_pill_sublime", "chance": 0.2, "count": [1, 1]}
+  ],
+  "weak_point": {
+    "part": "weak_point",
+    "multiplier": 2.5,
+    "exposed": "after:eclipse_burst"
+  },
+  "attacks": [
+    {
+      "name": "eclipse_burst",
+      "shape": "ring",
+      "start_radius": 0.6,
+      "windup": 1.5,
+      "active": 0.5,
+      "recover": 1.4,
+      "damage": 35,
+      "range": 7.0,
+      "telegraph": "Both antlers blaze with cold light along every seam and swallow it, dimming the whole glade; a widening frost ring on the mist marks how far the eclipse will freeze.",
+      "counter": "The burst only strikes inside the marked ring: leave it before the antlers finish swallowing their light, and the spent monarch hangs low with its Hollow Moon bared."
+    },
+    {
+      "name": "crown_gore",
+      "shape": "line",
+      "width": 1.6,
+      "moving": true,
+      "windup": 0.7,
+      "active": 0.3,
+      "recover": 0.8,
+      "damage": 25,
+      "range": 5.0,
+      "telegraph": "The king drops its crown low, beam tips aimed forward and blazing, mist streaming off the tines as it gathers speed.",
+      "counter": "A straight charge that cannot turn: sidestep the lowering crown and the king drifts past, needing a long pull to brake its hover."
+    },
+    {
+      "name": "frost_gale",
+      "shape": "arc",
+      "arc": 110.0,
+      "strength": 4.0,
+      "windup": 1.0,
+      "active": 0.4,
+      "recover": 0.9,
+      "damage": 16,
+      "range": 6.0,
+      "telegraph": "It rears its neck and inhales, mist pouring into the glowing seams until both antlers churn white, then exhales a freezing gale in a wide fan.",
+      "counter": "The gale only blows in the marked fan: circle behind the raised head while it inhales, and the exhaling king cannot swing its crown for a breath."
+    }
+  ],
+  "death_fx": "hollow_antler_king"
+}

@@ -1,0 +1,142 @@
+# Petal-gill Serpent ("petalgill_serpent") — an original cultivation-world spirit beast.
+# A long translucent serpent of the spirit springs: the rear two thirds lie in flat S-coils
+# on the ground, the front third rises in a slim S-neck crowned by a LARGE lotus collar
+# behind the head — a forward-facing ring of 12 solid opaque pale-pink petals (0.54 x
+# 0.25 m, 0.04 thick) with thin glowing jade edges, from the front the biggest shape on
+# the creature — with smaller petal frills down the raised neck and a five-petal frill
+# at the tail tip. The head is a slender wedge with gold eyes, swept-back horn nubs and
+# two jade-tipped barbels, a dorsal row of small lotus petals runs along the spine, and
+# the glowing jade Lotus Core bud sits in a stony calyx at the throat (weak point).
+# Mid-tone jade-green-grey matte hide, watery glaze petals.
+# Z-up, metres, +Y forward (the front ends up on -Z in Godot). ~0.95 m tall at the head,
+# ~3.0 m nose to tail tip along the spine. Articulated parts carry an explicit pivot()
+# at their joint: torso, neck, gill_l, gill_r (neck frills), head, collar, tail, weak_point.
+smooth(45)
+
+def _c(deg) = cos(deg * pi / 180)
+def _s(deg) = sin(deg * pi / 180)
+
+# ---- coiled rear body: five tapered tube segments chained into an S on the ground,
+# blended with joint spheres so every station is exactly where it is placed (part torso) ----
+_coil = union([
+    tube([(0.60, -0.85, 0.13), (0.32, -0.52, 0.15)], r=0.148),
+    tube([(0.32, -0.52, 0.15), (-0.08, -0.50, 0.16)], r=0.156),
+    tube([(-0.08, -0.50, 0.16), (-0.36, -0.16, 0.165)], r=0.164),
+    tube([(-0.36, -0.16, 0.165), (-0.16, 0.24, 0.17)], r=0.172),
+    tube([(-0.16, 0.24, 0.17), (0.16, 0.46, 0.18)], r=0.180),
+    icosphere(0.150, subdiv=1, at=(0.60, -0.85, 0.13)),
+    icosphere(0.152, subdiv=1, at=(0.32, -0.52, 0.15)),
+    icosphere(0.160, subdiv=1, at=(-0.08, -0.50, 0.16)),
+    icosphere(0.168, subdiv=1, at=(-0.36, -0.16, 0.165)),
+    icosphere(0.176, subdiv=1, at=(-0.16, 0.24, 0.17)),
+    icosphere(0.182, subdiv=1, at=(0.16, 0.46, 0.18))
+  ]) | mat("skin", color=(0.38, 0.48, 0.43), roughness=0.92)
+
+# ---- dorsal row of small lotus petals along the spine (part torso) ----
+# sheet petals in the y-z plane anchored on segment midpoints; the lower half sinks deep
+# into the hide and the tip rises just above it, so each petal crosses the skin and fuses
+def _dsp(x, y, z) = sheet([
+    [(x, y - 0.032, z - 0.100), (x, y - 0.032, z - 0.100)],
+    [(x, y + 0.000, z - 0.072), (x, y + 0.000, z + 0.008)],
+    [(x, y + 0.032, z - 0.050), (x, y + 0.032, z + 0.014)],
+    [(x, y + 0.062, z + 0.014), (x, y + 0.070, z + 0.014)]], t=0.005) | mat("petal", color=(0.93, 0.82, 0.88), alpha=0.65, roughness=0.30)
+_dorsal = union([_dsp(0.46, -0.685, 0.292), _dsp(0.12, -0.51, 0.315),
+                 _dsp(-0.22, -0.33, 0.3305), _dsp(-0.26, 0.04, 0.3435),
+                 _dsp(0.0, 0.35, 0.359)])
+torso = union([_coil, _dorsal]) | pivot((0.05, -0.05, 0.17))
+
+# ---- rising front third: slim S-neck sweep (part neck) ----
+_rise = sweep(circle2d(0.15, segs=12),
+              bezier([(0.16, 0.46, 0.18), (0.08, 0.60, 0.36), (-0.04, 0.72, 0.56),
+                      (0.0, 0.82, 0.74), (0.02, 0.87, 0.84)], segs=12),
+              scales=[1.0, 0.86, 0.72, 0.64, 0.62], cap="round", up=(0, 1, 0)) | mat("skin", color=(0.40, 0.50, 0.45), roughness=0.92)
+neck = union([_rise, _dsp(0.015, 0.64, 0.585)]) | pivot((0.16, 0.46, 0.18))
+
+# ---- petal frills: two small fans of translucent petals down the raised neck
+# (parts gill_l/gill_r) ----
+# each fan is four sheets rooted inside the neck at (±0.045, 0.70, 0.50), radiating
+# up-and-out from near-vertical (a=0.35 rad) to near-horizontal (a=1.5 rad)
+def _crn(a) = cos(a)
+def _srn(a) = sin(a)
+def _gpt(sx, a) = sheet([
+    [(sx * (0.045 + 0.020 * _crn(a)), 0.700, 0.500 - 0.020 * _srn(a)), (sx * (0.045 - 0.020 * _crn(a)), 0.700, 0.500 + 0.020 * _srn(a))],
+    [(sx * (0.045 + 0.058 * _srn(a) + 0.028 * _crn(a)), 0.703, 0.500 + 0.058 * _crn(a) - 0.028 * _srn(a)), (sx * (0.045 + 0.058 * _srn(a) - 0.028 * _crn(a)), 0.703, 0.500 + 0.058 * _crn(a) + 0.028 * _srn(a))],
+    [(sx * (0.045 + 0.104 * _srn(a) + 0.018 * _crn(a)), 0.706, 0.500 + 0.104 * _crn(a) - 0.018 * _srn(a)), (sx * (0.045 + 0.104 * _srn(a) - 0.018 * _crn(a)), 0.706, 0.500 + 0.104 * _crn(a) + 0.018 * _srn(a))],
+    [(sx * (0.045 + 0.145 * _srn(a)), 0.709, 0.500 + 0.145 * _crn(a)), (sx * (0.045 + 0.145 * _srn(a)), 0.712, 0.500 + 0.145 * _crn(a))]], t=0.006) | mat("petal", color=(0.93, 0.82, 0.88), alpha=0.65, roughness=0.30)
+def _gbead(sx) = icosphere(0.020, subdiv=0, at=(sx * 0.098, 0.705, 0.515)) | mat("emit_jade", color=(0.34, 0.95, 0.60), emissive=(0.30, 0.92, 0.55), roughness=0.30)
+gill_r = union([_gpt(1, 0.35), _gpt(1, 0.75), _gpt(1, 1.15), _gpt(1, 1.5), _gbead(1)]) | pivot((0.045, 0.70, 0.50))
+gill_l = union([_gpt(-1, 0.35), _gpt(-1, 0.75), _gpt(-1, 1.15), _gpt(-1, 1.5), _gbead(-1)]) | pivot((-0.045, 0.70, 0.50))
+
+# ---- LARGE lotus collar behind the head: a forward-facing ring of 12 solid petals
+# radiating in the vertical x-z plane at y 0.74, just behind the neck axis (part collar) ----
+# each petal is a SOLID closed sheet slab 0.54 m long x 0.25 m wide x 0.04 m thick,
+# opaque pale pink ("shell"), curling gently back; every petal carries a slightly larger
+# thin emit_jade backing sheet peeking out around its rim = the glowing edge. Petal roots
+# sit 0.02 from the ring centre inside the calyx cup, which wraps the neck, so every
+# petal fuses. From the front the 1.12 m ring is by far the biggest shape on the creature.
+def _cp(deg) = sheet([
+    [(0.004 + 0.020 * _c(deg) + 0.050 * _s(deg), 0.740, 0.760 + 0.020 * _s(deg) - 0.050 * _c(deg)), (0.004 + 0.020 * _c(deg) - 0.050 * _s(deg), 0.740, 0.760 + 0.020 * _s(deg) + 0.050 * _c(deg))],
+    [(0.004 + 0.140 * _c(deg) + 0.125 * _s(deg), 0.730, 0.760 + 0.140 * _s(deg) - 0.125 * _c(deg)), (0.004 + 0.140 * _c(deg) - 0.125 * _s(deg), 0.730, 0.760 + 0.140 * _s(deg) + 0.125 * _c(deg))],
+    [(0.004 + 0.280 * _c(deg) + 0.125 * _s(deg), 0.710, 0.760 + 0.280 * _s(deg) - 0.125 * _c(deg)), (0.004 + 0.280 * _c(deg) - 0.125 * _s(deg), 0.710, 0.760 + 0.280 * _s(deg) + 0.125 * _c(deg))],
+    [(0.004 + 0.420 * _c(deg) + 0.090 * _s(deg), 0.685, 0.760 + 0.420 * _s(deg) - 0.090 * _c(deg)), (0.004 + 0.420 * _c(deg) - 0.090 * _s(deg), 0.685, 0.760 + 0.420 * _s(deg) + 0.090 * _c(deg))],
+    [(0.004 + 0.520 * _c(deg) + 0.045 * _s(deg), 0.665, 0.760 + 0.520 * _s(deg) - 0.045 * _c(deg)), (0.004 + 0.520 * _c(deg) - 0.045 * _s(deg), 0.665, 0.760 + 0.520 * _s(deg) + 0.045 * _c(deg))],
+    [(0.004 + 0.560 * _c(deg), 0.655, 0.760 + 0.560 * _s(deg)), (0.004 + 0.560 * _c(deg), 0.658, 0.760 + 0.560 * _s(deg))]], t=0.040) | mat("shell", color=(0.94, 0.85, 0.91), roughness=0.45)
+def _cpg(deg) = sheet([
+    [(0.004 + 0.021 * _c(deg) + 0.053 * _s(deg), 0.728, 0.760 + 0.021 * _s(deg) - 0.053 * _c(deg)), (0.004 + 0.021 * _c(deg) - 0.053 * _s(deg), 0.728, 0.760 + 0.021 * _s(deg) + 0.053 * _c(deg))],
+    [(0.004 + 0.148 * _c(deg) + 0.133 * _s(deg), 0.718, 0.760 + 0.148 * _s(deg) - 0.133 * _c(deg)), (0.004 + 0.148 * _c(deg) - 0.133 * _s(deg), 0.718, 0.760 + 0.148 * _s(deg) + 0.133 * _c(deg))],
+    [(0.004 + 0.297 * _c(deg) + 0.133 * _s(deg), 0.698, 0.760 + 0.297 * _s(deg) - 0.133 * _c(deg)), (0.004 + 0.297 * _c(deg) - 0.133 * _s(deg), 0.698, 0.760 + 0.297 * _s(deg) + 0.133 * _c(deg))],
+    [(0.004 + 0.445 * _c(deg) + 0.095 * _s(deg), 0.673, 0.760 + 0.445 * _s(deg) - 0.095 * _c(deg)), (0.004 + 0.445 * _c(deg) - 0.095 * _s(deg), 0.673, 0.760 + 0.445 * _s(deg) + 0.095 * _c(deg))],
+    [(0.004 + 0.551 * _c(deg) + 0.048 * _s(deg), 0.653, 0.760 + 0.551 * _s(deg) - 0.048 * _c(deg)), (0.004 + 0.551 * _c(deg) - 0.048 * _s(deg), 0.653, 0.760 + 0.551 * _s(deg) + 0.048 * _c(deg))],
+    [(0.004 + 0.594 * _c(deg), 0.643, 0.760 + 0.594 * _s(deg)), (0.004 + 0.594 * _c(deg), 0.646, 0.760 + 0.594 * _s(deg))]], t=0.008) | mat("emit_jade", color=(0.34, 0.95, 0.60), emissive=(0.30, 0.92, 0.55), roughness=0.30)
+collar = union([
+    cyl(0.105, 0.090, segs=12, at=(0.004, 0.74, 0.775)) | mat("stone", color=(0.30, 0.36, 0.33), roughness=0.9),
+    _cp(0), _cp(36), _cp(72), _cp(108), _cp(144),
+    _cp(180), _cp(216), _cp(252), _cp(288), _cp(324),
+    _cpg(0), _cpg(36), _cpg(72), _cpg(108), _cpg(144),
+    _cpg(180), _cpg(216), _cpg(252), _cpg(288), _cpg(324)
+  ]) | decimate(ratio=0.65) | pivot((0.004, 0.74, 0.760))
+
+# ---- slender wedge head: gold eyes, horn nubs, jade-tipped barbels (part head) ----
+_skull = icosphere(1.0, subdiv=1) | scale(0.085, 0.16, 0.072) | move(0.02, 0.98, 0.87) | mat("skin", color=(0.42, 0.52, 0.47), roughness=0.9)
+_snout = ellipsoid(0.055, 0.115, 0.040, at=(0, 1.12, 0.845)) | decimate(ratio=0.4) | mat("skin", color=(0.42, 0.52, 0.47), roughness=0.9)
+_jaw = ellipsoid(0.042, 0.105, 0.026, at=(0, 1.09, 0.795)) | decimate(ratio=0.4) | mat("skin", color=(0.36, 0.45, 0.41), roughness=0.92)
+_mouth = box(0.085, 0.15, 0.018, at=(0, 1.10, 0.818)) | mat("maw", color=(0.06, 0.08, 0.075), roughness=0.9)
+_sockets = union([ellipsoid(0.030, 0.032, 0.024, at=(sx * 0.058, 1.005, 0.906)) for sx in (-1, 1)]) | decimate(ratio=0.4) | mat("stone", color=(0.30, 0.36, 0.33), roughness=0.9)
+_eyes = union([icosphere(0.026, subdiv=1, at=(sx * 0.066, 1.03, 0.916)) for sx in (-1, 1)]) | mat("emit_gold", color=(0.98, 0.78, 0.28), emissive=(0.95, 0.70, 0.18), roughness=0.30)
+_horns = union([cone(0.016, 0.003, 0.075, segs=5) | rot(115, 0, sx * 16) | move(sx * 0.050, 0.93, 0.918) for sx in (-1, 1)]) | mat("horn", color=(0.16, 0.15, 0.12), roughness=0.7)
+def _barbel(sx) = union([
+    tube([(sx * 0.035, 1.16, 0.835), (sx * 0.055, 1.24, 0.79), (sx * 0.05, 1.30, 0.75)], r=0.010) | mat("skin", color=(0.40, 0.50, 0.45), roughness=0.9),
+    icosphere(0.017, subdiv=0, at=(sx * 0.05, 1.31, 0.745)) | mat("emit_jade", color=(0.34, 0.95, 0.60), emissive=(0.30, 0.92, 0.55), roughness=0.30)
+  ])
+head = union([_skull, _snout, _jaw, _mouth, _sockets, _eyes, _horns, _barbel(-1), _barbel(1)]) | decimate(ratio=0.6) | pivot((0.02, 0.87, 0.84))
+
+# ---- tail: tapering sweep off the coil end, five-petal lotus frill (part tail) ----
+_taper = sweep(circle2d(0.115, segs=12),
+               bezier([(0.60, -0.85, 0.13), (0.84, -1.04, 0.105), (1.02, -1.17, 0.085),
+                       (1.13, -1.24, 0.075)], segs=10),
+               scales=[1.0, 0.70, 0.45, 0.28], cap="round_tip", up=(0, 0, 1)) | mat("skin", color=(0.38, 0.48, 0.43), roughness=0.92)
+# frill sheets fan up-and-back from the tail end, bases sunk into the taper
+def _fpts(dx, dy, s) = sheet([
+    [(1.055 - 0.016 * s * dy, -1.190 + 0.016 * s * dx, 0.064), (1.055 + 0.016 * s * dy, -1.190 - 0.016 * s * dx, 0.064)],
+    [(1.055 + 0.045 * s * dx - 0.020 * s * dy, -1.190 + 0.045 * s * dy + 0.020 * s * dx, 0.064 + 0.044 * s), (1.055 + 0.045 * s * dx + 0.020 * s * dy, -1.190 + 0.045 * s * dy - 0.020 * s * dx, 0.064 + 0.044 * s)],
+    [(1.055 + 0.090 * s * dx - 0.012 * s * dy, -1.190 + 0.090 * s * dy + 0.012 * s * dx, 0.064 + 0.086 * s), (1.055 + 0.090 * s * dx + 0.012 * s * dy, -1.190 + 0.090 * s * dy - 0.012 * s * dx, 0.064 + 0.086 * s)],
+    [(1.055 + 0.135 * s * dx, -1.190 + 0.135 * s * dy, 0.064 + 0.124 * s), (1.055 + 0.135 * s * dx, -1.190 + 0.135 * s * dy, 0.067 + 0.124 * s)]], t=0.005) | mat("glaze", color=(0.62, 0.90, 0.82), alpha=0.55, roughness=0.22)
+_fin = union([_fpts(0.6, -0.8, 1.0), _fpts(0.95, -0.31, 1.0), _fpts(0.17, -0.985, 1.0),
+              _fpts(0.8, -0.6, 0.6), _fpts(0.35, -0.94, 0.6)])
+tail = union([_taper, _fin]) | pivot((0.60, -0.85, 0.13))
+
+# ---- Lotus Core: the glowing bud at the throat in a stony calyx (part weak_point) ----
+# the calyx cup overlaps the bud's underside and pokes out of the throat; the four cradle
+# petals root inside the calyx and rise around the bud, tips flaring out
+_stem = tube([(0.11, 0.62, 0.30), (0.09, 0.68, 0.345)], r=0.018) | mat("skin", color=(0.40, 0.50, 0.45), roughness=0.9)
+_calyx = cyl(0.052, 0.045, segs=12, at=(0.08, 0.71, 0.322)) | mat("stone", color=(0.30, 0.36, 0.33), roughness=0.9)
+_shell = ellipsoid(0.070, 0.065, 0.090, at=(0.08, 0.72, 0.40)) | decimate(ratio=0.4) | mat("glaze", color=(0.62, 0.90, 0.82), alpha=0.5, roughness=0.22)
+_core = icosphere(0.040, subdiv=1, at=(0.08, 0.72, 0.40)) | mat("emit_jade", color=(0.34, 0.95, 0.60), emissive=(0.30, 0.92, 0.55), roughness=0.30)
+def _cpt(ox, oy, dx, dy) = sheet([
+    [(0.08 + ox - 0.014 * dy, 0.71 + oy + 0.014 * dx, 0.302), (0.08 + ox + 0.014 * dy, 0.71 + oy - 0.014 * dx, 0.302)],
+    [(0.08 + ox + 0.032 * dx - 0.016 * dy, 0.71 + oy + 0.032 * dy + 0.016 * dx, 0.344), (0.08 + ox + 0.032 * dx + 0.016 * dy, 0.71 + oy + 0.032 * dy - 0.016 * dx, 0.344)],
+    [(0.08 + ox + 0.062 * dx - 0.010 * dy, 0.71 + oy + 0.062 * dy + 0.010 * dx, 0.380), (0.08 + ox + 0.062 * dx + 0.010 * dy, 0.71 + oy + 0.062 * dy - 0.010 * dx, 0.380)],
+    [(0.08 + ox + 0.092 * dx, 0.71 + oy + 0.092 * dy, 0.412), (0.08 + ox + 0.092 * dx, 0.71 + oy + 0.092 * dy, 0.410)]], t=0.005) | mat("petal", color=(0.93, 0.82, 0.88), alpha=0.65, roughness=0.30)
+_cradle = union([_cpt(0.0, 0.040, 0.0, 1.0), _cpt(0.0, -0.040, 0.0, -1.0),
+                 _cpt(0.040, 0.0, 1.0, 0.0), _cpt(-0.040, 0.0, -1.0, 0.0)])
+weak_point = union([_stem, _calyx, _shell, _core, _cradle]) | pivot((0.08, 0.72, 0.40))
