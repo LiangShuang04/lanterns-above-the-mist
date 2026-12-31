@@ -60,9 +60,11 @@ const PROMPT_PAD := "[X]  Work the kiln"
 
 func _init() -> void:
 	layer = 7
+	process_priority = 100
 
 func _ready() -> void:
 	add_to_group("ui_screen")
+	add_to_group(ScreenBackdrop.SCREEN_GROUP)
 	visible = false
 	_build()
 	Game.inventory().used.connect(_on_used)
@@ -70,7 +72,7 @@ func _ready() -> void:
 		Game.vitals().died.connect(_on_died)
 
 func _build() -> void:
-	_build_base(Color(0.02, 0.01, 0.0, 0.4))
+	_build_base(Color(0.025, 0.018, 0.012, 0.85))
 	var panel := PanelContainer.new()
 	panel.set_anchors_preset(Control.PRESET_CENTER)
 	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -272,6 +274,7 @@ func open() -> void:
 	_result_label.text = ""
 	_refresh()
 	focus_default()
+	ScreenBackdrop.hold(self)
 	Game.sfx("ui_open")
 
 func close() -> void:
@@ -280,6 +283,7 @@ func close() -> void:
 	if running:
 		_abort("You step away; the fire dies")
 	visible = false
+	ScreenBackdrop.release(self)
 	_release_focus()
 	Input.mouse_mode = _mouse_before
 	Game.sfx("ui_close")
@@ -378,6 +382,7 @@ func _process(delta: float) -> void:
 		_hook(false)
 		_toast("The heart-fire settles")
 	if visible:
+		ScreenBackdrop.watch(self)
 		if running:
 			_tick(delta)
 			if running and _far_or_dead():
@@ -388,6 +393,11 @@ func _process(delta: float) -> void:
 		_idle_glow()
 	else:
 		_prompt_tick()
+
+func _exit_tree() -> void:
+	if visible:
+		visible = false
+		ScreenBackdrop.release(self)
 
 func _tick(delta: float) -> void:
 	_stoking = Input.is_action_pressed("attack") or (InputMap.has_action("kiln_stoke") and Input.is_action_pressed("kiln_stoke"))
@@ -470,6 +480,7 @@ func _on_died() -> void:
 		_abort("The fire dies untended")
 	if visible:
 		visible = false
+		ScreenBackdrop.release(self)
 		_release_focus()
 		Input.mouse_mode = _mouse_before
 

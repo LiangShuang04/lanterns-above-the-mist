@@ -44,9 +44,11 @@ var _flash_id := ""
 
 func _ready() -> void:
 	layer = 7
+	process_priority = 100
 	add_to_group("ui_screen")
+	add_to_group(ScreenBackdrop.SCREEN_GROUP)
 	prog = get_node_or_null("/root/Progression")
-	_build_base(Color(0, 0, 0, 0.35))
+	_build_base(Color(0.02, 0.02, 0.015, 0.85))
 	var p := PanelContainer.new()
 	p.set_anchors_preset(Control.PRESET_CENTER)
 	p.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -118,12 +120,23 @@ func toggle() -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		refresh()
 		focus_default()
+		ScreenBackdrop.hold(self)
 		Game.sfx("ui_open")
 	else:
+		ScreenBackdrop.release(self)
 		Input.mouse_mode = _mouse_before
 		_release_focus()
 		_stop_pulse()
 		Game.sfx("ui_close")
+
+func _process(_delta: float) -> void:
+	if visible:
+		ScreenBackdrop.watch(self)
+
+func _exit_tree() -> void:
+	if visible:
+		visible = false
+		ScreenBackdrop.release(self)
 
 func _release_focus() -> void:
 	if not is_inside_tree():
