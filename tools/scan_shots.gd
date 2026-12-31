@@ -22,6 +22,18 @@ const MAP_EDGE := 63.0
 const MAP_LIMIT := 62.0
 const BLOCKER_MARGIN := 0.25
 const MIN_EYE_CLEARANCE := 0.35
+const CAM_READBACK_EPS := 0.01
+const CAM_DIR_DOT_MIN := 0.999
+
+## Scenery meshes (karst peaks, cliff scans, floating peaks) have no collision, so the
+## physics raycasts cannot see them; their vertices are sampled into a coarse height grid
+## and the eye/look lines are checked against it.
+const SCENERY_HEIGHT_CELL := 2.0
+const SCENERY_CLEAR_EYE := 0.8
+const SCENERY_CLEAR_SIGHT := 0.4
+const SCENERY_SAMPLE_STEP := 0.5
+const SCENERY_SIGHT_END := 0.85
+const SCENERY_SUBJECT_SKIP_RADIUS := 26.0
 
 ## far_peaks: from the start area (right of the player so the hero never blocks the view)
 ## toward the floating mountains over the far ridges.
@@ -38,6 +50,11 @@ const PINE_CLUMP_RADIUS := 8.0
 const PINE_CLUMP_RISE := 5.0
 const PINE_CLUMP_MIN_COUNT := 2
 const PINE_CAMERA_MARGIN := 4.0
+const PINE_EYE_HEIGHTS := [0.55, 0.95, 1.35]
+const PINE_DIST_MULTS := [1.0, 1.5, 2.2]
+const PINE_TOP_TILTS := [0.5, 2.0]
+const PINE_TOP_HEIGHT_FACTOR := 2.6
+const PINE_TOP_TARGET_FACTOR := 0.95
 
 ## dais: the temple's round meditation dais, 7 m out and 2.6 m up.
 const DAIS_FALLBACK_XZ := Vector2(16.0, 12.0)
@@ -80,6 +97,8 @@ var _main: Node3D
 var _terrain: Terrain3D
 var _blockers: Array[AABB] = []
 var _exclude: Array[RID] = []
+var _scenery_cells: Dictionary = {}
+var _fail := false
 
 func _init() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -115,6 +134,7 @@ func _run(out_dir: String, label: String) -> void:
 		weather.force_state("clear")
 	_hide_hud(main)
 	_collect_blockers(main)
+	_collect_scenery(main)
 	await physics_frame
 	var sun_dir := _sun_direction(main, dn)
 	var cam := Camera3D.new()
@@ -133,6 +153,20 @@ func _run(out_dir: String, label: String) -> void:
 		"high_ground": _view_high_ground(),
 		"start_ground": _view_start_ground(),
 	}
+	var seen: Dictionary = {}
+	for view in VIEWS:
+		var spec: Dictionary = shots.get(view, {})
+		if spec.is_empty() or spec.has("skip"):
+			continue
+		var e: Vector3 = spec["eye"]
+		var t: Vector3 = spec["target"]
+		var key := "%f|%f|%f|%f|%f|%f" % [e.x, e.y, e.z, t.x, t.y, t.z]
+		var prev: Variant = seen.get(key, null)
+		if prev != null:
+			_fail = true
+			print("ERROR: %s and %s share the same eye/target (%s)" % [str(prev), view, key])
+		else:
+			seen[key] = view
 	for view in VIEWS:
 		var spec: Dictionary = shots.get(view, {})
 		if spec.is_empty():
@@ -147,7 +181,7 @@ func _run(out_dir: String, label: String) -> void:
 		var note: String = str(spec.get("note", ""))
 		var blocked: bool = bool(spec.get("blocked", false))
 		await _shoot(cam, out_dir, label, view, eye, target, fov, blocked, note)
-	quit(0)
+	quit(1 if _fail else 0)
 
 func _hide_hud(main: Node3D) -> void:
 	for n in main.find_children("*", "CanvasLayer", true, false):
@@ -161,6 +195,18 @@ func _shoot(cam: Camera3D, out_dir: String, label: String, view: String, eye: Ve
 	else:
 		cam.rotation = Vector3.ZERO
 	await _frames(SHOT_FRAMES)
+	var want_dir := Vector3(0.0, 0.0, -1.0)
+	if eye.distance_to(target) > 0.001:
+		want_dir = (target - eye).normalized()
+	var actual_eye := cam.global_position
+	var actual_dir := -cam.global_transform.basis.z
+	if actual_eye.distance_to(eye) > CAM_READBACK_EPS or actual_dir.dot(want_dir) < CAM_DIR_DOT_MIN:
+		await _frames(SHOT_FRAMES)
+		actual_eye = cam.global_position
+		actual_dir = -cam.global_transform.basis.z
+		if actual_eye.distance_to(eye) > CAM_READBACK_EPS or actual_dir.dot(want_dir) < CAM_DIR_DOT_MIN:
+			_fail = true
+			print("ERROR: %s camera did not move: eye(%.1f, %.1f, %.1f) looking (%.2f, %.2f, %.2f), wanted eye(%.1f, %.1f, %.1f)" % [view, actual_eye.x, actual_eye.y, actual_eye.z, actual_dir.x, actual_dir.y, actual_dir.z, eye.x, eye.y, eye.z])
 	var path := "%s/%s_%s.png" % [out_dir, label, view]
 	var img: Image = null
 	var vp := root.get_viewport()
@@ -209,7 +255,8 @@ func _view_far_peaks(main: Node3D) -> Dictionary:
 		if best != null:
 			target = best.global_position + Vector3.UP * FAR_PEAK_LOOK_UP
 	var eye := Vector3(FAR_PEAK_EYE_XZ.x, _terrain_height(FAR_PEAK_EYE_XZ.x, FAR_PEAK_EYE_XZ.y) + FAR_PEAK_EYE_HEIGHT, FAR_PEAK_EYE_XZ.y)
-	return {"eye": eye, "target": target, "fov": CAM_FOV, "note": "floating mountains and far ridges"}
+	var blocked := _inside_scenery(eye, SCENERY_CLEAR_EYE) or not _sight_clear(eye, target, Vector2(target.x, target.z))
+	return {"eye": eye, "target": target, "fov": CAM_FOV, "note": "floating mountains and far ridges", "blocked": blocked}
 
 func _view_pines(main: Node3D) -> Dictionary:
 	var pines: MultiMeshInstance3D = null
@@ -276,10 +323,31 @@ func _view_pines(main: Node3D) -> Dictionary:
 	if out.length() < 0.01:
 		out = Vector2(0.0, -1.0)
 	var dir := out.normalized()
-	var dist := reach + PINE_CAMERA_MARGIN
-	var eye := centroid + Vector3(dir.x, 0.0, dir.y) * dist + Vector3.UP * (avg_h * 0.55)
+	var base_dist := reach + PINE_CAMERA_MARGIN
 	var target := centroid + Vector3.UP * (avg_h * 0.45)
-	return {"eye": eye, "target": target, "fov": PINE_FOV, "note": "%d pines, %.1f m tall, reach %.1f m" % [n, avg_h, reach]}
+	var note := "%d pines, %.1f m tall, reach %.1f m" % [n, avg_h, reach]
+	for hf in PINE_EYE_HEIGHTS:
+		for dm in PINE_DIST_MULTS:
+			for off in GROUND_CAMERA_ANGLES:
+				var d := dir.rotated(float(off))
+				var eye := centroid + Vector3(d.x, 0.0, d.y) * (base_dist * float(dm)) + Vector3.UP * (avg_h * float(hf))
+				if _inside_blocker(eye) or _inside_scenery(eye, SCENERY_CLEAR_EYE):
+					continue
+				if absf(eye.x) <= MAP_LIMIT and absf(eye.z) <= MAP_LIMIT and eye.y < _terrain_height(eye.x, eye.z) + MIN_EYE_CLEARANCE:
+					continue
+				if not _line_clear(eye, target):
+					continue
+				return {"eye": eye, "target": target, "fov": PINE_FOV, "note": note}
+	var top_target := centroid + Vector3.UP * (avg_h * PINE_TOP_TARGET_FACTOR)
+	for tilt in PINE_TOP_TILTS:
+		var top_eye := centroid + Vector3(dir.x, 0.0, dir.y) * float(tilt) + Vector3.UP * (avg_h * PINE_TOP_HEIGHT_FACTOR)
+		if _inside_blocker(top_eye) or _inside_scenery(top_eye, SCENERY_CLEAR_EYE):
+			continue
+		if not _line_clear(top_eye, top_target):
+			continue
+		return {"eye": top_eye, "target": top_target, "fov": PINE_FOV, "note": note + ", seen from above"}
+	var eye := centroid + Vector3(dir.x, 0.0, dir.y) * base_dist + Vector3.UP * (avg_h * float(PINE_EYE_HEIGHTS[0]))
+	return {"eye": eye, "target": target, "fov": PINE_FOV, "note": note + ", no clear angle found", "blocked": true}
 
 func _view_dais(main: Node3D) -> Dictionary:
 	var sect := main.get_node_or_null("SectTemple")
@@ -307,7 +375,7 @@ func _view_dais(main: Node3D) -> Dictionary:
 		eye.y = _terrain_height(eye.x, eye.z) + DAIS_CAMERA_HEIGHT
 		if fallback_eye == Vector3.ZERO:
 			fallback_eye = eye
-		if _inside_blocker(eye) or _near_point(eye, cols, DAIS_COLUMN_CLEAR):
+		if _inside_blocker(eye) or _inside_scenery(eye, SCENERY_CLEAR_EYE) or _near_point(eye, cols, DAIS_COLUMN_CLEAR):
 			continue
 		if _line_clear(eye, dais + Vector3.UP * DAIS_LOOK_HEIGHT):
 			return {"eye": eye, "target": target, "fov": CAM_FOV, "note": "%d columns nearby" % cols.size()}
@@ -345,7 +413,7 @@ func _view_pillars(main: Node3D) -> Dictionary:
 		var c := mid + tangent * float(d)
 		c.y = _terrain_height(c.x, c.z) + PILLAR_CAMERA_HEIGHT
 		eye = c
-		if _inside_blocker(eye):
+		if _inside_blocker(eye) or _inside_scenery(eye, SCENERY_CLEAR_EYE):
 			continue
 		if _line_clear(eye, target):
 			return {"eye": eye, "target": target, "fov": CAM_FOV, "note": "gate pillars at (%0.1f, %0.1f)" % [mid.x, mid.z]}
@@ -377,7 +445,7 @@ func _view_ruin_wall(main: Node3D) -> Dictionary:
 		var face := _aabb_support(aabb, dir)
 		var eye := Vector3(center.x + dir.x * (face + RUIN_CAMERA_DIST), 0.0, center.z + dir.z * (face + RUIN_CAMERA_DIST))
 		eye.y = _terrain_height(eye.x, eye.z) + RUIN_CAMERA_HEIGHT
-		if _inside_blocker(eye):
+		if _inside_blocker(eye) or _inside_scenery(eye, SCENERY_CLEAR_EYE):
 			continue
 		var wall_pt := Vector3(center.x + dir.x * face, 0.0, center.z + dir.z * face)
 		var look_h := minf(RUIN_LOOK_MAX_HEIGHT, aabb.size.y * 0.6)
@@ -484,7 +552,7 @@ func _ground_camera(target: Vector3, prefer: Vector3, dist: float, height: float
 		var dir := base.rotated(float(off))
 		var eye := Vector3(target.x + dir.x * dist, 0.0, target.z + dir.y * dist)
 		eye.y = _terrain_height(eye.x, eye.z) + height
-		if _inside_blocker(eye):
+		if _inside_blocker(eye) or _inside_scenery(eye, SCENERY_CLEAR_EYE):
 			continue
 		if _line_clear(eye, look):
 			return {"eye": eye, "target": look, "fov": fov}
@@ -531,7 +599,45 @@ func _line_clear(from: Vector3, to: Vector3) -> bool:
 		return true
 	var q := PhysicsRayQueryParameters3D.create(from, to, 1, _exclude)
 	var hit := space.intersect_ray(q)
-	return hit.is_empty()
+	return hit.is_empty() and _sight_clear(from, to)
+
+func _inside_scenery(p: Vector3, margin: float) -> bool:
+	return p.y < _scenery_height_at(Vector2(p.x, p.z)) + margin
+
+func _sight_clear(from: Vector3, to: Vector3, skip_around := Vector2.INF) -> bool:
+	var steps := maxi(2, int(ceil(from.distance_to(to) / SCENERY_SAMPLE_STEP)))
+	var last := maxi(1, int(float(steps) * SCENERY_SIGHT_END))
+	for i in last + 1:
+		var p := from.lerp(to, float(i) / float(steps))
+		if Vector2(p.x - skip_around.x, p.z - skip_around.y).length() <= SCENERY_SUBJECT_SKIP_RADIUS:
+			continue
+		if p.y < _scenery_height_at(Vector2(p.x, p.z)) + SCENERY_CLEAR_SIGHT:
+			return false
+	return true
+
+func _scenery_height_at(xz: Vector2) -> float:
+	var key := Vector2i(floori(xz.x / SCENERY_HEIGHT_CELL), floori(xz.y / SCENERY_HEIGHT_CELL))
+	var v: Variant = _scenery_cells.get(key, null)
+	return -INF if v == null else float(v)
+
+func _collect_scenery(main: Node3D) -> void:
+	_scenery_cells.clear()
+	var scenery := main.get_node_or_null("Scenery")
+	if scenery == null:
+		return
+	for node in scenery.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		if mi.mesh == null:
+			continue
+		var xf := mi.global_transform
+		for si in mi.mesh.get_surface_count():
+			var verts: PackedVector3Array = mi.mesh.surface_get_arrays(si)[Mesh.ARRAY_VERTEX]
+			for v in verts:
+				var p: Vector3 = xf * v
+				var key := Vector2i(floori(p.x / SCENERY_HEIGHT_CELL), floori(p.z / SCENERY_HEIGHT_CELL))
+				var cur: float = _scenery_cells.get(key, -INF)
+				if p.y > cur:
+					_scenery_cells[key] = p.y
 
 func _inside_blocker(p: Vector3) -> bool:
 	for a in _blockers:
