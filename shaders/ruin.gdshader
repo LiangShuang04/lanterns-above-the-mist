@@ -25,6 +25,7 @@ uniform float lightning_scorch = 1.0;
 uniform float relief_strength = 1.0;
 uniform float formation_emission = 1.0;
 uniform float rain_wetness = 1.0;
+uniform float rain_wet = 0.0;
 instance uniform float base_y = 0.0;
 instance uniform float top_y = 3.0;
 instance uniform float shade = 1.0;
@@ -321,6 +322,15 @@ void fragment() {
 		wet = smoothstep(0.5, 0.9, n.y) * (0.45 + 0.55 * patchy) * rain_wetness;
 		col *= 1.0 - 0.14 * wet;
 		rough = mix(rough, 0.42, wet * 0.55);
+	}
+	// ---- weather rain: stone soaks dark and gets a slick puddle gloss on upward faces ----
+	float soak = clamp(rain_wet, 0.0, 1.0);
+	if (soak > 0.001) {
+		float up = smoothstep(0.25, 0.85, n.y);
+		float slick = soak * (0.55 + 0.45 * up);
+		col *= 1.0 - 0.34 * slick;
+		col = mix(col, col * vec3(0.92, 0.96, 1.0), slick * 0.5);
+		rough = mix(rough, 0.14, slick * (0.55 + 0.35 * up));
 	}
 
 	// dormant formation glow: jade or azure, slow pulse, flicker detail steadies past ~40 m
