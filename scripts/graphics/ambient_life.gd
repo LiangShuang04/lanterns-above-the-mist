@@ -2,9 +2,11 @@ class_name AmbientLife
 extends Node3D
 ## Ambient life and wonder: waterfalls pouring off the floating peaks into mid-air mist,
 ## flocks of white spirit birds circling slowly between the karst peaks, drifting bamboo
-## leaves near the groves and the player, jade fireflies at night and petals by day, and a
-## low cloud sea ring around the far peak bases. Built from fixed seeds; the only per-frame
-## work is a few transforms, the flock rotations and a day/night refresh every 0.25 s.
+## leaves near the groves and the player, jade fireflies at night and petals by day, a
+## low cloud sea ring around the far peak bases, and the air itself: one shared wind with
+## gusts that pushes every drifting particle, low dust lifted by the gusts, and warm
+## embers rising from the sect lanterns at night. Built from fixed seeds; the only per-frame
+## work is a few transforms, the flock rotations, the shared wind and a refresh every 0.25 s.
 ##
 ## Frozen-team interface: static build(world) -> Node3D (child "AmbientLife").
 
@@ -16,6 +18,15 @@ const CLOUD_SHELLS := 6
 const CLOUD_SEGS := 72
 const LEAF_GROVE_MAX := 8
 const NIGHT_REFRESH_SEC := 0.25
+const EMBER_AMOUNT := 6
+const EMBER_LIFETIME := 3.4
+const EMBER_RANGE := 26.0
+const EMBER_CHAMBER_Y := 1.45
+const DUST_AMOUNT := 26
+const WIND_BASE := 0.55
+const WIND_GUST := 1.1
+const WIND_STORM_MUL := 2.2
+const WIND_BASE_YAW := deg_to_rad(35.0)
 
 ## Flock orbits between the karst rings (outside the walls, between the near and mid peaks).
 const FLOCKS := [
@@ -29,7 +40,9 @@ var _flocks: Array = []       # [flock node, angular speed, base y, bob phase]
 var _waterfalls: Array = []   # [waterfall node, floating peak node]
 var _player: Node3D
 var _day_night: Node
+var _weather: Node
 var _night := -1.0
+var _storm := 0.0
 var _light_t := 0.0
 var _clock := 0.0
 var _water_mat: ShaderMaterial
@@ -38,6 +51,14 @@ var _cloud_mat: ShaderMaterial
 var _motes: GPUParticles3D
 var _petals: GPUParticles3D
 var _player_leaves: GPUParticles3D
+var _dust: GPUParticles3D
+var _wind_clock := 0.0
+var _wind_dir := Vector3(1.0, 0.0, 0.0)
+var _base := WIND_BASE
+var _wind_speed := WIND_BASE
+var _gust := 0.0
+var _wind_targets: Array = []  # [ParticleProcessMaterial, wind weight, gust lift weight, still-air gravity]
+var _embers: Array = []        # [GPUParticles3D, Vector3 lantern ground position]
 
 static func build(world: Node3D) -> Node3D:
 	var old := world.get_node_or_null("AmbientLife")
@@ -53,14 +74,19 @@ static func build(world: Node3D) -> Node3D:
 func _build(world: Node3D) -> void:
 	_player = world.get_node_or_null("Player") as Node3D
 	_day_night = _find_day_night()
+	_weather = world.get_node_or_null("Weather")
 	_build_waterfalls(world)
 	_build_birds()
 	_build_leaves(world)
+	_build_wind_dust()
+	_build_embers(world)
 	_build_cloud_sea()
 	refresh(true)
 
 func _process(delta: float) -> void:
 	_clock += delta
+	_update_wind(delta)
+	_apply_wind()
 	for f in _flocks:
 		var flock: Node3D = f[0]
 		if is_instance_valid(flock):
@@ -83,6 +109,8 @@ func _process(delta: float) -> void:
 			_motes.global_position = p + Vector3(0.0, 2.2, 0.0)
 		if _petals != null:
 			_petals.global_position = p + Vector3(0.0, 4.2, 0.0)
+		if _dust != null:
+			_dust.global_position = p + Vector3(0.0, 0.9, 0.0)
 	_light_t += delta
 	if _light_t >= NIGHT_REFRESH_SEC:
 		_light_t = 0.0
@@ -121,6 +149,7 @@ func refresh(force := false) -> void:
 		light = clampf(float(_day_night.call("light_level")), 0.0, 1.0)
 	var night := 1.0 - light
 	if not force and absf(night - _night) < 0.015:
+		_refresh_air()
 		return
 	_night = night
 	if _water_mat != null:
@@ -139,6 +168,174 @@ func refresh(force := false) -> void:
 		_petals.emitting = petals_on
 		_petals.visible = petals_on
 		_petals.amount_ratio = clampf((0.8 - night) / 0.5, 0.0, 1.0) if petals_on else 0.0
+	_refresh_air()
+
+# ---------------------------------------------------------------- wind, dust, embers
+
+## One shared wind for every drifting particle: a slowly wandering direction, a calm base
+## speed, gusts that swell and fade on two beating sines, and a storm multiplier read from
+## the Weather node. Everything wind-driven reads _wind_dir/_wind_speed/_gust, so petals,
+## leaves, dust and embers always move with the same air.
+func _update_wind(delta: float) -> void:
+	_wind_clock += delta
+	var t := _wind_clock
+	var yaw := WIND_BASE_YAW + 0.45 * sin(t * 0.041) + 0.28 * sin(t * 0.017 + 1.7)
+	_wind_dir = Vector3(cos(yaw), 0.0, sin(yaw))
+	var calm := WIND_BASE + 0.3 * (0.5 + 0.5 * sin(t * 0.083 + 2.1))
+	# two beating sines: gusts swell and fade every few seconds, never a steady push
+	var g := 0.5 + 0.5 * sin(t * 1.7) * sin(t * 0.55 + 1.3)
+	_gust = smoothstep(0.6, 0.95, g) * WIND_GUST * (1.0 + 1.6 * _storm)
+	_base = calm
+	_wind_speed = calm * (1.0 + WIND_STORM_MUL * _storm) + _gust
+
+## Pushes every registered particle material with the shared wind. Godot 4.8's
+## ParticleProcessMaterial.linear_accel is 2D here, so the wind rides on gravity, which
+## takes the same constant acceleration: gravity = still-air gravity + wind + gust lift.
+func _apply_wind() -> void:
+	for e in _wind_targets:
+		var pm: ParticleProcessMaterial = e[0]
+		var g: Vector3 = e[3]
+		pm.gravity = g + _wind_dir * (_wind_speed * float(e[1])) + Vector3(0.0, _gust * float(e[2]), 0.0)
+
+## Shared wind snapshot (for tests and other systems). The speed is always
+## base * (1 + WIND_STORM_MUL * storm) + gust.
+func wind_state() -> Dictionary:
+	return {"dir": _wind_dir, "base": _base, "speed": _wind_speed, "gust": _gust, "storm": _storm}
+
+## Low dust that hangs in the air round the player and is lifted when a gust passes; it
+## thickens in storms (amount_ratio below).
+func _build_wind_dust() -> void:
+	var start := _player.global_position if _player != null else Vector3.ZERO
+	_dust = GPUParticles3D.new()
+	_dust.name = "WindDust"
+	_dust.amount = DUST_AMOUNT
+	_dust.lifetime = 5.0
+	_dust.preprocess = 5.0
+	_dust.local_coords = false
+	_dust.position = start + Vector3(0.0, 0.9, 0.0)
+	_dust.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_dust.visibility_aabb = AABB(Vector3(-14.0, -4.0, -14.0), Vector3(28.0, 12.0, 28.0))
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(7.0, 0.8, 7.0)
+	pm.direction = Vector3(0.0, 1.0, 0.0)
+	pm.spread = 45.0
+	pm.initial_velocity_min = 0.05
+	pm.initial_velocity_max = 0.3
+	pm.gravity = Vector3(0.0, -0.02, 0.0)
+	pm.turbulence_enabled = true
+	pm.turbulence_noise_strength = 0.5
+	pm.turbulence_noise_scale = 3.0
+	pm.scale_min = 0.5
+	pm.scale_max = 1.5
+	pm.color = Color(0.85, 0.80, 0.70, 0.4)
+	pm.alpha_curve = _fade_curve()
+	_dust.process_material = pm
+	var q := QuadMesh.new()
+	q.size = Vector2(0.16, 0.16)
+	var mm := StandardMaterial3D.new()
+	mm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	mm.billboard_keep_scale = true
+	mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mm.vertex_color_use_as_albedo = true
+	mm.albedo_color = Color(0.62, 0.58, 0.50, 0.5)
+	mm.albedo_texture = Dressing._soft_dot()
+	mm.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+	mm.distance_fade_min_distance = 0.8
+	mm.distance_fade_max_distance = 3.5
+	q.material = mm
+	_dust.draw_pass_1 = q
+	add_child(_dust)
+	_wind_targets.append([pm, 0.85, 1.2, Vector3(0.0, -0.02, 0.0)])
+
+## Warm embers that rise from the glowing chambers of the sect's stone lanterns at night,
+## within EMBER_RANGE of the player; a lantern the player walks away from stops emitting.
+func _build_embers(world: Node3D) -> void:
+	var holder := Node3D.new()
+	holder.name = "Embers"
+	add_child(holder)
+	var lanterns := world.get_node_or_null("SectTemple/Lanterns")
+	if lanterns == null:
+		return
+	for c in lanterns.get_children():
+		var marker := c as Node3D
+		if marker == null or not marker.has_meta("glow"):
+			continue
+		var pos := marker.global_position + Vector3(0.0, EMBER_CHAMBER_Y, 0.0)
+		var e := _make_ember("Ember%02d" % holder.get_child_count(), pos)
+		holder.add_child(e)
+		_embers.append([e, marker.global_position])
+
+func _make_ember(node_name: String, pos: Vector3) -> GPUParticles3D:
+	var p := GPUParticles3D.new()
+	p.name = node_name
+	p.amount = EMBER_AMOUNT
+	p.lifetime = EMBER_LIFETIME
+	p.preprocess = EMBER_LIFETIME
+	p.local_coords = false
+	p.position = pos
+	p.emitting = false
+	p.visible = false
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.visibility_aabb = AABB(Vector3(-2.5, -1.0, -2.5), Vector3(5.0, 7.0, 5.0))
+	p.visibility_range_end = 42.0
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(0.12, 0.06, 0.12)
+	pm.direction = Vector3(0.0, 1.0, 0.0)
+	pm.spread = 22.0
+	pm.initial_velocity_min = 0.25
+	pm.initial_velocity_max = 0.7
+	pm.gravity = Vector3(0.0, 0.12, 0.0)
+	pm.turbulence_enabled = true
+	pm.turbulence_noise_strength = 0.35
+	pm.turbulence_noise_scale = 1.6
+	pm.scale_min = 0.5
+	pm.scale_max = 1.1
+	pm.color = Color(1.0, 0.62, 0.25, 0.9)
+	pm.alpha_curve = _fade_curve()
+	p.process_material = pm
+	var q := QuadMesh.new()
+	q.size = Vector2(0.05, 0.05)
+	var mm := StandardMaterial3D.new()
+	mm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	mm.billboard_keep_scale = true
+	mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mm.vertex_color_use_as_albedo = true
+	mm.albedo_color = Color(1.0, 0.70, 0.35, 0.9)
+	mm.albedo_texture = Dressing._soft_dot()
+	mm.emission_enabled = true
+	mm.emission = Color(1.0, 0.55, 0.20)
+	mm.emission_energy_multiplier = 0.85
+	mm.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+	mm.distance_fade_min_distance = 0.8
+	mm.distance_fade_max_distance = 3.0
+	q.material = mm
+	p.draw_pass_1 = q
+	_wind_targets.append([pm, 0.55, 0.15, Vector3(0.0, 0.12, 0.0)])
+	return p
+
+## Reads the storm level from the Weather node and switches the air effects that depend on
+## it and on the night: embers only near lit lanterns at night, dust thickens in gusts and
+## storms. Runs on every 0.25 s refresh, even when the night level has not changed.
+func _refresh_air() -> void:
+	if _weather != null and is_instance_valid(_weather) and "storm" in _weather:
+		_storm = clampf(float(_weather.get("storm")), 0.0, 1.0)
+	var ember_on := _night > 0.35
+	for e in _embers:
+		var node: GPUParticles3D = e[0]
+		if not is_instance_valid(node):
+			continue
+		var near := _player != null and is_instance_valid(_player) and node.global_position.distance_to(_player.global_position) < EMBER_RANGE
+		var on := ember_on and near
+		node.emitting = on
+		node.visible = on
+	if _dust != null:
+		_dust.amount_ratio = clampf(0.45 + 0.4 * _storm + 0.35 * _gust, 0.4, 1.0)
 
 # ------------------------------------------------------------------ waterfalls
 
@@ -377,15 +574,15 @@ func _build_leaves(world: Node3D) -> void:
 				if body == null:
 					continue
 				var gy := body.position.y - 2.5
-				var e := _make_falling_emitter("GroveLeaves%02d" % made, 12, 7.5, Vector3(2.6, 1.4, 2.6), Vector3(0.85, -0.35, 0.35), 32.0, 0.45, 1.2, Vector3(0.32, -0.55, 0.16), Vector2(0.16, 0.09), leaf_mat, Vector3(body.position.x, gy + 4.4, body.position.z))
+				var e := _make_falling_emitter("GroveLeaves%02d" % made, 12, 7.5, Vector3(2.6, 1.4, 2.6), Vector3(0.85, -0.35, 0.35), 32.0, 0.45, 1.2, Vector3(0.0, -0.55, 0.0), Vector2(0.16, 0.09), leaf_mat, Vector3(body.position.x, gy + 4.4, body.position.z))
 				e.visibility_range_end = 48.0
 				grove_holder.add_child(e)
 				made += 1
 	# local emitters that follow the player
 	var start := _player.global_position if _player != null else Vector3.ZERO
-	_player_leaves = _make_falling_emitter("PlayerLeaves", 14, 8.0, Vector3(6.0, 2.4, 6.0), Vector3(0.85, -0.3, 0.35), 34.0, 0.45, 1.2, Vector3(0.32, -0.5, 0.16), Vector2(0.16, 0.09), leaf_mat, start + Vector3(0.0, 4.0, 0.0))
+	_player_leaves = _make_falling_emitter("PlayerLeaves", 14, 8.0, Vector3(6.0, 2.4, 6.0), Vector3(0.85, -0.3, 0.35), 34.0, 0.45, 1.2, Vector3(0.0, -0.5, 0.0), Vector2(0.16, 0.09), leaf_mat, start + Vector3(0.0, 4.0, 0.0))
 	add_child(_player_leaves)
-	_petals = _make_falling_emitter("Petals", 20, 7.0, Vector3(7.0, 2.2, 7.0), Vector3(0.8, -0.35, 0.3), 38.0, 0.5, 1.2, Vector3(0.28, -0.35, 0.14), Vector2(0.14, 0.10), petal_mat, start + Vector3(0.0, 4.2, 0.0))
+	_petals = _make_falling_emitter("Petals", 20, 7.0, Vector3(7.0, 2.2, 7.0), Vector3(0.8, -0.35, 0.3), 38.0, 0.5, 1.2, Vector3(0.0, -0.35, 0.0), Vector2(0.14, 0.10), petal_mat, start + Vector3(0.0, 4.2, 0.0))
 	add_child(_petals)
 	_motes = _make_motes(start + Vector3(0.0, 2.2, 0.0))
 	add_child(_motes)
@@ -399,7 +596,7 @@ func _make_falling_emitter(node_name: String, amount: int, lifetime: float, exte
 	p.local_coords = false
 	p.position = pos
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	p.visibility_aabb = AABB(Vector3(-extents.x - 9.0, -12.0, -extents.z - 9.0), Vector3((extents.x + 9.0) * 2.0, 16.0, (extents.z + 9.0) * 2.0))
+	p.visibility_aabb = AABB(Vector3(-extents.x - 15.0, -12.0, -extents.z - 15.0), Vector3((extents.x + 15.0) * 2.0, 16.0, (extents.z + 15.0) * 2.0))
 	var pm := ParticleProcessMaterial.new()
 	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
 	pm.emission_box_extents = extents
@@ -410,11 +607,15 @@ func _make_falling_emitter(node_name: String, amount: int, lifetime: float, exte
 	pm.gravity = gravity
 	pm.angular_velocity_min = -140.0
 	pm.angular_velocity_max = 140.0
+	pm.turbulence_enabled = true
+	pm.turbulence_noise_strength = 0.3
+	pm.turbulence_noise_scale = 2.4
 	pm.scale_min = 0.75
 	pm.scale_max = 1.35
 	pm.color = Color(1.0, 1.0, 1.0, 1.0)
 	pm.alpha_curve = _fade_curve()
 	p.process_material = pm
+	_wind_targets.append([pm, 0.6, 0.0, gravity])
 	var q := QuadMesh.new()
 	q.size = quad
 	q.material = mat
@@ -447,6 +648,7 @@ func _make_motes(pos: Vector3) -> GPUParticles3D:
 	pm.color = Color(0.62, 1.0, 0.84, 1.0)
 	pm.alpha_curve = _fade_curve()
 	p.process_material = pm
+	_wind_targets.append([pm, 0.25, 0.05, Vector3(0.0, 0.10, 0.0)])
 	var q := QuadMesh.new()
 	q.size = Vector2(0.13, 0.13)
 	var mm := StandardMaterial3D.new()
