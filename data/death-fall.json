@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "max_distance": 45.0,
+  "topple_seconds": 0.62,
+  "rest_seconds": 2.0,
+  "fade_seconds": 0.85,
+  "landing_fraction": 0.82,
+  "bounce": 0.045,
+  "skid_distance": 0.18,
+  "settle_roll": 1.45,
+  "ground_lift": 0.03,
+  "max_slope_degrees": 38.0,
+  "build_topple_scale": {
+    "humanoid": 1.0,
+    "quadruped": 0.9,
+    "crawler": 0.8,
+    "hulk": 1.18
+  }
+}

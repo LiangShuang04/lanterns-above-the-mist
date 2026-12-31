@@ -69,6 +69,7 @@ var moving := false
 var goal := Vector3.ZERO
 var weak_point_exposed := true
 var fx_script: Script
+var death_fall: DeathFall = null
 var active_telegraph: Node3D
 var last_weak_glow_exposed := false
 var last_hit_spark: Node3D
@@ -616,6 +617,8 @@ func _tick(delta: float) -> void:
 	if hit_react != null:
 		hit_react.tick(self, delta)
 	if state == "dead":
+		if death_fall != null and death_fall.tick(delta):
+			return
 		model.rotation.z = lerpf(model.rotation.z, 1.45, 1 - exp(-delta * 5))
 		model.position.y = lerpf(model.position.y, -0.15, 1 - exp(-delta * 4))
 		if state_time > 12:
@@ -1240,6 +1243,7 @@ func take_hit(damage: float, from: Vector3, force := Vector3.ZERO, point: Varian
 	last_hit_spark = spark_node as Node3D if spark_node is Node3D else null
 	if health <= 0:
 		transition("dead")
+		death_fall = DeathFall.start(self, from)
 		if elite_nameplate:
 			elite_nameplate.hide()
 		if elite.get("effect") == "explosive_death":
