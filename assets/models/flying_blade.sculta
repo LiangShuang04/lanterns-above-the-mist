@@ -1,0 +1,38 @@
+# flying_blade — original jade-and-bronze sword for sword flight.
+# Slim leaf blade, 1.4 m long, flat faces toward +/-Y, tip toward +Z. Z-up, metres.
+smooth(35)
+
+def _bronze_mesh(m) = m | mat("flight_bronze", color=(0.46, 0.31, 0.14), metallic=0.86, roughness=0.38)
+def _bronze_light(m) = m | mat("flight_bronze_edge", color=(0.66, 0.50, 0.24), metallic=0.90, roughness=0.30)
+def _jade_deep(m) = m | mat("flight_jade", color=(0.10, 0.38, 0.29), metallic=0.05, roughness=0.16)
+def _jade_pale(m) = m | mat("flight_jade_light", color=(0.22, 0.62, 0.47), metallic=0.05, roughness=0.20)
+def _spirit(m) = m | mat("flight_spirit", color=(0.34, 0.95, 0.68), metallic=0.10, roughness=0.12, emissive=(0.28, 0.92, 0.62), emissive_strength=2.6)
+
+# Leaf-shaped jade blade body: narrow at the guard, widest over the rear third, tapered tip.
+_body = extrude2d([(-0.052, -0.62), (0.052, -0.62), (0.068, -0.47), (0.078, 0.06), (0.070, 0.38), (0.034, 0.65), (0.0, 0.80), (-0.034, 0.65), (-0.070, 0.38), (-0.078, 0.06), (-0.068, -0.47)], -0.011, 0.011, plane="xz") | _jade_deep()
+# Pale jade bevel panels on both faces, inset from the edge.
+_bevel_l = extrude2d([(-0.046, -0.50), (-0.032, -0.50), (-0.030, 0.30), (-0.020, 0.50), (-0.036, 0.52), (-0.050, 0.30)], 0.010, 0.0135, plane="xz") | _jade_pale()
+_bevel_r = extrude2d([(0.046, -0.50), (0.032, -0.50), (0.030, 0.30), (0.020, 0.50), (0.036, 0.52), (0.050, 0.30)], 0.010, 0.0135, plane="xz") | _jade_pale()
+_bevel_l2 = extrude2d([(-0.046, -0.50), (-0.032, -0.50), (-0.030, 0.30), (-0.020, 0.50), (-0.036, 0.52), (-0.050, 0.30)], -0.0135, -0.010, plane="xz") | _jade_pale()
+_bevel_r2 = extrude2d([(0.046, -0.50), (0.032, -0.50), (0.030, 0.30), (0.020, 0.50), (0.036, 0.52), (0.050, 0.30)], -0.0135, -0.010, plane="xz") | _jade_pale()
+# Spirit-light vein down the centre, showing through both faces.
+_vein = extrude2d([(-0.013, -0.50), (0.013, -0.50), (0.016, 0.10), (0.011, 0.43), (0.0, 0.64), (-0.011, 0.43), (-0.016, 0.10)], -0.0145, 0.0145, plane="xz") | _spirit()
+# Bronze edge rails hold the jade and run out toward the tip.
+_rail_l = tube([(-0.052, 0, -0.62), (-0.068, 0, -0.47), (-0.078, 0, 0.06), (-0.070, 0, 0.38), (-0.034, 0, 0.65)], r=0.0085) | _bronze_light()
+_rail_r = tube([(0.052, 0, -0.62), (0.068, 0, -0.47), (0.078, 0, 0.06), (0.070, 0, 0.38), (0.034, 0, 0.65)], r=0.0085) | _bronze_light()
+# Swept bronze cloud-guard with two upswept wing tips.
+_guard_bar = box(0.20, 0.052, 0.048) | bevel(all, 0.012, segs=2) | _bronze_mesh() | move(0, 0, -0.585)
+_wing_l = box(0.105, 0.036, 0.034) | bevel(all, 0.008, segs=1) | _bronze_light() | rot(0, 32, 0) | move(-0.135, 0, -0.555)
+_wing_r = box(0.105, 0.036, 0.034) | bevel(all, 0.008, segs=1) | _bronze_light() | rot(0, -32, 0) | move(0.135, 0, -0.555)
+_guard_gem_f = sphere(1, segs=20, rings=10) | scale(0.026, 0.008, 0.026) | move(0, 0.024, -0.585) | _spirit()
+_guard_gem_b = sphere(1, segs=20, rings=10) | scale(0.026, 0.008, 0.026) | move(0, -0.024, -0.585) | _spirit()
+# Cloud-scroll studs on the rear of the blade.
+_stud_f = union([torus(0.024, 0.005, segs=24, rings=6) | rot(90, 0, 0) | move(0, 0.012, -0.31), torus(0.010, 0.004, segs=16, rings=5) | rot(90, 0, 0) | move(0, 0.013, -0.31)]) | _bronze_light()
+_stud_b = union([torus(0.024, 0.005, segs=24, rings=6) | rot(90, 0, 0) | move(0, -0.012, -0.31), torus(0.010, 0.004, segs=16, rings=5) | rot(90, 0, 0) | move(0, -0.013, -0.31)]) | _bronze_light()
+# Short bronze collar and a jade cabochon pommel, with a small bronze ring.
+_collar = cyl(0.050, 0.055, segs=24) | _bronze_mesh() | move(0, 0, -0.63)
+_pommel_ring = torus(0.040, 0.010, segs=24, rings=8) | _bronze_light() | move(0, 0, -0.665)
+_pommel_gem = sphere(1, segs=24, rings=12) | scale(0.036, 0.030, 0.046) | move(0, 0, -0.705) | _jade_pale()
+_pommel_glint = sphere(1, segs=16, rings=8) | scale(0.016, 0.020, 0.020) | move(0, 0, -0.718) | _spirit()
+
+flying_blade = union([_body, _bevel_l, _bevel_r, _bevel_l2, _bevel_r2, _vein, _rail_l, _rail_r, _guard_bar, _wing_l, _wing_r, _guard_gem_f, _guard_gem_b, _stud_f, _stud_b, _collar, _pommel_ring, _pommel_gem, _pommel_glint]) | scale(0.9, 0.9, 0.9)
