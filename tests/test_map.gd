@@ -65,11 +65,20 @@ func _run() -> void:
 	var tracker: Control = hud.get("tracker")
 	check(tracker.offset_top >= mini.frame.offset_bottom, "the quest tracker moved under the minimap")
 
-	# --- rotation with the camera
-	rig.yaw = 0.0
+	# --- heading follows the player's body (player.model), not the camera
+	var model := player.get_node("Model") as Node3D
+	check(model != null, "the player has a body model")
+	rig.yaw = -PI / 2  # camera looks east
+	model.rotation.y = 0.0
+	mini._has_heading = false
+	mini._follow(0.0)  # first valid frame snaps
 	await _frames(2)
-	check(absf(mini.heading) < 0.01, "facing north: heading 0 (%.3f)" % mini.heading)
-	rig.yaw = -PI / 2  # facing east
+	check(absf(mini.heading) < 0.01, "facing north with the camera east: heading 0 (%.3f)" % mini.heading)
+	rig.yaw = PI / 2  # camera looks west, body still north
+	await _frames(2)
+	check(absf(mini.heading) < 0.01, "turning only the camera leaves the heading unchanged (%.3f)" % mini.heading)
+	model.rotation.y = -PI / 2  # body faces east
+	mini._follow(10.0)
 	await _frames(2)
 	check(absf(mini.heading - PI / 2) < 0.01, "facing east: heading 90° (%.3f)" % mini.heading)
 	check(absf(float(mini.ground.material.get_shader_parameter("heading")) - mini.heading) < 1e-4, "the ground shader turns with the heading")
@@ -77,22 +86,27 @@ func _run() -> void:
 	# --- a marker 30 m north lands in the right place
 	var at := player.global_position + Vector3(0, 0, -30)
 	var pin := data.add_marker("quest", at, "Test pin")
-	rig.yaw = 0.0
+	model.rotation.y = 0.0
+	mini._follow(10.0)
 	await _frames(2)
 	var s := mini.project(at)
 	var k := mini.px_per_m
 	check(s.z == 0.0 and absf(s.x) < 0.5 and absf(s.y + 30.0 * k) < 0.5, "30 m north, facing north: straight up %.1f px (%.1f, %.1f)" % [30.0 * k, s.x, s.y])
-	rig.yaw = -PI / 2
+	model.rotation.y = -PI / 2
+	mini._follow(10.0)
 	await _frames(2)
 	s = mini.project(at)
 	check(s.z == 0.0 and absf(s.x + 30.0 * k) < 0.5 and absf(s.y) < 0.5, "30 m north, facing east: to the left (%.1f, %.1f)" % [s.x, s.y])
 	# --- 60 m away clamps to the rim
 	var far := player.global_position + Vector3(60, 0, 0)
-	rig.yaw = 0.0
+	model.rotation.y = 0.0
+	mini._follow(10.0)
 	await _frames(2)
 	s = mini.project(far)
 	check(s.z == 1.0 and absf(Vector2(s.x, s.y).length() - mini.rim_px) < 0.5 and s.x > 0.0, "60 m east clamps to the rim on the right (%.1f, %.1f)" % [s.x, s.y])
 	data.remove_marker(pin)
+	model.rotation.y = 0.0
+	mini._follow(10.0)
 
 	# --- fog of war opens as the player moves
 	var before := data.explored_count()
