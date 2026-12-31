@@ -1,6 +1,6 @@
 extends "res://tests/run_tests.gd"
 ## Character (wall) checks: qinggong wall-run on ruin walls/pillars (up and glancing,
-## kick-off refreshing the air leap, mantling over the top, never on enemies or the
+## kick-off, no double jump, mantling over the top, never on enemies or the
 ## map boundary), polished hand-over-ledge mantle, and spirit-spring wading/splashes/
 ## faster qi while meditating.
 
@@ -52,9 +52,6 @@ func place(pos: Vector3, yaw := 0.0) -> void:
 	player.air_dashing = false
 	player.jump_pending = false
 	player.jump_buffer = 0.0
-	player.air_leap_available = true
-	player.air_leap_clock = -1.0
-	player.leap_float_clock = 0.0
 	player.air_dash_available = true
 	player.invulnerable = false
 	player.wall_cooldown = 0.0
@@ -191,11 +188,11 @@ func kickoff_checks() -> void:
 	await frames(2)
 	var away: float = player.velocity.z
 	check(player.state != "wallrun" and away > 2.0, "Jumping during wall-run kicks off away from the wall (state %s, vz %.2f)" % [player.state, away])
-	check(bool(player.air_leap_available), "Kick-off refreshes the air leap")
 	await frames(3)
+	var before_vy: float = player.velocity.y
 	await tap("jump")
 	await frames(2)
-	check(not bool(player.air_leap_available) and (player.velocity.y > 2.5 or player.state == "jump"), "Air leap is usable again after the kick-off (vy %.2f, state %s)" % [player.velocity.y, player.state])
+	check(player.velocity.y <= before_vy + 0.05, "A mid-air jump after kick-off does not double jump (vy %.2f -> %.2f)" % [before_vy, player.velocity.y])
 	release_all()
 
 func glancing_checks() -> void:

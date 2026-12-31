@@ -275,9 +275,6 @@ func place(player: Node3D, pos := Vector3(100, 30.05, 100)) -> void:
 	player.invulnerable = false
 	player.air_dashing = false
 	player.air_dash_available = true
-	player.air_leap_available = true
-	player.air_leap_clock = -1.0
-	player.leap_float_clock = 0.0
 	player.jump_pending = false
 	player.jump_buffer = 0.0
 	player.attack_buffer = ""
@@ -299,69 +296,11 @@ func place(player: Node3D, pos := Vector3(100, 30.05, 100)) -> void:
 	player._set_state("idle")
 
 func movement_kit_checks(player: Node3D) -> void:
-	await leap_checks(player)
 	await air_dash_checks(player)
 	await feel_checks(player)
 	await cast_checks(player)
 	await meditate_checks(player)
 	await run_style_checks(player)
-
-func _single_jump_apex(player: Node3D) -> float:
-	place(player)
-	await physics_steps(20)
-	await tap("jump")
-	var apex := 0.0
-	for i in 90:
-		await physics_frame
-		apex = maxf(apex, player.global_position.y - 30.0)
-		if i > 20 and player.is_on_floor():
-			break
-	return apex
-
-func leap_checks(player: Node3D) -> void:
-	var base_apex: float = await _single_jump_apex(player)
-	place(player)
-	await physics_steps(20)
-	await tap("jump")
-	for i in 30:
-		await physics_frame
-		if not player.is_on_floor():
-			break
-	await physics_steps(6)
-	var airborne: bool = not player.is_on_floor()
-	await tap("jump")
-	var leap_started: bool = player.air_leap_clock >= 0.0 and not player.air_leap_available and player.velocity.y > 2.5
-	var apex := 0.0
-	var arm_out := 0.0
-	var collar_drift := 0.0
-	var scarf_rest: Quaternion = player.rests["scarf"].basis.get_rotation_quaternion()
-	var second_tap_stacked := false
-	for i in 150:
-		await physics_frame
-		apex = maxf(apex, player.global_position.y - 30.0)
-		arm_out = maxf(arm_out, absf(player.parts.arm_l.rotation.z))
-		collar_drift = maxf(collar_drift, rad_to_deg((player.parts.scarf.quaternion as Quaternion).angle_to(scarf_rest)))
-		if i == 10:
-			var before_tap: float = player.velocity.y
-			await tap("jump")
-			second_tap_stacked = player.velocity.y > before_tap + 0.1
-		if i > 20 and player.is_on_floor():
-			break
-	check(airborne and leap_started, "Air leap starts once airborne (available=%s)" % str(player.air_leap_available))
-	check(apex > base_apex + 0.35 and apex >= 1.1, "Air leap is higher and floaty: apex %.2f m vs single jump %.2f m" % [apex, base_apex])
-	check(arm_out >= 0.8 and collar_drift < 1.0, "Air leap arms-out pose keeps collar at rest: arm %.2f rad, collar drift %.2f deg" % [arm_out, collar_drift])
-	check(player.is_on_floor() and player.air_leap_available and player.air_leap_clock < 0.0, "Air leap recharges on landing")
-	check(not second_tap_stacked, "Second airborne jump mid-leap does not stack")
-	# Recharged leap works again after landing.
-	await tap("jump")
-	for i in 30:
-		await physics_frame
-		if not player.is_on_floor():
-			break
-	await physics_steps(4)
-	await tap("jump")
-	await physics_frame
-	check(player.air_leap_clock >= 0.0 and not player.air_leap_available, "Air leap can be used again after landing recharge")
 
 func air_dash_checks(player: Node3D) -> void:
 	place(player, Vector3(100, 33.0, 100))
@@ -400,7 +339,7 @@ func air_dash_checks(player: Node3D) -> void:
 	check(player.air_dashing and player.dodge_vector.dot(Vector3.LEFT) > 0.9, "Air dash recharges on landing")
 
 func feel_checks(player: Node3D) -> void:
-	# Coyote time: a jump just after leaving a ledge is a normal jump, not an air leap.
+	# Coyote time: a jump just after leaving a ledge is still a normal jump.
 	place(player, Vector3(100, 30.05, 50.8))
 	await physics_steps(20)
 	Input.action_press("move_forward")
@@ -413,7 +352,6 @@ func feel_checks(player: Node3D) -> void:
 	await physics_frame
 	await physics_frame
 	Input.action_release("jump")
-	var coyote_leap_available: bool = player.air_leap_available
 	var coyote_vy := 0.0
 	var coyote_apex := 0.0
 	for i in 80:
@@ -422,7 +360,7 @@ func feel_checks(player: Node3D) -> void:
 		coyote_apex = maxf(coyote_apex, player.global_position.y - 30.0)
 		if i > 20 and player.is_on_floor():
 			break
-	check(coyote_leap_available and coyote_vy > 2.5 and coyote_vy <= 3.3 and coyote_apex <= 0.75, "Coyote jump %.2f s after leaving ledge is a normal jump (vy %.2f, apex %.2f)" % [COYOTE_TIME, coyote_vy, coyote_apex])
+	check(coyote_vy > 2.5 and coyote_vy <= 3.3 and coyote_apex <= 0.75, "Coyote jump %.2f s after leaving ledge is a normal jump (vy %.2f, apex %.2f)" % [COYOTE_TIME, coyote_vy, coyote_apex])
 	# Jump buffer: pressing jump just before touchdown jumps again on landing.
 	place(player)
 	await physics_steps(20)
