@@ -21,8 +21,15 @@ most). Never script-error around a scan: just call and use the answer.
 | `size_m(key) -> float` | real-world metres one texture tile covers | uv scale: `1.0 / size_m` |
 | `model_path(key, lod := 0) -> String` | lod file path, `""` when there is no model | rare; prefer `meshes()`/`multimesh()` |
 | `material(key, fallback := null) -> Material` | scan material, else today's Poly Haven material for the slug, else `fallback`, else plain | one-liner materials, decals (opacity folded into alpha) |
+| `triplanar_material(key, tint := Color(1,1,1), tile_m := 0.0) -> BaseMaterial3D or null` | world-space triplanar albedo + normal (and ORM/roughness when the scan has it), tinted; `tile_m` = metres per texture tile (`0` = `size_m(key)`); `null` when the need has no downloaded scan | procedural meshes only (peaks, ridges, snow/leaf covers): keep your old material when it is `null` |
 | `multimesh(key, transforms: Array[Transform3D], visibility_end := 0.0) -> Node3D or null` | a Node3D holding one `MultiMeshInstance3D` per LOD with every transform in it; the scan sits centred, bottom on y=0 | foliage/prop instancing |
 | `meshes(key, lod := 0) -> Array` | `{"mesh", "local", "material"}` per mesh in the scan | custom batching (what dressing/scenery use) |
+
+`texture()` also reads the texture folder of a CC0 model (`models/<slug>/textures/<slug>_diff_1k.jpg`,
+`_nor_gl_1k.jpg`, `_arm_1k.jpg`), so `rock_cliff` (mountainside) and `rock_formation`
+(rock_face_01) answer albedo/normal/arm as well as `meshes()`; `material()` and
+`triplanar_material()` use that first, then `textures/<slug>/`, and fall back to the need's
+`replaces` Poly Haven slug only in `material()`.
 
 `visibility_end`: `0` = always visible, lod0 only. `> 0` = lod0 covers `0..end` metres,
 lod1 (when the scan has one) `end..2*end`. Add the returned node to the world like any
@@ -59,6 +66,35 @@ Decal (moss/leaf/crack), opacity handled for you:
 ```gdscript
 var mat := ScanLibrary.material("moss_patch")   # transparent, alpha from the opacity map
 ```
+
+## Ground textures by need id (biomes)
+
+Terrain3D layers (scripts/world.gd `_terrain_textures`) ask for the **replaced Poly Haven
+slug** (`forrest_ground_01`, `rock_face_03`, `leafy_grass`, `brown_mud_leaves_01`,
+`monastery_stone_floor`): `has_scan(slug)` is true only while that need has a downloaded scan,
+and the layer keeps its own Poly Haven `_alb_h`/`_nrm_r` files otherwise. A biome picks the
+ground layers it wants by asking for a **need id** instead:
+
+```gdscript
+# terrain layer albedo/normal for a need id; null when it is not fetched -> keep the biome's
+# own Poly Haven layer. uv_scale = 1.0 / ScanLibrary.size_m("ground_forest_high")
+var alb := ScanLibrary.texture("ground_forest_high", "alb_h")   # forest_floor
+var nrm := ScanLibrary.texture("ground_forest_high", "nrm_r")
+var tint := Color(1.17, 1.15, 1.10)  # layer tint; lift it when the scan is darker than the old layer
+```
+
+- `ground_forest` (the start area's mossy forest floor) has `"cc0": ""`: it no longer swaps the
+  original `forrest_ground_01` ground; a Megascans `ground_forest` in the manifest still wins
+  (the manifest is checked first). `forest_floor` stays pinned on `ground_forest_high` for
+  higher-ground layers, and `snow` (`snow_02`) / `red_leaf_ground` (`dry_decay_leaves`) are the
+  height-band needs used on the far peaks.
+- Snow and dry leaf litter on the far peak tops are `triplanar_material("snow")` and
+  `triplanar_material("red_leaf_ground")` on an alpha/height-blended cover shell (`Scenery`
+  `PeakCover`); the far ridges use `triplanar_material("rock_cliff")` (else `rock_surface`);
+  peak towers and floating mountains add the `rock_cliff` (mountainside) / `rock_formation`
+  (rock_face_01) scan meshes; the nearest peak pines use `pine_tree` (`pine_sapling_small`)
+  scaled up in a MultiMesh with a visibility range. Every one of these is skipped (old
+  procedural mesh/material stays) when the CC0 files are missing.
 
 ## Rules
 
