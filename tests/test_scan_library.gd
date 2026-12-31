@@ -389,6 +389,23 @@ func _fixtures() -> void:
 	check(ScanLibrary.multimesh("ground_forest", tfs, 10.0) == null, "multimesh of a texture need is null")
 	check(ScanLibrary.multimesh("fern", [], 10.0) == null, "multimesh with no transforms is null")
 
+func _no_orphans() -> void:
+	var fx := FIX_ROOT + "/fixtures"
+	ScanLibrary.set_root(fx)
+	ScanLibrary.set_cc0_root(FIX_ROOT + "/empty_cc0")
+	var before := int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
+	var ms: Array = ScanLibrary.meshes("fern")
+	check(ms.size() == 1, "orphans: meshes() loads the gltf fixture")
+	var ms2: Array = ScanLibrary.meshes("fern")
+	check(ms2 == ms and int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)) == before, "orphans: meshes() caches only resources, no orphan nodes kept")
+	var tfs: Array[Transform3D] = [Transform3D.IDENTITY, Transform3D(Basis(), Vector3(2, 0, 0))]
+	var mm: Node3D = ScanLibrary.multimesh("fern", tfs, 30.0)
+	check(mm != null, "orphans: multimesh() builds from the fixture")
+	if mm != null:
+		mm.free()
+	var after := int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
+	check(after == before, "orphans: no orphan nodes after meshes()/multimesh() (orphans %d, baseline %d)" % [after, before])
+
 func _broken() -> void:
 	var bx := FIX_ROOT + "/broken"
 	_rm_dir(bx)
@@ -511,6 +528,7 @@ func _run() -> void:
 	_schema()
 	_no_scans()
 	_fixtures()
+	_no_orphans()
 	_broken()
 	_cc0()
 	ScanLibrary.set_root(ScanLibrary.DEFAULT_ROOT)

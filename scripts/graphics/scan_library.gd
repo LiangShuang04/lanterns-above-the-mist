@@ -43,19 +43,14 @@ static var _needs: Dictionary = {}
 static var _manifest: Dictionary = {}
 static var _warned := false
 static var _tex_cache: Dictionary = {}
-static var _gltf_cache: Dictionary = {}
 static var _meshes_cache: Dictionary = {}
 static var _mat_cache: Dictionary = {}
 static var _cc0_cache: Dictionary = {}
 
 static func _reset_caches() -> void:
-	for n: Variant in _gltf_cache.values():
-		if n is Node and is_instance_valid(n):
-			(n as Node).free()
 	_loaded = false
 	_manifest = {}
 	_tex_cache = {}
-	_gltf_cache = {}
 	_meshes_cache = {}
 	_mat_cache = {}
 	_cc0_cache = {}
@@ -365,7 +360,8 @@ static func _fold_opacity(alb: Texture2D, op: Texture2D) -> Texture2D:
 	return ImageTexture.create_from_image(Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, ad))
 
 ## The meshes of a scan model with their transform inside the scan and their surface material;
-## cached per root+need+lod. Empty when the need has no loadable model.
+## cached per root+need+lod. Empty when the need has no loadable model. Only Resources (mesh,
+## local transform, material) are kept: the instantiated glTF node is freed straight away.
 static func meshes(need_or_slug: String, lod := 0) -> Array:
 	_load()
 	var key := "%s|%s|%s|lod%d" % [root, cc0_root, need_or_slug, lod]
@@ -375,25 +371,26 @@ static func meshes(need_or_slug: String, lod := 0) -> Array:
 	var path := model_path(need_or_slug, lod)
 	if path != "":
 		var node := _load_gltf(path)
-		if node is Node3D:
-			for m in (node as Node3D).find_children("*", "MeshInstance3D", true, false):
-				var x := Transform3D.IDENTITY
-				var n: Node = m
-				while n != node:
-					x = (n as Node3D).transform * x
-					n = n.get_parent()
-				var mesh: Mesh = (m as MeshInstance3D).mesh
-				if mesh != null and mesh.get_surface_count() > 0:
-					out.append({"mesh": mesh, "local": x, "material": (m as MeshInstance3D).get_active_material(0)})
+		if node != null:
+			if node is Node3D:
+				for m in (node as Node3D).find_children("*", "MeshInstance3D", true, false):
+					var x := Transform3D.IDENTITY
+					var n: Node = m
+					while n != node:
+						x = (n as Node3D).transform * x
+						n = n.get_parent()
+					var mesh: Mesh = (m as MeshInstance3D).mesh
+					if mesh != null and mesh.get_surface_count() > 0:
+						var mat: Material = (m as MeshInstance3D).get_active_material(0)
+						out.append({"mesh": mesh, "local": x, "material": mat})
+			if node is Node:
+				(node as Node).free()
 	_meshes_cache[key] = out
 	return out
 
 ## Loads a .gltf/.glb robustly: the imported resource when the editor has it, else
-## GLTFDocument from the raw file. The node is cached (its meshes stay valid) and freed only
-## when set_root points elsewhere.
+## GLTFDocument from the raw file. The caller owns the returned node and must free it.
 static func _load_gltf(path: String) -> Node:
-	if _gltf_cache.has(path):
-		return _gltf_cache[path]
 	var node: Node = null
 	if ResourceLoader.exists(path):
 		var res: Variant = ResourceLoader.load(path)
@@ -414,7 +411,6 @@ static func _load_gltf(path: String) -> Node:
 				node = doc.generate_scene(state)
 	if node == null:
 		_warn_once("scan model missing or broken: %s" % path)
-	_gltf_cache[path] = node
 	return node
 
 ## A Node3D holding one MultiMeshInstance3D per LOD ("lod0", "lod1") with every transform in
