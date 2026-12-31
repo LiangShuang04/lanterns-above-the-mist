@@ -449,3 +449,8 @@ The armour items use the CC0 Quaternius Modular Character Outfits parts listed a
 Item and spell icons in `assets/items/icons/` were rendered by `tools/item_icons.gd` from the models above and from the Kenney Particle Pack fx glyphs in `assets/items/fx/` (CC0).
 
 The textures in `assets/vfx/kenney/` (spell smoke, embers, sparks, dust, scorch marks) are from the same Kenney Particle Pack (CC0, sha256 above).
+
+## UI theme
+
+- Crisp Quest Free Theme by Anipixels - https://anipixels.itch.io/crisp-quest, CC BY 4.0, recoloured
+- Cinzel, Copyright 2020 The Cinzel Project Authors, SIL OFL 1.1
