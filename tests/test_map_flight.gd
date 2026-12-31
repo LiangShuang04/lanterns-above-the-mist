@@ -79,6 +79,35 @@ func _dye_swatch() -> Color:
 					return mat.albedo_color
 	return Color(0, 0, 0, 0)
 
+## The real world-space size (metres) of the blade: the largest dimension of the union
+## AABB of all of its mesh surfaces after their global transforms.
+func _blade_world_size(blade_node: Node3D) -> float:
+	if blade_node == null or not blade_node.is_inside_tree():
+		return 0.0
+	var bounds := AABB()
+	var has_bounds := false
+	var meshes: Array = []
+	if blade_node is MeshInstance3D:
+		meshes.append(blade_node)
+	for raw in blade_node.find_children("*", "MeshInstance3D", true, false):
+		meshes.append(raw)
+	for raw in meshes:
+		var mi := raw as MeshInstance3D
+		if mi == null or mi.mesh == null:
+			continue
+		var box := mi.mesh.get_aabb()
+		for i in 8:
+			var corner := box.get_endpoint(i)
+			var world := mi.global_transform * corner
+			if not has_bounds:
+				bounds = AABB(world, Vector3.ZERO)
+				has_bounds = true
+			else:
+				bounds = bounds.expand(world)
+	if not has_bounds:
+		return 0.0
+	return maxf(bounds.size.x, maxf(bounds.size.y, bounds.size.z))
+
 var player: CharacterBody3D
 
 func _run() -> void:
@@ -167,12 +196,14 @@ func _run() -> void:
 	var ptrail = pflight.get("trail")
 	check(blade != null and blade.visible and blade.get_parent() == player.model, "the character's jade blade is visible under the player's feet")
 	check(ptrail is Trail3D and ptrail.emitting and ptrail.width <= 0.2, "the character's jade trail is emitting during travel")
+	var blade_size_start := _blade_world_size(blade)
+	check(blade.is_visible_in_tree() and blade_size_start > 1.0, "the blade is fully formed at real world size from the first frame (%.2f m)" % blade_size_start)
 	check(flight.flight_camera != null and flight.get_node_or_null("ArrayTravelCamera") == flight.flight_camera, "ArrayTravel owns its temporary chase camera")
 	check(started_events == [str(a0.id)], "travel_started fires once with the destination id")
 	var travel_dir := Vector3(dest.x - start_pos.x, 0.0, dest.z - start_pos.z).normalized()
 	var travel_right := travel_dir.cross(Vector3.UP).normalized()
 	var lateral := absf((flight.flight_camera.global_position - player.global_position).dot(travel_right))
-	check(lateral > 1.0, "the chase camera sits to the side in a three-quarter view (%.1f m off the travel line)" % lateral)
+	check(lateral > 2.5, "the chase camera sits to the side in a three-quarter view (%.1f m off the travel line)" % lateral)
 	check(not hud.visible and not minimap.visible and not hint_label.visible and not compass.visible, "the HUD, hint, compass and minimap are hidden during travel")
 	check(flight.skip_layer is CanvasLayer and flight.skip_hint is Label and flight.skip_hint.text == "Space: skip" and flight.skip_hint.is_visible_in_tree(), "only a small 'Space: skip' line is shown during travel")
 	check(flight.flight_camera is Camera3D and flight.flight_camera.current and root.get_viewport().get_camera_3d() == flight.flight_camera, "the temporary chase Camera3D is current")
@@ -262,6 +293,8 @@ func _run() -> void:
 				check(p.y > maxf(start_pos.y, dest.y) + 10.0, "mid-flight is high over the mist (%.1f m up)" % (p.y - start_pos.y))
 				check(flight.wind_calls >= 2, "the wind sound repeats during the flight (%d calls)" % flight.wind_calls)
 				check(bool(pflight.get("active")) and str(pflight.get("mode")) == "fly" and player.state == "fly" and blade.visible and ptrail.emitting, "the character's flight stays mounted with blade and trail live mid-travel")
+				var blade_size_mid := _blade_world_size(blade)
+				check(blade_size_mid > 1.0 and absf(blade_size_mid - blade_size_start) < 0.15, "the blade keeps its full world-space size mid-travel (%.2f m, start %.2f m)" % [blade_size_mid, blade_size_start])
 				check(player.model.visible and absf(player.parts.arm_l.rotation.z) > 0.4 and absf(player.parts.arm_r.rotation.z) > 0.4, "the player keeps the sword-flight surfing pose mid-travel")
 				check(absf(float(pflight.call("qi")) - qi_start) < 0.25, "the travel cinematic drains no qi (%.2f -> %.2f)" % [qi_start, float(pflight.call("qi"))])
 				check(inputs_blocked_ok, "fly / descend / plunge inputs do nothing during travel")
