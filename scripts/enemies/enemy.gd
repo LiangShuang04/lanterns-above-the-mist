@@ -7,6 +7,7 @@ signal barked(enemy, text: String)
 signal state_changed(enemy, state)
 
 const BARK_SUPPRESS_FALLBACK_SECONDS := 3.0
+const FLASH_SECONDS := 0.06
 
 static var bark_data: Dictionary = {}
 static var enemy_bark_data: Dictionary = {}
@@ -575,6 +576,10 @@ func _physics_process(delta: float) -> void:
 		EnemyProfiler.add("total", started)
 
 func _tick(delta: float) -> void:
+	var was_flashing := flash_time > 0
+	flash_time = maxf(0.0, flash_time - delta)
+	if was_flashing and flash_time <= 0:
+		_set_hit_flash(false)
 	if not is_instance_valid(player):
 		return
 	if rival != null:
@@ -604,11 +609,7 @@ func _tick(delta: float) -> void:
 	state_time += delta
 	update_elite(delta)
 	cooldown = maxf(0, cooldown - delta)
-	var was_flashing := flash_time > 0
-	flash_time = maxf(0, flash_time - delta)
 	reaction = move_toward(reaction, 0, delta * 4)
-	if was_flashing and flash_time <= 0:
-		_set_hit_flash(false)
 	if state == "dead":
 		model.rotation.z = lerpf(model.rotation.z, 1.45, 1 - exp(-delta * 5))
 		model.position.y = lerpf(model.position.y, -0.15, 1 - exp(-delta * 4))
@@ -1214,14 +1215,14 @@ func take_hit(damage: float, from: Vector3, force := Vector3.ZERO, point: Varian
 			damage = maxf(0.0, health - floor_health)
 		if damage <= 0.0:
 			reaction = 0.65
-			flash_time = 0.14
+			flash_time = FLASH_SECONDS
 			_set_hit_flash(true)
 			return
 	var taken := minf(health, damage)
 	health -= taken
 	impulse += force
 	reaction = 0.65
-	flash_time = 0.14
+	flash_time = FLASH_SECONDS
 	_set_hit_flash(true)
 	damaged.emit(self, taken)
 	Game.sfx("enemy_hurt", global_position)
