@@ -1,9 +1,8 @@
 extends RefCounted
-## Procedural pose recipes for the cultivator movement kit (cast, leap, meditate).
+## Procedural pose recipes for the cultivator movement kit (cast, meditate).
 
 const CAST_TIMES := {"bolt": 0.32, "beam": 0.50, "area": 0.42, "charge": 0.82}
 const CAST_RECOVER := 0.30
-const QI_LEAP := 8.0
 const QI_AIR_DASH := 6.0
 
 static func cast_time(kind: String) -> float:
@@ -13,23 +12,6 @@ static func blend(targets: Dictionary, pose: Dictionary, weight: float) -> void:
 	for n in pose:
 		if targets.has(n):
 			targets[n] = (targets[n] as Vector3) + (pose[n] as Vector3) * weight
-
-static func leap_pose() -> Dictionary:
-	return {
-		"torso": Vector3(-0.10, 0.0, 0.0),
-		"head": Vector3(-0.12, 0.0, 0.0),
-		"arm_l": Vector3(-0.25, 0.0, -1.35),
-		"arm_r": Vector3(-0.25, 0.0, 1.35),
-		"fore_l": Vector3(0.30, 0.0, 0.0),
-		"fore_r": Vector3(0.30, 0.0, 0.0),
-		"backpack": Vector3(0.20, 0.0, 0.0),
-		"thigh_l": Vector3(0.45, 0.0, -0.40),
-		"thigh_r": Vector3(-0.20, 0.0, 0.40),
-		"shin_l": Vector3(-1.05, 0.0, 0.0),
-		"shin_r": Vector3(-0.35, 0.0, 0.0),
-		"foot_l": Vector3(0.25, 0.0, 0.0),
-		"foot_r": Vector3(0.15, 0.0, 0.0),
-	}
 
 static func cast_pose(kind: String, t: float, release: float) -> Dictionary:
 	var hold := clampf(t / maxf(release * 0.55, 0.01), 0.0, 1.0)
