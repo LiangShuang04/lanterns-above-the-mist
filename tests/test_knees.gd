@@ -160,6 +160,7 @@ func _run() -> void:
 	await takeoff_checks()
 	await jump_checks()
 	await clip_checks()
+	await landing_checks()
 	await air_dash_checks()
 	await wallrun_kickoff_checks()
 	await mantle_checks()
@@ -306,6 +307,55 @@ func clip_checks() -> void:
 	check(fall_best < 0.15, "air clips: airborne pose matches ClipPose Jump_Loop (best max-part error %.3f rad)" % fall_best)
 	check(fall_change > 0.05, "air clips: airborne pose changes over time (max part change %.2f rad)" % fall_change)
 	check(rest_dev > 0.4, "air clips: limbs are visibly posed, not near rest (max %.2f rad)" % rest_dev)
+
+func _torso_bend_deg() -> float:
+	var axis: Vector3 = player.model.global_basis.inverse() * (player.parts["head"].global_position - player.parts["torso"].global_position).normalized()
+	return rad_to_deg(atan2(-axis.z, axis.y))
+
+func _jump_land_bend() -> float:
+	place(Vector3(100, PLATFORM_Y + 0.05, 100))
+	await frames(12)
+	Input.action_press("jump")
+	await step()
+	Input.action_release("jump")
+	var airborne := false
+	var landed := false
+	var peak := 0.0
+	for i in 180:
+		await step()
+		_sample()
+		if player.state in ["jump", "fall"]:
+			airborne = true
+		if airborne and player.state == "land":
+			landed = true
+		if landed:
+			peak = maxf(peak, _torso_bend_deg())
+			if player.jump_clip_weight <= 0.001:
+				break
+	release_all()
+	return peak
+
+func _fall_land_bend() -> float:
+	place(Vector3(100, PLATFORM_Y + 3.8, 100))
+	var landed := false
+	var peak := 0.0
+	for i in 220:
+		await step()
+		_sample()
+		if player.state == "land":
+			landed = true
+		if landed:
+			peak = maxf(peak, _torso_bend_deg())
+			if player.jump_clip_weight <= 0.001:
+				break
+	release_all()
+	return peak
+
+func landing_checks() -> void:
+	var normal_bend: float = await _jump_land_bend()
+	var high_bend: float = await _fall_land_bend()
+	check(normal_bend >= 0.0 and normal_bend < 12.0, "Landing clip: normal jump torso forward bend is small (peak %.1f deg)" % normal_bend)
+	check(high_bend > normal_bend + 8.0, "Landing clip: high fall torso forward bend clearly exceeds normal jump (%.1f vs %.1f deg)" % [high_bend, normal_bend])
 
 func air_dash_checks() -> void:
 	place(Vector3(100, PLATFORM_Y + 2.6, 100))
