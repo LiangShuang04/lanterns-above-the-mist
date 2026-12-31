@@ -51,6 +51,12 @@ var _game_box: VBoxContainer
 var _heat_bar: HeatBar
 var _phase_label: Label
 var _result_label: Label
+var _leave_button: Button
+var _recipe_buttons: Dictionary = {}
+var _using_pad := false
+
+const PROMPT_KB := "[E]  Work the kiln"
+const PROMPT_PAD := "[X]  Work the kiln"
 
 func _init() -> void:
 	layer = 7
@@ -88,11 +94,13 @@ func _build() -> void:
 	_game_box.add_child(_heat_bar)
 	_phase_label = UiTheme.label(_game_box, 14)
 	var hint := UiTheme.label(_game_box, 12, Color(0.75, 0.68, 0.58))
-	hint.text = "Hold Left Mouse to work the bellows — keep the needle in the bright band."
+	hint.text = "Hold Left Mouse or RB / RT to work the bellows — keep the needle in the bright band."
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_result_label = UiTheme.label(col, 14, Color(0.9, 0.86, 0.7))
+	_leave_button = UiTheme.button(col, "Step away", close, Vector2(110, 30))
+	_make_focusable(_leave_button)
 	var esc := UiTheme.label(col, 12, Color(0.6, 0.55, 0.5))
-	esc.text = "Esc — step away from the kiln"
+	esc.text = "Esc / B — step away from the kiln"
 	# the kiln prompt shows while this screen is closed, so it lives on its own layer
 	var pl := CanvasLayer.new()
 	pl.layer = 5
@@ -176,6 +184,8 @@ func _inputs_text(r: Dictionary) -> String:
 	return ", ".join(parts)
 
 func _refresh() -> void:
+	var keep := _focused_recipe_id()
+	_recipe_buttons.clear()
 	for c in _list_box.get_children():
 		_list_box.remove_child(c)
 		c.queue_free()
@@ -186,11 +196,68 @@ func _refresh() -> void:
 		text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		text.text = "%s\n%s" % [_family(r), _inputs_text(r)]
 		var b := UiTheme.button(row, "Refine", _start.bind(str(r.id)), Vector2(90, 30))
+		b.name = "Refine_%s" % str(r.id)
 		b.disabled = not _can(r)
+		_make_focusable(b)
 		_list_box.add_child(row)
+		_recipe_buttons[str(r.id)] = b
 	if _list_box.get_child_count() == 0:
 		var l := UiTheme.label(_list_box, 13)
 		l.text = "The kiln is cold and you know no foldings."
+	if visible and not running:
+		if keep == "" or not _focus_recipe(keep):
+			focus_default()
+
+static func focus_style() -> StyleBoxFlat:
+	var s := UiTheme.box(Color(0, 0, 0, 0), UiTheme.WARM, 2, 6.0)
+	s.draw_center = false
+	return s
+
+func _make_focusable(b: Button) -> void:
+	b.focus_mode = Control.FOCUS_ALL
+	b.add_theme_stylebox_override("focus", focus_style())
+	b.mouse_entered.connect(func():
+		if not b.disabled and b.focus_mode != Control.FOCUS_NONE and b.is_visible_in_tree():
+			b.grab_focus()
+	)
+
+func _focused_recipe_id() -> String:
+	if not is_inside_tree():
+		return ""
+	var fo := get_viewport().gui_get_focus_owner() as Button
+	if fo == null:
+		return ""
+	for id in _recipe_buttons:
+		if _recipe_buttons[id] == fo:
+			return str(id)
+	return ""
+
+func _focus_recipe(id: String) -> bool:
+	var b: Variant = _recipe_buttons.get(id)
+	if b is Button and is_instance_valid(b) and not (b as Button).disabled and (b as Button).is_visible_in_tree():
+		(b as Button).grab_focus()
+		return get_viewport().gui_get_focus_owner() == b
+	return false
+
+## Initial focus for keyboard / pad: the first recipe that can be refined, else the
+## Step away button.
+func focus_default() -> bool:
+	if not visible or running:
+		return false
+	for id in _recipe_buttons:
+		if _focus_recipe(str(id)):
+			return true
+	if _leave_button != null and is_instance_valid(_leave_button) and _leave_button.is_visible_in_tree():
+		_leave_button.grab_focus()
+		return get_viewport().gui_get_focus_owner() == _leave_button
+	return false
+
+func _release_focus() -> void:
+	if not is_inside_tree():
+		return
+	var fo := get_viewport().gui_get_focus_owner()
+	if fo != null and (fo == root or root.is_ancestor_of(fo)):
+		get_viewport().gui_release_focus()
 
 func open() -> void:
 	if visible or Gameplay.cinematic_active(self) or UiScreen.any_open(get_tree(), self):
@@ -201,8 +268,10 @@ func open() -> void:
 	running = false
 	_list_box.visible = true
 	_game_box.visible = false
+	_leave_button.visible = true
 	_result_label.text = ""
 	_refresh()
+	focus_default()
 	Game.sfx("ui_open")
 
 func close() -> void:
@@ -211,6 +280,7 @@ func close() -> void:
 	if running:
 		_abort("You step away; the fire dies")
 	visible = false
+	_release_focus()
 	Input.mouse_mode = _mouse_before
 	Game.sfx("ui_close")
 
@@ -239,6 +309,8 @@ func _start(id: String) -> void:
 	_stoking = false
 	_list_box.visible = false
 	_game_box.visible = true
+	_leave_button.visible = false
+	_release_focus()
 	_phase_label.text = "Fold 1 of %d" % PHASES.size()
 	_result_label.text = ""
 	Game.sfx("ui_click")
@@ -259,9 +331,12 @@ func _abort(msg := "") -> void:
 	recipe_id = ""
 	_game_box.visible = false
 	_list_box.visible = true
+	_leave_button.visible = true
 	if msg != "":
 		_result_label.text = msg
 	_refresh()
+	if visible and not running:
+		focus_default()
 
 func _finish() -> void:
 	running = false
@@ -281,7 +356,10 @@ func _finish() -> void:
 		Game.sfx("ui_error")
 	_game_box.visible = false
 	_list_box.visible = true
+	_leave_button.visible = true
 	_refresh()
+	if visible and not running:
+		focus_default()
 
 ## frac = share of the run spent inside the band.
 static func grade_for(frac: float) -> String:
@@ -312,7 +390,7 @@ func _process(delta: float) -> void:
 		_prompt_tick()
 
 func _tick(delta: float) -> void:
-	_stoking = Input.is_action_pressed("attack")
+	_stoking = Input.is_action_pressed("attack") or (InputMap.has_action("kiln_stoke") and Input.is_action_pressed("kiln_stoke"))
 	var band: Array = PHASES[phase]
 	heat += (STOKE_RATE if _stoking else -COOL_RATE) * delta
 	_gust_left -= delta
@@ -366,7 +444,7 @@ func _prompt_tick() -> void:
 			var holding: Variant = hands.get("target") if hands else null
 			if holding == null:
 				show = true
-				_prompt.text = "[E]  Work the kiln"
+				_prompt.text = PROMPT_PAD if _using_pad else PROMPT_KB
 				if Input.is_action_just_pressed("interact"):
 					open()
 					show = false
@@ -374,10 +452,16 @@ func _prompt_tick() -> void:
 	if _prompt_layer != null and is_instance_valid(_prompt_layer):
 		_prompt_layer.visible = show
 
+func _input(event: InputEvent) -> void:
+	if event is InputEventJoypadButton or (event is InputEventJoypadMotion and absf((event as InputEventJoypadMotion).axis_value) > 0.5):
+		_using_pad = true
+	elif event is InputEventKey or event is InputEventMouseButton:
+		_using_pad = false
+
 func _unhandled_input(event: InputEvent) -> void:
 	if Gameplay.cinematic_active(self):
 		return
-	if visible and event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+	if visible and (event.is_action_pressed("ui_cancel") or (event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE)):
 		close()
 		get_viewport().set_input_as_handled()
 
@@ -386,6 +470,7 @@ func _on_died() -> void:
 		_abort("The fire dies untended")
 	if visible:
 		visible = false
+		_release_focus()
 		Input.mouse_mode = _mouse_before
 
 ## --- pill effects ---------------------------------------------------------
