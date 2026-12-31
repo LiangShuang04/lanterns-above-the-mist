@@ -51,6 +51,7 @@ var banner: PanelContainer
 var banner_top: Label
 var banner_label: Label
 var fade: ColorRect
+var flight: ArrayTravel
 var last_toast := ""
 
 var _node_holder: Node3D
@@ -64,6 +65,7 @@ var _intensity := 0.0
 var _combat_node: Node
 var _banner_tween: Tween
 var _fade_tween: Tween
+var _flight_target := -1
 
 func setup(world_node: Node3D, who: Node3D, map_data: MapData) -> void:
 	world = world_node
@@ -76,6 +78,7 @@ func setup(world_node: Node3D, who: Node3D, map_data: MapData) -> void:
 	_load_layout()
 	_build_visuals()
 	_build_ui()
+	_build_flight()
 	load_cfg()
 	_apply_loaded()
 	_tick = 0.0
@@ -253,6 +256,14 @@ func _build_ui() -> void:
 	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	fade.modulate.a = 0.0
 	fade_layer.add_child(fade)
+
+func _build_flight() -> void:
+	flight = ArrayTravel.new()
+	flight.name = "ArrayTravel"
+	add_child(flight)
+	flight.setup(world, player)
+	if not flight.finished.is_connected(_on_flight_finished):
+		flight.finished.connect(_on_flight_finished)
 
 func _show_banner(region_name: String) -> void:
 	if banner == null:
@@ -512,6 +523,9 @@ func travel_to(id: String) -> bool:
 	Game.sfx("map_ping")
 	if _fade_tween and _fade_tween.is_valid():
 		_fade_tween.kill()
+	if flight and is_instance_valid(player) and flight.start(player.global_position, _ground_point(arrays[idx].pos)):
+		_flight_target = idx
+		return true
 	if fade == null:
 		_arrive(idx)
 		_travel_done()
@@ -523,6 +537,13 @@ func travel_to(id: String) -> bool:
 	_fade_tween.tween_property(fade, "modulate:a", 0.0, FADE_OUT)
 	_fade_tween.tween_callback(_travel_done)
 	return true
+
+func _on_flight_finished(_skipped: bool) -> void:
+	var idx := _flight_target
+	_flight_target = -1
+	if idx >= 0:
+		_arrive(idx)
+	_travel_done()
 
 ## Moves the player at once (tests and the fade's midpoint both come through here).
 func _arrive(idx: int) -> void:
