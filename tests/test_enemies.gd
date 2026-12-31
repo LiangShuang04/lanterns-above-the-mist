@@ -344,18 +344,47 @@ func showcase(main: Node3D) -> void:
 		actor.visible = false
 	var types := type_definitions()
 	var terrain := main.get_node("Terrain") as Terrain3D
+	var cols := 5
+	var col_spacing := 9.0
+	var row_spacing := 7.0
+	var min_x := INF
+	var max_x := -INF
+	var min_z := INF
+	var max_z := -INF
+	var max_height := 1.0
 	for i in types.size():
 		var entry: Dictionary = types[i]
-		var at := Vector3(-5.0 + i * 3.2, 0, -7.0)
+		var row := i / cols
+		var col := i % cols
+		var cols_in_row := mini(cols, types.size() - row * cols)
+		var x := (col - (cols_in_row - 1) * 0.5) * col_spacing
+		var z := -6.0 - row * row_spacing
+		var at := Vector3(x, 0, z)
 		at.y = terrain.data.get_height(at) + 0.05
 		var beast := Spawner.make_enemy(entry, "beast_showcase_%d" % i, at, main)
 		if beast:
 			beast.set_physics_process(false)
 			beast.model.rotation.y = PI
 			beast.animate(0.016, 0)
-	var center_x := -5.0 + maxf(0.0, (types.size() - 1) * 3.2) * 0.5
-	camera.global_position = Vector3(center_x, 3.4, 7.0)
-	camera.look_at(Vector3(center_x, 1.8, -7.0))
+			min_x = minf(min_x, x)
+			max_x = maxf(max_x, x)
+			min_z = minf(min_z, z)
+			max_z = maxf(max_z, z)
+			max_height = maxf(max_height, float(entry.body.height))
+	var center_x := (min_x + max_x) * 0.5
+	var center_z := (min_z + max_z) * 0.5
+	var vp_size := root.get_visible_rect().size
+	var aspect := vp_size.x / maxf(vp_size.y, 1.0) if vp_size.x > 0.0 else 16.0 / 9.0
+	camera.fov = 65.0
+	var tan_v := tan(deg_to_rad(camera.fov * 0.5))
+	var tan_h := tan_v * maxf(aspect, 1.2)
+	var half_w := (max_x - min_x) * 0.5 + col_spacing * 0.65
+	var half_h := max_height * 0.5 + 0.8
+	var half_depth := (max_z - min_z) * 0.5 + row_spacing * 0.55
+	var dist := (maxf(half_w / tan_h, half_h / tan_v) + half_depth + 2.0) * 1.12
+	var target := Vector3(center_x, max_height * 0.42, center_z)
+	camera.global_position = target + Vector3(0.0, max_height * 0.25 + 0.6, dist)
+	camera.look_at(target)
 	camera.reset_physics_interpolation()
 	player.global_position = camera.global_position
 	for i in 20:
@@ -1050,6 +1079,19 @@ func roster_tests(main: Node3D, player: CharacterBody3D, nav: EnemyNavigation) -
 		if Spawner.valid_location(array_pos + Vector2(1, 1), main.ruin_rects, Vector2.ZERO) and array_pos.distance_to(Vector2.ZERO) >= 40.0:
 			arrays_clear = false
 	check(arrays_clear, "Random spawns keep clear of spirit arrays")
+	var kings_ok := true
+	for king_id in ["mistsea_ray", "hollow_antler_king"]:
+		var king_def: Dictionary = {}
+		var found_king := false
+		for entry in type_definitions():
+			if str(entry.get("id", "")) == king_id:
+				king_def = entry
+				found_king = true
+		kings_ok = kings_ok and found_king and int((king_def.get("spawn", {}) as Dictionary).get("groups", 0)) <= 1
+		for attack in king_def.get("attacks", []):
+			var cfg: Dictionary = preload("res://scripts/enemies/attack_shapes.gd").config(king_id, str((attack as Dictionary).get("name", "")), attack, str((king_def.body as Dictionary).get("build", "")))
+			kings_ok = kings_ok and not str(cfg.get("shape", "")).is_empty()
+	check(kings_ok, "Both beast kings exist, spawn at most once, and every attack has an attack_shapes entry")
 	var name_map_data: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/name_map.json"))
 	var mapped: Dictionary = name_map_data.get("enemies", {}) if name_map_data is Dictionary else {}
 	var names_ok := true
@@ -1100,6 +1142,10 @@ func beast_tests(main: Node3D, player: CharacterBody3D, _nav: EnemyNavigation) -
 		var neck := model.find_child("neck", true, false)
 		var tail := model.find_child("tail", true, false)
 		var weak := model.find_child("weak_point", true, false)
+		for wing_name in ["arm_l", "arm_r"]:
+			var wing := model.find_child(wing_name, true, false)
+			if wing:
+				rig_ok = rig_ok and actor.parts.get(wing_name) == wing and wing.get_parent() == actor.parts.get("torso")
 		if neck:
 			rig_ok = rig_ok and actor.parts.get("neck") == neck and neck.get_parent() == actor.parts.get("torso")
 			var head := model.find_child("head", true, false)
@@ -1465,7 +1511,7 @@ func fight_readability_tests(main: Node3D, player: CharacterBody3D, nav: EnemyNa
 	for def in type_definitions():
 		var id := str(def.get("id", ""))
 		var result := await fight_run(main, player, nav, def, "fight_%s#0" % id)
-		var limit := 55.0 if id == "bell_warden" else 40.0
+		var limit := 55.0 if id == "bell_warden" or str(def.get("behaviour", "")) == "boss" else 40.0
 		var ok: bool = int(result.attacks) >= 1 and int(result.hits) >= 1 and not bool(result.bad) and float(result.max_hit) <= limit + 0.001
 		check(ok, "20 s fight %s: attacks=%d hits=%d max hit %.1f%% (limit %.0f%%)%s" % [id, int(result.attacks), int(result.hits), float(result.max_hit), limit, str(result.detail)])
 

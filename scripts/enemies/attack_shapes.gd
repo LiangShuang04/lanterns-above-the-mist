@@ -65,6 +65,16 @@ const TABLE := {
 		"wick_gust": {"shape": "line", "width": 1.1},
 		"mote_rain": {"shape": "leap", "radius": 2.4, "moving": false},
 	},
+	"mistsea_ray": {
+		"surge": {"shape": "ring", "start_radius": 0.6},
+		"wing_slash": {"shape": "arc", "arc": 140.0},
+		"tail_lash": {"shape": "ring", "start_radius": 0.4},
+	},
+	"hollow_antler_king": {
+		"eclipse_burst": {"shape": "ring", "start_radius": 0.6},
+		"crown_gore": {"shape": "line", "width": 1.6, "moving": true},
+		"frost_gale": {"shape": "arc", "arc": 110.0, "strength": 4.0},
+	},
 }
 
 static func config(enemy_id: String, attack_name: String, attack_data: Dictionary = {}, build: String = "") -> Dictionary:
