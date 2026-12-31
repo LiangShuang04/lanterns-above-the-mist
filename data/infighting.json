@@ -15,5 +15,6 @@
   "damage_scale": 0.6,
   "encounter_health_floor": 1.0,
   "aftermath_health_ratio": 0.4,
-  "scan_interval": 0.5
+  "scan_interval": 0.5,
+  "bark_suppress_seconds": 3.0
 }

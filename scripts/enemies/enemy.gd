@@ -6,6 +6,8 @@ signal died(enemy)
 signal barked(enemy, text: String)
 signal state_changed(enemy, state)
 
+const BARK_SUPPRESS_FALLBACK_SECONDS := 3.0
+
 static var bark_data: Dictionary = {}
 static var enemy_bark_data: Dictionary = {}
 static var enemy_name_map: Dictionary = {}
@@ -80,6 +82,8 @@ var flash_overlay: ShaderMaterial
 var library_materials := false
 var rival: WastelandEnemy = null
 var can_see_rival := false
+var bark_clock := 0.0
+var bark_suppressed_until := -1.0
 var player_damaged := false
 var uncredited_death := false
 var infight_next_scan := 0.0
@@ -552,8 +556,17 @@ func bark(event: String) -> void:
 	var lines: Array = enemy_bark_data.get(enemy_id, {}).get(event, [])
 	if lines.is_empty():
 		lines = bark_data.get(bark_set, {}).get(event, [])
-	if not lines.is_empty():
-		barked.emit(self, str(lines[rng.randi() % lines.size()]))
+	if lines.is_empty():
+		return
+	var other := rival
+	var brawling := other != null and is_instance_valid(other) and other.health > 0.0 and other.state != "dead"
+	if brawling:
+		var window := maxf(0.0, float(Infighting.config().get("bark_suppress_seconds", BARK_SUPPRESS_FALLBACK_SECONDS)))
+		if bark_clock < bark_suppressed_until:
+			return
+		bark_suppressed_until = bark_clock + window
+		other.bark_suppressed_until = maxf(other.bark_suppressed_until, other.bark_clock + window)
+	barked.emit(self, str(lines[rng.randi() % lines.size()]))
 
 func _physics_process(delta: float) -> void:
 	var started := Time.get_ticks_usec() if EnemyProfiler.enabled else 0
@@ -584,6 +597,7 @@ func _tick(delta: float) -> void:
 	delta = slept_delta
 	slept_delta = 0
 	ai_clock += interval if interval > 0 else -ai_clock
+	bark_clock += delta
 	if hit_pause > 0:
 		hit_pause -= delta
 		return
