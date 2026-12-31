@@ -51,7 +51,7 @@ var banner: PanelContainer
 var banner_top: Label
 var banner_label: Label
 var fade: ColorRect
-var flight: SwordFlight
+var flight: ArrayTravel
 var last_toast := ""
 
 var _node_holder: Node3D
@@ -258,8 +258,8 @@ func _build_ui() -> void:
 	fade_layer.add_child(fade)
 
 func _build_flight() -> void:
-	flight = SwordFlight.new()
-	flight.name = "SwordFlight"
+	flight = ArrayTravel.new()
+	flight.name = "ArrayTravel"
 	add_child(flight)
 	flight.setup(world, player)
 	if not flight.finished.is_connected(_on_flight_finished):
