@@ -52,6 +52,11 @@ static func install(world: Node3D) -> void:
 		var economy: Script = load(economy_path)
 		if economy:
 			economy.call("install", world)  # graded beast cores where beasts fall (gp-economy)
+	var springs_path := "res://scripts/gameplay/springs.gd"
+	if ResourceLoader.exists(springs_path):
+		var springs: Script = load(springs_path)
+		if springs:
+			springs.call("install", world)  # cultivating at spirit springs (gp-springs)
 	for path in ["res://scripts/gameplay/progression_hud.gd", "res://scripts/gameplay/trace_screen.gd"]:
 		if ResourceLoader.exists(path):
 			var script: Script = load(path)

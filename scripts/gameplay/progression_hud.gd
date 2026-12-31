@@ -50,6 +50,7 @@ var _pulse_t := 0.0
 var _meditate_hint_shown := false
 var _compact := false
 var _hidden_by_cinema := false
+var _hidden_by_screen := false
 
 func _ready() -> void:
 	layer = 5
@@ -85,6 +86,10 @@ func _process(delta: float) -> void:
 	elif _hidden_by_cinema:
 		visible = true
 		_hidden_by_cinema = false
+	var screen := ScreenBackdrop.is_open_for(self)
+	if screen != _hidden_by_screen:
+		_hidden_by_screen = screen
+		_update_block_visible()
 	if prog == null or not points_tag.visible:
 		return
 	_pulse_t += delta
@@ -368,7 +373,7 @@ func _update_block_visible() -> void:
 	var has_content := true
 	if _compact:
 		has_content = (points_tag != null and points_tag.visible) or (plus_label != null and plus_label.visible)
-	block.visible = hud_visible and has_content and not Gameplay.cinematic_active(self)
+	block.visible = hud_visible and has_content and not _hidden_by_screen and not Gameplay.cinematic_active(self)
 
 ## Puts the block just above the HUD's vitals panel so it never squeezes the bottom edge.
 func _place_above_vitals(hud: Node) -> void:
