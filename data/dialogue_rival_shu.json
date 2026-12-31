@@ -35,7 +35,7 @@
     },
     "wager_accept": {
       "lines": [
-        {"speaker": "npc", "text": "Good. The Crag Reavers wear dust and take orders from no one. When you have the wire, bring it here. I will be watching the terrace."}
+        {"speaker": "npc", "text": "Good. The Crag Reavers are quick with a blade and take orders from no one. When you have the wire, bring it here. I will be watching the terrace."}
       ],
       "choices": [
         {"text": "I'll return.", "next": null}
@@ -63,7 +63,7 @@
     },
     "quiet_view": {
       "lines": [
-        {"speaker": "npc", "text": "That the Hall fed eight valleys for a century, and that the Quiet Tide killed the Hall to stop a wound they could not see. Both are true. That is what makes them dangerous."},
+        {"speaker": "npc", "text": "That the Hall kept eight valleys alive for a century, and that the Quiet Tide killed the Hall to stop a wound they could not see. Both are true. That is what makes them dangerous."},
         {"speaker": "npc", "text": "The Quiet Tide's mercy has cost thirteen years of climbing fog. The Hall's fire cost a living heart its breath every year. I have read Cranecliff's ledger, and even our own numbers do not say which cost is the lesser."},
         {"speaker": "player", "text": "Then what does Cranecliff think I should do at the ninth?"},
         {"speaker": "npc", "text": "I think you should go up with both arguments held as carefully as that flask. A keeper who lights the lamp out of habit is no better than a quencher who leaves it dark out of spite. Whatever you choose, choose it awake."}

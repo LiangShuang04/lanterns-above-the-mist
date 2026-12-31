@@ -517,6 +517,10 @@
     "hollow_antler_king": {
       "name": "Hollow-Antler King",
       "description": "A regal elk-like creature with antlers of pure ice that hovers silently over the peaks; a Beast King of the high mist."
+    },
+    "pei_hanlu": {
+      "name": "Pei Hanlu",
+      "description": "A disciplined disciple of Cranecliff Pavilion in ivory and crane-teal robes, waiting on the outer path with a wind-scored training blade for one measured bout."
     }
   },
   "sites": {
