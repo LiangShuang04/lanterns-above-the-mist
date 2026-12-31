@@ -741,16 +741,22 @@ func _scenery_hooks() -> void:
 					float_scan_children += 1
 	check(float_scan_children >= 4, "scenery: floating mountains carry rock_face_01 / mountainside scan rocks (%d)" % float_scan_children)
 	s.free()
-	# Far ridges with the scans: scan albedo + normal, world triplanar.
+	# Far ridges with the scans: the ridge shader takes the scan albedo as cliff_tex.
 	var ridge_world := Node3D.new()
 	Dressing.far_ridges(ridge_world)
-	var ridges := ridge_world.get_children().filter(func(c): return c is MeshInstance3D)
-	var ridge_ok := ridges.size() == 3
-	for r in ridges:
-		var rmat := (r as MeshInstance3D).material_override as BaseMaterial3D
-		if rmat == null or rmat.albedo_texture == null or not rmat.normal_enabled or rmat.normal_texture == null or not rmat.uv1_triplanar or not rmat.uv1_world_triplanar:
+	var ridge_layers := _ridge_layers(ridge_world)
+	var scan_alb: Texture2D = ScanLibrary.texture("rock_cliff", "albedo")
+	var ridge_ok := ridge_layers.size() >= 3 and scan_alb != null
+	for r in ridge_layers:
+		var rmat := (r as MeshInstance3D).material_override as ShaderMaterial
+		if rmat == null or rmat.shader == null or not rmat.shader.resource_path.ends_with("shaders/far_ridge.gdshader"):
 			ridge_ok = false
-	check(ridge_ok, "scenery: far ridges use scan albedo+normal triplanar (%d ridges)" % ridges.size())
+			continue
+		var cliff_tex: Variant = rmat.get_shader_parameter("cliff_tex")
+		var cliff_mix := float(rmat.get_shader_parameter("cliff_mix")) if rmat.get_shader_parameter("cliff_mix") != null else 0.0
+		if not (cliff_tex is Texture2D) or cliff_mix <= 0.0 or not _same_texture(cliff_tex as Texture2D, scan_alb):
+			ridge_ok = false
+	check(ridge_ok, "scenery: far ridges use the shader with the scan albedo as cliff_tex and cliff_mix > 0 (%d ridges)" % ridge_layers.size())
 	ridge_world.free()
 	# Without CC0 files everything falls back to the pre-scan look.
 	ScanLibrary.set_cc0_root(FIX_ROOT + "/empty_cc0")
@@ -770,12 +776,25 @@ func _scenery_hooks() -> void:
 	s0.free()
 	var rw0 := Node3D.new()
 	Dressing.far_ridges(rw0)
-	var ridge0_ok := rw0.get_child_count() == 3
-	for r in rw0.get_children():
-		var m0 := (r as MeshInstance3D).material_override as BaseMaterial3D
-		if m0 == null or m0.normal_enabled or m0.albedo_color != Color(0.66, 0.56, 0.45):
+	var ridge_layers0 := _ridge_layers(rw0)
+	var ridge0_ok := ridge_layers0.size() >= 3
+	for r in ridge_layers0:
+		var m0 := (r as MeshInstance3D).material_override as ShaderMaterial
+		if m0 == null or m0.shader == null or not m0.shader.resource_path.ends_with("shaders/far_ridge.gdshader"):
 			ridge0_ok = false
-	check(ridge0_ok, "scenery: no CC0 files -> far ridges keep today's material (old tint, no normal map)")
+			continue
+		var mix0: Variant = m0.get_shader_parameter("cliff_mix")
+		var tex0: Variant = m0.get_shader_parameter("cliff_tex")
+		var mix_val := float(mix0) if mix0 != null else 0.0
+		var scan_tex: Texture2D = ScanLibrary.texture("rock_cliff", "albedo")
+		if scan_tex != null and tex0 is Texture2D and _same_texture(tex0 as Texture2D, scan_tex):
+			ridge0_ok = false
+		if tex0 is Texture2D:
+			if not String((tex0 as Texture2D).resource_path).contains("rocky_terrain_02") or mix_val <= 0.0:
+				ridge0_ok = false
+		elif tex0 != null or mix_val > 0.001:
+			ridge0_ok = false
+	check(ridge0_ok, "scenery: no CC0 files -> far ridges keep the shader with the old rocky_terrain_02 fallback, never the rock_cliff scan (%d ridges)" % ridge_layers0.size())
 	rw0.free()
 	ScanLibrary.set_root(ScanLibrary.DEFAULT_ROOT)
 	ScanLibrary.set_cc0_root(ScanLibrary.CC0_DEFAULT_ROOT)
@@ -795,6 +814,39 @@ func _materials_model_slug() -> void:
 	check(picked != "roof_tile", "F5: _pick_slug skips a model need (roof_tile) that serves no surface albedo (picked %s)" % picked)
 	check(Materials.active_scan("roof_tile") == "", "F5: active_scan(roof_tile) is empty when the only roof_tile scan is a model")
 	Materials._slug_cache.clear()
+
+func _ridge_layers(world: Node3D) -> Array:
+	var holder := world.get_node_or_null("FarRidges")
+	if holder == null:
+		return []
+	return holder.get_children().filter(func(c): return c is MeshInstance3D)
+
+func _same_texture(a: Texture2D, b: Texture2D) -> bool:
+	if a == null or b == null:
+		return false
+	if a == b:
+		return true
+	if a.get_size() != b.get_size():
+		return false
+	var ia := a.get_image()
+	var ib := b.get_image()
+	if ia == null or ib == null or ia.is_empty() or ib.is_empty():
+		return false
+	if ia.is_compressed():
+		ia = ia.duplicate()
+		ia.decompress()
+	if ib.is_compressed():
+		ib = ib.duplicate()
+		ib.decompress()
+	var step_x := maxi(1, ia.get_width() / 8)
+	var step_y := maxi(1, ia.get_height() / 8)
+	for y in range(0, ia.get_height(), step_y):
+		for x in range(0, ia.get_width(), step_x):
+			var ca := ia.get_pixel(x, y)
+			var cb := ib.get_pixel(x, y)
+			if absf(ca.r - cb.r) > 0.002 or absf(ca.g - cb.g) > 0.002 or absf(ca.b - cb.b) > 0.002:
+				return false
+	return true
 
 func _run() -> void:
 	_schema()
