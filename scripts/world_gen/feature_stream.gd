@@ -17,7 +17,7 @@ signal idle
 const CELL_SIZE := 128.0
 const LOAD_RADIUS := 2
 const ORIGIN_CLEAR_RADIUS := 60.0
-const FRAME_BUDGET_MS := 2.0
+const FRAME_BUDGET_MS := 0.5
 
 const ROCK_CLUSTERS_PER_CELL := 3
 const ROCKS_PER_CLUSTER_MIN := 3
@@ -47,8 +47,16 @@ const STAGE_ROCKS := 0
 const STAGE_PINES := 1
 const STAGE_GROVE := 2
 const STAGE_KARST := 3
-const STAGE_BODIES := 4
-const STAGE_DONE := 5
+const STAGE_KARST_FINISH := 4
+const STAGE_BODIES := 5
+const STAGE_BODIES_TRUNK := 6
+const STAGE_BODIES_KARST := 7
+const STAGE_DONE := 8
+
+class _KarstTask:
+	extends RefCounted
+	var mesh: Mesh = null
+	var spots: Array = []
 
 class _Job:
 	var cell: Vector2i = Vector2i.ZERO
@@ -58,6 +66,16 @@ class _Job:
 	var trunk_shapes: Array = []
 	var karst_shapes: Array = []
 	var features: Array[Dictionary] = []
+	var body: StaticBody3D = null
+	var karst_task_id: int = -1
+	var karst_task: _KarstTask = null
+	var k_lx: float = 0.0
+	var k_lz: float = 0.0
+	var k_hy: float = 0.0
+	var k_br: float = 0.0
+	var k_h: float = 0.0
+	var k_phase: float = 0.0
+	var k_pine_scale: float = 0.0
 
 var world_seed: int = 1337
 
@@ -70,6 +88,7 @@ var _focus_cell := Vector2i(0x7fffffff, 0)
 var _loaded: Dictionary = {}
 var _features_by_cell: Dictionary = {}
 var _jobs: Dictionary = {}
+var _orphan_tasks: Array[int] = []
 var _queue: Array[Vector2i] = []
 var _cleared: Array[Dictionary] = []
 
@@ -216,15 +235,24 @@ func _process(_delta: float) -> void:
 		if fc != _focus_cell:
 			_focus_cell = fc
 			_refresh_cells()
+	_reap_orphan_tasks()
 	if _queue.is_empty():
 		return
 	var t0 := Time.get_ticks_usec()
 	var budget_usec := int(FRAME_BUDGET_MS * 1000.0)
-	while not _queue.is_empty():
+	var waiting: Array[Vector2i] = []
+	var count := _queue.size()
+	for _i in count:
+		if _queue.is_empty():
+			break
 		var cell: Vector2i = _queue.pop_front()
 		if not _jobs.has(cell):
 			continue
 		var job: _Job = _jobs[cell]
+		if job.stage == STAGE_KARST_FINISH and job.karst_task_id >= 0 \
+				and not WorkerThreadPool.is_task_completed(job.karst_task_id):
+			waiting.append(cell)
+			continue
 		_run_stage(job)
 		if job.stage >= STAGE_DONE:
 			_finish_job(job)
@@ -232,6 +260,8 @@ func _process(_delta: float) -> void:
 			_queue.append(cell)
 		if Time.get_ticks_usec() - t0 >= budget_usec:
 			break
+	for c in waiting:
+		_queue.append(c)
 	var elapsed_ms := float(Time.get_ticks_usec() - t0) / 1000.0
 	_last_frame_ms = elapsed_ms
 	_total_work_ms += elapsed_ms
@@ -240,6 +270,19 @@ func _process(_delta: float) -> void:
 		_max_frame_ms = elapsed_ms
 	if _queue.is_empty():
 		emit_signal("idle")
+
+# Karst meshes built on worker threads whose cell was unloaded before finishing must
+# still be awaited so their task slots are released.
+func _reap_orphan_tasks() -> void:
+	if _orphan_tasks.is_empty():
+		return
+	var still: Array[int] = []
+	for id in _orphan_tasks:
+		if WorkerThreadPool.is_task_completed(id):
+			WorkerThreadPool.wait_for_task_completion(id)
+		else:
+			still.append(id)
+	_orphan_tasks = still
 
 func _cell_of(x: float, z: float) -> Vector2i:
 	return Vector2i(int(floor(x / CELL_SIZE)), int(floor(z / CELL_SIZE)))
@@ -309,6 +352,10 @@ func _remove_cell(cell: Vector2i) -> void:
 	if _jobs.has(cell):
 		var job: _Job = _jobs[cell]
 		node = job.node
+		if job.karst_task_id >= 0:
+			_orphan_tasks.append(job.karst_task_id)
+			job.karst_task_id = -1
+		job.karst_task = null
 		_jobs.erase(cell)
 		var qi := _queue.find(cell)
 		if qi >= 0:
@@ -352,9 +399,15 @@ func _run_stage(job: _Job) -> void:
 		STAGE_GROVE:
 			_build_grove(job)
 		STAGE_KARST:
-			_build_karst(job)
+			_karst_start(job)
+		STAGE_KARST_FINISH:
+			_karst_finish(job)
 		STAGE_BODIES:
 			_build_bodies(job)
+		STAGE_BODIES_TRUNK:
+			_build_bodies_trunk(job)
+		STAGE_BODIES_KARST:
+			_build_bodies_karst(job)
 		_:
 			pass
 	job.stage += 1
@@ -522,8 +575,10 @@ func _build_grove(job: _Job) -> void:
 	job.trunk_shapes.append([mid_local, GROVE_RADIUS, 5.0])
 	_features_built += xfs.size()
 
-# ------------------------------------------------------------------ stage 3: karst peak
-func _build_karst(job: _Job) -> void:
+# ------------------------------------------------------------------ stage 3/4: karst peak
+# The karst mesh is the heaviest per-cell step, so its generation runs on a worker
+# thread (STAGE_KARST submits, STAGE_KARST_FINISH installs it on the main thread).
+func _karst_start(job: _Job) -> void:
 	var cell := job.cell
 	var ox := float(cell.x) * CELL_SIZE
 	var oz := float(cell.y) * CELL_SIZE
@@ -551,33 +606,66 @@ func _build_karst(job: _Job) -> void:
 	if _blocked(Vector2(wx, wz), br * 1.5):
 		return
 	var hy := _height_at(wx, wz)
+	var col := Color(tone, tone * g_tone, tone * b_tone)
+	job.k_lx = lx
+	job.k_lz = lz
+	job.k_hy = hy
+	job.k_br = br
+	job.k_h = h
+	job.k_phase = phase
+	job.k_pine_scale = pine_scale_a
+	var task := _KarstTask.new()
+	job.karst_task = task
+	job.karst_task_id = WorkerThreadPool.add_task(
+		_karst_mesh_task.bind(task, _cell_seed(cell) + 970, br, h, col, phase, lean_x, lean_z, kind))
+
+func _karst_mesh_task(task: _KarstTask, seed_value: int, br: float, h: float, col: Color,
+		phase: float, lean_x: float, lean_z: float, kind: int) -> void:
 	var noise := FastNoiseLite.new()
-	noise.seed = _cell_seed(cell) + 970
+	noise.seed = seed_value
 	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	noise.frequency = 1.35
 	noise.fractal_octaves = 4
 	noise.fractal_gain = 0.55
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var col := Color(tone, tone * g_tone, tone * b_tone)
 	var spots: Array = []
 	Scenery._add_karst(st, noise, 0.0, 0.0, br, h, KARST_SIDES, KARST_SEGMENTS, col, phase,
 		lean_x, lean_z, kind, spots)
 	st.index()
-	var mesh := st.commit()
-	if mesh == null:
+	task.mesh = st.commit()
+	task.spots = spots
+
+func _karst_finish(job: _Job) -> void:
+	var task := job.karst_task
+	job.karst_task = null
+	if job.karst_task_id >= 0:
+		WorkerThreadPool.wait_for_task_completion(job.karst_task_id)
+		job.karst_task_id = -1
+	if task == null or task.mesh == null:
 		return
+	var cell := job.cell
+	var ox := float(cell.x) * CELL_SIZE
+	var oz := float(cell.y) * CELL_SIZE
+	var lx := job.k_lx
+	var lz := job.k_lz
+	var hy := job.k_hy
+	var h := job.k_h
+	var br := job.k_br
+	var phase := job.k_phase
+	var pine_scale_a := job.k_pine_scale
 	var mi := MeshInstance3D.new()
 	mi.name = "KarstPeak"
-	mi.mesh = mesh
+	mi.mesh = task.mesh
 	mi.material_override = _karst_mat
 	mi.position = Vector3(lx, hy, lz)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	job.node.add_child(mi)
 	var shape_y := hy + (h - 4.0) * 0.5
 	job.karst_shapes.append([Vector3(lx, shape_y, lz), br * 0.85, h + 4.0])
-	job.features.append({"kind": "karst", "pos": Vector3(wx, hy, wz), "radius": br})
+	job.features.append({"kind": "karst", "pos": Vector3(ox + lx, hy, oz + lz), "radius": br})
 	_features_built += 1
+	var spots := task.spots
 	if not spots.is_empty():
 		var xfs: Array[Transform3D] = []
 		for s in spots:
@@ -602,7 +690,7 @@ func _build_karst(job: _Job) -> void:
 		job.node.add_child(mmi)
 		_features_built += xfs.size()
 
-# ------------------------------------------------------------------ stage 4: collision
+# ------------------------------------------------------------------ stage 5-7: collision
 func _build_bodies(job: _Job) -> void:
 	if job.rock_shapes.is_empty() and job.trunk_shapes.is_empty() and job.karst_shapes.is_empty():
 		return
@@ -611,9 +699,16 @@ func _build_bodies(job: _Job) -> void:
 	body.collision_layer = 1
 	body.collision_mask = 1
 	job.node.add_child(body)
+	job.body = body
 	_add_shapes(body, "Rock", job.rock_shapes)
-	_add_shapes(body, "Trunk", job.trunk_shapes)
-	_add_shapes(body, "Karst", job.karst_shapes)
+
+func _build_bodies_trunk(job: _Job) -> void:
+	if job.body != null:
+		_add_shapes(job.body, "Trunk", job.trunk_shapes)
+
+func _build_bodies_karst(job: _Job) -> void:
+	if job.body != null:
+		_add_shapes(job.body, "Karst", job.karst_shapes)
 
 func _add_shapes(body: StaticBody3D, kind: String, entries: Array) -> void:
 	for i in entries.size():

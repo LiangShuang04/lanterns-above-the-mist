@@ -594,9 +594,12 @@ func _smooth_material() -> Material:
 	# [ScanLibrary need id, current Poly Haven slug (fallback), tint]. Scans win when
 	# downloaded/listed (docs/megascans/INTERFACE.md); otherwise the current Poly Haven
 	# paths (or procedural colour textures) are used unchanged.
+	# Ground and grass keep the Poly Haven files: the ground_forest scan (brown leaf
+	# litter) and ground_grass need (sand/leafy_grass) turned the spawn meadow brown,
+	# so only rock_surface, ground_mud and snow come from ScanLibrary.
 	var layers := {
-		"ground": ["ground_forest", "forrest_ground_01", Color(0.82, 0.92, 0.80)],
-		"grass": ["ground_grass", "leafy_grass", Color(0.74, 0.92, 0.68)],
+		"ground": ["", "forrest_ground_01", Color(0.82, 0.92, 0.80)],
+		"grass": ["", "leafy_grass", Color(0.74, 0.92, 0.68)],
 		"rock": ["rock_surface", "rock_face_03", Color(0.82, 0.84, 0.90)],
 		"mud": ["ground_mud", "brown_mud_leaves_01", Color(0.95, 0.92, 0.84)],
 		"snow": ["snow", "", Color(0.92, 0.95, 1.0)],
@@ -615,7 +618,9 @@ func _smooth_material() -> Material:
 ## ScanLibrary texture first (need id, kind "albedo"|"normal"), else the current Poly Haven
 ## file path for the slug, else a procedural fallback texture.
 func _layer_tex(need: String, slug: String, kind: String, suffix: String, fallback: Color) -> Texture2D:
-	var scan: Texture2D = ScanLibrary.texture(need, kind)
+	var scan: Texture2D = null
+	if need != "":
+		scan = ScanLibrary.texture(need, kind)
 	if scan != null:
 		return scan
 	if slug == "":
