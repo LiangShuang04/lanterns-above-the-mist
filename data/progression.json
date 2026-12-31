@@ -4,7 +4,8 @@
   "xp_curve": {"base": 100, "growth": 1.3},
   "points_per_tier": 1,
   "tier_up_heal": 30,
-  "xp": {"kill_tier": {"1": 20, "2": 45, "3": 110}, "elite_mult": 2.5, "discover_site": 40, "quest_done": 150, "rare_pickup": 15},
+  "discover_radius": 6.0,
+  "xp": {"kill_tier": {"1": 20, "2": 45, "3": 110}, "elite_mult": 2.5, "discover_site": 5, "quest_done": 150, "rare_pickup": 15},
   "realms": [
     {"id": "mist_gatherer", "name": "Mist Gatherer", "stages": 3, "blurb": "Draw the first thin breath of spirit from the morning fog."},
     {"id": "dew_condenser", "name": "Dew Condenser", "stages": 3, "blurb": "Gather scattered droplets into a single clear pool."},
