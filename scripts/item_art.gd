@@ -23,6 +23,7 @@ static var _icons: Dictionary = {}
 static var _spell_icons: Dictionary = {}
 static var _materials: Dictionary = {}
 static var _gray_textures: Dictionary = {}
+static var _pair_meshes: Dictionary = {}
 
 static func _load() -> void:
 	if _loaded:
@@ -170,6 +171,8 @@ static func node_for(item: Dictionary, for_icon := false) -> Node3D:
 	holder.name = "ItemModel"
 	holder.add_child(source)
 	var e := entry(id)
+	if e.has("pair_gap"):
+		_apply_pair(source, float(e.get("pair_gap")))
 	var rot: Variant = e.get("rot", null)
 	if for_icon and e.has("icon_rot"):
 		rot = e.get("icon_rot")
@@ -202,6 +205,167 @@ static func place(parent: Node3D, item: Dictionary, meshes: Array[MeshInstance3D
 
 static func _apply_rot(node: Node3D, rot: Variant) -> void:
 	node.rotation_degrees = rot_degrees(rot)
+
+## Splits a mirrored T-pose left+right pair (arms) by vertex x sign, mirrors the left
+## half so both point the same way, and places them side by side along z with a gap of
+## pair_gap * one piece's width. Split meshes are cached and shared.
+static func _apply_pair(root: Node3D, pair_gap: float) -> void:
+	var nodes: Array[MeshInstance3D] = []
+	_collect_mesh_nodes(root, nodes)
+	for mi in nodes:
+		if mi.mesh == null:
+			continue
+		var mesh := mi.mesh
+		var mesh_key := mesh.resource_path if mesh.resource_path != "" else "mesh%d" % mesh.get_instance_id()
+		var right_parts: Array[ArrayMesh] = []
+		var left_parts: Array[ArrayMesh] = []
+		for i in mesh.get_surface_count():
+			var rkey := "%s|%d|R" % [mesh_key, i]
+			var lkey := "%s|%d|L" % [mesh_key, i]
+			var rm: ArrayMesh = _pair_meshes.get(rkey)
+			var lm: ArrayMesh = _pair_meshes.get(lkey)
+			if rm == null or lm == null:
+				var arrays := mesh.surface_get_arrays(i)
+				var mat := mesh.surface_get_material(i)
+				var ptype: int = mesh.surface_get_primitive_type(i)
+				rm = _build_half(arrays, ptype, false)
+				lm = _build_half(arrays, ptype, true)
+				if rm:
+					rm.surface_set_material(0, mat)
+				if lm:
+					lm.surface_set_material(0, mat)
+				_pair_meshes[rkey] = rm
+				_pair_meshes[lkey] = lm
+			if rm:
+				right_parts.append(rm)
+			if lm:
+				left_parts.append(lm)
+		if right_parts.is_empty() and left_parts.is_empty():
+			continue
+		var rb := AABB()
+		var have_r := false
+		for rm in right_parts:
+			var b := _mesh_aabb(rm)
+			rb = rb.merge(b) if have_r else b
+			have_r = true
+		var lb := AABB()
+		var have_l := false
+		for lm in left_parts:
+			var b := _mesh_aabb(lm)
+			lb = lb.merge(b) if have_l else b
+			have_l = true
+		var width := maxf(rb.size.z if have_r else 0.0, lb.size.z if have_l else 0.0)
+		if width <= 0.0001:
+			width = maxf(rb.size.x if have_r else 0.0, lb.size.x if have_l else 0.0)
+		var gap := maxf(0.0, pair_gap) * width
+		var right_max_z := rb.position.z + rb.size.z if have_r else 0.0
+		var offset_z := (right_max_z + gap) - (lb.position.z if have_l else 0.0)
+		mi.mesh = null
+		for rm in right_parts:
+			var rn := MeshInstance3D.new()
+			rn.name = "PairR%d" % mi.get_child_count()
+			rn.mesh = rm
+			mi.add_child(rn)
+		for lm in left_parts:
+			var ln := MeshInstance3D.new()
+			ln.name = "PairL%d" % mi.get_child_count()
+			ln.mesh = lm
+			ln.position = Vector3(0.0, 0.0, offset_z)
+			mi.add_child(ln)
+
+static func _collect_mesh_nodes(node: Node, out: Array[MeshInstance3D]) -> void:
+	if node is MeshInstance3D:
+		out.append(node as MeshInstance3D)
+	for child in node.get_children():
+		_collect_mesh_nodes(child, out)
+
+## Builds one half of a surface (triangles whose centroid x is <0 or >=0), compacted
+## to just its vertices. The left half is mirrored in x (and its winding flipped) so
+## both halves extend toward +x.
+static func _build_half(arrays: Array, ptype: int, left: bool) -> ArrayMesh:
+	if arrays.is_empty() or arrays[Mesh.ARRAY_VERTEX] == null:
+		return null
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var nverts := verts.size()
+	var idx: PackedInt32Array
+	if arrays[Mesh.ARRAY_INDEX] != null:
+		idx = arrays[Mesh.ARRAY_INDEX]
+	else:
+		idx = PackedInt32Array()
+		idx.resize(nverts)
+		for i in nverts:
+			idx[i] = i
+	var remap := PackedInt32Array()
+	remap.resize(nverts)
+	remap.fill(-1)
+	var used := PackedInt32Array()
+	var new_idx := PackedInt32Array()
+	for t in idx.size() / 3:
+		var ia := idx[t * 3]
+		var ib := idx[t * 3 + 1]
+		var ic := idx[t * 3 + 2]
+		var cx := (verts[ia].x + verts[ib].x + verts[ic].x) / 3.0
+		if (cx < 0.0) != left:
+			continue
+		for old in [ia, ib, ic]:
+			if remap[old] < 0:
+				remap[old] = used.size()
+				used.append(old)
+		if left:
+			new_idx.append(remap[ia])
+			new_idx.append(remap[ic])
+			new_idx.append(remap[ib])
+		else:
+			new_idx.append(remap[ia])
+			new_idx.append(remap[ib])
+			new_idx.append(remap[ic])
+	if used.is_empty():
+		return null
+	var out: Array = []
+	out.resize(arrays.size())
+	for ai in arrays.size():
+		if ai == Mesh.ARRAY_INDEX:
+			continue
+		var src: Variant = arrays[ai]
+		if src == null:
+			continue
+		if ai == Mesh.ARRAY_VERTEX:
+			var vout := PackedVector3Array()
+			vout.resize(used.size())
+			for j in used.size():
+				var v := verts[used[j]]
+				vout[j] = Vector3(-v.x if left else v.x, v.y, v.z)
+			out[ai] = vout
+		elif ai == Mesh.ARRAY_NORMAL:
+			var nsrc: PackedVector3Array = src
+			var nout := PackedVector3Array()
+			nout.resize(used.size())
+			for j in used.size():
+				var n := nsrc[used[j]]
+				nout[j] = Vector3(-n.x if left else n.x, n.y, n.z)
+			out[ai] = nout
+		elif ai == Mesh.ARRAY_TANGENT:
+			var tsrc: PackedFloat32Array = src
+			var tout := PackedFloat32Array()
+			tout.resize(used.size() * 4)
+			for j in used.size():
+				var base: int = used[j] * 4
+				var ob: int = j * 4
+				tout[ob] = -tsrc[base] if left else tsrc[base]
+				tout[ob + 1] = tsrc[base + 1]
+				tout[ob + 2] = tsrc[base + 2]
+				tout[ob + 3] = -tsrc[base + 3] if left else tsrc[base + 3]
+			out[ai] = tout
+		else:
+			var d: Variant = src.duplicate()
+			d.resize(0)
+			for old in used:
+				d.append(src[old])
+			out[ai] = d
+	out[Mesh.ARRAY_INDEX] = new_idx
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(ptype, out)
+	return m
 
 ## Splits every mesh surface into its own piece with a shared material for this
 ## model + tint + finish, so pickups of the same item share materials and each
