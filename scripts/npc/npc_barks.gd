@@ -2,9 +2,10 @@ class_name NpcBarks
 extends Node
 ## Ambient barks for the story NPCs: when the player is within `reach`, an NPC says a short
 ## line in a floating Label3D above the head (fading out after a few seconds). Lines come
-## from data/npc_barks.json and vary by ending choice, main-quest progress, time of day
-## (DayNight.period) and weather (Weather.is_storm). Rate-limited per NPC and globally,
-## and silent during dialogue, cinematics and combat.
+## from data/npc_barks.json and vary by ending choice, main-quest progress, finished side
+## quests (`done_<quest_id>`), player realm band (`realm_low`/`realm_middle`/`realm_high`),
+## time of day (DayNight.period) and weather (Weather.weather_state). Rate-limited per NPC
+## and globally, and silent during dialogue, cinematics and combat.
 
 signal barked(npc_id: String, text: String)
 signal rumor_heard(beast_id: String)
@@ -20,6 +21,11 @@ const MAIN_ORDER := [
 ]
 const CHOICE_REST := "lantern_choice_rest"
 const CHOICE_RELIGHT := "lantern_choice_relight"
+const SIDE_PREFIX := "done_"
+const SIDE_QUEST_PREFIX := "q_side_"
+const REALM_NAMES := ["realm_low", "realm_middle", "realm_high"]
+const REALM_COUNT := 9
+const WEATHER_STATES := ["clear", "rain", "storm", "tribulation"]
 const POLL_EVERY := 0.25
 const FADE_IN := 0.16
 const BUBBLE_Y := 2.92
@@ -184,6 +190,49 @@ func _quest_stage() -> String:
 		return "mid"
 	return "early"
 
+func _realm_index() -> int:
+	var st := Game.state()
+	if st != null and st.has_method("realm_info"):
+		var info: Variant = st.call("realm_info")
+		if info is Dictionary and not (info as Dictionary).is_empty():
+			var d: Dictionary = info
+			if d.has("realm_index"):
+				return int(d.get("realm_index", -1))
+			if d.has("realm"):
+				return int(d.get("realm", 1)) - 1
+	if not is_inside_tree():
+		return -1
+	var prog := get_tree().root.get_node_or_null("Progression")
+	if prog != null and prog.has_method("realm_info"):
+		var p_info: Variant = prog.call("realm_info")
+		if p_info is Dictionary and (p_info as Dictionary).has("realm_index"):
+			return int((p_info as Dictionary).get("realm_index", -1))
+	return -1
+
+func _realm_category() -> String:
+	var idx := _realm_index()
+	if idx < 0:
+		return ""
+	var band := clampi(int(floor(float(idx) * 3.0 / float(REALM_COUNT))), 0, 2)
+	return str(REALM_NAMES[band])
+
+func _done_side_quests() -> Array[String]:
+	var out: Array[String] = []
+	var st := Game.state()
+	if st == null:
+		return out
+	var q: Variant = st.get("quests")
+	if q == null:
+		return out
+	var done: Variant = q.get("done")
+	if not done is Array:
+		return out
+	for id in (done as Array):
+		var s := str(id)
+		if s.begins_with(SIDE_QUEST_PREFIX) and not s in out:
+			out.append(s)
+	return out
+
 func _day_night() -> Node:
 	if _day_night_ref != null and is_instance_valid(_day_night_ref):
 		return _day_night_ref
@@ -215,6 +264,10 @@ func _weather_key() -> String:
 	var w := _weather()
 	if w == null:
 		return ""
+	if w.has_method("weather_state"):
+		var state := str(w.call("weather_state"))
+		if state in WEATHER_STATES:
+			return "weather_" + state
 	if w.has_method("is_storm") and bool(w.call("is_storm")):
 		return "weather_storm"
 	return "weather_clear"
@@ -227,6 +280,13 @@ func categories_for(npc_id: String) -> Array[String]:
 	var stage := _quest_stage()
 	if stage != "" and not lines_for(npc_id, "quest_" + stage).is_empty():
 		out.append("quest_" + stage)
+	for qid in _done_side_quests():
+		var cat := SIDE_PREFIX + qid
+		if not lines_for(npc_id, cat).is_empty():
+			out.append(cat)
+	var realm_cat := _realm_category()
+	if realm_cat != "" and not lines_for(npc_id, realm_cat).is_empty():
+		out.append(realm_cat)
 	var period := _period()
 	if period != "" and not lines_for(npc_id, "time_" + period).is_empty():
 		out.append("time_" + period)
@@ -241,6 +301,8 @@ func categories_for(npc_id: String) -> Array[String]:
 
 func _category_weight(category: String) -> float:
 	if category.begins_with("ending_"):
+		return 3.0
+	if category.begins_with(SIDE_PREFIX):
 		return 3.0
 	if category.begins_with("quest_"):
 		return 2.0
