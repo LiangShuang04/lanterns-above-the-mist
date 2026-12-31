@@ -403,30 +403,45 @@ func _run() -> void:
 	var used := {}
 	prog.reset()
 
-	# HUD block: realm name + stage, placed above the vitals panel at 1280x720
+	# HUD block: the release HUD owns realm + stage bottom-left, so ProgressionHud must not
+	# repeat them: it keeps only the insight-point tag / +N gain above the vitals panel,
+	# and the full panel is the fallback when no HUD realm display is present (test_gameplay_ui).
 	var ui_hud := main.get_node_or_null("HUD") as Hud
 	var phud: ProgressionHud = null
 	for n in main.get_children():
 		if n is ProgressionHud:
 			phud = n
-	var block_ok := false
-	var block_info := "missing hud"
+	var hud_owns_realm: bool = ui_hud != null and ui_hud.get("realm_box") != null
+	check(ui_hud != null and phud != null and hud_owns_realm, "release HUD realm display and ProgressionHud are both present")
 	if ui_hud and phud:
 		var anchor := ui_hud.health_bar as Control
 		var vit: Control = anchor
 		while vit != null and not (vit is PanelContainer):
 			vit = vit.get_parent()
+		var info: Dictionary = prog.realm_info()
+		var realm_box_rect: Rect2 = (ui_hud.realm_box as Control).get_global_rect()
+		# with nothing extra to show the compact panel stays hidden
+		var compact_idle: bool = not phud.tier_label.visible and not phud.bar.visible and not phud.block.visible
+		# an unspent insight point and a fresh gain make only the tag / +N show, clear of the HUD
+		prog.points = 1
+		prog.traces_changed.emit()
+		prog.add_xp(30, "test", Vector3.INF)
+		await frames(2)
+		var block_ok := false
+		var block_info := "missing vitals panel"
 		if vit:
 			var br := phud.block.get_global_rect()
 			var vr := vit.get_global_rect()
-			var info: Dictionary = prog.realm_info()
-			var stage_nm := str(info.get("stage_name", ""))
-			var want_label := "%s · %s" % [str(info.get("name", "")), stage_nm if stage_nm != "" else "Stage %d" % int(info.get("stage", 1))]
 			block_ok = br.size.y > 0.0 and br.position.x >= 0.0 and br.position.y >= 0.0 \
 				and br.end.y <= vr.position.y - 1.0 and br.end.x <= 1280.0 \
-				and phud.tier_label.text == want_label and phud.block.visible
-			block_info = "block y %.1f..%.1f, vitals top %.1f, label '%s'" % [br.position.y, br.end.y, vr.position.y, phud.tier_label.text]
-	check(block_ok, "HUD cultivation block sits above the vitals panel and shows realm + stage (%s)" % block_info)
+				and not br.intersects(realm_box_rect) and not br.intersects(vr) \
+				and not phud.tier_label.visible and not phud.bar.visible \
+				and phud.points_tag.visible and phud.block.visible and compact_idle
+			block_info = "compact block %s, vitals top %.1f, realm row %s, tier visible %s, bar visible %s, idle-hidden %s" % [str(br), vr.position.y, str(realm_box_rect), str(phud.tier_label.visible), str(phud.bar.visible), str(compact_idle)]
+		check(block_ok, "ProgressionHud yields realm/stage and bar to the HUD, shows only tag/+N above vitals without overlap (%s)" % block_info)
+		prog.reset()
+		phud.plus_label.visible = false
+		phud._update_block_visible()
 
 	# Real Insights screen (story data, real Progression) fits 1280x720 without card overflow
 	var ts := load("res://scripts/gameplay/trace_screen.gd").new() as TraceScreen
@@ -633,8 +648,9 @@ func _run() -> void:
 	for e in events.xp:
 		if e[1] == "discover" and e[2].distance_to(ruin_pos) < 0.2:
 			discover_count += 1
-	check(prog.found.has("Ruin00") and discover_count == 1 and prog.xp >= 40 and events.xp.any(func(e): return e[1] == "discover" and e[0] == 40),
-		"site discover: found %s, discover xp signals %d, xp %d" % [str(prog.found), discover_count, prog.xp])
+	var discover_xp := int((prog.data.get("xp", {}) as Dictionary).get("discover_site", 40))
+	check(prog.found.has("Ruin00") and discover_count == 1 and prog.xp >= discover_xp and events.xp.any(func(e): return e[1] == "discover" and e[0] == discover_xp),
+		"site discover: found %s, discover xp signals %d, xp %d (expected %d per site)" % [str(prog.found), discover_count, prog.xp, discover_xp])
 	await frames(35)
 	var discover_after := 0
 	for e in events.xp:
