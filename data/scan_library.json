@@ -1,527 +1,820 @@
 {
-  "version": 1,
   "needs": {
-    "ground_grass": {
-      "kind": "terrain",
-      "replaces": "leafy_grass",
-      "size_m": 3.0,
-      "priority": "A",
-      "title": "Uncut Grass",
-      "url": "https://www.fab.com/listings/69f0e5f2-0fce-43f5-b737-b3d18de2eb62",
-      "match": ["uncut grass", "oilpt20"]
-    },
-    "ground_forest": {
-      "kind": "terrain",
-      "replaces": "forrest_ground_01",
-      "size_m": 4.0,
-      "priority": "A",
-      "title": "Mossy Forest Floor",
-      "url": "https://www.fab.com/listings/31b154e8-dea5-49c8-9b29-6362fe1a4a8d",
-      "match": ["mossy forest floor", "vfylbge"]
-    },
-    "ground_moss": {
-      "kind": "terrain",
+    "bamboo_stalk": {
+      "cc0": "",
+      "kind": "model",
+      "match": [
+        "bamboo",
+        "bamboo stalk",
+        "grove"
+      ],
+      "priority": "B",
       "replaces": "",
       "size_m": 3.0,
-      "priority": "A",
-      "title": "Mossy Grass",
-      "url": "https://www.fab.com/listings/64575651-a81e-4c59-ae38-3ad9c75f737e",
-      "match": ["mossy grass", "vebkaeys"]
-    },
-    "ground_soil_rocky": {
-      "kind": "terrain",
-      "replaces": "rock_face_03",
-      "size_m": 4.0,
-      "priority": "A",
-      "title": "Rocky Soil Ground",
-      "url": "https://www.fab.com/listings/94323cd1-73e5-4db2-8d02-c1cf61e9abc7",
-      "match": ["rocky soil ground", "vl4jecgg"]
-    },
-    "ground_stone_paving": {
-      "kind": "terrain",
-      "replaces": "monastery_stone_floor",
-      "size_m": 3.0,
-      "priority": "A",
-      "title": "Mossy Stone Floor",
-      "url": "https://www.fab.com/listings/530b8be4-955d-48cf-ae5e-637ad37d11a4",
-      "match": ["mossy stone floor", "veilfejxn"]
-    },
-    "rock_cliff": {
-      "kind": "model",
-      "replaces": "",
-      "size_m": 12.0,
-      "priority": "A",
-      "title": "Nordic Forest Cliff Large",
-      "url": "https://www.fab.com/listings/3a67a52f-0d3c-4f84-aa60-67b771062e0a",
-      "match": ["nordic forest cliff large"]
-    },
-    "rock_formation": {
-      "kind": "model",
-      "replaces": "",
-      "size_m": 4.0,
-      "priority": "A",
-      "title": "Mossy Rock Formation",
-      "url": "https://www.fab.com/listings/3acf7891-dfe0-45da-b210-813fdc3d1f77",
-      "match": ["mossy rock formation"]
-    },
-    "rock_boulder": {
-      "kind": "model",
-      "replaces": "namaqualand_boulder_02",
-      "size_m": 3.0,
-      "priority": "A",
-      "title": "Mossy Forest Boulder",
-      "url": "https://www.fab.com/listings/470658d1-b52e-489f-96f4-745c38349613",
-      "match": ["mossy forest boulder"]
-    },
-    "rock_mossy_small": {
-      "kind": "model",
-      "replaces": "rock_moss_set_01",
-      "size_m": 1.5,
-      "priority": "A",
-      "title": "Mossy Rocks",
-      "url": "https://www.fab.com/listings/bc7eac50-24f4-4fe9-b52f-a9350a0d2216",
-      "match": ["mossy rocks"]
-    },
-    "fallen_trunk": {
-      "kind": "model",
-      "replaces": "dead_tree_trunk",
-      "size_m": 4.0,
-      "priority": "A",
-      "title": "Mossy Wooden Log",
-      "url": "https://www.fab.com/listings/427b13b8-d9ae-43c6-a963-91cd05e13b1b",
-      "match": ["mossy wooden log"]
-    },
-    "fern": {
-      "kind": "model",
-      "replaces": "fern_02",
-      "size_m": 1.0,
-      "priority": "A",
-      "title": "Lady Fern",
-      "url": "https://www.fab.com/listings/3eead001-af7f-4b65-afcc-89c368f089bc",
-      "match": ["lady fern", "wdvlditia"]
-    },
-    "grass_clump": {
-      "kind": "model",
-      "replaces": "grass_medium_01",
-      "size_m": 0.8,
-      "priority": "A",
-      "title": "Grass Clumps",
-      "url": "https://www.fab.com/listings/d22b2fc3-9389-4d39-894c-5369a7e49ddf",
-      "match": ["grass clumps", "rbdoo"]
-    },
-    "grass_tall": {
-      "kind": "model",
-      "replaces": "",
-      "size_m": 1.0,
-      "priority": "A",
-      "title": "Wild Grass",
-      "url": "https://www.fab.com/listings/5848d16a-f6ab-45a7-b69f-fe21dcbe4669",
-      "match": ["wild grass", "vczndjqja"]
-    },
-    "shrub": {
-      "kind": "model",
-      "replaces": "shrub_02",
-      "size_m": 1.2,
-      "priority": "A",
-      "title": "Bilberry",
-      "url": "https://www.fab.com/listings/0fe0b0f0-c39a-4162-808a-4aafea7a1d7b",
-      "match": ["bilberry", "wmqlahuqx"]
-    },
-    "roof_tile": {
-      "kind": "model",
-      "replaces": "",
-      "size_m": 2.0,
-      "priority": "A",
-      "title": "Roof Tile",
-      "url": "https://www.fab.com/listings/d2d20427-ce69-4e41-bc55-55fcb9fe11fe",
-      "match": ["roof tile", "tmsmfdviw"]
-    },
-    "rock_surface": {
-      "kind": "surface",
-      "replaces": "rocky_terrain_02",
-      "size_m": 2.0,
-      "priority": "A",
-      "title": "Mossy Rock Cliff",
-      "url": "https://www.fab.com/listings/1615470c-5c90-4bdb-93b8-8c9369056523",
-      "match": ["mossy rock cliff", "umelfhllw"]
-    },
-    "wall_stone": {
-      "kind": "surface",
-      "replaces": "trim_ruin",
-      "size_m": 2.7,
-      "priority": "A",
-      "title": "Temple Mossy Stone Wall",
-      "url": "https://www.fab.com/listings/15e6b3ac-04db-4b27-88d3-f33a781a5f81",
-      "match": ["temple mossy stone wall", "tfphafjq"]
-    },
-    "planks_wood": {
-      "kind": "surface",
-      "replaces": "weathered_brown_planks",
-      "size_m": 2.0,
-      "priority": "A",
-      "title": "Wooden Planks",
-      "url": "https://www.fab.com/listings/8bc08221-daa5-496d-b9f4-763c3834ca71",
-      "match": ["wooden planks", "udejcesg"]
-    },
-    "ground_sand": {
-      "kind": "terrain",
-      "replaces": "coast_sand_01",
-      "size_m": 4.0,
-      "priority": "B",
       "title": "",
-      "url": "",
-      "match": ["sand", "beach sand"]
-    },
-    "ground_rock_rubble": {
-      "kind": "terrain",
-      "replaces": "dry_ground_rocks",
-      "size_m": 4.0,
-      "priority": "B",
-      "title": "",
-      "url": "",
-      "match": ["rubble ground", "dry rocks", "stony dirt"]
-    },
-    "ground_mud": {
-      "kind": "terrain",
-      "replaces": "brown_mud_leaves_01",
-      "size_m": 3.0,
-      "priority": "B",
-      "title": "",
-      "url": "",
-      "match": ["mud", "wet earth", "mud and leaves"]
-    },
-    "wall_concrete": {
-      "kind": "surface",
-      "replaces": "concrete_wall_008",
-      "size_m": 2.0,
-      "priority": "B",
-      "title": "",
-      "url": "",
-      "match": ["concrete wall", "plaster"]
-    },
-    "cloth_cotton": {
-      "kind": "surface",
-      "replaces": "cotton_jersey",
-      "size_m": 1.0,
-      "priority": "B",
-      "title": "",
-      "url": "",
-      "match": ["cotton", "jersey cloth"]
-    },
-    "stone_marble": {
-      "kind": "surface",
-      "replaces": "marble_01",
-      "size_m": 2.0,
-      "priority": "B",
-      "title": "",
-      "url": "",
-      "match": ["marble", "polished stone"]
-    },
-    "stone_mossy": {
-      "kind": "surface",
-      "replaces": "mossy_rock",
-      "size_m": 2.0,
-      "priority": "B",
-      "title": "",
-      "url": "",
-      "match": ["mossy rock surface", "moss stone"]
-    },
-    "metal_plate": {
-      "kind": "surface",
-      "replaces": "metal_plate",
-      "size_m": 2.0,
-      "priority": "B",
-      "title": "",
-      "url": "",
-      "match": ["metal plate", "sheet metal"]
-    },
-    "metal_rusty": {
-      "kind": "surface",
-      "replaces": "rusty_metal_02",
-      "size_m": 2.0,
-      "priority": "B",
-      "title": "",
-      "url": "",
-      "match": ["rusty metal", "corroded metal"]
-    },
-    "metal_corrugated": {
-      "kind": "surface",
-      "replaces": "corrugated_iron",
-      "size_m": 2.0,
-      "priority": "B",
-      "title": "",
-      "url": "",
-      "match": ["corrugated iron", "ribbed metal"]
-    },
-    "cloth_linen": {
-      "kind": "surface",
-      "replaces": "rough_linen",
-      "size_m": 1.0,
-      "priority": "B",
-      "title": "",
-      "url": "",
-      "match": ["linen", "rough cloth"]
-    },
-    "cloth_denim": {
-      "kind": "surface",
-      "replaces": "denim_fabric",
-      "size_m": 1.0,
-      "priority": "B",
-      "title": "",
-      "url": "",
-      "match": ["denim"]
-    },
-    "leather_brown": {
-      "kind": "surface",
-      "replaces": "brown_leather",
-      "size_m": 1.0,
-      "priority": "B",
-      "title": "",
-      "url": "",
-      "match": ["brown leather"]
-    },
-    "leather_fabric": {
-      "kind": "surface",
-      "replaces": "fabric_leather_02",
-      "size_m": 1.0,
-      "priority": "B",
-      "title": "",
-      "url": "",
-      "match": ["fabric leather", "leather cloth"]
-    },
-    "weed": {
-      "kind": "model",
-      "replaces": "weed_plant_02",
-      "size_m": 0.8,
-      "priority": "B",
-      "title": "",
-      "url": "",
-      "match": ["weed", "dry plant"]
-    },
-    "dead_branches": {
-      "kind": "model",
-      "replaces": "dry_branches_medium_01",
-      "size_m": 1.5,
-      "priority": "B",
-      "title": "",
-      "url": "",
-      "match": ["dry branches", "twigs"]
-    },
-    "rock_pebble": {
-      "kind": "model",
-      "replaces": "rock_07",
-      "size_m": 0.6,
-      "priority": "B",
-      "title": "",
-      "url": "",
-      "match": ["small stone", "pebble"]
-    },
-    "tyre": {
-      "kind": "model",
-      "replaces": "old_tyre",
-      "size_m": 0.7,
-      "priority": "C",
-      "title": "",
-      "url": "",
-      "match": ["tyre", "tire"]
-    },
-    "car_covered": {
-      "kind": "model",
-      "replaces": "covered_car",
-      "size_m": 4.5,
-      "priority": "C",
-      "title": "",
-      "url": "",
-      "match": ["car", "vehicle"]
-    },
-    "jerrycan": {
-      "kind": "model",
-      "replaces": "metal_jerrycan",
-      "size_m": 0.4,
-      "priority": "C",
-      "title": "",
-      "url": "",
-      "match": ["jerrycan", "fuel can"]
+      "url": ""
     },
     "barrel": {
+      "cc0": "",
       "kind": "model",
+      "match": [
+        "barrel",
+        "drum"
+      ],
+      "priority": "C",
       "replaces": "Barrel_01",
       "size_m": 0.9,
-      "priority": "C",
       "title": "",
-      "url": "",
-      "match": ["barrel", "drum"]
+      "url": ""
     },
     "barrier": {
+      "cc0": "",
       "kind": "model",
+      "match": [
+        "road barrier",
+        "jersey barrier"
+      ],
+      "priority": "C",
       "replaces": "concrete_road_barrier",
       "size_m": 2.0,
-      "priority": "C",
       "title": "",
-      "url": "",
-      "match": ["road barrier", "jersey barrier"]
+      "url": ""
     },
-    "cloth_pattern": {
-      "kind": "surface",
-      "replaces": "fabric_pattern_07",
-      "size_m": 1.0,
-      "priority": "C",
-      "title": "",
-      "url": "",
-      "match": ["patterned fabric"]
-    },
-    "moss_patch": {
-      "kind": "decal",
-      "replaces": "",
-      "size_m": 1.5,
-      "priority": "B",
-      "title": "",
-      "url": "",
-      "match": ["moss patch", "moss decal", "ground moss"]
-    },
-    "leaf_decal": {
-      "kind": "decal",
-      "replaces": "",
-      "size_m": 1.0,
-      "priority": "B",
-      "title": "",
-      "url": "",
-      "match": ["leaf decal", "fallen leaves"]
-    },
-    "crack_decal": {
-      "kind": "decal",
-      "replaces": "",
-      "size_m": 1.5,
-      "priority": "B",
-      "title": "",
-      "url": "",
-      "match": ["crack decal", "ground crack", "fissure"]
-    },
-    "bamboo_stalk": {
+    "brass_pot": {
+      "cc0": "brass_pot_01",
       "kind": "model",
-      "replaces": "",
-      "size_m": 3.0,
+      "match": [
+        "brass pot",
+        "brass pot 01"
+      ],
       "priority": "B",
-      "title": "",
-      "url": "",
-      "match": ["bamboo", "bamboo stalk", "grove"]
-    },
-    "pine_tree": {
-      "kind": "model",
-      "replaces": "",
-      "size_m": 8.0,
-      "priority": "B",
-      "title": "",
-      "url": "",
-      "match": ["pine", "pine tree", "conifer"]
-    },
-    "deadwood": {
-      "kind": "model",
-      "replaces": "",
-      "size_m": 2.5,
-      "priority": "B",
-      "title": "",
-      "url": "",
-      "match": ["fallen wood", "deadwood", "rotting log"]
-    },
-    "tree_roots": {
-      "kind": "model",
-      "replaces": "",
-      "size_m": 2.0,
-      "priority": "B",
-      "title": "",
-      "url": "",
-      "match": ["tree roots", "exposed roots"]
-    },
-    "mushrooms": {
-      "kind": "model",
-      "replaces": "",
-      "size_m": 0.3,
-      "priority": "B",
-      "title": "",
-      "url": "",
-      "match": ["mushrooms", "fungi"]
-    },
-    "herbs": {
-      "kind": "model",
-      "replaces": "",
-      "size_m": 0.4,
-      "priority": "B",
-      "title": "",
-      "url": "",
-      "match": ["herbs", "medicinal plant", "spirit herb"]
-    },
-    "stone_steps": {
-      "kind": "model",
-      "replaces": "",
-      "size_m": 2.0,
-      "priority": "B",
-      "title": "",
-      "url": "",
-      "match": ["stone steps", "stairs", "staircase"]
-    },
-    "pottery": {
-      "kind": "model",
       "replaces": "",
       "size_m": 0.5,
-      "priority": "B",
       "title": "",
-      "url": "",
-      "match": ["pottery", "clay pot", "jar", "urn"]
-    },
-    "lantern": {
-      "kind": "model",
-      "replaces": "",
-      "size_m": 0.6,
-      "priority": "B",
-      "title": "",
-      "url": "",
-      "match": ["lantern", "stone lantern", "lamp"]
+      "url": ""
     },
     "bronze": {
+      "cc0": "",
       "kind": "surface",
+      "match": [
+        "bronze",
+        "patina",
+        "aged copper"
+      ],
+      "priority": "B",
       "replaces": "",
       "size_m": 1.0,
+      "title": "",
+      "url": ""
+    },
+    "bucket": {
+      "cc0": "wooden_bucket_01",
+      "kind": "model",
+      "match": [
+        "wooden bucket",
+        "bucket"
+      ],
       "priority": "B",
-      "title": "",
-      "url": "",
-      "match": ["bronze", "patina", "aged copper"]
-    },
-    "snow": {
-      "kind": "surface",
       "replaces": "",
-      "size_m": 3.0,
-      "priority": "C",
+      "size_m": 0.4,
       "title": "",
-      "url": "",
-      "match": ["snow", "snow ground", "winter"]
+      "url": ""
     },
-    "marsh_mud": {
-      "kind": "terrain",
-      "replaces": "",
-      "size_m": 3.0,
+    "car_covered": {
+      "cc0": "",
+      "kind": "model",
+      "match": [
+        "car",
+        "vehicle"
+      ],
       "priority": "C",
+      "replaces": "covered_car",
+      "size_m": 4.5,
       "title": "",
-      "url": "",
-      "match": ["marsh mud", "wetland", "bog"]
-    },
-    "red_leaf_ground": {
-      "kind": "terrain",
-      "replaces": "",
-      "size_m": 3.0,
-      "priority": "C",
-      "title": "",
-      "url": "",
-      "match": ["red leaf ground", "autumn leaves", "maple litter"]
+      "url": ""
     },
     "cave_rock": {
+      "cc0": "",
       "kind": "surface",
+      "match": [
+        "cave rock",
+        "cave wall",
+        "underground stone"
+      ],
+      "priority": "C",
       "replaces": "",
       "size_m": 3.0,
-      "priority": "C",
       "title": "",
-      "url": "",
-      "match": ["cave rock", "cave wall", "underground stone"]
+      "url": ""
+    },
+    "cloth_cotton": {
+      "cc0": "",
+      "kind": "surface",
+      "match": [
+        "cotton",
+        "jersey cloth"
+      ],
+      "priority": "B",
+      "replaces": "cotton_jersey",
+      "size_m": 1.0,
+      "title": "",
+      "url": ""
+    },
+    "cloth_denim": {
+      "cc0": "",
+      "kind": "surface",
+      "match": [
+        "denim"
+      ],
+      "priority": "B",
+      "replaces": "denim_fabric",
+      "size_m": 1.0,
+      "title": "",
+      "url": ""
+    },
+    "cloth_linen": {
+      "cc0": "",
+      "kind": "surface",
+      "match": [
+        "linen",
+        "rough cloth"
+      ],
+      "priority": "B",
+      "replaces": "rough_linen",
+      "size_m": 1.0,
+      "title": "",
+      "url": ""
+    },
+    "cloth_pattern": {
+      "cc0": "",
+      "kind": "surface",
+      "match": [
+        "patterned fabric"
+      ],
+      "priority": "C",
+      "replaces": "fabric_pattern_07",
+      "size_m": 1.0,
+      "title": "",
+      "url": ""
+    },
+    "cobblestone": {
+      "cc0": "mossy_cobblestone",
+      "kind": "terrain",
+      "match": [
+        "mossy cobblestone",
+        "cobblestone"
+      ],
+      "priority": "B",
+      "replaces": "",
+      "size_m": 2.0,
+      "title": "",
+      "url": ""
+    },
+    "crack_decal": {
+      "cc0": "",
+      "kind": "decal",
+      "match": [
+        "crack decal",
+        "ground crack",
+        "fissure"
+      ],
+      "priority": "B",
+      "replaces": "",
+      "size_m": 1.5,
+      "title": "",
+      "url": ""
+    },
+    "dead_branches": {
+      "cc0": "",
+      "kind": "model",
+      "match": [
+        "dry branches",
+        "twigs"
+      ],
+      "priority": "B",
+      "replaces": "dry_branches_medium_01",
+      "size_m": 1.5,
+      "title": "",
+      "url": ""
+    },
+    "deadwood": {
+      "cc0": "",
+      "kind": "model",
+      "match": [
+        "fallen wood",
+        "deadwood",
+        "rotting log"
+      ],
+      "priority": "B",
+      "replaces": "",
+      "size_m": 2.5,
+      "title": "",
+      "url": ""
+    },
+    "fallen_trunk": {
+      "cc0": "tree_stump_01",
+      "kind": "model",
+      "match": [
+        "mossy wooden log"
+      ],
+      "priority": "A",
+      "replaces": "dead_tree_trunk",
+      "size_m": 4.0,
+      "title": "Mossy Wooden Log",
+      "url": "https://www.fab.com/listings/427b13b8-d9ae-43c6-a963-91cd05e13b1b"
+    },
+    "fern": {
+      "cc0": "",
+      "kind": "model",
+      "match": [
+        "lady fern",
+        "wdvlditia"
+      ],
+      "priority": "A",
+      "replaces": "fern_02",
+      "size_m": 1.0,
+      "title": "Lady Fern",
+      "url": "https://www.fab.com/listings/3eead001-af7f-4b65-afcc-89c368f089bc"
+    },
+    "fire_pit": {
+      "cc0": "stone_fire_pit",
+      "kind": "model",
+      "match": [
+        "stone fire pit",
+        "fire pit"
+      ],
+      "priority": "B",
+      "replaces": "",
+      "size_m": 1.0,
+      "title": "",
+      "url": ""
+    },
+    "grass_clump": {
+      "cc0": "grass_medium_02",
+      "kind": "model",
+      "match": [
+        "grass clumps",
+        "rbdoo"
+      ],
+      "priority": "A",
+      "replaces": "grass_medium_01",
+      "size_m": 0.8,
+      "title": "Grass Clumps",
+      "url": "https://www.fab.com/listings/d22b2fc3-9389-4d39-894c-5369a7e49ddf"
+    },
+    "grass_tall": {
+      "cc0": "",
+      "kind": "model",
+      "match": [
+        "wild grass",
+        "vczndjqja"
+      ],
+      "priority": "A",
+      "replaces": "",
+      "size_m": 1.0,
+      "title": "Wild Grass",
+      "url": "https://www.fab.com/listings/5848d16a-f6ab-45a7-b69f-fe21dcbe4669"
+    },
+    "ground_forest": {
+      "cc0": "forest_floor",
+      "kind": "terrain",
+      "match": [
+        "mossy forest floor",
+        "vfylbge"
+      ],
+      "priority": "A",
+      "replaces": "forrest_ground_01",
+      "size_m": 4.0,
+      "title": "Mossy Forest Floor",
+      "url": "https://www.fab.com/listings/31b154e8-dea5-49c8-9b29-6362fe1a4a8d"
+    },
+    "ground_grass": {
+      "cc0": "",
+      "kind": "terrain",
+      "match": [
+        "uncut grass",
+        "oilpt20"
+      ],
+      "priority": "A",
+      "replaces": "leafy_grass",
+      "size_m": 3.0,
+      "title": "Uncut Grass",
+      "url": "https://www.fab.com/listings/69f0e5f2-0fce-43f5-b737-b3d18de2eb62"
+    },
+    "ground_moss": {
+      "cc0": "forest_leaves_02",
+      "kind": "terrain",
+      "match": [
+        "mossy grass",
+        "vebkaeys"
+      ],
+      "priority": "A",
+      "replaces": "",
+      "size_m": 3.0,
+      "title": "Mossy Grass",
+      "url": "https://www.fab.com/listings/64575651-a81e-4c59-ae38-3ad9c75f737e"
+    },
+    "ground_mud": {
+      "cc0": "mud_forest",
+      "kind": "terrain",
+      "match": [
+        "mud",
+        "wet earth",
+        "mud and leaves"
+      ],
+      "priority": "B",
+      "replaces": "brown_mud_leaves_01",
+      "size_m": 3.0,
+      "title": "",
+      "url": ""
+    },
+    "ground_rock_rubble": {
+      "cc0": "",
+      "kind": "terrain",
+      "match": [
+        "rubble ground",
+        "dry rocks",
+        "stony dirt"
+      ],
+      "priority": "B",
+      "replaces": "dry_ground_rocks",
+      "size_m": 4.0,
+      "title": "",
+      "url": ""
+    },
+    "ground_sand": {
+      "cc0": "",
+      "kind": "terrain",
+      "match": [
+        "sand",
+        "beach sand"
+      ],
+      "priority": "B",
+      "replaces": "coast_sand_01",
+      "size_m": 4.0,
+      "title": "",
+      "url": ""
+    },
+    "ground_soil_rocky": {
+      "cc0": "rock_face_04",
+      "kind": "terrain",
+      "match": [
+        "rocky soil ground",
+        "vl4jecgg"
+      ],
+      "priority": "A",
+      "replaces": "rock_face_03",
+      "size_m": 4.0,
+      "title": "Rocky Soil Ground",
+      "url": "https://www.fab.com/listings/94323cd1-73e5-4db2-8d02-c1cf61e9abc7"
+    },
+    "ground_stone_paving": {
+      "cc0": "",
+      "kind": "terrain",
+      "match": [
+        "mossy stone floor",
+        "veilfejxn"
+      ],
+      "priority": "A",
+      "replaces": "monastery_stone_floor",
+      "size_m": 3.0,
+      "title": "Mossy Stone Floor",
+      "url": "https://www.fab.com/listings/530b8be4-955d-48cf-ae5e-637ad37d11a4"
+    },
+    "herbs": {
+      "cc0": "nettle_plant",
+      "kind": "model",
+      "match": [
+        "herbs",
+        "medicinal plant",
+        "spirit herb"
+      ],
+      "priority": "B",
+      "replaces": "",
+      "size_m": 0.4,
+      "title": "",
+      "url": ""
+    },
+    "jerrycan": {
+      "cc0": "",
+      "kind": "model",
+      "match": [
+        "jerrycan",
+        "fuel can"
+      ],
+      "priority": "C",
+      "replaces": "metal_jerrycan",
+      "size_m": 0.4,
+      "title": "",
+      "url": ""
+    },
+    "lantern": {
+      "cc0": "wooden_lantern_01",
+      "kind": "model",
+      "match": [
+        "lantern",
+        "stone lantern",
+        "lamp"
+      ],
+      "priority": "B",
+      "replaces": "",
+      "size_m": 0.6,
+      "title": "",
+      "url": ""
+    },
+    "leaf_decal": {
+      "cc0": "",
+      "kind": "decal",
+      "match": [
+        "leaf decal",
+        "fallen leaves"
+      ],
+      "priority": "B",
+      "replaces": "",
+      "size_m": 1.0,
+      "title": "",
+      "url": ""
+    },
+    "leather_brown": {
+      "cc0": "",
+      "kind": "surface",
+      "match": [
+        "brown leather"
+      ],
+      "priority": "B",
+      "replaces": "brown_leather",
+      "size_m": 1.0,
+      "title": "",
+      "url": ""
+    },
+    "leather_fabric": {
+      "cc0": "",
+      "kind": "surface",
+      "match": [
+        "fabric leather",
+        "leather cloth"
+      ],
+      "priority": "B",
+      "replaces": "fabric_leather_02",
+      "size_m": 1.0,
+      "title": "",
+      "url": ""
+    },
+    "marsh_mud": {
+      "cc0": "",
+      "kind": "terrain",
+      "match": [
+        "marsh mud",
+        "wetland",
+        "bog"
+      ],
+      "priority": "C",
+      "replaces": "",
+      "size_m": 3.0,
+      "title": "",
+      "url": ""
+    },
+    "metal_corrugated": {
+      "cc0": "",
+      "kind": "surface",
+      "match": [
+        "corrugated iron",
+        "ribbed metal"
+      ],
+      "priority": "B",
+      "replaces": "corrugated_iron",
+      "size_m": 2.0,
+      "title": "",
+      "url": ""
+    },
+    "metal_plate": {
+      "cc0": "",
+      "kind": "surface",
+      "match": [
+        "metal plate",
+        "sheet metal"
+      ],
+      "priority": "B",
+      "replaces": "metal_plate",
+      "size_m": 2.0,
+      "title": "",
+      "url": ""
+    },
+    "metal_rusty": {
+      "cc0": "",
+      "kind": "surface",
+      "match": [
+        "rusty metal",
+        "corroded metal"
+      ],
+      "priority": "B",
+      "replaces": "rusty_metal_02",
+      "size_m": 2.0,
+      "title": "",
+      "url": ""
+    },
+    "moss_patch": {
+      "cc0": "moss_01",
+      "kind": "decal",
+      "match": [
+        "moss patch",
+        "moss decal",
+        "ground moss"
+      ],
+      "priority": "B",
+      "replaces": "",
+      "size_m": 1.5,
+      "title": "",
+      "url": ""
+    },
+    "mushrooms": {
+      "cc0": "",
+      "kind": "model",
+      "match": [
+        "mushrooms",
+        "fungi"
+      ],
+      "priority": "B",
+      "replaces": "",
+      "size_m": 0.3,
+      "title": "",
+      "url": ""
+    },
+    "pine_tree": {
+      "cc0": "pine_sapling_small",
+      "kind": "model",
+      "match": [
+        "pine",
+        "pine tree",
+        "conifer"
+      ],
+      "priority": "B",
+      "replaces": "",
+      "size_m": 8.0,
+      "title": "",
+      "url": ""
+    },
+    "planks_wood": {
+      "cc0": "",
+      "kind": "surface",
+      "match": [
+        "wooden planks",
+        "udejcesg"
+      ],
+      "priority": "A",
+      "replaces": "weathered_brown_planks",
+      "size_m": 2.0,
+      "title": "Wooden Planks",
+      "url": "https://www.fab.com/listings/8bc08221-daa5-496d-b9f4-763c3834ca71"
+    },
+    "pottery": {
+      "cc0": "ceramic_vase_02",
+      "kind": "model",
+      "match": [
+        "pottery",
+        "clay pot",
+        "jar",
+        "urn"
+      ],
+      "priority": "B",
+      "replaces": "",
+      "size_m": 0.5,
+      "title": "",
+      "url": ""
+    },
+    "red_leaf_ground": {
+      "cc0": "dry_decay_leaves",
+      "kind": "terrain",
+      "match": [
+        "red leaf ground",
+        "autumn leaves",
+        "maple litter"
+      ],
+      "priority": "C",
+      "replaces": "",
+      "size_m": 3.0,
+      "title": "",
+      "url": ""
+    },
+    "rock_boulder": {
+      "cc0": "boulder_01",
+      "kind": "model",
+      "match": [
+        "mossy forest boulder"
+      ],
+      "priority": "A",
+      "replaces": "namaqualand_boulder_02",
+      "size_m": 3.0,
+      "title": "Mossy Forest Boulder",
+      "url": "https://www.fab.com/listings/470658d1-b52e-489f-96f4-745c38349613"
+    },
+    "rock_cliff": {
+      "cc0": "mountainside",
+      "kind": "model",
+      "match": [
+        "nordic forest cliff large"
+      ],
+      "priority": "A",
+      "replaces": "",
+      "size_m": 12.0,
+      "title": "Nordic Forest Cliff Large",
+      "url": "https://www.fab.com/listings/3a67a52f-0d3c-4f84-aa60-67b771062e0a"
+    },
+    "rock_formation": {
+      "cc0": "rock_face_01",
+      "kind": "model",
+      "match": [
+        "mossy rock formation"
+      ],
+      "priority": "A",
+      "replaces": "",
+      "size_m": 4.0,
+      "title": "Mossy Rock Formation",
+      "url": "https://www.fab.com/listings/3acf7891-dfe0-45da-b210-813fdc3d1f77"
+    },
+    "rock_mossy_small": {
+      "cc0": "rock_moss_set_02",
+      "kind": "model",
+      "match": [
+        "mossy rocks"
+      ],
+      "priority": "A",
+      "replaces": "rock_moss_set_01",
+      "size_m": 1.5,
+      "title": "Mossy Rocks",
+      "url": "https://www.fab.com/listings/bc7eac50-24f4-4fe9-b52f-a9350a0d2216"
+    },
+    "rock_pebble": {
+      "cc0": "",
+      "kind": "model",
+      "match": [
+        "small stone",
+        "pebble"
+      ],
+      "priority": "B",
+      "replaces": "rock_07",
+      "size_m": 0.6,
+      "title": "",
+      "url": ""
+    },
+    "rock_surface": {
+      "cc0": "cliff_side",
+      "kind": "surface",
+      "match": [
+        "mossy rock cliff",
+        "umelfhllw"
+      ],
+      "priority": "A",
+      "replaces": "rocky_terrain_02",
+      "size_m": 4.0,
+      "title": "Mossy Rock Cliff",
+      "url": "https://www.fab.com/listings/1615470c-5c90-4bdb-93b8-8c9369056523"
+    },
+    "roof_tile": {
+      "cc0": "grey_roof_tiles_02",
+      "kind": "model",
+      "match": [
+        "roof tile",
+        "tmsmfdviw"
+      ],
+      "priority": "A",
+      "replaces": "",
+      "size_m": 2.0,
+      "title": "Roof Tile",
+      "url": "https://www.fab.com/listings/d2d20427-ce69-4e41-bc55-55fcb9fe11fe"
+    },
+    "shrub": {
+      "cc0": "shrub_03",
+      "kind": "model",
+      "match": [
+        "bilberry",
+        "wmqlahuqx"
+      ],
+      "priority": "A",
+      "replaces": "shrub_02",
+      "size_m": 1.2,
+      "title": "Bilberry",
+      "url": "https://www.fab.com/listings/0fe0b0f0-c39a-4162-808a-4aafea7a1d7b"
+    },
+    "snow": {
+      "cc0": "snow_02",
+      "kind": "surface",
+      "match": [
+        "snow",
+        "snow ground",
+        "winter"
+      ],
+      "priority": "C",
+      "replaces": "",
+      "size_m": 3.0,
+      "title": "",
+      "url": ""
+    },
+    "stone_marble": {
+      "cc0": "",
+      "kind": "surface",
+      "match": [
+        "marble",
+        "polished stone"
+      ],
+      "priority": "B",
+      "replaces": "marble_01",
+      "size_m": 2.0,
+      "title": "",
+      "url": ""
+    },
+    "stone_mossy": {
+      "cc0": "mossy_stone_wall",
+      "kind": "surface",
+      "match": [
+        "mossy rock surface",
+        "moss stone"
+      ],
+      "priority": "B",
+      "replaces": "mossy_rock",
+      "size_m": 2.0,
+      "title": "",
+      "url": ""
+    },
+    "stone_steps": {
+      "cc0": "",
+      "kind": "model",
+      "match": [
+        "stone steps",
+        "stairs",
+        "staircase"
+      ],
+      "priority": "B",
+      "replaces": "",
+      "size_m": 2.0,
+      "title": "",
+      "url": ""
+    },
+    "tree_roots": {
+      "cc0": "root_cluster_01",
+      "kind": "model",
+      "match": [
+        "tree roots",
+        "exposed roots"
+      ],
+      "priority": "B",
+      "replaces": "",
+      "size_m": 2.0,
+      "title": "",
+      "url": ""
+    },
+    "tyre": {
+      "cc0": "",
+      "kind": "model",
+      "match": [
+        "tyre",
+        "tire"
+      ],
+      "priority": "C",
+      "replaces": "old_tyre",
+      "size_m": 0.7,
+      "title": "",
+      "url": ""
+    },
+    "wall_concrete": {
+      "cc0": "worn_mossy_plasterwall",
+      "kind": "surface",
+      "match": [
+        "concrete wall",
+        "plaster"
+      ],
+      "priority": "B",
+      "replaces": "concrete_wall_008",
+      "size_m": 2.0,
+      "title": "",
+      "url": ""
+    },
+    "wall_stone": {
+      "cc0": "japanese_stone_wall",
+      "kind": "surface",
+      "match": [
+        "temple mossy stone wall",
+        "tfphafjq"
+      ],
+      "priority": "A",
+      "replaces": "trim_ruin",
+      "size_m": 2.7,
+      "title": "Temple Mossy Stone Wall",
+      "url": "https://www.fab.com/listings/15e6b3ac-04db-4b27-88d3-f33a781a5f81"
+    },
+    "weed": {
+      "cc0": "periwinkle_plant",
+      "kind": "model",
+      "match": [
+        "weed",
+        "dry plant"
+      ],
+      "priority": "B",
+      "replaces": "weed_plant_02",
+      "size_m": 0.8,
+      "title": "",
+      "url": ""
     }
-  }
+  },
+  "version": 1.0
 }

@@ -341,9 +341,12 @@ static func _foliage_scan_variants(slug: String, cache: Array, sway: float, flut
 	if not cache.is_empty():
 		return cache
 	var raw := _scan_raw(slug)
+	var use_pick: Array = pick
+	if not use_pick.is_empty() and raw.size() <= use_pick.size():
+		use_pick = []
 	var all := []
 	for ri in raw.size():
-		if not pick.is_empty() and not pick.has(ri):
+		if not use_pick.is_empty() and not use_pick.has(ri):
 			continue
 		var mesh: Mesh = raw[ri]["mesh"]
 		var local: Transform3D = raw[ri]["local"]
