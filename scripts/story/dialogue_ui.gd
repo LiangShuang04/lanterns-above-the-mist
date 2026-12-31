@@ -160,6 +160,7 @@ func open(npc_node: Node, data: Dictionary) -> void:
 	if node.is_empty():
 		close()
 		return
+	DialogueCamera.open_for(self, npc_node)
 	_panel.visible = true
 	Game.sfx("ui_open")
 	_show_node(node)
@@ -177,6 +178,7 @@ func close() -> void:
 		_note_panel.visible = false
 	_clear_choices()
 	_unlock()
+	DialogueCamera.close_for(self)
 	Game.sfx("ui_close")
 	closed.emit()
 
