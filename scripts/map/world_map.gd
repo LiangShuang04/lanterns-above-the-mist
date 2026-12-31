@@ -35,7 +35,8 @@ const SIDE_SILK := 6.0
 const MOUNT_H := 18.0
 const TITLE_W := 112.0
 const SEAL_SIZE := 54.0
-const HINT_TEXT := "Drag to wander the scroll   ·   Wheel to draw near   ·   Left-click a spirit array: travel   ·   T: note   ·   Right-click: waypoint / remove note   ·   L: scroll legend   ·   M / Esc: roll shut   ·   Pad: stick pan, triggers zoom, A travel, Y waypoint, X note, B shut"
+const HINT_TEXT := "Drag to wander the scroll   ·   Wheel to draw near   ·   Left-click a spirit array: travel   ·   T: note   ·   Right-click: waypoint / remove note   ·   L: scroll legend   ·   M / Esc: roll shut"
+const PAD_HINT_TEXT := "Left stick: wander the scroll   ·   Triggers: draw near   ·   A: travel   ·   Y: waypoint   ·   X: note   ·   B: roll shut"
 const PAD_DEADZONE := 0.18
 const PAD_PAN_SPEED := 520.0
 const PAD_ZOOM_RATE := 1.5
@@ -146,12 +147,16 @@ func setup(d: MapData, terrain_tex: Texture2D) -> void:
 	hint.add_theme_font_size_override("font_size", 13)
 	hint.add_theme_color_override("font_color", Color(MapArt.INK, 0.78))
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.anchor_left = 0.0
 	hint.anchor_right = 1.0
 	hint.anchor_top = 1.0
 	hint.anchor_bottom = 1.0
-	hint.offset_top = -40
-	hint.offset_bottom = -21
+	hint.offset_left = 28.0
+	hint.offset_right = -28.0
+	hint.offset_top = -48.0
+	hint.offset_bottom = -22.0
 	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sheet.add_child(hint)
 	fog_tip = Label.new()
@@ -978,6 +983,7 @@ func _process(delta: float) -> void:
 		return
 	_step_motion(delta)
 	_step_pad(delta)
+	_sync_hint()
 	if _fog_dirty:
 		_refresh_fog()
 	var m := _pointer()
@@ -988,6 +994,18 @@ func _process(delta: float) -> void:
 	if fog_tip.modulate.a > 0.0:
 		fog_tip.position = m + Vector2(16, 12)
 	ink.queue_redraw()
+
+## The player's body heading, clockwise from north (-Z): the arrow and the cone both use it.
+func player_heading() -> float:
+	return MapData.facing_yaw(data.player)
+
+## Shows the control hint for the device in use (keyboard/mouse or gamepad).
+func _sync_hint() -> void:
+	if hint == null:
+		return
+	var t := PAD_HINT_TEXT if _pad_mode else HINT_TEXT
+	if hint.text != t:
+		hint.text = t
 
 func _update_hover(m: Vector2, inside: bool) -> void:
 	var idx := -1
@@ -1648,11 +1666,9 @@ class WorldMapInk extends Control:
 		if is_instance_valid(me):
 			var at := map.world_to_sheet(me_xz)
 			var cam := get_viewport().get_camera_3d()
-			var h := 0.0
+			var h := map.player_heading()
 			var fov := 50.0
 			if cam:
-				var f := -cam.global_basis.z
-				h = atan2(f.x, -f.z)
 				fov = cam.fov * 1.4
 			var cone := PackedVector2Array([at])
 			var len := clampf(18.0 * ppm, 40.0, 140.0)
