@@ -70,6 +70,7 @@ var _discover_r2 := 144.0
 var _spring_r2 := 4.0
 var _tick := 0.0
 var _banner_tween: Tween
+var _own_banner_queue: BannerQueue
 
 func setup(world_node: Node3D, who: Node3D, map_data: MapData) -> void:
 	world = world_node
@@ -309,6 +310,7 @@ func to_state() -> Dictionary:
 
 ## Replaces the discovered places and their markers with saved state.
 func apply_state(d: Dictionary) -> void:
+	_banner_queue().cancel_all()
 	var want := {}
 	for id in d.get("discovered", []):
 		want[str(id)] = true
@@ -634,17 +636,45 @@ func _show_banner(p: Poi) -> void:
 	if banner == null:
 		return
 	var kind_text := str(KIND_LABEL.get(p.kind, "Place")).to_upper()
-	banner_top.text = "DISCOVERED  ·  " + kind_text
-	banner_label.text = p.name
-	banner.visible = true
-	banner.modulate.a = 0.0
+	_banner_queue().request(self, "DISCOVERED  ·  " + kind_text, p.name)
+
+## The map's banners share one FIFO (on the MapData node) so they never show together.
+func _banner_queue() -> BannerQueue:
+	if data != null and is_instance_valid(data):
+		var q = data.get_meta("map_banner_queue") if data.has_meta("map_banner_queue") else null
+		if not (q is BannerQueue):
+			q = BannerQueue.new()
+			data.set_meta("map_banner_queue", q)
+		return q as BannerQueue
+	if _own_banner_queue == null:
+		_own_banner_queue = BannerQueue.new()
+	return _own_banner_queue
+
+## Lays the banner out for its text without showing it (queued banners stay measured).
+func _prepare_banner(top: String, main_text: String) -> void:
+	if banner == null:
+		return
+	banner_top.text = top
+	banner_label.text = main_text
 	banner.reset_size()
+	var col := banner.get_child(0) if banner.get_child_count() > 0 else null
+	if not banner.visible and col is Container:
+		col.queue_sort()
+		banner_label.position = Vector2(0.0, banner_top.get_minimum_size().y)
 	var w := banner.size.x
 	var h := banner.size.y
 	banner.offset_left = -w * 0.5
 	banner.offset_right = w * 0.5
 	banner.offset_top = 150.0
 	banner.offset_bottom = 150.0 + h
+
+## Called by BannerQueue when it is this banner's turn. Returns the duration Tween.
+func _present_banner(top: String, main_text: String) -> Tween:
+	if banner == null:
+		return null
+	_prepare_banner(top, main_text)
+	banner.visible = true
+	banner.modulate.a = 0.0
 	if _banner_tween and _banner_tween.is_valid():
 		_banner_tween.kill()
 	_banner_tween = create_tween()
@@ -652,4 +682,4 @@ func _show_banner(p: Poi) -> void:
 	_banner_tween.tween_property(banner, "modulate:a", 1.0, 0.45)
 	_banner_tween.tween_interval(2.4)
 	_banner_tween.tween_property(banner, "modulate:a", 0.0, 0.7)
-	_banner_tween.tween_callback(banner.hide)
+	return _banner_tween
