@@ -10,6 +10,9 @@ var done := false
 func _process(delta: float) -> void:
 	if done:
 		return
+	var scene := get_tree().current_scene
+	if scene == null:
+		return
 	frames += 1
 	if frames <= 30:  # let loading settle
 		return
@@ -23,13 +26,13 @@ func _process(delta: float) -> void:
 	var vp := get_viewport()
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR
 	vp.scaling_3d_scale = 0.75
-	var env := (get_tree().current_scene.get_node_or_null("WorldEnvironment") as WorldEnvironment)
+	var env := (scene.get_node_or_null("WorldEnvironment") as WorldEnvironment)
 	if env:
 		env.environment.ssil_enabled = false
 		env.environment.ssao_detail = 0.0
 		env.environment.volumetric_fog_length = 32.0
 		env.environment.sdfgi_enabled = false
 	RenderingServer.directional_shadow_atlas_set_size(2048, true)
-	for p in get_tree().current_scene.find_children("*", "GPUParticles3D", true, false):
+	for p in scene.find_children("*", "GPUParticles3D", true, false):
 		p.amount_ratio = 0.5
 	print("Quality stepped down at %.0f fps" % fps)
