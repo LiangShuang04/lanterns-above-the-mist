@@ -35,7 +35,11 @@ const SIDE_SILK := 6.0
 const MOUNT_H := 18.0
 const TITLE_W := 112.0
 const SEAL_SIZE := 54.0
-const HINT_TEXT := "Drag to wander the scroll   ·   Wheel to draw near   ·   Left-click a spirit array: travel   ·   T: note   ·   Right-click: waypoint / remove note   ·   L: scroll legend   ·   M / Esc: roll shut"
+const HINT_TEXT := "Drag to wander the scroll   ·   Wheel to draw near   ·   Left-click a spirit array: travel   ·   T: note   ·   Right-click: waypoint / remove note   ·   L: scroll legend   ·   M / Esc: roll shut   ·   Pad: stick pan, triggers zoom, A travel, Y waypoint, X note, B shut"
+const PAD_DEADZONE := 0.18
+const PAD_PAN_SPEED := 520.0
+const PAD_ZOOM_RATE := 1.5
+const PAD_TRAVEL_PICK_PX := 26.0
 const LEGEND_HEAD := "Scroll Legend"
 const FOG_TEXT := "Mist hides the lands you have not yet walked."
 
@@ -83,6 +87,9 @@ var pending_travel := ""
 var note_edit: LineEdit
 var _note_editing := false
 var _note_at := Vector2.ZERO
+var _pad_mode := false
+var _pad_move := Vector2.ZERO
+var _pad_triggers := Vector2.ZERO   # x: LT (zoom out), y: RT (zoom in)
 
 func setup(d: MapData, terrain_tex: Texture2D) -> void:
 	data = d
@@ -403,6 +410,14 @@ func toggle_legend() -> void:
 # ---------------------------------------------------------------- open / close
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventJoypadButton:
+		if _handle_pad_button(event as InputEventJoypadButton):
+			get_viewport().set_input_as_handled()
+		return
+	if event is InputEventJoypadMotion:
+		if _handle_pad_motion(event as InputEventJoypadMotion):
+			get_viewport().set_input_as_handled()
+		return
 	if not (event is InputEventKey and event.pressed and not event.echo):
 		return
 	if _note_editing:
@@ -428,6 +443,120 @@ func _input(event: InputEvent) -> void:
 		start_note_at_pointer()
 		get_viewport().set_input_as_handled()
 
+# ---------------------------------------------------------------- gamepad
+
+## A to travel to / confirm the spirit array under the centre crosshair.
+func pad_confirm() -> bool:
+	if not is_open or _note_editing:
+		return false
+	if travel_dialog != null and travel_dialog.visible and pending_travel != "":
+		return confirm_travel()
+	var target := pad_travel_target()
+	if target == "":
+		return false
+	return request_travel(target)
+
+## Array id of the attuned spirit array under / nearest the centre crosshair.
+func pad_travel_target() -> String:
+	if data == null or data.travel == null or sheet == null:
+		return ""
+	var at := sheet.size * 0.5
+	var id := travel_target_at_screen(at)
+	if id != "":
+		return id
+	var best := ""
+	var best_d := PAD_TRAVEL_PICK_PX
+	for a in data.travel.arrays:
+		if not data.travel.attuned.has(str(a.id)):
+			continue
+		var d := world_to_sheet(a.pos).distance_to(at)
+		if d <= best_d:
+			best_d = d
+			best = str(a.id)
+	return best
+
+## Y: sets, snaps or clears the waypoint under the centre crosshair.
+func pad_waypoint() -> bool:
+	if not is_open or _note_editing or sheet == null:
+		return false
+	set_waypoint_at_screen(sheet.size * 0.5)
+	return true
+
+## B: cancels a note or travel prompt, else rolls the map shut.
+func pad_close() -> bool:
+	if not is_open:
+		return false
+	if _note_editing:
+		cancel_note()
+	elif travel_dialog != null and travel_dialog.visible:
+		cancel_travel()
+	else:
+		close()
+	return true
+
+func _handle_pad_button(event: InputEventJoypadButton) -> bool:
+	if not event.pressed or event.is_echo() or not is_open:
+		return false
+	if _note_editing:
+		if event.button_index == JOY_BUTTON_B:
+			cancel_note()
+			return true
+		return false
+	_pad_mode = true
+	match event.button_index:
+		JOY_BUTTON_A:
+			pad_confirm()
+		JOY_BUTTON_Y:
+			pad_waypoint()
+		JOY_BUTTON_B:
+			pad_close()
+		JOY_BUTTON_X:
+			start_note_at_pointer()
+		JOY_BUTTON_LEFT_SHOULDER:
+			_zoom_by(1.0 / ZOOM_STEP, sheet.size * 0.5)
+		JOY_BUTTON_RIGHT_SHOULDER:
+			_zoom_by(ZOOM_STEP, sheet.size * 0.5)
+		JOY_BUTTON_BACK:
+			toggle_legend()
+		_:
+			return false
+	return true
+
+func _handle_pad_motion(event: InputEventJoypadMotion) -> bool:
+	var axis := event.axis
+	var v := event.axis_value
+	match axis:
+		JOY_AXIS_LEFT_X:
+			_pad_move.x = v
+		JOY_AXIS_LEFT_Y:
+			_pad_move.y = v
+		JOY_AXIS_TRIGGER_LEFT:
+			_pad_triggers.x = v
+		JOY_AXIS_TRIGGER_RIGHT:
+			_pad_triggers.y = v
+		_:
+			return false
+	if not is_open:
+		return false
+	_pad_mode = true
+	return true
+
+## Left stick pans, triggers zoom round the centre crosshair, smoothly while held.
+func _step_pad(delta: float) -> void:
+	if not is_open or _note_editing or sheet == null:
+		return
+	if travel_dialog != null and travel_dialog.visible:
+		return
+	if _pad_move.length() > PAD_DEADZONE:
+		var amount := clampf((_pad_move.length() - PAD_DEADZONE) / (1.0 - PAD_DEADZONE), 0.0, 1.0)
+		var dir := _pad_move.normalized() * amount
+		_pad_mode = true
+		pan(Vector2(-dir.x, -dir.y) * PAD_PAN_SPEED * delta)
+	var tz := _pad_triggers.y - _pad_triggers.x
+	if absf(tz) > 0.12:
+		_pad_mode = true
+		_zoom_by(exp(PAD_ZOOM_RATE * clampf(tz, -1.0, 1.0) * delta), sheet.size * 0.5)
+
 func toggle() -> void:
 	if is_open:
 		close()
@@ -445,6 +574,9 @@ func open() -> void:
 	_zoom_pin_px = Vector2(-1, -1)
 	_inertia = Vector2.ZERO
 	_drag = false
+	_pad_mode = false
+	_pad_move = Vector2.ZERO
+	_pad_triggers = Vector2.ZERO
 	if is_instance_valid(data.player):
 		center = Vector2(data.player.global_position.x, data.player.global_position.z)
 	_clamp_center()
@@ -463,6 +595,9 @@ func close() -> void:
 		return
 	is_open = false
 	_drag = false
+	_pad_mode = false
+	_pad_move = Vector2.ZERO
+	_pad_triggers = Vector2.ZERO
 	_inertia = Vector2.ZERO
 	_zoom_pin_px = Vector2(-1, -1)
 	if _note_editing:
@@ -566,6 +701,8 @@ func _apply_view() -> void:
 	ink.queue_redraw()
 
 func _on_gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton or event is InputEventMouseMotion:
+		_pad_mode = false
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed:
@@ -784,9 +921,18 @@ func _hover_at(sheet_pos: Vector2) -> String:
 
 ## Test hook: pin the pointer to a sheet position (Vector2.INF releases it).
 func _set_pointer_sheet(p: Vector2) -> void:
+	_pad_mode = false
 	_pointer_fixed = p
 
+## The pad's centre crosshair in sheet px (the mouse uses its own position instead).
+func pad_cursor() -> Vector2:
+	if sheet == null:
+		return Vector2.ZERO
+	return sheet.size * 0.5
+
 func _pointer() -> Vector2:
+	if _pad_mode and sheet != null:
+		return pad_cursor()
 	if _pointer_fixed != Vector2.INF:
 		return _pointer_fixed
 	return ink.get_local_mouse_position()
@@ -829,6 +975,7 @@ func _process(delta: float) -> void:
 	if not visible:
 		return
 	_step_motion(delta)
+	_step_pad(delta)
 	if _fog_dirty:
 		_refresh_fog()
 	var m := _pointer()
@@ -1516,6 +1663,19 @@ class WorldMapInk extends Control:
 			MapArt.draw_glyph(self, MapArt.glyph_of(d, "player"), at, 9.0, MapArt.color_of(d, "player"), MapArt.OUTLINE, 1.8, h)
 		_draw_rose()
 		_draw_scale(ppm)
+		if map._pad_mode:
+			_draw_crosshair()
+
+	## The pad's centre crosshair: a small cinnabar ring and cross over the sheet centre.
+	func _draw_crosshair() -> void:
+		var c := size * 0.5
+		var col := Color(MapArt.RED_INK, 0.9)
+		var glow := Color(0.96, 0.92, 0.82, 0.85)
+		draw_circle(c, 13.0, Color(glow, 0.35))
+		draw_arc(c, 13.0, 0.0, TAU, 32, col, 1.6, true)
+		for a in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
+			draw_line(c + a * 7.0, c + a * 19.0, col, 1.8, true)
+		draw_circle(c, 2.0, col)
 
 	func _draw_waypoint() -> void:
 		var delta := _wp_to - _wp_from
