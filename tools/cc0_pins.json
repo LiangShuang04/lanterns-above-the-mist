@@ -1,5 +1,22 @@
 {
 	"budget_bytes": 1073741824,
+	"decals": {
+		"Leaking012A_1K-PNG": {
+			"sha256": "253c6a68df80d2c794819d2d6312a0cbac6f73def3768415b38c8c11f10c149e",
+			"size": 5116195,
+			"url": "https://ambientcg.com/get?file=Leaking012A_1K-PNG.zip"
+		},
+		"Leaking016A_1K-PNG": {
+			"sha256": "73598944cff981a5de03157a76d6f63682afd7f4c75a4f6cb4dd55ddc7ee8efd",
+			"size": 2658269,
+			"url": "https://ambientcg.com/get?file=Leaking016A_1K-PNG.zip"
+		},
+		"Leaking019C_1K-PNG": {
+			"sha256": "cb0d69c138e6642a187891ffc85d710fd9b70d8fdb24162d70e6a985043e17e6",
+			"size": 6806587,
+			"url": "https://ambientcg.com/get?file=Leaking019C_1K-PNG.zip"
+		}
+	},
 	"files": {
 		"hdri/wasteland_clouds_puresky_2k.hdr": {
 			"md5": "90a7de35ebef115e92c66b28aaac338e",

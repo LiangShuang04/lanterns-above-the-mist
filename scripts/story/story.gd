@@ -25,11 +25,17 @@ const CLEAR_RADIUS := 1.0
 const CLEAR_FRONT := 3.0
 const FRONT_HEIGHTS := [0.9, 1.3, 1.7]
 const SEARCH_RADII := [0.0, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 8.0]
+const MOTE_COUNT := 3
+const MOTE_PERIOD := 5.0
+const MOTE_RADIUS := 0.24
+const MOTE_VIEW := 15.0
+const MOTE_VIEW_FADE := 3.0
 
 static var _site_cache := {}
-static var _halo_tex: GradientTexture2D
-static var _halo_mat: StandardMaterial3D
-static var _halo_mesh: QuadMesh
+static var _mote_tex: ImageTexture
+static var _mote_mesh: QuadMesh
+static var _mote_mat: StandardMaterial3D
+static var _mote_process: ParticleProcessMaterial
 
 var world: Node3D
 var terrain: Terrain3D
@@ -366,58 +372,101 @@ func _make_note_prop(id: String, is_read: bool) -> Dictionary:
 		mi.material_override = mat
 		prop.add_child(mi)
 		mats.append(mat)
-	var halo: MeshInstance3D = null
+	var motes: GPUParticles3D = null
 	if not is_read:
-		if _halo_mat == null:
-			var grad := Gradient.new()
-			grad.offsets = PackedFloat32Array([0.0, 0.46, 0.64, 0.84, 1.0])
-			grad.colors = PackedColorArray([
-				Color(1.0, 0.82, 0.40, 0.0), Color(1.0, 0.82, 0.40, 0.0),
-				Color(1.0, 0.80, 0.36, 0.45), Color(1.0, 0.76, 0.30, 0.21),
-				Color(1.0, 0.72, 0.28, 0.0)])
-			_halo_tex = GradientTexture2D.new()
-			_halo_tex.gradient = grad
-			_halo_tex.width = 64
-			_halo_tex.height = 64
-			_halo_tex.fill = GradientTexture2D.FILL_RADIAL
-			_halo_tex.fill_from = Vector2(0.5, 0.5)
-			_halo_tex.fill_to = Vector2(1.0, 0.5)
-			_halo_mat = StandardMaterial3D.new()
-			_halo_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			_halo_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			_halo_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-			_halo_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-			_halo_mat.billboard_keep_scale = true
-			_halo_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-			_halo_mat.disable_receive_shadows = true
-			_halo_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-			_halo_mat.albedo_texture = _halo_tex
-			_halo_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
-		if _halo_mesh == null:
-			_halo_mesh = QuadMesh.new()
-			_halo_mesh.size = Vector2(0.6, 0.6)
-		halo = MeshInstance3D.new()
-		halo.name = "NoteHalo"
-		halo.mesh = _halo_mesh
-		halo.material_override = _halo_mat
-		halo.position = Vector3(0.0, 0.12, 0.0)
-		halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		halo.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-		halo.visibility_range_end = 55.0
-		halo.visibility_range_end_margin = 10.0
-		halo.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
-		prop.add_child(halo)
+		motes = _make_note_motes()
+		prop.add_child(motes)
 	for mat in mats:
 		mat.set_meta("base_albedo", mat.albedo_color)
-		if halo != null:
-			mat.set_meta("note_halo", halo)
+		if motes != null:
+			mat.set_meta("note_motes", motes)
 		_paint_note(mat, is_read)
 	return {"node": prop, "mats": mats}
 
+static func _mote_dot() -> ImageTexture:
+	var img := Image.create(16, 16, false, Image.FORMAT_RGBA8)
+	for y in 16:
+		for x in 16:
+			var d := Vector2(x - 7.5, y - 7.5).length() / 8.0
+			img.set_pixel(x, y, Color(1.0, 1.0, 1.0, clampf(1.0 - d, 0.0, 1.0) ** 2))
+	return ImageTexture.create_from_image(img)
+
+## Shared mote resources: one soft quad, one additive unshaded material and one process
+## material (slow orbit, period MOTE_PERIOD) reused by every unread story note.
+static func _ensure_mote_resources() -> void:
+	if _mote_process == null:
+		var orbit := TAU / MOTE_PERIOD
+		_mote_process = ParticleProcessMaterial.new()
+		_mote_process.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+		_mote_process.emission_sphere_radius = MOTE_RADIUS
+		_mote_process.direction = Vector3(0.0, 1.0, 0.0)
+		_mote_process.spread = 70.0
+		_mote_process.initial_velocity_min = 0.0
+		_mote_process.initial_velocity_max = 0.02
+		_mote_process.gravity = Vector3(0.0, 0.03, 0.0)
+		_mote_process.orbit_velocity_min = orbit
+		_mote_process.orbit_velocity_max = orbit
+		_mote_process.scale_min = 0.8
+		_mote_process.scale_max = 1.2
+		_mote_process.color = Color(1.0, 0.86, 0.55, 1.0)
+		var fade := Curve.new()
+		fade.add_point(Vector2(0.0, 0.0))
+		fade.add_point(Vector2(0.25, 1.0))
+		fade.add_point(Vector2(0.7, 1.0))
+		fade.add_point(Vector2(1.0, 0.0))
+		var alpha := CurveTexture.new()
+		alpha.curve = fade
+		_mote_process.alpha_curve = alpha
+	if _mote_mesh == null:
+		_mote_mesh = QuadMesh.new()
+		_mote_mesh.size = Vector2(0.05, 0.05)
+	if _mote_mat == null:
+		_mote_tex = _mote_dot()
+		_mote_mat = StandardMaterial3D.new()
+		_mote_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_mote_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_mote_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		_mote_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		_mote_mat.billboard_keep_scale = true
+		_mote_mat.vertex_color_use_as_albedo = true
+		_mote_mat.albedo_color = Color(1.0, 0.86, 0.55, 0.9)
+		_mote_mat.albedo_texture = _mote_tex
+		_mote_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+		_mote_mat.disable_receive_shadows = true
+		_mote_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+		_mote_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_mote_mesh.material = _mote_mat
+
+## One emitter per unread note: MOTE_COUNT warm specks in a single draw pass, no shadow,
+## no light, culled beyond MOTE_VIEW.
+static func _make_note_motes() -> GPUParticles3D:
+	_ensure_mote_resources()
+	var motes := GPUParticles3D.new()
+	motes.name = "NoteMotes"
+	motes.amount = MOTE_COUNT
+	motes.lifetime = MOTE_PERIOD
+	motes.preprocess = MOTE_PERIOD
+	motes.explosiveness = 0.0
+	motes.randomness = 0.0
+	motes.local_coords = true
+	motes.draw_passes = 1
+	motes.draw_pass_1 = _mote_mesh
+	motes.process_material = _mote_process
+	motes.position = Vector3(0.0, 0.12, 0.0)
+	motes.visibility_aabb = AABB(Vector3(-0.6, -0.5, -0.6), Vector3(1.2, 1.5, 1.2))
+	motes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	motes.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	motes.visibility_range_end = MOTE_VIEW
+	motes.visibility_range_end_margin = MOTE_VIEW_FADE
+	motes.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+	return motes
+
 func _paint_note(mat: StandardMaterial3D, is_read: bool) -> void:
-	var halo: Variant = mat.get_meta("note_halo") if mat.has_meta("note_halo") else null
-	if halo is Node3D and is_instance_valid(halo):
-		(halo as Node3D).visible = not is_read
+	var motes: Variant = mat.get_meta("note_motes") if mat.has_meta("note_motes") else null
+	if motes is GPUParticles3D and is_instance_valid(motes):
+		var emitter := motes as GPUParticles3D
+		emitter.visible = not is_read
+		emitter.emitting = not is_read
 	if mat.has_meta("flat_paint"):
 		mat.albedo_color = Color(0.42, 0.38, 0.30) if is_read else Color(0.82, 0.72, 0.52)
 		mat.emission_enabled = true
