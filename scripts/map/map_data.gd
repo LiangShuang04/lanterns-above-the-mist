@@ -13,6 +13,7 @@ extends Node
 
 signal revealed
 signal markers_changed
+signal rumor_heard(beast_id: String, line: String)
 
 const MARKERS_PATH := "res://data/map_markers.json"
 const SENSE_TYPES := {
@@ -30,6 +31,10 @@ const REVEAL := 20.0        # metres revealed around the player
 const ENEMY_NEAR := 25.0    # enemies show within this, or when alerted
 const LOOT_NEAR := 15.0     # loot shows within this
 const CALM := ["idle", "patrol", "dead"]
+const RUMOR_KINGS := ["mistsea_ray", "hollow_antler_king", "stormknot_elder"]
+const RUMOR_ROUND_M := 4.0  # a rumour records the king's area on a grid this wide (not a live tracker)
+const RUMOR_AREA_M := 3.0   # radius drawn round a rumour mark
+const COMPASS_8 := ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"]
 
 ## One thing on the map. `node` (optional) moves it: its position is read on refresh.
 class Mark:
@@ -56,6 +61,8 @@ var enemies := []                  # Node3D, refreshed every second (untyped: ma
 var loot: Array[Mark] = []         # node + rarity type, refreshed every second
 var dynamic: Array[Mark] = []      # quest targets and backend markers, refreshed every second
 var extra: Array[Mark] = []        # add_marker(): waypoints, tests
+var enemy_names := {}               # enemy_id -> display name (data/name_map.json "enemies")
+var rumors := {}                    # beast king id -> {pos: Vector2 (rounded area), label: String}
 var waypoint: Mark                 # the player's own pin, or null
 var player: Node3D
 var world: Node3D
@@ -78,11 +85,13 @@ func setup(w: Node3D, who: Node3D) -> void:
 	world = w
 	player = who
 	name = "MapData"
+	add_to_group("map_data")
 	_load_types()
 	_load_places()
 	own_fog.resize(FOG_N * FOG_N)
 	own_fog.fill(0)
 	death_at = Vector2.INF
+	rumors.clear()
 	uses_slot_store = _slot_store_available()
 	if uses_slot_store:
 		_bind_game_state()
@@ -175,6 +184,12 @@ func save_slot_state(slot_name := "") -> bool:
 	cfg.set_value("map", "fog", fog().duplicate())
 	if is_finite(death_at.x) and is_finite(death_at.y):
 		cfg.set_value("map", "death", death_at)
+	if not rumors.is_empty():
+		var saved := {}
+		for id in rumors:
+			var r: Dictionary = rumors[id]
+			saved[str(id)] = {"pos": r.get("pos", Vector2.ZERO), "label": str(r.get("label", id))}
+		cfg.set_value("rumor", "heard", saved)
 	return cfg.save(path) == OK
 
 ## Restores the map state of `slot_name` (fog, grave, travel, discoveries) from its sidecar.
@@ -208,9 +223,20 @@ func load_slot_state(slot_name: String) -> bool:
 		})
 	if discoveries != null:
 		discoveries.apply_state({"discovered": cfg.get_value("poi", "discovered", [])})
+	rumors.clear()
+	var heard: Variant = cfg.get_value("rumor", "heard", {}) if cfg.has_section_key("rumor", "heard") else {}
+	if heard is Dictionary:
+		for id in heard:
+			var key := str(id)
+			if not key in RUMOR_KINGS:
+				continue
+			var entry: Variant = heard[id]
+			if entry is Dictionary and entry.get("pos") is Vector2:
+				rumors[key] = {"pos": entry.pos, "label": str(entry.get("label", enemy_names.get(key, key)))}
 	_last_cell = Vector2i(-999, -999)
 	if is_instance_valid(player):
 		reveal_around(player.global_position, true)
+	refresh()
 	revealed.emit()
 	markers_changed.emit()
 	return true
@@ -226,7 +252,7 @@ func _reset_fog() -> void:
 		own_fog.resize(n)
 		own_fog.fill(0)
 
-## Clears discoveries, attuned arrays, notes, fog and the grave (New Game / deleted slot).
+## Clears discoveries, attuned arrays, notes, fog, rumours and the grave (New Game / deleted slot).
 func reset_state() -> void:
 	death_at = Vector2.INF
 	_reset_fog()
@@ -234,11 +260,13 @@ func reset_state() -> void:
 		travel.apply_state({})
 	if discoveries != null:
 		discoveries.apply_state({})
+	rumors.clear()
 	extra.clear()
 	waypoint = null
 	_last_cell = Vector2i(-999, -999)
 	if is_instance_valid(player):
 		reveal_around(player.global_position, true)
+	refresh()
 	revealed.emit()
 	markers_changed.emit()
 
@@ -302,6 +330,11 @@ func _load_places() -> void:
 	if nm_data is Dictionary and nm_data.get("sites") is Dictionary:
 		for k in nm_data.sites:
 			site_names[str(k)] = str(nm_data.sites[k])
+	if nm_data is Dictionary and nm_data.get("enemies") is Dictionary:
+		for k in nm_data.enemies:
+			var e: Variant = nm_data.enemies[k]
+			if e is Dictionary and e.get("name") != null:
+				enemy_names[str(k)] = str(e.name)
 	var rects = world.get("ruin_rects") if world else null
 	var holder := world.get_node_or_null("Ruins") if world else null
 	var lm = _json(LANDMARKS_PATH)
@@ -396,6 +429,8 @@ func refresh() -> void:
 	_new_loot.clear()
 	dynamic.clear()
 	_quest_targets()
+	_prune_rumors()
+	_rumor_targets()
 	var st := Game.state()
 	if st and st.has_method("map_markers"):
 		for d in st.call("map_markers"):
@@ -462,6 +497,139 @@ static func _active_quests(st: Node) -> Dictionary:
 	for id in QuestLog.by_state("active"):
 		out[id] = QuestLog.status(id).step
 	return out
+
+# ---------------------------------------------------------------- rumours
+
+## A bark or rumour-teller names `beast_id`. If it is one of the beast kings and is alive,
+## its whereabouts are written down as a rounded area (not a live tracker), marked on both
+## maps and in the journal, and a toast announces it once. Returns true for a new rumour.
+func hear_rumor(beast_id: String) -> bool:
+	var id := beast_id.strip_edges()
+	if not id in RUMOR_KINGS or rumors.has(id):
+		return false
+	var king := find_king(id)
+	if king == null:
+		return false
+	var pos := _round_rumor(_xz(king.global_position))
+	rumors[id] = {"pos": pos, "label": str(enemy_names.get(id, id))}
+	refresh()
+	var line := rumor_line(id)
+	rumor_heard.emit(id, line)
+	_toast(line)
+	return true
+
+## True while a living enemy with this beast king id is in the world.
+func find_king(beast_id: String) -> Node3D:
+	if not is_inside_tree():
+		return null
+	for e in get_tree().get_nodes_in_group("enemy"):
+		if not is_instance_valid(e) or not (e is Node3D) or not (e as Node3D).is_inside_tree():
+			continue
+		if str(e.get("enemy_id")) != beast_id:
+			continue
+		if _enemy_is_dead(e):
+			continue
+		return e as Node3D
+	return null
+
+func has_rumor(beast_id: String) -> bool:
+	return rumors.has(beast_id)
+
+## One short journal line for a heard rumour: nearest named site and compass direction.
+func rumor_line(beast_id: String) -> String:
+	if not rumors.has(beast_id):
+		return ""
+	var r: Dictionary = rumors[beast_id]
+	var pos: Vector2 = r.get("pos", Vector2.ZERO)
+	var site := nearest_site(pos)
+	if site == null:
+		return "Rumour heard: somewhere out in the mist."
+	return "Rumour heard: %s of %s." % [compass_dir(site.pos, pos), site.label]
+
+## The named site (data/landmarks.json sites placed by _load_places) nearest to `at`, or null.
+func nearest_site(at: Vector2) -> Mark:
+	var best: Mark = null
+	var best_d := INF
+	for m in places:
+		if m.type != "site":
+			continue
+		var d := m.pos.distance_squared_to(at)
+		if d < best_d:
+			best_d = d
+			best = m
+	return best
+
+## Compass word for the direction from `from` to `to` (north is -Z, east +X).
+static func compass_dir(from: Vector2, to: Vector2) -> String:
+	var d := to - from
+	if d.length_squared() < 0.0001:
+		return COMPASS_8[0]
+	var step := PI / 4.0
+	var idx := int(round(atan2(d.x, -d.y) / step)) & 7
+	return COMPASS_8[idx]
+
+static func _round_rumor(at: Vector2) -> Vector2:
+	var q := RUMOR_ROUND_M
+	return Vector2(clampf(roundf(at.x / q) * q, -HALF, HALF), clampf(roundf(at.y / q) * q, -HALF, HALF))
+
+func _prune_rumors() -> void:
+	if rumors.is_empty():
+		return
+	for id in rumors.keys():
+		if king_dead(str(id)):
+			rumors.erase(id)
+
+## True only on evidence that this king is dead: a dead / zero-health node in the world,
+## or its spawn_uid recorded in Game.state().killed. A king that is merely absent (not yet
+## spawned, or gone while the world is reloading) is not dead, so its rumour is kept.
+func king_dead(beast_id: String) -> bool:
+	if is_inside_tree():
+		var saw_dead := false
+		for e in get_tree().get_nodes_in_group("enemy"):
+			if not is_instance_valid(e) or not (e is Node3D) or str(e.get("enemy_id")) != beast_id:
+				continue
+			if _enemy_is_dead(e):
+				saw_dead = true
+			else:
+				return false
+		if saw_dead:
+			return true
+	var st := Game.state()
+	if st != null and "killed" in st:
+		var killed: Variant = st.get("killed")
+		if killed is Array or killed is PackedStringArray:
+			for uid in killed:
+				if _uid_is_king(str(uid), beast_id):
+					return true
+	return false
+
+static func _enemy_is_dead(e: Object) -> bool:
+	var state: Variant = e.get("state")
+	if state is String and str(state) == "dead":
+		return true
+	var health: Variant = e.get("health")
+	if (health is float or health is int) and float(health) <= 0.0:
+		return true
+	return false
+
+## Does a spawn_uid ("mistsea_ray#0", "planned_mistsea_ray#0", "quest_mistsea_ray#1")
+## belong to this enemy id?
+static func _uid_is_king(uid: String, beast_id: String) -> bool:
+	var base := uid.get_slice("#", 0)
+	return base == beast_id or base.ends_with("_" + beast_id)
+
+func _rumor_targets() -> void:
+	for id in rumors:
+		var r: Dictionary = rumors[id]
+		var pos: Vector2 = r.get("pos", Vector2.ZERO)
+		dynamic.append(_mark("rumor", pos, str(r.get("label", str(id))), str(id)))
+
+func _toast(text: String) -> void:
+	if text == "" or not is_inside_tree():
+		return
+	var hud := get_tree().get_first_node_in_group("hud")
+	if hud != null and hud.has_method("toast"):
+		hud.call("toast", text)
 
 ## Puts an extra marker on both maps (a waypoint, a test pin). Returns it; remove_marker(m).
 func add_marker(type: String, at: Vector3, label := "", id := "") -> Mark:

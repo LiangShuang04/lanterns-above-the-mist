@@ -18,7 +18,32 @@ const CATEGORIES := [
 	"time_night",
 	"weather_storm",
 	"weather_clear",
+	"weather_rain",
+	"weather_tribulation",
 ]
+const REALM_CATS := ["realm_low", "realm_middle", "realm_high"]
+const THIN_CATS := [
+	"time_dawn",
+	"time_day",
+	"time_dusk",
+	"time_night",
+	"weather_storm",
+	"weather_clear",
+	"weather_rain",
+	"weather_tribulation",
+]
+const SIDE_CARERS := {
+	"q_side_lin_gloomcaps": "herbalist_lin",
+	"q_side_trader_lamps": "trader_an",
+	"q_side_rival_spar": "rival_shu",
+	"q_side_shrine_letter": "elder_mu",
+}
+const STORY_FILES := [
+	"res://data/npc_barks.json",
+	"res://data/quests.json",
+	"res://data/notes_story.json",
+]
+const DIALOGUE_DIR := "res://data"
 const MAIN_ORDER := [
 	"q_main_cold_wick",
 	"q_main_oil_round",
@@ -199,6 +224,132 @@ func _data_tests() -> void:
 		check(unique.size() == total, "%s has no duplicate lines (%d/%d)" % [id, unique.size(), total])
 		check((e.get("default", []) as Array).size() >= 8, "%s default pool has 8+ lines" % id)
 	check(all_unique, "no line is repeated across NPCs (%d unique lines)" % seen_lines.size())
+	for id in NPC_IDS:
+		if not npcs.has(id) or not npcs[id] is Dictionary:
+			continue
+		var e: Dictionary = npcs[id]
+		for cat in REALM_CATS:
+			var rarr: Variant = e.get(cat, null)
+			check(rarr is Array and (rarr as Array).size() >= 2, "%s.%s has a few lines (%d)" % [id, cat, (rarr as Array).size() if rarr is Array else -1])
+		for cat in THIN_CATS:
+			var tarr: Variant = e.get(cat, null)
+			check(tarr is Array and (tarr as Array).size() >= 3, "%s.%s has 3+ lines (%d)" % [id, cat, (tarr as Array).size() if tarr is Array else -1])
+	var quests_v: Variant = _parse("res://data/quests.json")
+	var side_ids: Array = []
+	if quests_v is Array:
+		for q in (quests_v as Array):
+			if q is Dictionary and str(q.get("id", "")).begins_with("q_side_"):
+				side_ids.append(str(q.id))
+	check(side_ids.size() == 4, "quests.json defines 4 side quests (%d)" % side_ids.size())
+	for qid in side_ids:
+		var found := false
+		var giver_line := false
+		for id in NPC_IDS:
+			if not npcs.has(id) or not npcs[id] is Dictionary:
+				continue
+			var pool: Variant = (npcs[id] as Dictionary).get("done_" + str(qid), [])
+			if pool is Array and not (pool as Array).is_empty():
+				found = true
+				if str(SIDE_CARERS.get(qid, "")) == id:
+					giver_line = true
+		check(found, "side quest %s has a finished-quest bark" % str(qid))
+		if SIDE_CARERS.has(qid):
+			check(giver_line, "side quest %s giver (%s) comments on it" % [str(qid), str(SIDE_CARERS[qid])])
+	for id in NPC_IDS:
+		if not npcs.has(id) or not npcs[id] is Dictionary:
+			continue
+		for key in (npcs[id] as Dictionary).keys():
+			var k := str(key)
+			if k.begins_with("done_"):
+				check(k.substr(5) in side_ids, "%s.%s refers to a real side quest" % [id, k])
+	_check_duplicates()
+
+func _collect_story_lines() -> Array:
+	var out: Array = []
+	var barks_v: Variant = _parse("res://data/npc_barks.json")
+	if barks_v is Dictionary:
+		var npcs_v: Variant = (barks_v as Dictionary).get("npcs", {})
+		if npcs_v is Dictionary:
+			for id in (npcs_v as Dictionary).keys():
+				var entry: Variant = (npcs_v as Dictionary)[id]
+				if not entry is Dictionary:
+					continue
+				for key in (entry as Dictionary).keys():
+					var val: Variant = (entry as Dictionary)[key]
+					if val is Array:
+						for s in (val as Array):
+							if s is String:
+								out.append({"file": "npc_barks.json", "text": str(s)})
+					elif val is Dictionary:
+						for rk in (val as Dictionary).keys():
+							var rv: Variant = (val as Dictionary)[rk]
+							if rv is Array:
+								for s in (rv as Array):
+									if s is String:
+										out.append({"file": "npc_barks.json", "text": str(s)})
+	var dir := DirAccess.open(DIALOGUE_DIR)
+	if dir != null:
+		for fname in dir.get_files():
+			if not (fname.begins_with("dialogue_") and fname.ends_with(".json")):
+				continue
+			var dv: Variant = _parse(DIALOGUE_DIR + "/" + fname)
+			if not dv is Dictionary:
+				continue
+			var nodes_v: Variant = (dv as Dictionary).get("nodes", {})
+			if not nodes_v is Dictionary:
+				continue
+			for nid in (nodes_v as Dictionary).keys():
+				var node: Variant = (nodes_v as Dictionary)[nid]
+				if not node is Dictionary:
+					continue
+				var lines_v: Variant = (node as Dictionary).get("lines", [])
+				if not lines_v is Array:
+					continue
+				for ln in (lines_v as Array):
+					if ln is Dictionary and (ln as Dictionary).get("text") is String:
+						out.append({"file": fname, "text": str((ln as Dictionary).text)})
+	var quests_v: Variant = _parse("res://data/quests.json")
+	if quests_v is Array:
+		for q in (quests_v as Array):
+			if not q is Dictionary:
+				continue
+			for k in ["title", "summary", "complete_text"]:
+				if (q as Dictionary).get(k) is String:
+					out.append({"file": "quests.json", "text": str((q as Dictionary)[k])})
+			var steps_v: Variant = (q as Dictionary).get("steps", [])
+			if steps_v is Array:
+				for st in (steps_v as Array):
+					if st is Dictionary and (st as Dictionary).get("text") is String:
+						out.append({"file": "quests.json", "text": str((st as Dictionary).text)})
+	var notes_v: Variant = _parse("res://data/notes_story.json")
+	if notes_v is Array:
+		for n in (notes_v as Array):
+			if not n is Dictionary:
+				continue
+			for k in ["title", "text"]:
+				if (n as Dictionary).get(k) is String:
+					out.append({"file": "notes_story.json", "text": str((n as Dictionary)[k])})
+	return out
+
+func _check_duplicates() -> void:
+	var entries := _collect_story_lines()
+	check(entries.size() > 100, "story text collected for the duplicate check (%d strings)" % entries.size())
+	var seen := {}
+	for e in entries:
+		var t := str(e.text).strip_edges()
+		if t == "":
+			continue
+		if not seen.has(t):
+			seen[t] = []
+		var files: Array = seen[t]
+		if not str(e.file) in files:
+			files.append(str(e.file))
+	var dups: Array = []
+	for t in seen.keys():
+		var files: Array = seen[t]
+		if files.size() > 1:
+			dups.append("%s [%s]" % [str(t), ", ".join(files)])
+	check(dups.is_empty(), "no story line appears twice across npc_barks, dialogue_*, quests and notes_story (%d duplicates: %s)" % [dups.size(), str(dups.slice(0, 8))])
 
 func _teleport_near(npc: Node3D, offset := Vector3(1.8, 0.0, 0.0)) -> void:
 	var pos := npc.global_position + offset
@@ -365,6 +516,57 @@ func _behaviour_tests() -> void:
 		weather.force(0.0, 0.0)
 		var c_clear := barks.categories_for("rival_shu")
 		check("weather_clear" in c_clear and not ("weather_storm" in c_clear), "clear weather selects the weather_clear pool")
+		weather.force_state("rain")
+		var c_rain := barks.categories_for("rival_shu")
+		check("weather_rain" in c_rain and not ("weather_storm" in c_rain), "mountain rain selects the weather_rain pool")
+		weather.force_state("tribulation")
+		var c_trib := barks.categories_for("rival_shu")
+		check("weather_tribulation" in c_trib and not ("weather_storm" in c_trib), "a tribulation storm selects the weather_tribulation pool")
+		weather.force_state("clear")
+
+	var prog := root.get_node_or_null("Progression")
+	check(prog != null, "the Progression autoload exists")
+	if prog != null:
+		if gs.has_method("reset_progress"):
+			gs.reset_progress()
+		await frames(1)
+		var old_tier := int(prog.get("tier"))
+		for pair in [["low", 1, "realm_low"], ["middle", 13, "realm_middle"], ["high", 22, "realm_high"]]:
+			prog.set("tier", int(pair[1]))
+			var rc := barks.categories_for("elder_mu")
+			check(str(pair[2]) in rc, "realm band %s selects %s" % [str(pair[0]), str(pair[2])])
+			for other in REALM_CATS:
+				if other != str(pair[2]):
+					check(not (other in rc), "realm band %s does not select %s" % [str(pair[0]), str(other)])
+		prog.set("tier", old_tier)
+		await frames(1)
+
+	if gs.has_method("reset_progress"):
+		gs.reset_progress()
+	await frames(1)
+	var lin_cats0 := barks.categories_for("herbalist_lin")
+	check(not ("done_q_side_lin_gloomcaps" in lin_cats0), "an unfinished side quest adds no finished-quest category")
+	barks.rng.seed = 4242
+	var leaked := ""
+	for i in 200:
+		for npc_id in NPC_IDS:
+			var picked := barks.pick_line(str(npc_id))
+			if picked == "":
+				continue
+			for qid in SIDE_CARERS.keys():
+				if picked in barks.lines_for(str(npc_id), "done_" + str(qid)):
+					leaked = picked
+	check(leaked == "", "no finished-quest line is picked before its quest is done (%s)" % leaked)
+	qs.done.append("q_side_lin_gloomcaps")
+	var lin_done := barks.categories_for("herbalist_lin")
+	check("done_q_side_lin_gloomcaps" in lin_done, "a finished side quest adds done_q_side_lin_gloomcaps for Lin")
+	check(not ("done_q_side_trader_lamps" in lin_done), "another unfinished side quest stays out of Lin's pools")
+	check(not ("done_q_side_lin_gloomcaps" in barks.categories_for("rival_shu")), "an NPC who does not care gets no pool for that side quest")
+	var side_line := barks.pick_line("herbalist_lin", "done_q_side_lin_gloomcaps")
+	check(side_line != "" and side_line in barks.lines_for("herbalist_lin", "done_q_side_lin_gloomcaps"), "Lin barks a finished-quest line: %s" % side_line)
+	gs.reset_progress()
+	await frames(1)
+	check(not ("done_q_side_lin_gloomcaps" in barks.categories_for("herbalist_lin")), "resetting progress removes the finished-quest pool again")
 
 	barks.rng.seed = 99
 	var pools_seen := {}
