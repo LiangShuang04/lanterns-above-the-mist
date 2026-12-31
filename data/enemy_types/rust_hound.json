@@ -1,0 +1,85 @@
+{
+  "attack_cooldown": 1.8,
+  "attack_range": 1.6,
+  "attacks": [
+    {
+      "active": 0.2,
+      "counter": "One sidestep as the fog spills leaves its jaws in empty air, and its flank hangs open through the short recovery.",
+      "damage": 10.0,
+      "name": "slam",
+      "range": 1.6,
+      "recover": 0.6,
+      "telegraph": "The hound gathers itself low, fog pouring off its shoulders, then lunges forward to snap at the nearest throat.",
+      "windup": 0.7
+    }
+  ],
+  "behaviour": "pack",
+  "body": {
+    "accent": "#9ac7b1",
+    "build": "pangolin",
+    "color": "#6b6f6a",
+    "features": [
+      "mist-dulled grey hide",
+      "spirit-fog breath",
+      "bared fang ridge",
+      "wide tracking ears"
+    ],
+    "height": 1.1
+  },
+  "damage": 12.0,
+  "death_fx": "pangolin",
+  "description": "A lean grey hound half-drunk on spirit fog; it hunts by scent and lunges out of the mist.",
+  "element": "wind",
+  "faction": "beast",
+  "health": 40.0,
+  "id": "rust_hound",
+  "loot": [
+    {
+      "chance": 0.45,
+      "count": [
+        1.0,
+        2.0
+      ],
+      "id": "twisted_scrap_metal"
+    },
+    {
+      "chance": 0.35,
+      "count": [
+        1.0,
+        2.0
+      ],
+      "id": "preserved_rat_meat"
+    },
+    {
+      "chance": 0.2,
+      "count": [
+        1.0,
+        1.0
+      ],
+      "id": "cracked_snow_globe"
+    }
+  ],
+  "move_speed": 4.6,
+  "name": "Mistgaunt Hound",
+  "pack_size": [
+    2,
+    2
+  ],
+  "quirk": "pack",
+  "sight_range": 18.0,
+  "spawn": {
+    "groups": 3,
+    "where": [
+      "track",
+      "ruin"
+    ]
+  },
+  "tier": 1.0,
+  "weak_point": {
+    "exposed": "after:slam",
+    "multiplier": 2.5,
+    "part": "weak_point"
+  },
+  "weakness": "earth",
+  "windup": 0.7
+}

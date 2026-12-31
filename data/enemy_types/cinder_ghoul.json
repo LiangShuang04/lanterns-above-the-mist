@@ -1,0 +1,95 @@
+{
+  "attack_cooldown": 2.0,
+  "attack_range": 3.0,
+  "attacks": [
+    {
+      "active": 0.15,
+      "counter": "A short, straight slash: step inside its arc as the beak snaps and strike the breast, where the rearing head leaves the crop coal exposed for a breath.",
+      "damage": 8.0,
+      "name": "rake",
+      "range": 1.7,
+      "recover": 0.5,
+      "telegraph": "It rears its bald head back until the down collar bristles, the hooked beak opens with a horn click, and both eyes catch the light before the neck snaps forward in a raking slash.",
+      "windup": 0.4
+    },
+    {
+      "active": 0.3,
+      "counter": "The gust burns but barely: dodge through the ash cloud or weather it behind stone, then close on the wide-held wings, which leave the hanging coal open from every side.",
+      "damage": 5.0,
+      "name": "gust",
+      "range": 3.0,
+      "recover": 0.6,
+      "telegraph": "Both folded wings snap wide with a paper-rustle hiss, dragging a whirl of hot ash and stray embers off the mantle that it hurls forward in a scorched gust.",
+      "windup": 0.7
+    }
+  ],
+  "behaviour": "rusher",
+  "body": {
+    "accent": "#ff6a1a",
+    "build": "cinderbill",
+    "color": "#4b3b32",
+    "features": [
+      "ash-grey smouldering motes",
+      "cracked ember veins",
+      "singed straw mantle",
+      "hot coal core"
+    ],
+    "height": 1.3
+  },
+  "damage": 10.0,
+  "death_fx": "cinderbill",
+  "description": "A traveller lost in the fog whose body still smoulders from within; it attacks without thought.",
+  "element": "fire",
+  "faction": "beast",
+  "health": 80.0,
+  "id": "cinder_ghoul",
+  "loot": [
+    {
+      "chance": 0.5,
+      "count": [
+        1.0,
+        2.0
+      ],
+      "id": "charred_radroach_jerky"
+    },
+    {
+      "chance": 0.3,
+      "count": [
+        1.0,
+        2.0
+      ],
+      "id": "scavenger_cloth_bundle"
+    },
+    {
+      "chance": 0.25,
+      "count": [
+        1.0,
+        1.0
+      ],
+      "id": "amber_glow_tea"
+    }
+  ],
+  "move_speed": 6.0,
+  "name": "Ember Husk",
+  "pack_size": [
+    1,
+    1
+  ],
+  "quirk": "smouldering",
+  "sight_range": 20.0,
+  "spawn": {
+    "groups": 3,
+    "where": [
+      "ruin",
+      "track"
+    ]
+  },
+  "tier": 1.0,
+  "weak_point": {
+    "exposed": "after:rake",
+    "multiplier": 2.2,
+    "part": "weak_point"
+  },
+  "weakness": "water",
+  "windup": 0.9
+}
