@@ -106,7 +106,7 @@ func _run() -> void:
 	var env: Environment = title.get_node("WorldEnvironment").environment
 	check(env.fog_enabled and env.fog_density > 0.005, "misty atmosphere: fog on (density %.3f)" % env.fog_density)
 	var names: Array = title.buttons.keys()
-	check(names == ["continue", "new", "settings", "credits", "quit"] and title.buttons.values().all(func(b): return b is Button and b.text != ""), "menu buttons present: %s" % str(title.buttons.values().map(func(b): return b.text)))
+	check(names == ["continue", "new", "load", "settings", "credits", "quit"] and title.buttons.values().all(func(b): return b is Button and b.text != ""), "menu buttons present: %s" % str(title.buttons.values().map(func(b): return b.text)))
 	check(title.logo.title == UiTheme.game_title() and title.logo.subtitle == UiTheme.game_subtitle(), "logo shows the game title and subtitle from data")
 	check(not title.continue_button.visible, "Continue hidden without a save")
 	check(title.settings_button.visible == ResourceLoader.exists(TitleScreen.SETTINGS_PANEL), "Settings button follows scripts/settings/settings_panel.gd presence (%s)" % str(title.settings_button.visible))

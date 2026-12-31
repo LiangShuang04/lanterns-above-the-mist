@@ -4,7 +4,7 @@
   "title": "Herbalist of Mistgrange",
   "site": "Shardgate Market",
   "offset": [5.0, 4.0],
-  "look": {"tint": [0.60, 0.70, 0.52], "hat": "cap", "prop": "satchel"},
+  "look": {"tint": [0.60, 0.70, 0.52], "robe": [0.22, 0.42, 0.26], "accent": [0.86, 0.76, 0.38], "hat": "cap", "hat_color": [0.72, 0.62, 0.36], "hair": "bun", "prop": "satchel", "prop_color": [0.46, 0.32, 0.16]},
   "start": [
     {"if": {"quest_active": "q_main_oil_round"}, "node": "oil_watch"},
     {"if": {"quest_done": "q_main_oil_round", "quest_not_started": "q_main_quiet_tide"}, "node": "oil_done"},
@@ -26,6 +26,7 @@
       "choices": [
         {"text": "Where do I find the springwater?", "next": "oil_where"},
         {"text": "I'll bring what you need.", "next": "oil_accept"},
+        {"text": "Trade with the Shardscale Guild.", "do": [{"shop": "herbalist_lin"}], "next": null},
         {"text": "Is there anything else you need?", "if": {"quest_not_started": "q_side_lin_gloomcaps"}, "next": "offer_gloomcaps"}
       ]
     },
@@ -34,6 +35,7 @@
         {"speaker": "npc", "text": "The sealed flasks in the ruins and along the old paths. Three of them. Pilgrim's Rest is the old landing; the stele stands among the bench stubs."}
       ],
       "choices": [
+        {"text": "Trade with the Shardscale Guild.", "do": [{"shop": "herbalist_lin"}], "next": null},
         {"text": "I'll go.", "next": "oil_accept"}
       ]
     },
@@ -42,6 +44,7 @@
         {"speaker": "npc", "text": "Good. Three flasks, and the stele's words in your head. The kettle will be hot when you return."}
       ],
       "choices": [
+        {"text": "Trade with the Shardscale Guild.", "do": [{"shop": "herbalist_lin"}], "next": null},
         {"text": "I'll be back.", "next": null}
       ]
     },
@@ -51,6 +54,7 @@
       ],
       "choices": [
         {"text": "Is there anything else you need?", "if": {"quest_not_started": "q_side_lin_gloomcaps"}, "next": "offer_gloomcaps"},
+        {"text": "Trade with the Shardscale Guild.", "do": [{"shop": "herbalist_lin"}], "next": null},
         {"text": "I'm working on it.", "next": null}
       ]
     },
@@ -61,6 +65,7 @@
       ],
       "choices": [
         {"text": "Is there anything else you need?", "if": {"quest_not_started": "q_side_lin_gloomcaps"}, "next": "offer_gloomcaps"},
+        {"text": "Trade with the Shardscale Guild.", "do": [{"shop": "herbalist_lin"}], "next": null},
         {"text": "I'll go to Elder Mu.", "next": null}
       ]
     },
@@ -71,6 +76,7 @@
       ],
       "choices": [
         {"text": "I'll gather them.", "do": [{"start_quest": "q_side_lin_gloomcaps"}], "next": "gloomcaps_accept"},
+        {"text": "Trade with the Shardscale Guild.", "do": [{"shop": "herbalist_lin"}], "next": null},
         {"text": "Another time.", "next": null}
       ]
     },
@@ -80,6 +86,7 @@
         {"speaker": "npc", "text": "Five caps, no more, no less. Bring them here when your pack is full of mist and patience."}
       ],
       "choices": [
+        {"text": "Trade with the Shardscale Guild.", "do": [{"shop": "herbalist_lin"}], "next": null},
         {"text": "Understood.", "next": null}
       ]
     },
@@ -88,6 +95,7 @@
         {"speaker": "npc", "text": "Five Gloomcaps and then back to the market. They bruise if you crush them into your pack."}
       ],
       "choices": [
+        {"text": "Trade with the Shardscale Guild.", "do": [{"shop": "herbalist_lin"}], "next": null},
         {"text": "I'm on it.", "next": null}
       ]
     },
@@ -96,6 +104,7 @@
         {"speaker": "npc", "text": "The mushrooms are sorted and the kettle is on. You have a steady hand for a carrier."}
       ],
       "choices": [
+        {"text": "Trade with the Shardscale Guild.", "do": [{"shop": "herbalist_lin"}], "next": null},
         {"text": "Glad to help.", "next": null}
       ]
     },
@@ -104,6 +113,7 @@
         {"speaker": "npc", "text": "The kettle is always on. If you have no roots to bring, sit and let the steam clear your head."}
       ],
       "choices": [
+        {"text": "Trade with the Shardscale Guild.", "do": [{"shop": "herbalist_lin"}], "next": null},
         {"text": "I'll rest here.", "next": null}
       ]
     }

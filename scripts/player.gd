@@ -33,6 +33,22 @@ const IK = preload("res://scripts/character/limb_ik.gd")
 const ActiveRagdoll = preload("res://scripts/character/active_ragdoll.gd")
 const Gait = preload("res://scripts/character/run_gait.gd")
 const MoveKit = preload("res://scripts/character/move_kit.gd")
+const SwordFlight = preload("res://scripts/character/sword_flight.gd")
+const RobeDyes = preload("res://scripts/character/robe_dyes.gd")
+const Emotes = preload("res://scripts/character/emotes.gd")
+const MATERIALS_PATH := "res://scripts/graphics/materials.gd"
+const PLAYER_MATERIALS := {
+	"coat": "cloth", "trousers": "cloth", "canvas": "cloth", "scarf": "silk",
+	"leather": "leather", "bamboo": "bamboo", "wood": "wood", "cord": "cloth",
+	"bronze": "bronze", "skin": "hide", "hair": "cloth",
+	"jade_glow": "spirit_glow", "pin_glow": "spirit_glow", "lens": "glass",
+	"collar_rust": "cloth", "lip": "hide", "eye_white": "glass",
+}
+const BLADE_MATERIALS := {
+	"flight_bronze": "bronze", "flight_bronze_edge": "bronze",
+	"flight_jade": "jade", "flight_jade_light": "jade", "flight_spirit": "spirit_glow",
+}
+var _materials_script = null
 const RUN_ANKLE := 0.235
 const RUN_LIFT := 0.028
 @onready var model: Node3D = $Model
@@ -103,6 +119,12 @@ var cast_release := 0.0
 var cast_sent := false
 var meditating := false
 var meditate_weight := 0.0
+var flight: Node3D
+var _robe_base := {}
+var _robe_id := ""
+var emote_id := ""
+var emote_clock := 0.0
+var emote_duration := 0.0
 
 func _ready() -> void:
 	body = model.get_child(0)
@@ -129,17 +151,39 @@ func _ready() -> void:
 		palm.position = Vector3(0.0, -0.035, -0.008)
 		palm.rotation.z = PI * 0.5 if side == "r" else -PI * 0.5
 		palms[side] = palm
+	_dress_graphics(model, PLAYER_MATERIALS)
 	_dress(body)
+	_load_robe()
 	steps = Pool.new(func():
 		var a := AudioStreamPlayer3D.new()
 		a.unit_size = 4.0
 		return a, 4)
 	add_child(steps)
+	flight = SwordFlight.new()
+	flight.name = "SwordFlight"
+	add_child(flight)
+	if flight and is_instance_valid(flight):
+		_dress_graphics(flight.get("blade"), BLADE_MATERIALS)
 	fall_peak = global_position.y
+
+## Shared PBR materials (graphics team), loaded duck-typed at runtime: the branch may
+## not have scripts/graphics/materials.gd yet. Returns the changed surface count.
+func _dress_graphics(root: Node, overrides: Dictionary = {}) -> int:
+	if root == null or not ResourceLoader.exists(MATERIALS_PATH):
+		return 0
+	if _materials_script == null:
+		_materials_script = load(MATERIALS_PATH)
+	if _materials_script == null:
+		return 0
+	return int(_materials_script.dress(root, overrides))
 
 func _set_state(next: String) -> void:
 	if state == next:
 		return
+	if state == "emote" and next != "emote":
+		emote_id = ""
+		emote_clock = 0.0
+		emote_duration = 0.0
 	state = next
 	state_age = 0.0
 	changed_state = true
@@ -149,6 +193,9 @@ func _set_state(next: String) -> void:
 func _physics_process(delta: float) -> void:
 	time += delta
 	state_age += delta
+	if flight and flight.tick(delta):
+		_animate(delta, flight.animate_speed)
+		return
 	if Input.is_action_just_pressed("ragdoll"):
 		set_ragdoll(state != "ragdoll")
 	if state == "ragdoll":
@@ -161,6 +208,24 @@ func _physics_process(delta: float) -> void:
 		return
 	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var direction := Vector3(input.x, 0.0, input.y).rotated(Vector3.UP, camera_rig.get_yaw())
+	if InputMap.has_action("cycle_robe") and Input.is_action_just_pressed("cycle_robe"):
+		cycle_robe()
+	if InputMap.has_action("cycle_emote") and Input.is_action_just_pressed("cycle_emote"):
+		cycle_emote()
+	if state == "emote":
+		var cancel := input.length() > 0.1 or Input.is_action_just_pressed("jump") or Input.is_action_just_pressed("dodge") or (InputMap.has_action("attack") and Input.is_action_just_pressed("attack"))
+		if cancel:
+			stop_emote()
+		else:
+			velocity = Vector3.ZERO
+			_emote_ground(delta)
+			emote_clock += delta
+			if emote_clock >= emote_duration:
+				stop_emote()
+				_animate(delta, 0.0)
+				return
+			_animate(delta, 0.0)
+			return
 	if state == "climb":
 		_mantle(delta)
 		_animate(delta, 0.0)
@@ -329,6 +394,14 @@ func _meditate_ground(delta: float) -> void:
 		velocity.y -= gravity * delta
 		move_and_slide()
 
+func _emote_ground(delta: float) -> void:
+	if is_on_floor():
+		coyote_clock = COYOTE_TIME
+		fall_peak = global_position.y
+	else:
+		velocity.y -= gravity * delta
+		move_and_slide()
+
 func _ray(from: Vector3, to: Vector3) -> Dictionary:
 	var query := PhysicsRayQueryParameters3D.create(from, to, 1, [get_rid()])
 	return get_world_3d().direct_space_state.intersect_ray(query)
@@ -393,7 +466,7 @@ func _animate(delta: float, speed: float) -> void:
 	targets.fore_l = Vector3(0.15 + run_blend * 0.65 + maxf(0, s) * walk * 0.25, 0, 0)
 	targets.fore_r = Vector3(0.15 + run_blend * 0.65 + maxf(0, -s) * walk * 0.25, 0, 0)
 	targets.backpack = _spring("backpack", Vector3(-lean * 0.7 + cos(phase * 2) * walk * 0.035, -chain.z * 0.6, -chain.x * 0.2), delta, 45.0)
-	targets.scarf = _spring("scarf", Vector3(walk * 0.28 + local_accel.z * 0.006, -chain.z, sin(time * 4) * walk * 0.07), delta, 25.0)
+	targets.scarf = Vector3.ZERO
 	if state in ["jump", "fall", "ragdoll"]:
 		targets.thigh_l = Vector3(-0.35, 0, -0.08)
 		targets.thigh_r = Vector3(0.2, 0, 0.08)
@@ -410,7 +483,14 @@ func _animate(delta: float, speed: float) -> void:
 		MoveKit.blend(targets, MoveKit.leap_pose(), leap_weight)
 	if meditate_weight > 0.001:
 		MoveKit.blend(targets, MoveKit.meditate_pose(time).get("pose", {}), meditate_weight)
+	if state == "emote" and emote_duration > 0.0:
+		var emote_pose: Dictionary = Emotes.pose(emote_id, emote_clock)
+		var emote_weight := smoothstep(0.0, 0.22, emote_clock) * (1.0 - smoothstep(emote_duration - 0.28, emote_duration, emote_clock))
+		MoveKit.blend(targets, emote_pose.get("pose", {}), emote_weight)
+		body.position.y -= float(emote_pose.get("drop", 0.0)) * emote_weight
 	_combat_pose(targets, delta)
+	if flight and flight.active:
+		flight.pose(targets, delta)
 	for n in parts:
 		var p: Node3D = parts[n]
 		var rest: Transform3D = rests[n]
@@ -432,7 +512,7 @@ func _animate(delta: float, speed: float) -> void:
 	if recovering and state_age > 0.65:
 		recovering = false
 	changed_state = false
-	if is_on_floor() and state not in ["climb", "ragdoll", "meditate"]:
+	if is_on_floor() and state not in ["climb", "ragdoll", "meditate", "emote", "fly", "plunge"]:
 		if run_blend > 0.05:
 			_run_pose(speed, run_blend)
 		else:
@@ -451,6 +531,8 @@ func _animate(delta: float, speed: float) -> void:
 	_hold_weapon(delta)
 	for n in parts:
 		previous_pose[n] = parts[n].quaternion
+	if flight and flight.active:
+		flight.fit_blade()
 
 func _spring(key: String, target: Vector3, delta: float, stiffness: float) -> Vector3:
 	var value: Vector3 = springs.get(key, target)
@@ -570,7 +652,7 @@ func reach_for(point: Vector3, duration: float = 0.6) -> void:
 	reach_start = parts["hand_r"].global_position
 
 func _reach(delta: float) -> void:
-	if reach_time < 0.0 or state in ["ragdoll", "climb", "meditate"]:
+	if reach_time < 0.0 or state in ["ragdoll", "climb", "meditate", "emote"]:
 		return
 	reach_time += delta
 	var u := reach_time / reach_duration
@@ -637,8 +719,12 @@ func _mantle(_delta: float) -> void:
 
 ## External combat code can pass an impulse; hard impacts activate the joint rig.
 func apply_hit(impulse: Vector3) -> void:
+	if flight and flight.active:
+		flight.on_hit()
 	if state == "meditate":
 		set_meditating(false)
+	if state == "emote":
+		stop_emote()
 	if impulse.length() >= 8.0:
 		set_ragdoll(true)
 		if ragdoll:
@@ -650,6 +736,8 @@ func set_ragdoll(on: bool) -> void:
 	if on == (state == "ragdoll"):
 		return
 	if on:
+		if flight and flight.active:
+			flight.dismount("ragdoll")
 		attack_clock = -1.0
 		dodge_clock = -1.0
 		cast_clock = -1.0
@@ -712,13 +800,16 @@ func _dress(root: Node) -> void:
 			var path := "res://assets/polyhaven/textures/%s/%s_nor_gl_1k.jpg" % [slug, slug]
 			if not ResourceLoader.exists(path):
 				continue
-			var d: StandardMaterial3D = m.duplicate()
+			var active := mi.get_active_material(i) as StandardMaterial3D
+			var base := active if active != null else m
+			var d: StandardMaterial3D = base.duplicate()
 			d.normal_enabled = true
 			d.normal_texture = load(path)
 			d.normal_scale = 0.8
 			d.uv1_triplanar = true
 			d.uv1_scale = Vector3.ONE / 0.3
-			d.roughness = 0.95
+			if base == m:
+				d.roughness = 0.95
 			mi.set_surface_override_material(i, d)
 
 ## Returns zero when busy; accepted attacks emit exactly once at the contact time.
@@ -726,11 +817,13 @@ func _dress(root: Node) -> void:
 func play_attack(kind: String) -> float:
 	if kind not in ["light", "heavy"]:
 		return 0.0
+	if state == "emote":
+		stop_emote()
 	if state in ["attack", "dodge", "cast"] and is_on_floor():
 		attack_buffer = kind
 		attack_buffer_clock = INPUT_BUFFER
 		return 0.0
-	if state in ["attack", "dodge", "climb", "ragdoll", "meditate"] or not is_on_floor():
+	if state in ["attack", "dodge", "climb", "ragdoll", "meditate", "fly", "plunge"] or not is_on_floor():
 		return 0.0
 	jump_pending = false
 	cast_clock = -1.0
@@ -743,7 +836,7 @@ func play_attack(kind: String) -> float:
 
 ## Casting: returns seconds until the release, emits cast_released once at that time.
 func play_cast(kind: String) -> float:
-	if not MoveKit.CAST_TIMES.has(kind) or state in ["attack", "dodge", "climb", "ragdoll", "cast", "meditate"]:
+	if not MoveKit.CAST_TIMES.has(kind) or state in ["attack", "dodge", "climb", "ragdoll", "cast", "meditate", "fly", "plunge"]:
 		return 0.0
 	jump_pending = false
 	jump_buffer = 0.0
@@ -762,7 +855,7 @@ func play_cast(kind: String) -> float:
 ## Seated cross-legged cultivation pose with a slight hover and breathing.
 func set_meditating(on: bool) -> void:
 	if on:
-		if state in ["ragdoll", "climb"]:
+		if state in ["ragdoll", "climb", "fly", "plunge"]:
 			return
 		meditating = true
 		jump_pending = false
@@ -784,7 +877,7 @@ func set_meditating(on: bool) -> void:
 			_set_state("idle")
 
 func dodge(direction: Vector3) -> void:
-	if state in ["climb", "ragdoll"]:
+	if state in ["climb", "ragdoll", "fly", "plunge"]:
 		return
 	var dir := Vector3(direction.x, 0.0, direction.z)
 	if dir.length_squared() < 0.1:
@@ -825,10 +918,14 @@ func dodge(direction: Vector3) -> void:
 	_set_state("dodge")
 
 func hit_react(from: Vector3, strength: float) -> void:
+	if flight and flight.active:
+		flight.on_hit()
 	if invulnerable or strength <= 0.0:
 		return
 	if state == "meditate":
 		set_meditating(false)
+	if state == "emote":
+		stop_emote()
 	var away := global_position - from
 	away.y = 0.0
 	if away.length_squared() < 0.01:
@@ -933,7 +1030,6 @@ func _combat_pose(targets: Dictionary, delta: float) -> void:
 			targets.thigh_r.x -= weight * 0.25
 			targets.shin_l.x -= weight * 0.4
 			targets.shin_r.x -= weight * 0.3
-			targets.scarf.x += weight * 0.55
 		else:
 			var weight := sin(clampf(dodge_clock / 0.55, 0, 1) * PI)
 			body.position.y -= weight * 0.18
@@ -943,7 +1039,6 @@ func _combat_pose(targets: Dictionary, delta: float) -> void:
 			targets.arm_r.x -= weight * 0.7
 			targets.thigh_l.x += weight * 0.55
 			targets.shin_l.x -= weight * 0.75
-			targets.scarf.x += weight * 0.4
 
 func _run_hip_height(f_global: float) -> float:
 	for offset in [0.0, 0.5]:
@@ -1003,13 +1098,81 @@ func _run_pose(speed: float, weight: float) -> void:
 func get_hand(side: String) -> Node3D:
 	return palms.get({"left": "l", "right": "r", "l": "l", "r": "r"}.get(side, ""))
 
+# ---- style: robe dyes -------------------------------------------------------
+
+func _load_robe() -> void:
+	var saved := RobeDyes.load_id()
+	_apply_robe(saved if RobeDyes.has_id(saved) else RobeDyes.first_id())
+
+func _apply_robe(id: String) -> void:
+	_robe_id = id
+	RobeDyes.apply(model, _robe_base, id)
+
+func set_robe(id: String) -> bool:
+	if not RobeDyes.has_id(id):
+		return false
+	_apply_robe(id)
+	RobeDyes.save_id(id)
+	return true
+
+func robe_id() -> String:
+	return _robe_id
+
+func robe_list() -> Array:
+	return RobeDyes.ids()
+
+func cycle_robe() -> String:
+	var next_robe := RobeDyes.next_id(_robe_id)
+	set_robe(next_robe)
+	_toast("Robe: %s" % RobeDyes.display_name(next_robe))
+	return next_robe
+
+func _toast(text: String) -> void:
+	var hands := get_node_or_null("Interactor")
+	if hands and hands.has_method("show_toast"):
+		hands.call("show_toast", text)
+
+# ---- style: emotes ----------------------------------------------------------
+
+func emote_list() -> Array:
+	return Emotes.ids()
+
+func play_emote(id: String) -> float:
+	if not Emotes.has_id(id):
+		return 0.0
+	if state in ["ragdoll", "climb", "fly", "plunge", "attack", "dodge", "cast"]:
+		return 0.0
+	if state != "emote" and not is_on_floor():
+		return 0.0
+	if state == "meditate":
+		set_meditating(false)
+	emote_id = id
+	emote_clock = 0.0
+	emote_duration = Emotes.duration(id)
+	velocity = Vector3.ZERO
+	_set_state("emote")
+	return emote_duration
+
+func stop_emote() -> void:
+	if state == "emote":
+		_set_state("idle")
+	emote_id = ""
+	emote_clock = 0.0
+	emote_duration = 0.0
+
+func cycle_emote() -> String:
+	var next_emote := Emotes.next_id(emote_id if state == "emote" else "")
+	if play_emote(next_emote) > 0.0:
+		_toast("Emote: %s" % Emotes.display_name(next_emote))
+	return next_emote
+
 func set_off_hand_target(node: Node3D) -> void:
 	off_hand_target = node
 
 func _hold_weapon(delta: float) -> void:
-	var active := is_instance_valid(off_hand_target) and state not in ["climb", "ragdoll", "dodge", "cast", "meditate"] and reach_time < 0.0
+	var active := is_instance_valid(off_hand_target) and state not in ["climb", "ragdoll", "dodge", "cast", "meditate", "emote", "fly", "plunge"] and reach_time < 0.0
 	off_hand_weight = move_toward(off_hand_weight, 1.0 if active else 0.0, delta * 8.0)
-	if off_hand_weight <= 0.0 or state in ["climb", "ragdoll", "dodge", "cast", "meditate"]:
+	if off_hand_weight <= 0.0 or state in ["climb", "ragdoll", "dodge", "cast", "meditate", "emote", "fly", "plunge"]:
 		return
 	# Bring the right arm into a carrying pose before resolving the target, which
 	# may be parented to a weapon on that very hand.

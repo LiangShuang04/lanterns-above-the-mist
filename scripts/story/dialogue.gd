@@ -7,9 +7,10 @@ extends RefCounted
 
 signal ended
 signal flag_set(flag: String)
+signal shop_requested(shop_id: String)
 
 const COND_KEYS := ["quest_active", "quest_done", "quest_not_started", "step", "flag", "not_flag", "has_item"]
-const EFFECT_KEYS := ["start_quest", "flag", "give", "take", "caps", "spawn_boss"]
+const EFFECT_KEYS := ["start_quest", "flag", "give", "take", "caps", "spawn_boss", "shop"]
 const SPEAKERS := ["npc", "player"]
 const SPAWNER_PATH := "res://scripts/enemies/spawner.gd"
 const LANDMARKS_PATH := "res://data/landmarks.json"
@@ -143,8 +144,9 @@ static func _validate_effects(list: Variant, where: String, errors: PackedString
 			elif str(key) == "spawn_boss":
 				if not effect[key] is Array or (effect[key] as Array).size() != 2:
 					errors.append("%s: spawn_boss must be [enemy_id, site]" % where)
-			elif str(key) == "step":
-				pass
+			elif str(key) == "shop":
+				if not effect[key] is String or str(effect[key]).strip_edges().is_empty():
+					errors.append("%s: shop must be a non-empty shop id" % where)
 
 ## Enters the first node whose start condition holds. Returns the entered node, or {}.
 func start(d: Dictionary) -> Dictionary:
@@ -354,6 +356,14 @@ func _run_effect(key: String, v: Variant) -> void:
 				st.set("caps", (int(before) if before != null else 0) + int(v))
 		"spawn_boss":
 			_spawn_boss(v)
+		"shop":
+			var shop_id := str(v)
+			if shop_id.strip_edges().is_empty():
+				push_warning("Dialogue: empty shop id")
+				return
+			shop_requested.emit(shop_id)
+			if state == null:
+				ShopUI.request_shop(shop_id)
 		_:
 			push_warning("Dialogue: unknown effect key: %s" % key)
 
