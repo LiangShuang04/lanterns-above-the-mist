@@ -23,10 +23,14 @@ const SLOW := 0.25
 const WALK_TARGETS := [0.0, 0.25, 0.5, 0.75]
 const RUN_TARGETS := [0.0, 1.0 / 6.0, 2.0 / 6.0, 3.0 / 6.0, 4.0 / 6.0, 5.0 / 6.0]
 const TERRAIN_TARGET := 0.25
-## Knee-height camera, exactly side on (+X, no yaw), looking at mid-body so the
-## whole figure and the ground line under the feet fit the tile.
-const CAM_OFFSET := Vector3(1.45, 0.5, 0.0)
-const CAM_LOOK_HEIGHT := 0.95
+## Knee-height camera, exactly side on (+X, no yaw). Pulled back and aimed a
+## little low so the whole figure plus a clear margin of ground sit inside the
+## tile: the boots and the ground line under them are never cut off at the
+## bottom edge, even with gait bob. Figure fills roughly three quarters of the
+## tile height.
+const CAM_OFFSET := Vector3(2.6, 0.5, 0.0)
+const CAM_LOOK_HEIGHT := 0.78
+const CAM_FOV := 50.0
 const CHECK_LIGHT := Color(0.72, 0.72, 0.74, 1.0)
 const CHECK_DARK := Color(0.45, 0.45, 0.48, 1.0)
 const PLATFORM_AT := Vector3(100, 29.5, 100)
@@ -39,8 +43,8 @@ const STEP_COUNT := 4
 const TRACK_CAM_SRC := """
 extends Camera3D
 var target: Node3D
-var offset := Vector3(1.45, 0.5, 0.0)
-var look_at_height := 0.95
+var offset := Vector3(2.6, 0.5, 0.0)
+var look_at_height := 0.78
 func _process(_delta: float) -> void:
 	if target == null or not is_instance_valid(target):
 		return
@@ -202,6 +206,7 @@ func _make_tracking_camera(player: CharacterBody3D) -> void:
 	cam.set("target", player)
 	cam.set("offset", CAM_OFFSET)
 	cam.set("look_at_height", CAM_LOOK_HEIGHT)
+	cam.fov = CAM_FOV
 	cam.current = true
 	root.add_child(cam)
 

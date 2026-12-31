@@ -67,6 +67,15 @@ const BLADE_MATERIALS := {
 var _materials_script = null
 const RUN_ANKLE := 0.235
 const RUN_LIFT := 0.028
+## Story tiptoe fix: with the foot rigid on the shin, a bent leg tilts the boot
+## toe-down (tiptoe). Standing raises the hip by the difference between the
+## straight-leg hip height (RUN_ANKLE + thigh + shin) and the old crouch, so
+## the leg is nearly straight and the flat sole rests on the ground by itself.
+## Walking inverts the bob: the hip is highest at mid-stance (|sin(phase)|
+## peaks there for each leg), keeping the stance knee straight and the shin
+## vertical; touchdown keeps the old height so the planted foot does not skate.
+const STAND_RAISE := 0.038
+const MID_STANCE_RISE := 0.038
 ## How far a sole corner may sit under the ground before the ankle is lifted,
 ## and how many lift-and-resolve passes one frame may use (story 001).
 const SOLE_SINK := 0.01
@@ -809,7 +818,16 @@ func _animate(delta: float, speed: float) -> void:
 		var reach_u := reach_time / reach_duration
 		var reach_weight := smoothstep(0.0, 0.38, reach_u) * (1.0 - smoothstep(0.7, 1.0, reach_u))
 		crouch = maxf(crouch, clampf(global_position.y + 1.12 - reach_point.y, 0.0, 0.86) * reach_weight)
-	body.position.y = -0.035 - landing_compression - crouch - absf(s) * 0.018 * walk
+	# Story tiptoe fix: idle/walk raise the hip so the leg is nearly straight and
+	# the flat sole rests on the ground by itself (the foot is never rotated to
+	# the ground). The raise fades out with run_blend and is disabled in the air,
+	# on landing, wallrun and climb, so run/land/air keep the original hip math.
+	var gait_raise := ((1.0 - walk) * STAND_RAISE + absf(s) * MID_STANCE_RISE * walk) * (1.0 - run_blend)
+	var gait_bob := -absf(s) * 0.018 * walk * run_blend
+	if state == "land" or state == "jump" or state == "fall" or state == "wallrun" or state == "climb":
+		gait_raise = 0.0
+		gait_bob = -absf(s) * 0.018 * walk
+	body.position.y = -0.035 + gait_raise + gait_bob - landing_compression - crouch
 	body.rotation.x = 0.0
 	body.rotation.z = 0.0
 	if wallrun_weight > 0.001:
