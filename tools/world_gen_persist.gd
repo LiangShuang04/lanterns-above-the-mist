@@ -13,7 +13,9 @@ extends SceneTree
 ##   * the player physically walks into the tunnel shaft, falls in and stands (floor,
 ##     headroom, below the original surface);
 ##   * flies (the real sword flight) and stands on the actual roof (integer roof top);
-##   * walks 1 km away and walks back (physical input, capped, honest distances);
+##   * walks 1 km away and walks back (physical input, capped, honest distances; the
+##     route is planned with the same AStarGrid2D slope map + jump/mantle/sidestep
+##     obstacle handling as tools/world_gen_walk.gd);
 ##   * awaits save_edits() and checks both SQLite files exist.
 ## verify: a FRESH PROCESS reloads the same slot: exact block ids via block_at, the SDF
 ## dig via query_height, the tunnel enclosure rays, the roof cells.
@@ -30,6 +32,28 @@ const HUT_OFFSET := Vector3(0.0, 0.0, -22.0)
 const OUT_MIN_M := 1000.0
 const OUT_CAP_S := 320.0
 const BACK_CAP_S := 420.0
+## Route planning + obstacle handling (same approach as tools/world_gen_walk.gd:
+## AStarGrid2D over the analytic terrain slopes, 8-direction input, jump/mantle then
+## sidestep around blockers). All tunables are named constants.
+const ROUTE_STEP := 8.0
+const ROUTE_MAX_SLOPE_DEG := 41.0
+## Sub-cell probe offsets as fractions of ROUTE_STEP: every A* cell must be walkable on
+## all 16 probe points (a 2 m lattice), so a 5 m cliff riser between 8 m cell centres
+## (which the earlier centre-only check missed) marks its cells solid.
+const ROUTE_CELL_PROBES := [-0.375, -0.125, 0.125, 0.375]
+const ROUTE_MARGIN := 240.0
+const ROUTE_WAYPOINT_RADIUS := 5.0
+const OUT_AIM_MARGIN := 40.0
+const OUT_DIR_STEP_DEG := 15.0
+const ARRIVE_HUT_M := 6.0
+const STILL_EPSILON := 0.002
+const STUCK_FRAMES := 30
+const DETOUR_COOLDOWN_S := 1.2
+const JUMP_HOLD_FRAMES := 2
+const JUMP_WINDOW_FRAMES := 28
+const SIDESTEP_FRAMES := 60
+const SIDESTEP_STILL_LIMIT := 60
+const LEG_LOG_INTERVAL_S := 5.0
 
 var failures := 0
 
@@ -189,42 +213,23 @@ func _build() -> void:
 	var out_landed := await _fly_land(player, spawn + Vector3(0, 0, 10.0), 90.0)
 	check(out_landed, "the player flew out of the tunnel shaft and landed on the ground (y %.2f)" % player.global_position.y)
 
-	## -- 1 km out and back (physical walking, capped, honest) ---------------------------
+	## -- 1 km out and back (physical walking, planned route, capped, honest) -----------
 	var site := player.global_position
-	if rig and "yaw" in rig:
-		## Walk AWAY from the hut (walking into it stranded the player for the whole cap).
-		var away := site - hut_center
-		away.y = 0.0
-		if away.length_squared() < 0.01:
-			away = Vector3.FORWARD
-		rig.set("yaw", atan2(-away.x, -away.z))
-	Input.action_press("move_forward")
-	Input.action_press("sprint")
-	var out_started := Time.get_ticks_usec()
-	var out_m := 0.0
-	while (Time.get_ticks_usec() - out_started) / 1e6 < OUT_CAP_S:
-		await frames(1)
-		out_m = site.distance_to(player.global_position)
-		if out_m >= OUT_MIN_M:
-			break
-	Input.action_release("move_forward")
-	Input.action_release("sprint")
+	var away_dir := site - hut_center
+	away_dir.y = 0.0
+	if away_dir.length_squared() < 0.01:
+		away_dir = Vector3.FORWARD
+	away_dir = away_dir.normalized()
+	_report_straight_block(ground, site, away_dir, OUT_MIN_M)
+	var out_info := _plan_out_route(ground, site, hut_center)
+	var out_route: Array[Vector2] = out_info["route"]
+	var out_goal: Vector3 = out_info["goal"]
+	print("  out leg: %d waypoints, goal (%.0f, %.0f), %.0f deg from away" % [out_route.size(), out_goal.x, out_goal.z, float(out_info["angle_deg"])])
+	var out_m := await _walk_leg(player, out_route, out_goal, OUT_CAP_S, 0.0, site, OUT_MIN_M)
 	check(out_m >= OUT_MIN_M, "walked %.0f m away from the sites (target %.0f m, cap %.0f s)" % [out_m, OUT_MIN_M, OUT_CAP_S])
-	if rig and "yaw" in rig:
-		var back := hut_center - player.global_position
-		rig.set("yaw", atan2(-back.x, -back.z))
-	Input.action_press("move_forward")
-	Input.action_press("sprint")
-	var back_started := Time.get_ticks_usec()
-	var back_m := out_m
-	while (Time.get_ticks_usec() - back_started) / 1e6 < BACK_CAP_S:
-		await frames(1)
-		back_m = hut_center.distance_to(player.global_position)
-		if back_m < 6.0:
-			break
-	Input.action_release("move_forward")
-	Input.action_release("sprint")
-	await frames(20)
+	var back_route := _plan_route(ground, player.global_position, hut_center)
+	print("  back leg: %d waypoints to the hut at (%.0f, %.0f)" % [back_route.size(), hut_center.x, hut_center.z])
+	var back_m := await _walk_leg(player, back_route, hut_center, BACK_CAP_S, ARRIVE_HUT_M, Vector3.INF, 0.0)
 	check(back_m < 8.0, "walked back to the sites (%.1f m from the hut, cap %.0f s)" % [back_m, BACK_CAP_S])
 
 	## -- fly and stand on the actual roof ----------------------------------------------
@@ -363,6 +368,248 @@ func _headroom(player: CharacterBody3D) -> float:
 	if hit.is_empty():
 		return 4.0
 	return float((hit.position as Vector3).y) - player.global_position.y
+
+func _slope_deg(ground: Node, x: float, z: float) -> float:
+	var n: Vector3 = ground.call("base_normal_at", x, z)
+	return rad_to_deg(acos(clampf(n.y, -1.0, 1.0)))
+
+func _cell_walkable(ground: Node, cx: float, cz: float) -> bool:
+	for dz in ROUTE_CELL_PROBES:
+		for dx in ROUTE_CELL_PROBES:
+			if _slope_deg(ground, cx + float(dx) * ROUTE_STEP, cz + float(dz) * ROUTE_STEP) > ROUTE_MAX_SLOPE_DEG:
+				return false
+	return true
+
+func _report_straight_block(ground: Node, start: Vector3, dir: Vector3, distance: float) -> void:
+	if not ground.has_method("base_normal_at"):
+		return
+	var d := 0.0
+	while d <= distance:
+		var p := start + dir * d
+		var slope := _slope_deg(ground, p.x, p.z)
+		if slope > ROUTE_MAX_SLOPE_DEG:
+			print("  straight-away line is blocked at %.0f m (%.0f, %.0f): slope %.1f deg > %.0f deg (the old straight walk stalls here)" % [d, p.x, p.z, slope, ROUTE_MAX_SLOPE_DEG])
+			return
+		d += ROUTE_STEP
+	print("  straight-away line has no analytic slope > %.0f deg for %.0f m" % [ROUTE_MAX_SLOPE_DEG, distance])
+
+## Plans the 1 km out leg: picks a walkable goal ~OUT_MIN_M in the away direction (trying
+## headings offset from away), then plans an AStarGrid2D route over walkable terrain.
+func _plan_out_route(ground: Node, site: Vector3, hut_center: Vector3) -> Dictionary:
+	var away := site - hut_center
+	away.y = 0.0
+	if away.length_squared() < 0.01:
+		away = Vector3.FORWARD
+	away = away.normalized()
+	var base_angle := atan2(away.z, away.x)
+	var radius := OUT_MIN_M + OUT_AIM_MARGIN
+	var offsets := [0]
+	var steps := int(round(180.0 / OUT_DIR_STEP_DEG))
+	for i in range(1, steps + 1):
+		offsets.append(i * OUT_DIR_STEP_DEG)
+		offsets.append(-i * OUT_DIR_STEP_DEG)
+	for off in offsets:
+		var ang := base_angle + deg_to_rad(float(off))
+		var goal := site + Vector3(cos(ang), 0.0, sin(ang)) * radius
+		if not _cell_walkable(ground, goal.x, goal.z):
+			continue
+		var route := _plan_route(ground, site, goal)
+		if route.is_empty():
+			continue
+		return {"goal": goal, "route": route, "angle_deg": float(off)}
+	var fallback := site + away * radius
+	return {"goal": fallback, "route": _plan_route(ground, site, fallback), "angle_deg": 0.0}
+
+## Terrain-aware route over the ground's analytic slopes (built-in AStarGrid2D, 8 m cells,
+## slope <= ROUTE_MAX_SLOPE_DEG). Copied from tools/world_gen_walk.gd (symmetric margin so
+## it works in both directions). Returns world xz waypoints ending at the exact goal.
+func _plan_route(ground: Node, start: Vector3, goal: Vector3) -> Array[Vector2]:
+	var route: Array[Vector2] = []
+	if not ground.has_method("base_normal_at"):
+		return route
+	var step := ROUTE_STEP
+	var start_vec := Vector2(start.x, start.z)
+	var goal_vec := Vector2(goal.x, goal.z)
+	var min_x := minf(start_vec.x, goal_vec.x) - ROUTE_MARGIN
+	var max_x := maxf(start_vec.x, goal_vec.x) + ROUTE_MARGIN
+	var min_z := minf(start_vec.y, goal_vec.y) - ROUTE_MARGIN
+	var max_z := maxf(start_vec.y, goal_vec.y) + ROUTE_MARGIN
+	var cols := int((max_x - min_x) / step) + 1
+	var rows := int((max_z - min_z) / step) + 1
+	var astar := AStarGrid2D.new()
+	astar.region = Rect2i(0, 0, cols, rows)
+	astar.cell_size = Vector2(step, step)
+	astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	astar.update()
+	for cz in rows:
+		var z := min_z + float(cz) * step
+		for cx in cols:
+			var x := min_x + float(cx) * step
+			if not _cell_walkable(ground, x, z):
+				astar.set_point_solid(Vector2i(cx, cz), true)
+	var sc := Vector2i(clampi(int(round((start_vec.x - min_x) / step)), 0, cols - 1), clampi(int(round((start_vec.y - min_z) / step)), 0, rows - 1))
+	var gc := Vector2i(clampi(int(round((goal_vec.x - min_x) / step)), 0, cols - 1), clampi(int(round((goal_vec.y - min_z) / step)), 0, rows - 1))
+	astar.set_point_solid(sc, false)
+	astar.set_point_solid(gc, false)
+	var ids := astar.get_id_path(sc, gc)
+	for i in ids.size():
+		if i == 0:
+			continue
+		var id: Vector2i = ids[i]
+		route.append(Vector2(min_x + float(id.x) * step, min_z + float(id.y) * step))
+	if not route.is_empty():
+		route[route.size() - 1] = goal_vec
+	return route
+
+func _apply_move_actions(state: Dictionary, forward: bool, back: bool, left: bool, right: bool, sprint: bool) -> void:
+	var wanted := {
+		"move_forward": forward,
+		"move_back": back,
+		"move_left": left,
+		"move_right": right,
+		"sprint": sprint,
+	}
+	for action in wanted:
+		var want := bool(wanted[action])
+		if want and not bool(state.get(action, false)):
+			Input.action_press(action)
+			state[action] = true
+		elif not want and bool(state.get(action, false)):
+			Input.action_release(action)
+			state[action] = false
+
+func _side_step_action(player: CharacterBody3D, side_sign: float) -> String:
+	var space := player.get_world_3d().direct_space_state
+	var origin := player.global_position + Vector3.UP * 0.8
+	for s in [side_sign, -side_sign]:
+		var dir := Vector3(s, 0.0, 0.0)
+		var q := PhysicsRayQueryParameters3D.create(origin, origin + dir * 4.0)
+		q.exclude = [player.get_rid()]
+		var hit := space.intersect_ray(q)
+		if hit.is_empty():
+			return "move_right" if s > 0.0 else "move_left"
+	return "move_right" if side_sign > 0.0 else "move_left"
+
+## Walks physically along `route` with 8-direction input actions (camera yaw fixed at 0 so
+## world x/z map straight to the input axes), sprinting, and player-like obstacle handling:
+## jump/mantle first, then sidestep around a blocker (same as tools/world_gen_walk.gd).
+## Stops when `away_m > 0` and the player is >= away_m from `away_from`, or when the goal is
+## within arrive_m, or when cap_s elapses. Returns the final away distance or goal distance.
+func _walk_leg(player: CharacterBody3D, route: Array[Vector2], goal: Vector3, cap_s: float, arrive_m: float, away_from: Vector3, away_m: float) -> float:
+	var rig := player.get_node_or_null("CameraRig")
+	if rig != null and "yaw" in rig:
+		rig.set("yaw", 0.0)
+	var act := {}
+	var wp_idx := 0
+	var last_pos := player.global_position
+	var frame := 0
+	var stuck_frames := 0
+	var detour_count := 0
+	var maneuver_phase := ""
+	var maneuver_timer := 0
+	var maneuver_side_action := ""
+	var maneuver_jump_hold := 0
+	var last_maneuver_start := -10000.0
+	var sidestep_sign := 1.0
+	var sidestep_still := 0
+	var last_log := 0.0
+	var last_stuck_print := -10000.0
+	var started := Time.get_ticks_usec()
+	var result := 0.0
+	var leg_start := player.global_position
+	while true:
+		await physics_frame
+		frame += 1
+		var elapsed := (Time.get_ticks_usec() - started) / 1e6
+		var pos := player.global_position
+		var delta := pos - last_pos
+		var flat_delta := Vector2(delta.x, delta.z).length()
+		var away_dist := away_from.distance_to(pos)
+		var goal_dist := goal.distance_to(pos)
+		result = away_dist if away_m > 0.0 else goal_dist
+		## Steering toward the next walkable waypoint (8-direction input actions).
+		if maneuver_phase != "sidestep":
+			var steer := Vector2(goal.x - pos.x, goal.z - pos.z)
+			if not route.is_empty():
+				if wp_idx >= route.size():
+					wp_idx = route.size() - 1
+				var wp: Vector2 = route[wp_idx]
+				var to := wp - Vector2(pos.x, pos.z)
+				while wp_idx < route.size() - 1 and to.length() < ROUTE_WAYPOINT_RADIUS:
+					wp_idx += 1
+					wp = route[wp_idx]
+					to = wp - Vector2(pos.x, pos.z)
+				if to.length() > 0.05:
+					steer = to
+			if steer.length() > 0.05:
+				var dir := steer.normalized()
+				_apply_move_actions(act, dir.y < -0.38, dir.y > 0.38, dir.x < -0.38, dir.x > 0.38, true)
+			else:
+				_apply_move_actions(act, false, false, false, false, false)
+		## Player-like obstacle handling: jump (also tries the real mantle); if still
+		## blocked, sidestep around it, count the detour, then continue toward the route.
+		if maneuver_jump_hold > 0:
+			maneuver_jump_hold -= 1
+			if maneuver_jump_hold == 0:
+				Input.action_release("jump")
+		if maneuver_phase == "jump":
+			maneuver_timer -= 1
+			var pstate := String(player.get("state"))
+			if pstate == "climb":
+				maneuver_timer = maxi(maneuver_timer, 90)
+			if maneuver_timer <= 0 and pstate != "climb":
+				if flat_delta < 0.02:
+					sidestep_sign = -sidestep_sign
+					maneuver_side_action = _side_step_action(player, sidestep_sign)
+					_apply_move_actions(act, false, false, maneuver_side_action == "move_left", maneuver_side_action == "move_right", false)
+					maneuver_phase = "sidestep"
+					maneuver_timer = SIDESTEP_FRAMES
+					sidestep_still = 0
+					print("  detour #%d: sidestep with %s at %s (t=%.1f s)" % [detour_count, maneuver_side_action, pos, elapsed])
+				else:
+					maneuver_phase = ""
+		elif maneuver_phase == "sidestep":
+			maneuver_timer -= 1
+			if flat_delta < STILL_EPSILON:
+				sidestep_still += 1
+			else:
+				sidestep_still = 0
+			if maneuver_timer <= 0 or sidestep_still >= SIDESTEP_STILL_LIMIT:
+				_apply_move_actions(act, false, false, false, false, false)
+				maneuver_side_action = ""
+				maneuver_phase = ""
+				print("  detour #%d: sidestep done at %s (t=%.1f s), continuing toward the route" % [detour_count, pos, elapsed])
+		if flat_delta < STILL_EPSILON and frame > 120 and maneuver_phase == "":
+			stuck_frames += 1
+			if stuck_frames >= STUCK_FRAMES and elapsed - last_maneuver_start > DETOUR_COOLDOWN_S:
+				detour_count += 1
+				last_maneuver_start = elapsed
+				print("  detour #%d: jump/mantle attempt at %s (t=%.1f s)" % [detour_count, pos, elapsed])
+				Input.action_press("jump")
+				maneuver_jump_hold = JUMP_HOLD_FRAMES
+				maneuver_phase = "jump"
+				maneuver_timer = JUMP_WINDOW_FRAMES
+			if stuck_frames >= 120 and elapsed - last_stuck_print > 10.0:
+				last_stuck_print = elapsed
+				print("  stuck: 120 frames with < %.0f mm movement at %s (t=%.1f s)" % [STILL_EPSILON * 1000.0, pos, elapsed])
+		elif flat_delta >= STILL_EPSILON or maneuver_phase == "sidestep":
+			stuck_frames = 0
+		if elapsed >= last_log + LEG_LOG_INTERVAL_S:
+			last_log = elapsed
+			print("  walk t=%.1f s: pos=(%.1f, %.1f, %.1f) %s %.0f m, waypoint %d/%d, detours %d" % [elapsed, pos.x, pos.y, pos.z, "away" if away_m > 0.0 else "to goal", result, wp_idx, route.size(), detour_count])
+		last_pos = pos
+		if away_m > 0.0 and away_dist >= away_m:
+			break
+		if away_m <= 0.0 and goal_dist < arrive_m:
+			break
+		if elapsed >= cap_s:
+			break
+	_apply_move_actions(act, false, false, false, false, false)
+	Input.action_release("jump")
+	var end_pos := player.global_position
+	var end_elapsed := (Time.get_ticks_usec() - started) / 1e6
+	print("  walk leg: %s %.0f m (path from start %.0f m), %.0f s, %d waypoints, %d detour(s), capped=%s" % ["away" if away_m > 0.0 else "to goal", result, end_pos.distance_to(leg_start), end_elapsed, route.size(), detour_count, end_elapsed >= cap_s])
+	return result
 
 func _v3(arr: Array) -> Vector3:
 	return Vector3(float(arr[0]), float(arr[1]), float(arr[2]))
