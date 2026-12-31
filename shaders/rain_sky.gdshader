@@ -41,40 +41,40 @@ void sky() {
 		float n1 = texture(cloud_noise, p * vec2(0.030, 0.070) + wind + vec2(0.13, 0.31)).r;
 		float n2 = texture(cloud_noise, p * vec2(0.055, 0.110) - wind * 0.5 + vec2(0.57, 0.11)).r;
 		float n = n1 * 0.62 + n2 * 0.38;
-		vec3 over_top = mix(vec3(0.070, 0.082, 0.105), vec3(0.40, 0.45, 0.52), day);
-		vec3 over_mid = mix(vec3(0.092, 0.108, 0.135), vec3(0.56, 0.61, 0.66), day);
-		vec3 over_hor = mix(vec3(0.105, 0.122, 0.150), vec3(0.66, 0.69, 0.72), day);
+		vec3 over_top = mix(vec3(0.035, 0.042, 0.056), vec3(0.22, 0.24, 0.27), day);
+		vec3 over_mid = mix(vec3(0.050, 0.060, 0.075), vec3(0.34, 0.36, 0.39), day);
+		vec3 over_hor = mix(vec3(0.060, 0.070, 0.086), vec3(0.44, 0.46, 0.49), day);
 		vec3 grey = mix(over_mid, over_top, smoothstep(0.0, 0.55, h));
 		grey = mix(grey, over_hor, exp(-up * 5.0));
-		grey *= 0.78 + 0.36 * n;
+		grey *= 0.80 + 0.34 * n;
 		// dim diffuse sun glow leaking through the cloud lid
-		grey += vec3(0.80, 0.80, 0.78) * pow(max(mu, 0.0), 8.0) * 0.14 * day * sun_e;
-		grey += vec3(0.92, 0.90, 0.86) * pow(max(mu, 0.0), 60.0) * 0.22 * day * sun_e;
-		// tribulation: near-black violet cloud deck
-		vec3 viol_top = vec3(0.010, 0.007, 0.022) + vec3(0.022, 0.015, 0.045) * n;
-		vec3 viol_hor = vec3(0.020, 0.013, 0.042) + vec3(0.040, 0.026, 0.080) * n;
+		grey += vec3(0.62, 0.64, 0.66) * pow(max(mu, 0.0), 8.0) * 0.05 * day * sun_e;
+		grey += vec3(0.70, 0.70, 0.70) * pow(max(mu, 0.0), 60.0) * 0.08 * day * sun_e;
+		// tribulation: dark violet cloud deck
+		vec3 viol_top = vec3(0.036, 0.014, 0.088) + vec3(0.048, 0.018, 0.110) * n;
+		vec3 viol_hor = vec3(0.080, 0.030, 0.170) + vec3(0.095, 0.036, 0.190) * n;
 		vec3 viol = mix(viol_top, viol_hor, exp(-up * 5.0));
 		vec3 cloud = mix(grey, viol, tb);
-		float cover = clamp(0.62 + 0.38 * smoothstep(0.15, 0.75, n), 0.0, 1.0);
-		float cfade = smoothstep(0.001, 0.05, h);
+		float cover = 0.92 + 0.08 * smoothstep(0.1, 0.8, n);
+		float cfade = smoothstep(0.0, 0.012, h);
 		col = mix(col, cloud, clamp(cover * cfade * r, 0.0, 1.0));
 	}
 
 	// low horizon mist under the cloud deck
-	vec3 mist_hor = mix(vec3(0.42, 0.46, 0.50), vec3(0.10, 0.075, 0.16), tb) * mix(0.22, 1.0, day);
-	col = mix(col, mist_hor, exp(-up * 7.0) * r * 0.72);
+	vec3 mist_hor = mix(vec3(0.36, 0.38, 0.41), vec3(0.10, 0.045, 0.19), tb) * mix(0.22, 1.0, day);
+	col = mix(col, mist_hor, exp(-up * 7.0) * r * 0.9);
 
 	// below the horizon: dark wet ground haze
 	float g = smoothstep(0.0, 0.28, -h);
 	vec3 ground = mix(mist_hor * 0.75, mix(vec3(0.055, 0.065, 0.07), vec3(0.02, 0.014, 0.035), tb) * mix(0.25, 1.0, day), g);
 	col = mix(col, ground, 1.0 - smoothstep(-0.012, 0.008, h));
 
-	// sun disc barely shows through heavy rain
+	// sun disc barely shows through heavy overcast rain
 	float ca = clamp(dot(ev, L), -1.0, 1.0);
 	float ang = atan(length(cross(ev, L)), ca);
 	float disc = 1.0 - smoothstep(0.007, 0.012, ang);
 	float sun_up = smoothstep(-0.035, 0.02, L.y);
-	col += vec3(0.95, 0.90, 0.80) * disc * 0.55 * sun_up * day * sun_e * (1.0 - 0.85 * r);
+	col += vec3(0.95, 0.90, 0.80) * disc * 0.15 * sun_up * day * sun_e * (1.0 - 0.9 * r);
 
 	// tribulation lightning: violet flash and one distant branch
 	float flash = clamp(lightning, 0.0, 1.0) * tb;

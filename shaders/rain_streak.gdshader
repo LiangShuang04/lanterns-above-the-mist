@@ -6,9 +6,11 @@ render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabl
 
 uniform vec3 fall_dir = vec3(0.34, -1.0, 0.12);
 uniform vec3 tint : source_color = vec3(0.80, 0.87, 0.96);
-uniform float width = 0.035;
-uniform float length = 0.9;
-uniform float opacity = 0.6;
+uniform float width = 0.045;      // maximum world width (near camera); thinner farther away
+uniform float px_width = 0.0017;  // world width per metre of depth (~1.5-2 px at 1080p)
+uniform float min_width = 0.0035;
+uniform float length = 0.65;
+uniform float opacity = 0.38;
 
 varying float v_seed;
 
@@ -22,8 +24,10 @@ void vertex() {
 	float pl = length(proj);
 	vec3 axis = pl > 0.05 ? proj / pl : -cam_up;
 	vec3 side = normalize(cross(axis, cam_fwd));
+	float depth = max(-(VIEW_MATRIX * vec4(origin, 1.0)).z, 0.1);
+	float w = clamp(depth * px_width, min_width, width);
 	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(
-		vec4(side * width, 0.0),
+		vec4(side * w, 0.0),
 		vec4(axis * length, 0.0),
 		vec4(cam_fwd, 0.0),
 		vec4(origin, 1.0));
@@ -32,13 +36,12 @@ void vertex() {
 void fragment() {
 	float x = abs(UV.x * 2.0 - 1.0);
 	float y = UV.y;
-	float taper = smoothstep(0.0, 0.14, y) * (1.0 - smoothstep(0.78, 1.0, y));
-	float core = 1.0 - x;
-	core *= core;
+	float taper = smoothstep(0.0, 0.12, y) * (1.0 - smoothstep(0.78, 1.0, y));
+	float core = 1.0 - x * x;
 	float a = core * taper;
-	if (a < 0.004) {
+	if (a < 0.01) {
 		discard;
 	}
 	ALBEDO = tint * (0.86 + 0.24 * v_seed);
-	ALPHA = clamp(a * opacity * (0.78 + 0.44 * v_seed), 0.0, 1.0);
+	ALPHA = clamp(a * opacity * (0.85 + 0.30 * v_seed), 0.0, 1.0);
 }

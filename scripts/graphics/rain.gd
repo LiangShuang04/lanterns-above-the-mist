@@ -55,8 +55,6 @@ var _light_clock := 0.0
 var _lightning_was_on := false
 
 # tracked base values so DayNight's refreshes and our overcast overrides never fight
-var _base_sun_e := 0.0
-var _wrote_sun_e := -999.0
 var _base_sun_col := Color.WHITE
 var _wrote_sun_col := Color(-1, -1, -1)
 var _base_sun_ang := 0.0
@@ -65,6 +63,8 @@ var _base_sun_blur := 1.0
 var _wrote_sun_blur := -999.0
 var _base_sun_shad := 1.0
 var _wrote_sun_shad := -999.0
+var _base_sun_shadow_en := true
+var _sun_shadow_off := false
 var _base_moon_e := 0.0
 var _wrote_moon_e := -999.0
 var _base_amb_col := Color.BLACK
@@ -194,6 +194,8 @@ func _ensure_built() -> void:
 	if _env != null and _env.sky != null and _env.sky.sky_material is ShaderMaterial:
 		_sky_mat = _env.sky.sky_material as ShaderMaterial
 	_sun = _world.get_node_or_null("Sun") as DirectionalLight3D
+	if _sun != null:
+		_base_sun_shadow_en = _sun.shadow_enabled
 	_moon = _world.get_node_or_null("MoonLight") as DirectionalLight3D
 	_make_rain_sky_material()
 	_build_puddles()
@@ -383,14 +385,8 @@ func _apply_atmosphere(wet: float, rain_amt: float, tribulation: bool, storm: fl
 	var cool := Color(0.64, 0.70, 0.80)
 	var violet := Color(0.40, 0.34, 0.60)
 	if _sun != null:
-		var cur := _sun.light_energy
-		if absf(cur - _wrote_sun_e) > 0.0005:
-			_base_sun_e = cur
-		var dim := lerpf(1.0, 0.20, r) * lerpf(1.0, 0.55, tb)
-		var target := _base_sun_e * dim
-		if absf(target - _wrote_sun_e) > 0.0005:
-			_sun.light_energy = target
-			_wrote_sun_e = target
+		# Sun energy is dimmed by DayNight's rain factor; RainFX only softens its colour
+		# and shadows here so DayNight's periodic refresh and this override never fight.
 		var ccur := _sun.light_color
 		if _color_diff(ccur, _wrote_sun_col) > 0.003:
 			_base_sun_col = ccur
@@ -401,24 +397,33 @@ func _apply_atmosphere(wet: float, rain_amt: float, tribulation: bool, storm: fl
 		var ang := _sun.light_angular_distance
 		if absf(ang - _wrote_sun_ang) > 0.001:
 			_base_sun_ang = ang
-		var sang := _base_sun_ang + 3.2 * r + 1.2 * tb
+		var sang := _base_sun_ang + 4.0 * r + 1.5 * tb
 		if absf(sang - _wrote_sun_ang) > 0.001:
 			_sun.light_angular_distance = sang
 			_wrote_sun_ang = sang
 		var blur := _sun.shadow_blur
 		if absf(blur - _wrote_sun_blur) > 0.001:
 			_base_sun_blur = blur
-		var sblur := _base_sun_blur + 2.4 * r
+		var sblur := _base_sun_blur + 3.5 * r + 1.0 * tb
 		if absf(sblur - _wrote_sun_blur) > 0.001:
 			_sun.shadow_blur = sblur
 			_wrote_sun_blur = sblur
 		var shad := _sun.shadow_opacity
 		if absf(shad - _wrote_sun_shad) > 0.001:
 			_base_sun_shad = shad
-		var sshad := _base_sun_shad * lerpf(1.0, 0.42, r) * lerpf(1.0, 0.7, tb)
+		var sshad := _base_sun_shad * lerpf(1.0, 0.22, r) * lerpf(1.0, 0.70, tb)
 		if absf(sshad - _wrote_sun_shad) > 0.001:
 			_sun.shadow_opacity = sshad
 			_wrote_sun_shad = sshad
+		# an overcast rain sky casts no directional shadows at all
+		var want_shadow_off := r > 0.02 or tb > 0.0
+		if want_shadow_off:
+			if _sun.shadow_enabled:
+				_sun.shadow_enabled = false
+			_sun_shadow_off = true
+		elif _sun_shadow_off:
+			_sun.shadow_enabled = _base_sun_shadow_en
+			_sun_shadow_off = false
 	if _moon != null:
 		var mcur := _moon.light_energy
 		if absf(mcur - _wrote_moon_e) > 0.0005:
@@ -438,7 +443,7 @@ func _apply_atmosphere(wet: float, rain_amt: float, tribulation: bool, storm: fl
 	var ae := _env.ambient_light_energy
 	if absf(ae - _wrote_amb_e) > 0.0005:
 		_base_amb_e = ae
-	var atarget := _base_amb_e * lerpf(1.0, 1.70, r) * lerpf(1.0, 0.34, tb)
+	var atarget := _base_amb_e * lerpf(1.0, 1.70, r) * lerpf(1.0, 0.40, tb)
 	if absf(atarget - _wrote_amb_e) > 0.0005:
 		_env.ambient_light_energy = atarget
 		_wrote_amb_e = atarget
@@ -446,7 +451,7 @@ func _apply_atmosphere(wet: float, rain_amt: float, tribulation: bool, storm: fl
 	var ex := _env.tonemap_exposure
 	if absf(ex - _wrote_expo) > 0.0005:
 		_base_expo = ex
-	var extarget := _base_expo * lerpf(1.0, 0.95, r) * lerpf(1.0, 0.50, tb)
+	var extarget := _base_expo * lerpf(1.0, 0.95, r) * lerpf(1.0, 0.52, tb)
 	if absf(extarget - _wrote_expo) > 0.0005:
 		_env.tonemap_exposure = extarget
 		_wrote_expo = extarget
