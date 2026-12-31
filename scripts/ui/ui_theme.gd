@@ -134,6 +134,16 @@ static func bar(parent: Node, fill: Color, size := Vector2(150, 8)) -> ProgressB
 	parent.add_child(b)
 	return b
 
+## A ProgressBar with its own fill colour, plus the orange damage trail.
+static func damage_bar(parent: Node, fill: Color, size := Vector2(150, 8)) -> DamageBar:
+	var b := DamageBar.new()
+	b.custom_minimum_size = size
+	b.max_value = 100.0
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	b.add_theme_stylebox_override("fill", box(fill, Color(0, 0, 0, 0), 0, 0.0, 1))
+	parent.add_child(b)
+	return b
+
 ## Lines from data/ui_text.json (loading_tips, death_messages, pause_quotes, low_health,
 ## pack_full) and level_names; a fallback line when the file or key is missing.
 static func lines(key: String) -> Array:
