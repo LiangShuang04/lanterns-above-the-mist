@@ -1,0 +1,404 @@
+class_name ScanLibrary
+extends RefCounted
+## Megascans scan library: what the game needs (data/scan_library.json, committed) versus
+## what has actually been downloaded into assets/megascans (manifest.json, written at runtime
+## by tools/import_megascans.py; assets/megascans is gitignored, no scan file is ever committed).
+##
+## Every call falls back silently when a scan is missing, half-listed or broken: with no
+## manifest every hook returns exactly what the code used before (Poly Haven textures and
+## procedural materials). At most one push_warning is issued per session.
+##
+## Interface (see docs/megascans/INTERFACE.md):
+##   has_scan(need_or_slug) -> bool
+##   texture(need_or_slug, kind) -> Texture2D or null   (albedo|normal|roughness|ao|opacity|alb_h|nrm_r)
+##   size_m(need_or_slug) -> float
+##   model_path(need_or_slug, lod := 0) -> String        ("" when there is no scan)
+##   material(need_or_slug, fallback := null) -> Material (scan, else Poly Haven for the slug, else fallback/plain)
+##   multimesh(need_or_slug, transforms, visibility_end := 0.0) -> Node3D or null
+## Plus two helpers the world scripts hook into:
+##   meshes(need_or_slug, lod := 0) -> Array of {mesh, local, material}
+##   set_root(dir)  — points the manifest at another directory (tests).
+
+const NEEDS_PATH := "res://data/scan_library.json"
+const DEFAULT_ROOT := "res://assets/megascans"
+const DEFAULT_SIZE := 2.0
+const _ALIASES := {"alb_h": "albedo", "nrm_r": "normal", "albedo": "alb_h", "normal": "nrm_r"}
+
+static var root := DEFAULT_ROOT
+static var _loaded := false
+static var _needs: Dictionary = {}
+static var _manifest: Dictionary = {}
+static var _warned := false
+static var _tex_cache: Dictionary = {}
+static var _gltf_cache: Dictionary = {}
+static var _meshes_cache: Dictionary = {}
+static var _mat_cache: Dictionary = {}
+
+## Points the manifest at another directory (tests). The needs table stays the repo's one.
+static func set_root(dir: String) -> void:
+	for n: Variant in _gltf_cache.values():
+		if n is Node and is_instance_valid(n):
+			(n as Node).free()
+	root = dir
+	_loaded = false
+	_manifest = {}
+	_tex_cache = {}
+	_gltf_cache = {}
+	_meshes_cache = {}
+	_mat_cache = {}
+
+static func _warn_once(message: String) -> void:
+	if not _warned:
+		_warned = true
+		push_warning("ScanLibrary: " + message)
+
+static func _load() -> void:
+	if _loaded:
+		return
+	_loaded = true
+	if FileAccess.file_exists(NEEDS_PATH):
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(NEEDS_PATH))
+		if typeof(parsed) == TYPE_DICTIONARY:
+			var nd: Variant = (parsed as Dictionary).get("needs", {})
+			if typeof(nd) == TYPE_DICTIONARY:
+				_needs = nd
+		else:
+			_warn_once("data/scan_library.json is not a dictionary; needs ignored")
+	var mpath := root.path_join("manifest.json")
+	if FileAccess.file_exists(mpath):
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(mpath))
+		if typeof(parsed) == TYPE_DICTIONARY:
+			_manifest = parsed
+		else:
+			_manifest = {}
+			_warn_once("%s is not a dictionary; scan library disabled" % mpath)
+
+## The need id a key refers to: the key itself when it is a need id, else the need whose
+## "replaces" is the key (a Poly Haven slug). "" when neither.
+static func _need_id(key: String) -> String:
+	if _needs.has(key) or _manifest.has(key):
+		return key
+	for id in _needs:
+		var nd: Variant = _needs[id]
+		if typeof(nd) == TYPE_DICTIONARY and String((nd as Dictionary).get("replaces", "")) == key:
+			return String(id)
+	return ""
+
+## The manifest entry for a need id or a replaced slug; {} when the need is not downloaded.
+static func _entry(key: String) -> Dictionary:
+	if _manifest.is_empty():
+		return {}
+	var id := _need_id(key)
+	if id == "":
+		return {}
+	var e: Variant = _manifest.get(id, {})
+	if typeof(e) != TYPE_DICTIONARY:
+		return {}
+	return e
+
+static func has_scan(need_or_slug: String) -> bool:
+	_load()
+	return not _entry(need_or_slug).is_empty()
+
+static func texture(need_or_slug: String, kind: String) -> Texture2D:
+	_load()
+	var entry := _entry(need_or_slug)
+	if entry.is_empty():
+		return null
+	var files: Variant = entry.get("files", {})
+	if typeof(files) != TYPE_DICTIONARY:
+		return null
+	var cands: Array = [kind]
+	var alias := String(_ALIASES.get(kind, ""))
+	if alias != "":
+		cands.append(alias)
+	for cand in cands:
+		var rel := String(files.get(cand, ""))
+		if rel == "":
+			continue
+		var t := _load_texture(root.path_join(rel))
+		if t != null:
+			return t
+	return null
+
+static func _load_texture(path: String) -> Texture2D:
+	if _tex_cache.has(path):
+		return _tex_cache[path]
+	var t: Texture2D = null
+	if ResourceLoader.exists(path):
+		t = ResourceLoader.load(path) as Texture2D
+	if t == null and FileAccess.file_exists(path):
+		# A half-written (zero-byte) file is rejected here so the image loader stays quiet.
+		var f := FileAccess.open(path, FileAccess.READ)
+		var whole := f != null and f.get_length() > 0
+		f = null
+		if whole:
+			var img := Image.load_from_file(path)
+			if img != null and not img.is_empty():
+				t = ImageTexture.create_from_image(img)
+	if t == null:
+		_warn_once("scan file missing or broken: %s" % path)
+	_tex_cache[path] = t
+	return t
+
+static func size_m(need_or_slug: String) -> float:
+	_load()
+	var entry := _entry(need_or_slug)
+	if not entry.is_empty():
+		var v: Variant = entry.get("size_m", null)
+		if typeof(v) == TYPE_FLOAT or typeof(v) == TYPE_INT:
+			return float(v)
+	var id := _need_id(need_or_slug)
+	if id != "" and _needs.has(id):
+		var v: Variant = (_needs[id] as Dictionary).get("size_m", null)
+		if typeof(v) == TYPE_FLOAT or typeof(v) == TYPE_INT:
+			return float(v)
+	return DEFAULT_SIZE
+
+static func model_path(need_or_slug: String, lod := 0) -> String:
+	_load()
+	var entry := _entry(need_or_slug)
+	if entry.is_empty():
+		return ""
+	var files: Variant = entry.get("files", {})
+	if typeof(files) != TYPE_DICTIONARY:
+		return ""
+	var rel := String(files.get("lod%d" % lod, ""))
+	if rel == "":
+		return ""
+	var path := root.path_join(rel)
+	if not FileAccess.file_exists(path) and not ResourceLoader.exists(path):
+		return ""
+	return path
+
+## Scan material (albedo, normal, roughness, ao; an opacity map is folded into the albedo
+## alpha), else today's Poly Haven textures for the replaced slug, else the fallback, else a
+## plain material. Never null.
+static func material(need_or_slug: String, fallback: Material = null) -> Material:
+	_load()
+	var ck := root + "|" + need_or_slug
+	if _mat_cache.has(ck):
+		return _mat_cache[ck]
+	var entry := _entry(need_or_slug)
+	if not entry.is_empty():
+		var alb := texture(need_or_slug, "albedo")
+		if alb != null:
+			var op := texture(need_or_slug, "opacity")
+			if op != null:
+				alb = _fold_opacity(alb, op)
+			var m := StandardMaterial3D.new()
+			m.albedo_texture = alb
+			if op != null:
+				m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			var nor := texture(need_or_slug, "normal")
+			if nor != null:
+				m.normal_enabled = true
+				m.normal_texture = nor
+			var rough := texture(need_or_slug, "roughness")
+			if rough != null:
+				m.roughness_texture = rough
+				m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GRAYSCALE
+			var ao := texture(need_or_slug, "ao")
+			if ao != null:
+				m.ao_enabled = true
+				m.ao_texture = ao
+			m.resource_name = "scan_%s" % need_or_slug
+			_mat_cache[ck] = m
+			return m
+	var id := _need_id(need_or_slug)
+	if id != "" and _needs.has(id):
+		var slug := String((_needs[id] as Dictionary).get("replaces", ""))
+		var base := "res://assets/polyhaven/textures/%s/%s" % [slug, slug]
+		var diff := base + "_diff_1k.jpg"
+		if slug != "" and ResourceLoader.exists(diff):
+			var nor_path := base + "_nor_gl_1k.jpg"
+			var arm_path := base + "_arm_1k.jpg"
+			var m: Material
+			if ResourceLoader.exists(arm_path):
+				var om := ORMMaterial3D.new()
+				om.orm_texture = load(arm_path)
+				m = om
+			else:
+				m = StandardMaterial3D.new()
+			(m as BaseMaterial3D).albedo_texture = load(diff)
+			if ResourceLoader.exists(nor_path):
+				(m as BaseMaterial3D).normal_enabled = true
+				(m as BaseMaterial3D).normal_texture = load(nor_path)
+			m.resource_name = "polyhaven_%s" % slug
+			_mat_cache[ck] = m
+			return m
+	if fallback != null:
+		return fallback
+	var plain := StandardMaterial3D.new()
+	plain.resource_name = "plain_%s" % need_or_slug
+	return plain
+
+## Folds a grayscale opacity map into an albedo's alpha channel (decals).
+static func _fold_opacity(alb: Texture2D, op: Texture2D) -> Texture2D:
+	var ai := alb.get_image()
+	var oi := op.get_image()
+	if ai == null or ai.is_empty() or oi == null or oi.is_empty():
+		return alb
+	if ai.is_compressed():
+		ai.decompress()
+	if oi.is_compressed():
+		oi.decompress()
+	var w := ai.get_width()
+	var h := ai.get_height()
+	if oi.get_size() != ai.get_size():
+		oi.resize(w, h, Image.INTERPOLATE_BILINEAR)
+	ai.convert(Image.FORMAT_RGBA8)
+	oi.convert(Image.FORMAT_RGBA8)
+	var ad := ai.get_data()
+	var od := oi.get_data()
+	if ad.size() < w * h * 4 or od.size() < w * h * 4:
+		return alb
+	for i in w * h:
+		ad[i * 4 + 3] = od[i * 4]
+	return ImageTexture.create_from_image(Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, ad))
+
+## The meshes of a scan model with their transform inside the scan and their surface material;
+## cached per root+need+lod. Empty when the need has no loadable model.
+static func meshes(need_or_slug: String, lod := 0) -> Array:
+	_load()
+	var key := "%s|%s|lod%d" % [root, need_or_slug, lod]
+	if _meshes_cache.has(key):
+		return _meshes_cache[key]
+	var out: Array = []
+	var path := model_path(need_or_slug, lod)
+	if path != "":
+		var node := _load_gltf(path)
+		if node is Node3D:
+			for m in (node as Node3D).find_children("*", "MeshInstance3D", true, false):
+				var x := Transform3D.IDENTITY
+				var n: Node = m
+				while n != node:
+					x = (n as Node3D).transform * x
+					n = n.get_parent()
+				var mesh: Mesh = (m as MeshInstance3D).mesh
+				if mesh != null and mesh.get_surface_count() > 0:
+					out.append({"mesh": mesh, "local": x, "material": (m as MeshInstance3D).get_active_material(0)})
+	_meshes_cache[key] = out
+	return out
+
+## Loads a .gltf/.glb robustly: the imported resource when the editor has it, else
+## GLTFDocument from the raw file. The node is cached (its meshes stay valid) and freed only
+## when set_root points elsewhere.
+static func _load_gltf(path: String) -> Node:
+	if _gltf_cache.has(path):
+		return _gltf_cache[path]
+	var node: Node = null
+	if ResourceLoader.exists(path):
+		var res: Variant = ResourceLoader.load(path)
+		if res is PackedScene:
+			node = (res as PackedScene).instantiate()
+		elif res is Node:
+			node = res
+	if node == null and FileAccess.file_exists(path):
+		# Only hand real glTF to the parser: a JSON file starts with '{', a GLB with the
+		# "glTF" magic. Anything else is a broken download and falls back without noise.
+		var hf := FileAccess.open(path, FileAccess.READ)
+		var magic := hf.get_buffer(4) if hf != null else PackedByteArray()
+		hf = null
+		if magic.size() == 4 and (magic[0] == 0x7b or magic == PackedByteArray("glTF".to_utf8_buffer())):
+			var doc := GLTFDocument.new()
+			var state := GLTFState.new()
+			if doc.append_from_file(path, state, 0, path.get_base_dir()) == OK:
+				node = doc.generate_scene(state)
+	if node == null:
+		_warn_once("scan model missing or broken: %s" % path)
+	_gltf_cache[path] = node
+	return node
+
+## A Node3D holding one MultiMeshInstance3D per LOD ("lod0", "lod1") with every transform in
+## it; the scan sits at the origin of each instance (centred, bottom on y=0). When the scan
+## has a lod1 and visibility_end > 0, lod0 covers 0..end and lod1 end..2*end; with
+## visibility_end <= 0 only lod0 is used, always visible. Null when there is no model.
+static func multimesh(need_or_slug: String, transforms: Array[Transform3D], visibility_end := 0.0) -> Node3D:
+	_load()
+	if transforms.is_empty():
+		return null
+	var lods: Array = []
+	var lod0 := meshes(need_or_slug, 0)
+	if lod0.is_empty():
+		return null
+	lods.append(lod0)
+	# A second LOD only makes sense with a visibility range; without one lod0 stays alone.
+	if visibility_end > 0.0:
+		var lod1 := meshes(need_or_slug, 1)
+		if not lod1.is_empty():
+			lods.append(lod1)
+	var container := Node3D.new()
+	container.name = String(need_or_slug)
+	for li in lods.size():
+		var merged := _merge(lods[li])
+		if merged.is_empty():
+			continue
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.instance_count = transforms.size()
+		for j in transforms.size():
+			mm.set_instance_transform(j, transforms[j])
+		mm.mesh = merged["mesh"]
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = "lod%d" % li
+		mmi.multimesh = mm
+		var mat: Material = merged["material"]
+		if mat == null:
+			mat = material(need_or_slug)
+		mmi.material_override = mat
+		if visibility_end > 0.0:
+			mmi.visibility_range_begin = visibility_end * float(li)
+			mmi.visibility_range_end = visibility_end * float(li + 1)
+		container.add_child(mmi)
+	return container
+
+## Merges one LOD's meshes into one ArrayMesh: each mesh's own transform and the scan
+## centring (bottom on y=0, footprint centred) are baked into the vertices. {} when unusable.
+static func _merge(list: Array) -> Dictionary:
+	var aabb := AABB()
+	var first := true
+	for e in list:
+		var m: Mesh = e["mesh"]
+		var a: AABB = (e["local"] as Transform3D) * m.get_aabb()
+		if first:
+			aabb = a
+			first = false
+		else:
+			aabb = aabb.merge(a)
+	if aabb.size == Vector3.ZERO:
+		return {}
+	var centre := Transform3D(Basis(), Vector3(-aabb.get_center().x, -aabb.position.y, -aabb.get_center().z))
+	var am := ArrayMesh.new()
+	var mat: Material = null
+	for e in list:
+		var m: Mesh = e["mesh"]
+		var xform: Transform3D = centre * (e["local"] as Transform3D)
+		var smat: Material = e.get("material", null)
+		if mat == null:
+			mat = smat
+		for s in m.get_surface_count():
+			var arr := m.surface_get_arrays(s)
+			if arr[Mesh.ARRAY_VERTEX] == null:
+				continue
+			_transform(arr, xform)
+			am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+			if smat != null:
+				am.surface_set_material(am.get_surface_count() - 1, smat)
+	return {"mesh": am, "material": mat}
+
+static func _transform(arr: Array, x: Transform3D) -> void:
+	var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	for i in verts.size():
+		verts[i] = x * verts[i]
+	arr[Mesh.ARRAY_VERTEX] = verts
+	if arr[Mesh.ARRAY_NORMAL] != null:
+		var norms: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+		for i in norms.size():
+			norms[i] = (x.basis * norms[i]).normalized()
+		arr[Mesh.ARRAY_NORMAL] = norms
+	if arr[Mesh.ARRAY_TANGENT] != null:
+		var tans: PackedVector3Array = arr[Mesh.ARRAY_TANGENT]
+		for i in tans.size():
+			tans[i] = x.basis * tans[i]
+		arr[Mesh.ARRAY_TANGENT] = tans
