@@ -444,6 +444,27 @@ def _unpack_glb(src):
     return doc, bin_chunk
 
 
+def _resolve_source(base_dir, uri, what):
+    """Resolve a glTF buffer/image URI inside base_dir; reject absolute, "..", and
+    symlinks that resolve outside base_dir."""
+    rel = unquote(uri)
+    norm = rel.replace("\\", "/")
+    if re.match(r"^[A-Za-z]:", norm) or norm.startswith("/"):
+        raise BrokenError("unsafe %s path %s" % (what, uri))
+    if ".." in Path(norm).parts:
+        raise BrokenError("unsafe %s path %s" % (what, uri))
+    sfile = base_dir / norm
+    try:
+        base_r = base_dir.resolve()
+        file_r = sfile.resolve()
+        file_r.relative_to(base_r)
+    except (ValueError, OSError):
+        raise BrokenError("unsafe %s path %s" % (what, uri))
+    if not file_r.is_file():
+        raise BrokenError("missing %s %s" % (what, uri))
+    return file_r
+
+
 def _prepare_gltf(src, stage):
     stage.mkdir(parents=True, exist_ok=True)
     bin_chunk = None
@@ -468,12 +489,10 @@ def _prepare_gltf(src, stage):
             continue
         if uri.startswith("data:"):
             continue
-        rel = unquote(uri)
         if base_dir is None:
             raise BrokenError("missing buffer %s" % uri)
-        sfile = base_dir / rel
-        if not sfile.is_file():
-            raise BrokenError("missing buffer %s" % uri)
+        sfile = _resolve_source(base_dir, uri, "buffer")
+        rel = unquote(uri)
         fn = "buf%d_%s" % (i, _sanitize_name(Path(rel).name))
         shutil.copy2(sfile, stage / fn)
         buf["uri"] = fn
@@ -502,9 +521,7 @@ def _prepare_gltf(src, stage):
             else:
                 if base_dir is None:
                     raise BrokenError("missing texture %s" % uri)
-                sfile = base_dir / unquote(uri)
-                if not sfile.is_file():
-                    raise BrokenError("missing texture %s" % uri)
+                sfile = _resolve_source(base_dir, uri, "texture")
                 try:
                     raw = sfile.read_bytes()
                 except Exception as exc:
