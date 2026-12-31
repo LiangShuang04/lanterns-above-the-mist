@@ -10,9 +10,18 @@ const CHARS_PER_SEC := 45.0
 const PAPER := Color(0.86, 0.80, 0.66, 0.98)
 const EDGE := Color(0.52, 0.42, 0.28)
 const INK := Color(0.17, 0.13, 0.09)
+## The dialogue text box holds two lines; longer lines are split into pages.
+const TEXT_FONT_SIZE := 17
+const TEXT_LINES := 2
+const TEXT_WIDTH := 860.0
+const TEXT_HEIGHT := 48.0
+const KEY_CHOICES := 9
+const PANEL_TOP := -148.0
+const PANEL_BOTTOM := -14.0
 
 static var _serif: SystemFont
 static var _serif_bold: SystemFont
+static var _focus_style: StyleBoxFlat
 
 var runner: Dialogue
 var npc: Node
@@ -29,6 +38,8 @@ var _note_title: Label
 var _note_text: Label
 var _lines: Array = []
 var _line_i := 0
+var _pages: Array[String] = []
+var _page_i := 0
 var _typing := false
 var _tween: Tween
 var _choice_count := 0
@@ -67,23 +78,26 @@ func _build() -> void:
 	_panel.anchor_bottom = 1.0
 	_panel.offset_left = -450
 	_panel.offset_right = 450
-	_panel.offset_top = -236
-	_panel.offset_bottom = -28
+	_panel.offset_top = PANEL_TOP
+	_panel.offset_bottom = PANEL_BOTTOM
+	_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_panel.add_theme_stylebox_override("panel", UiTheme.box(UiTheme.BG, UiTheme.BORDER, 1, 18.0, 3))
+	_panel.add_theme_stylebox_override("panel", UiTheme.box(UiTheme.BG, UiTheme.BORDER, 1, 14.0, 3))
 	_root.add_child(_panel)
 	var col := VBoxContainer.new()
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	col.add_theme_constant_override("separation", 6)
+	col.add_theme_constant_override("separation", 4)
 	_panel.add_child(col)
 	_speaker = UiTheme.label(col, 17, UiTheme.WARM)
 	_text = RichTextLabel.new()
 	_text.bbcode_enabled = false
-	_text.fit_content = true
+	_text.fit_content = false
 	_text.scroll_active = false
-	_text.custom_minimum_size = Vector2(860, 66)
+	_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_text.clip_contents = true
+	_text.custom_minimum_size = Vector2(TEXT_WIDTH, TEXT_HEIGHT)
 	_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_text.add_theme_font_size_override("normal_font_size", 17)
+	_text.add_theme_font_size_override("normal_font_size", TEXT_FONT_SIZE)
 	_text.add_theme_color_override("default_color", UiTheme.TEXT)
 	col.add_child(_text)
 	_choices_box = VBoxContainer.new()
@@ -228,15 +242,83 @@ func _show_line(i: int) -> void:
 	_speaker.text = _speaker_name(speaker)
 	_speaker.visible = true
 	var text := str(line.get("text", ""))
-	_text.text = text
+	_pages = _paginate(text)
+	_show_page(0)
+
+func _show_page(i: int) -> void:
+	if _pages.is_empty():
+		_pages = [""]
+	_page_i = clampi(i, 0, _pages.size() - 1)
+	var page := _pages[_page_i]
+	_text.text = page
 	_text.visible_ratio = 0.0
-	_hint.text = "E / Space / click to continue"
+	_hint.text = _hint_text()
 	_typing = true
 	if _tween and _tween.is_valid():
 		_tween.kill()
 	_tween = create_tween()
-	_tween.tween_property(_text, "visible_ratio", 1.0, maxf(0.05, float(text.length()) / CHARS_PER_SEC))
+	_tween.tween_property(_text, "visible_ratio", 1.0, maxf(0.05, float(page.length()) / CHARS_PER_SEC))
 	_tween.finished.connect(func(): _typing = false)
+
+func _hint_text() -> String:
+	if _pages.size() > 1 and _page_i < _pages.size() - 1:
+		return "E / Space / click for more  (%d/%d)" % [_page_i + 1, _pages.size()]
+	return "E / Space / click to continue"
+
+## Splits a long line into pages of at most TEXT_LINES wrapped lines, breaking only
+## between words. Each page is measured with the UI font, so nothing is ever cut.
+func _paginate(text: String) -> Array[String]:
+	var out: Array[String] = []
+	var clean := text.strip_edges()
+	if clean == "":
+		out.append("")
+		return out
+	var font := UiTheme.font()
+	var line_h := _wrapped_height(font, "Ag")
+	var max_h := line_h * float(TEXT_LINES) + 6.0
+	var remaining := clean
+	var guard := 0
+	while not remaining.is_empty() and guard < 128:
+		guard += 1
+		if _wrapped_height(font, remaining) <= max_h:
+			out.append(remaining)
+			break
+		var cut := _fit_prefix(font, remaining, max_h)
+		cut = clampi(cut, 1, remaining.length())
+		var page := remaining.substr(0, cut).strip_edges(false, true)
+		if page != "":
+			out.append(page)
+		remaining = remaining.substr(cut).lstrip(" \t\n\r")
+	if out.is_empty():
+		out.append(clean)
+	return out
+
+func _wrapped_height(font: Font, s: String) -> float:
+	if s.is_empty():
+		return 0.0
+	return font.get_multiline_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, TEXT_WIDTH, TEXT_FONT_SIZE).y
+
+func _fit_prefix(font: Font, remaining: String, max_h: float) -> int:
+	var lo := 0
+	var hi := remaining.length()
+	while lo < hi:
+		var mid := (lo + hi + 1) / 2
+		if _wrapped_height(font, remaining.substr(0, mid)) <= max_h:
+			lo = mid
+		else:
+			hi = mid - 1
+	if lo >= remaining.length():
+		return lo
+	if not _is_break_char(remaining[lo]):
+		var i := lo - 1
+		while i > 0 and not _is_break_char(remaining[i]):
+			i -= 1
+		if i > 0:
+			return i
+	return maxi(1, lo)
+
+static func _is_break_char(c: String) -> bool:
+	return c == " " or c == "\t" or c == "\n" or c == "\r"
 
 func _advance_index() -> void:
 	if _line_i + 1 < _lines.size():
@@ -253,6 +335,9 @@ func advance() -> void:
 			_tween.kill()
 		_text.visible_ratio = 1.0
 		_typing = false
+		return
+	if _page_i + 1 < _pages.size():
+		_show_page(_page_i + 1)
 		return
 	if _line_i + 1 < _lines.size():
 		_line_i += 1
@@ -281,16 +366,49 @@ func _show_choices(cs: Array) -> void:
 	if _tween and _tween.is_valid():
 		_tween.kill()
 	_text.visible_ratio = 1.0
-	_hint.text = "1-4 to choose · E / Space / click to continue · Esc to close"
+	_panel.visible = true
+	_choices_box.visible = true
+	_hint.text = "1-9 / arrows / pad to choose · Esc to close"
+	var first: Button = null
 	for i in cs.size():
 		var c: Variant = cs[i]
 		if not c is Dictionary:
 			continue
 		var label := "%d.  %s" % [i + 1, str(c.get("text", ""))]
-		var b := UiTheme.button(_choices_box, label, Callable(_pick).bind(i), Vector2(0, 30))
+		var b := UiTheme.button(_choices_box, label, Callable(_pick).bind(i), Vector2(0, 28))
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		b.focus_mode = Control.FOCUS_ALL
+		b.add_theme_stylebox_override("focus", _choice_focus_style())
+		b.add_theme_color_override("font_focus_color", Color(1.0, 0.96, 0.86))
 		_choice_count += 1
+		if first == null:
+			first = b
+	if first != null and is_inside_tree():
+		first.grab_focus()
+
+static func _choice_focus_style() -> StyleBoxFlat:
+	if _focus_style == null:
+		_focus_style = UiTheme.box(Color(0.16, 0.20, 0.17, 0.98), UiTheme.WARM, 2, 6.0, 3)
+		_focus_style.set_expand_margin_all(2.0)
+	return _focus_style
+
+func _choices_shown() -> bool:
+	return _choices_box != null and _choices_box.visible and _choices_box.get_child_count() > 0 and (_note_panel == null or not _note_panel.visible)
+
+func _activate_focused_choice() -> bool:
+	if _choices_box == null:
+		return false
+	var focus := get_viewport().gui_get_focus_owner()
+	if focus is BaseButton and _choices_box.is_ancestor_of(focus):
+		(focus as BaseButton).pressed.emit()
+		return true
+	for ch in _choices_box.get_children():
+		if ch is BaseButton and not ch.is_queued_for_deletion():
+			(ch as BaseButton).pressed.emit()
+			return true
+	return false
 
 func _clear_choices() -> void:
 	_choice_count = 0
@@ -326,31 +444,60 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			close()
 		return
+	var choosing := _choices_shown()
 	if event is InputEventKey and event.pressed and not event.echo:
 		var k: Key = (event as InputEventKey).physical_keycode
 		if k == KEY_ESCAPE:
 			get_viewport().set_input_as_handled()
 			close()
 			return
-		if event.is_action_pressed("interact") or k == KEY_E or k == KEY_SPACE or k == KEY_ENTER or k == KEY_KP_ENTER:
+		if k == KEY_E or event.is_action_pressed("interact") or k == KEY_SPACE or k == KEY_ENTER or k == KEY_KP_ENTER:
 			get_viewport().set_input_as_handled()
-			advance()
+			if choosing:
+				_activate_focused_choice()
+			else:
+				advance()
 			return
 		var num := -1
-		if k >= KEY_1 and k <= KEY_4:
+		if k >= KEY_1 and k <= KEY_9:
 			num = int(k - KEY_1)
-		elif k >= KEY_KP_1 and k <= KEY_KP_4:
+		elif k >= KEY_KP_1 and k <= KEY_KP_9:
 			num = int(k - KEY_KP_1)
 		if num >= 0 and num < _choice_count:
 			get_viewport().set_input_as_handled()
 			_pick(num)
 			return
+		if choosing and (event.is_action_pressed("ui_up") or event.is_action_pressed("ui_down") or event.is_action_pressed("ui_left") or event.is_action_pressed("ui_right")):
+			return
+	elif event is InputEventJoypadButton and event.pressed:
+		if event.is_action_pressed("interact"):
+			get_viewport().set_input_as_handled()
+			if choosing:
+				_activate_focused_choice()
+			else:
+				advance()
+			return
+		if event.is_action_pressed("ui_cancel"):
+			get_viewport().set_input_as_handled()
+			close()
+			return
 	elif event is InputEventMouseButton and event.pressed and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
 		var hovered := get_viewport().gui_get_hovered_control()
 		if hovered is BaseButton:
 			return
+		if choosing:
+			return
 		get_viewport().set_input_as_handled()
 		advance()
+	elif event.is_action_pressed("interact"):
+		get_viewport().set_input_as_handled()
+		if choosing:
+			_activate_focused_choice()
+		else:
+			advance()
+	elif event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		close()
 
 func _lock() -> void:
 	_player = _find_player()

@@ -22,12 +22,16 @@ func _initialize() -> void:
 
 func _run() -> void:
 	await _framing_test()
+	await _dof_test()
+	await _live_return_test()
 	await _mid_transition_close_test()
 	await _collision_tests()
 	await _disable_tests()
 	await _prev_camera_test()
 	await _takeover_during_return_test()
+	await _yield_handback_test()
 	await _world_test()
+	await _live_return_prompt_test()
 	print("Result: %d failure(s)" % failures)
 	quit(0 if failures == 0 else 1)
 
@@ -200,6 +204,190 @@ func _framing_test() -> void:
 	check(out_max_step < 3.0 * total + 0.2, "no jump during glide back (max step %.3f m)" % out_max_step)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	await _free_world(d)
+
+func _dof_test() -> void:
+	check(not DialogueCamera.DOF_ENABLED, "DOF stays behind the off const until measured under 0.3 ms per frame")
+	var attrs := DialogueCamera.dof_attributes()
+	check(attrs != null and attrs.dof_blur_far_enabled and not attrs.dof_blur_near_enabled, "DOF attributes: far blur on, near blur off")
+	check(attrs != null and attrs.dof_blur_far_distance > 0.0 and attrs.dof_blur_far_transition > 0.0 and attrs.dof_blur_amount > 0.0 and attrs.dof_blur_amount <= 0.25, "DOF far blur is soft and starts in the background (distance %.1f, transition %.1f, amount %.2f)" % [attrs.dof_blur_far_distance, attrs.dof_blur_far_transition, attrs.dof_blur_amount] if attrs != null else "no attributes")
+	var d := _make_world()
+	await frames(3)
+	var w := d["world"] as Node3D
+	var player := d["player"] as Node3D
+	var cam := d["camera"] as Camera3D
+	var speaker := d["speaker"] as Node3D
+	var dc := _new_dc(w)
+	await frames(1)
+	dc.start(speaker, player)
+	await frames(45)
+	var shot := dc.get_camera()
+	if DialogueCamera.DOF_ENABLED:
+		check(shot.attributes is CameraAttributesPractical and (shot.attributes as CameraAttributesPractical).dof_blur_far_enabled, "dialogue camera carries the far-background DOF when enabled")
+	else:
+		check(shot.attributes == null, "dialogue camera has no attributes while DOF_ENABLED is false")
+	check(cam.attributes == null, "gameplay camera never gets the dialogue DOF attributes")
+	dc.stop()
+	await frames(45)
+	check(shot.attributes == null, "DOF attributes are cleared when the shot ends")
+	await _free_world(d)
+
+func _live_return_test() -> void:
+	var d := _make_world()
+	await frames(3)
+	var w := d["world"] as Node3D
+	var player := d["player"] as Node3D
+	var rig := d["rig"] as Node3D
+	var cam := d["camera"] as Camera3D
+	var speaker := d["speaker"] as Node3D
+	var dc := _new_dc(w)
+	await frames(1)
+	var saved_local := cam.transform
+	var saved_fov := cam.fov
+	dc.start(speaker, player)
+	await frames(45)
+	check(dc.is_holding(), "live-return test reaches the held shot")
+	dc.stop()
+	check(dc.phase == DialogueCamera.Phase.MOVING_OUT, "live-return: stop starts the glide out")
+	await frames(6)
+	player.position += Vector3(100.0, 0.0, 0.0)
+	rig.position += Vector3(100.0, 0.0, 0.0)
+	rig.rotation.y = PI * 0.5
+	await frames(2)
+	check(cam.transform.is_equal_approx(saved_local), "live-return: gameplay camera local transform untouched while the player moves during the glide")
+	var guard := 0
+	while dc.phase != DialogueCamera.Phase.IDLE and guard < 90:
+		await frames(1)
+		guard += 1
+	check(dc.phase == DialogueCamera.Phase.IDLE, "live-return: glide out finishes idle")
+	check(cam.transform.is_equal_approx(saved_local), "live-return: gameplay camera local transform is what it was after close+move+turn")
+	check(is_equal_approx(cam.fov, saved_fov), "live-return: gameplay camera FOV untouched (%.1f)" % cam.fov)
+	check(root.get_viewport().get_camera_3d() == cam, "live-return: gameplay camera is current again")
+	check(cam.global_transform.is_equal_approx(rig.global_transform * saved_local), "live-return: gameplay camera follows the moved rig at the final frame")
+	await _free_world(d)
+
+	# open -> close -> open quickly
+	var d2 := _make_world()
+	await frames(3)
+	var w2 := d2["world"] as Node3D
+	var player2 := d2["player"] as Node3D
+	var rig2 := d2["rig"] as Node3D
+	var cam2 := d2["camera"] as Camera3D
+	var speaker2 := d2["speaker"] as Node3D
+	var dc2 := _new_dc(w2)
+	await frames(1)
+	var saved_local2 := cam2.transform
+	dc2.start(speaker2, player2)
+	await frames(8)
+	dc2.stop()
+	await frames(5)
+	player2.position += Vector3(100.0, 0.0, 0.0)
+	rig2.position += Vector3(100.0, 0.0, 0.0)
+	rig2.rotation.y = PI * 0.5
+	dc2.start(speaker2, player2)
+	await frames(8)
+	dc2.stop()
+	await frames(45)
+	check(dc2.phase == DialogueCamera.Phase.IDLE, "live-return: quick re-open finishes idle")
+	check(cam2.transform.is_equal_approx(saved_local2), "live-return: quick open/close/open keeps the gameplay camera local transform")
+	check(root.get_viewport().get_camera_3d() == cam2, "live-return: gameplay camera current after quick re-open")
+	await _free_world(d2)
+
+func _live_return_prompt_test() -> void:
+	var main := load("res://scenes/main.tscn").instantiate() as Node3D
+	root.add_child(main)
+	current_scene = main
+	await frames(60)
+	if not main.is_inside_tree():
+		return
+	var terrain := main.get_node("Terrain") as Terrain3D
+	var fixture := Dialogue.load_file("res://data/dialogue_test.json")
+	var rects: Array[Rect2] = main.get("ruin_rects")
+	var npc := Story.place_npc(main, terrain, rects, fixture)
+	await frames(4)
+	var ui := get_first_node_in_group("dialogue_ui") as DialogueUI
+	var player := main.get_node("Player") as CharacterBody3D
+	var rig := player.get_node_or_null("CameraRig") as Node3D if player != null else null
+	var cam := root.get_viewport().get_camera_3d()
+	check(ui != null and cam != null and rig != null, "live-return world: dialogue ui, gameplay camera and rig exist")
+	if ui == null or cam == null or rig == null:
+		main.queue_free()
+		await frames(3)
+		return
+	var ppos := npc.global_position
+	var yaw := 0.0
+	var hands := player.get_node_or_null("Interactor")
+	var story := main.get_node_or_null("Story")
+	var placed := false
+	for r in [1.35, 1.0, 1.7]:
+		for k in 12:
+			var ang := float(k) * TAU / 12.0
+			var off := Vector3(cos(ang), 0.0, sin(ang)) * float(r)
+			var p := npc.global_position + off
+			p.y = (terrain.data.get_height(p) + 0.05) if terrain != null and terrain.data != null else npc.global_position.y
+			var y := atan2(off.x, off.z)
+			player.global_position = p
+			player.velocity = Vector3.ZERO
+			rig.global_position = p + Vector3.UP * 1.5
+			rig.set("yaw", y)
+			rig.set("pitch", deg_to_rad(18.0))
+			if "distance" in rig and "max_length" in rig:
+				rig.set("distance", float(rig.get("max_length")))
+			if rig.has_method("_update_rotation"):
+				rig.call("_update_rotation")
+			await frames(4)
+			var prompt := npc.prompt_label.text if npc.prompt_label != null else ""
+			var story_prompt := str(story.get("_prompt_text")) if story != null else ""
+			var pickup_target: Variant = hands.get("target") if hands != null else null
+			if prompt.begins_with("[E]") and story_prompt == "" and pickup_target == null:
+				ppos = p
+				yaw = y
+				placed = true
+				break
+		if placed:
+			break
+	check(placed, "live-return world: NPC prompt shows before the talk (last '%s')" % (npc.prompt_label.text if npc.prompt_label != null else ""))
+	var prompt_before := npc.prompt_label.text if npc.prompt_label != null else ""
+	check(prompt_before.begins_with("[E]"), "live-return world: NPC prompt shows before the talk (%s)" % prompt_before)
+	await frames(10)
+	var saved_local := cam.transform
+	ui.open(npc, fixture)
+	await frames(5)
+	ui.close()
+	await frames(4)
+	rig.set("yaw", yaw + PI * 0.5)
+	if rig.has_method("_update_rotation"):
+		rig.call("_update_rotation")
+	player.global_position = ppos + Vector3(100.0, 0.0, 0.0)
+	player.velocity = Vector3.ZERO
+	rig.global_position = player.global_position + Vector3.UP * 1.5
+	await frames(45)
+	player.global_position = ppos
+	player.velocity = Vector3.ZERO
+	rig.global_position = ppos + Vector3.UP * 1.5
+	rig.set("yaw", yaw)
+	rig.set("pitch", deg_to_rad(18.0))
+	if "distance" in rig and "max_length" in rig:
+		rig.set("distance", float(rig.get("max_length")))
+	if rig.has_method("_update_rotation"):
+		rig.call("_update_rotation")
+	await frames(90)
+	check(cam.transform.is_equal_approx(saved_local), "live-return world: gameplay camera local transform untouched after talk + teleport")
+	check(root.get_viewport().get_camera_3d() == cam, "live-return world: gameplay camera current after the glide")
+	var prompt_after := npc.prompt_label.text if npc.prompt_label != null else ""
+	check(prompt_after.begins_with("[E]"), "live-return world: NPC prompt shows again after talk + teleport (%s)" % prompt_after)
+	ui.open(npc, fixture)
+	await frames(6)
+	ui.close()
+	await frames(5)
+	ui.open(npc, fixture)
+	await frames(6)
+	ui.close()
+	await frames(45)
+	check(cam.transform.is_equal_approx(saved_local), "live-return world: quick open/close/open keeps the gameplay camera local transform")
+	var prompt_quick := npc.prompt_label.text if npc.prompt_label != null else ""
+	check(prompt_quick.begins_with("[E]"), "live-return world: NPC prompt shows after a quick re-open (%s)" % prompt_quick)
+	main.queue_free()
+	await frames(3)
 
 func _mid_transition_close_test() -> void:
 	var d := _make_world()
@@ -375,6 +563,48 @@ func _takeover_during_return_test() -> void:
 	await frames(2)
 	check(root.get_viewport().get_camera_3d() == cam, "gameplay camera can resume after the other camera releases")
 	await _free_world(d)
+
+func _yield_handback_test() -> void:
+	var d := _make_world()
+	await frames(3)
+	var w := d["world"] as Node3D
+	var player := d["player"] as Node3D
+	var cam := d["camera"] as Camera3D
+	var speaker := d["speaker"] as Node3D
+	var dc := _new_dc(w)
+	await frames(1)
+	var saved_local := cam.transform
+	dc.start(speaker, player)
+	await frames(45)
+	check(dc.is_holding(), "yield hand-back test reaches the held shot")
+	var dialogue_cam := dc.get_camera()
+	dc.stop()
+	await frames(8)
+	# A cinematic takes over while the dialogue camera is gliding back, capturing the
+	# current camera (the dialogue camera) as the one to restore when it ends.
+	var cinema := Camera3D.new()
+	cinema.name = "CinemaHandBack"
+	w.add_child(cinema)
+	cinema.position = Vector3(12, 8, 14)
+	cinema.current = true
+	await frames(4)
+	check(dc.phase == DialogueCamera.Phase.IDLE, "yield hand-back: dialogue camera yields to the cinematic")
+	check(root.get_viewport().get_camera_3d() == cinema, "yield hand-back: the cinematic keeps the view")
+	player.position += Vector3(30.0, 0.0, 0.0)
+	await frames(30)
+	# The cinematic ends and restores the camera it captured (the dialogue camera).
+	cinema.current = false
+	dialogue_cam.current = true
+	await frames(3)
+	check(root.get_viewport().get_camera_3d() == cam, "yield hand-back: the restored dialogue camera hands the view to the live gameplay camera")
+	check(not dialogue_cam.current, "yield hand-back: the dialogue camera is not current after the hand-back")
+	check(cam.transform.is_equal_approx(saved_local), "yield hand-back: gameplay camera local transform untouched")
+	check(cam.global_transform.is_equal_approx(rig_xform(w, d) * saved_local), "yield hand-back: gameplay camera is at the live moved pose")
+	await _free_world(d)
+
+func rig_xform(_w: Node3D, d: Dictionary) -> Transform3D:
+	var rig := d.get("rig") as Node3D
+	return rig.global_transform if rig != null else Transform3D.IDENTITY
 
 func _point_segment_distance(point: Vector3, a: Vector3, b: Vector3) -> float:
 	var ab := b - a
