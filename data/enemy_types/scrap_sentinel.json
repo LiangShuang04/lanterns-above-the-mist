@@ -1,0 +1,104 @@
+{
+  "attack_cooldown": 1.8,
+  "attack_range": 1.9,
+  "attacks": [
+    {
+      "active": 0.25,
+      "counter": "The slabs fall straight down and nowhere else: step inside its shadow as the stack rears, then strike the heart-stone while the stack hauls itself upright.",
+      "damage": 18.0,
+      "name": "slam",
+      "range": 2.4,
+      "recover": 0.9,
+      "telegraph": "The whole stack leans back until jade light spills from every crevice, then its upper slabs crash down in a ring of dust and stone chips.",
+      "windup": 0.9
+    },
+    {
+      "active": 0.15,
+      "counter": "The shards only travel in a narrow fan: one sidestep between them, then close in while it grinds new facets loose.",
+      "damage": 10.0,
+      "name": "shard_volley",
+      "range": 7.0,
+      "recover": 0.7,
+      "telegraph": "Its facets grind apart with a dry rasp and three floating shards rise from its flank, trembling with jade light, before they shoot forward.",
+      "windup": 0.7
+    },
+    {
+      "active": 0.5,
+      "counter": "Leave the cracked lane before the light flares; the surge runs straight for one breath, and the scattered slabs leave the heart-stone bare on the ground.",
+      "damage": 22.0,
+      "name": "crumble_dash",
+      "range": 6.5,
+      "recover": 1.1,
+      "telegraph": "Tiny fissures spread across its surface, catching the light for a beat, then the whole cairn collapses forward and surges down a lane of glowing cracks.",
+      "windup": 1.4
+    }
+  ],
+  "behaviour": "brute",
+  "body": {
+    "accent": "#35e08a",
+    "build": "cairnback_mimic",
+    "color": "#6b7061",
+    "features": [
+      "stacked stone pillar body",
+      "jade-lit boundary inscriptions",
+      "mossy plinth feet",
+      "glowing heart seal"
+    ],
+    "height": 1.4
+  },
+  "damage": 15.0,
+  "death_fx": "cairnback_mimic",
+  "description": "A stone construct left by the Lantern Hall to pace the terrace stairs and turn away intruders.",
+  "element": "metal",
+  "faction": "construct",
+  "health": 120.0,
+  "id": "scrap_sentinel",
+  "loot": [
+    {
+      "chance": 0.5,
+      "count": [
+        1.0,
+        3.0
+      ],
+      "id": "twisted_scrap_metal"
+    },
+    {
+      "chance": 0.35,
+      "count": [
+        1.0,
+        2.0
+      ],
+      "id": "broken_bottle_glass"
+    },
+    {
+      "chance": 0.15,
+      "count": [
+        1.0,
+        1.0
+      ],
+      "id": "tarnished_brass_candlestick"
+    }
+  ],
+  "move_speed": 3.2,
+  "name": "Pillar Sentinel",
+  "pack_size": [
+    1,
+    1
+  ],
+  "quirk": "guardian",
+  "sight_range": 16.0,
+  "spawn": {
+    "groups": 3,
+    "where": [
+      "ruin"
+    ]
+  },
+  "tier": 2.0,
+  "weak_point": {
+    "exposed": "always",
+    "multiplier": 2.0,
+    "part": "weak_point"
+  },
+  "weakness": "wood",
+  "windup": 0.9
+}

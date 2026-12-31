@@ -1,0 +1,113 @@
+{
+  "attack_cooldown": 2.4,
+  "attack_range": 9.0,
+  "attacks": [
+    {
+      "active": 0.25,
+      "counter": "The swelling gold is the tell: strafe as it brightens, because the fireball lands where you stood, then close the distance — the sac hangs wide open and vulnerable while the beast recovers its breath.",
+      "damage": 16.0,
+      "name": "spit",
+      "range": 9.0,
+      "recover": 0.8,
+      "telegraph": "The crimson throat sac swells until its paper-thin skin glows gold from within, the bronze beak clicks open twice, and a glob of spirit fire condenses at the beak tip; the fireball then arcs high and lands where you were standing.",
+      "windup": 1.1
+    },
+    {
+      "active": 0.15,
+      "counter": "The thrust is a straight line: dodge sideways as the neck uncoils, and punish the long refolding recovery at its flank, away from the beak.",
+      "damage": 12.0,
+      "name": "stab",
+      "range": 1.6,
+      "recover": 0.55,
+      "telegraph": "It folds its S-neck low like a drawn bow, crest flattening and the bronze beak tracking you level, before the neck snaps forward in a straight thrust.",
+      "windup": 0.45
+    },
+    {
+      "active": 0.3,
+      "counter": "The gust shoves but barely burns: dodge through the gale or break behind a ruin wall, and strike the half-open wings — they leave the glowing sac exposed from the side.",
+      "damage": 6.0,
+      "name": "gust",
+      "range": 3.0,
+      "recover": 0.7,
+      "telegraph": "Both folded wings snap half-open with a paper-rustle roar, dragging in air; loose ink feathers lift off the flanks as the gale builds in front of the breast.",
+      "windup": 0.7
+    }
+  ],
+  "behaviour": "thrower",
+  "body": {
+    "accent": "#d9a03a",
+    "build": "heron",
+    "color": "#2a2a30",
+    "features": [
+      "tall wicker-and-plate ward-crow",
+      "hooked bronze beak",
+      "tattered straw cloak",
+      "amber ward-lantern core"
+    ],
+    "height": 2.4
+  },
+  "damage": 12.0,
+  "death_fx": "heron",
+  "description": "A tall wicker-and-plate ward-crow stuck on poles, flinging stone spines at passers-by.",
+  "element": "wood",
+  "faction": "construct",
+  "health": 110.0,
+  "id": "rail_scarecrow",
+  "loot": [
+    {
+      "chance": 0.5,
+      "count": [
+        1.0,
+        2.0
+      ],
+      "id": "tarnished_brass_candlestick"
+    },
+    {
+      "chance": 0.35,
+      "count": [
+        1.0,
+        3.0
+      ],
+      "id": "broken_bottle_glass"
+    },
+    {
+      "chance": 0.3,
+      "count": [
+        1.0,
+        2.0
+      ],
+      "id": "scavenger_cloth_bundle"
+    },
+    {
+      "chance": 0.12,
+      "count": [
+        1.0,
+        1.0
+      ],
+      "id": "cracked_snow_globe"
+    }
+  ],
+  "move_speed": 4.8,
+  "name": "Cliff Scarecrow",
+  "pack_size": [
+    1,
+    1
+  ],
+  "quirk": "watcher",
+  "sight_range": 24.0,
+  "spawn": {
+    "groups": 2,
+    "where": [
+      "ruin",
+      "open"
+    ]
+  },
+  "tier": 3.0,
+  "weak_point": {
+    "exposed": "after:spit",
+    "multiplier": 2.2,
+    "part": "weak_point"
+  },
+  "weakness": "fire",
+  "windup": 1.1
+}
