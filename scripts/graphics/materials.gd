@@ -394,7 +394,7 @@ static func active_scan(kind: String) -> String:
 	if not KINDS.has(kind):
 		return ""
 	var slug := _pick_slug(kind)
-	return slug if ScanLibrary.has_scan(slug) else ""
+	return slug if slug != "" and ScanLibrary.has_scan(slug) else ""
 
 static func _pick_slug(kind: String) -> String:
 	if _slug_cache.has(kind):
@@ -402,9 +402,10 @@ static func _pick_slug(kind: String) -> String:
 	var cfg: Dictionary = KINDS[kind]
 	var slugs: Array = cfg["slugs"]
 	var picked := ""
-	# A downloaded Megascans scan beats every Poly Haven slug.
+	# A downloaded Megascans scan beats every Poly Haven slug, but only a scan that
+	# actually serves a surface albedo (a model need has none and would fall to noise).
 	for s in slugs:
-		if ScanLibrary.has_scan(String(s)):
+		if ScanLibrary.has_scan(String(s)) and ScanLibrary.texture(String(s), "albedo") != null:
 			picked = String(s)
 			break
 	if picked == "":
