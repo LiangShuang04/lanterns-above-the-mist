@@ -2,8 +2,10 @@ extends SceneTree
 ## Map screenshots (needs a window):
 ##   godot --path . --script res://tools/map_shots.gd -- <dir> [label]
 ## Walks the player through a few places (revealing fog), then saves: the play view with
-## the minimap, a close crop of the minimap, the full map at the open zoom, zoomed out (1×)
-## and zoomed in (3×) on a site.
+## the minimap, a close crop of the minimap, the minimap with the body facing east and south
+## against a camera looking elsewhere (head_east, head_south), the full map at the open zoom,
+## zoomed out (1×) and zoomed in (3×) on a site, with the keyboard hint (full_kbd) and the
+## gamepad hint (full_pad).
 
 var dir := "user://map_shots"
 var label := "map"
@@ -51,10 +53,28 @@ func _run() -> void:
 	await _wait(1.0)
 	await _shot("play")
 	var s: float = root.size.x / 1280.0
-	await _shot("minimap", Rect2i(Vector2i(int((1280 - 22 - 180 - 30) * s), 0), Vector2i(int(240 * s), int(240 * s))))
+	var mini_crop := Rect2i(Vector2i(int((1280 - 22 - 180 - 30) * s), 0), Vector2i(int(240 * s), int(240 * s)))
+	await _shot("minimap", mini_crop)
+	# the minimap follows the body, not the camera: camera stays at -70°, body faces east then south
+	var model := player.get_node("Model") as Node3D
+	model.rotation.y = -PI / 2
+	await _wait(1.1)
+	await _shot("head_east", mini_crop)
+	model.rotation.y = PI
+	await _wait(1.1)
+	await _shot("head_south", mini_crop)
 	full.open()
 	await _wait(0.6)
 	await _shot("full")
+	await _shot("full_kbd")
+	var pad := InputEventJoypadButton.new()
+	pad.button_index = JOY_BUTTON_LEFT_SHOULDER
+	pad.pressed = true
+	full._handle_pad_button(pad)
+	await _wait(0.3)
+	await _shot("full_pad")
+	full._pad_mode = false
+	full._sync_hint()
 	full.set_zoom(1.0)
 	await _wait(0.2)
 	await _shot("full_1x")
