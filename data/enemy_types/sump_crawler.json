@@ -1,0 +1,106 @@
+{
+  "attack_cooldown": 1.8,
+  "attack_range": 2.4,
+  "attacks": [
+    {
+      "active": 0.25,
+      "counter": "Strike the shimmering silk with fire before it tightens — flame is the weaver's bane — or step clear of the net's rim while it is still slack; the arched back leaves the silk-core bare for a heavy blow.",
+      "damage": 10.0,
+      "name": "veil_snare",
+      "range": 6.0,
+      "recover": 1.0,
+      "telegraph": "The spider arches its back until the veils over its abdomen pull taut, and a wide net of pale silk unfurls across the ground, shimmering jade for a heartbeat before it tightens.",
+      "windup": 1.2
+    },
+    {
+      "active": 0.3,
+      "counter": "Watch the swinging thread, not the spider: sidestep the instant it lands, then punish the tangle — its legs are busy and the silk-core is open while it reels itself back up.",
+      "damage": 14.0,
+      "name": "silk_drop",
+      "range": 3.5,
+      "recover": 0.8,
+      "telegraph": "An anchor thread above swings taut and the weaver drops fangs-first along it, aiming for the exact spot where you were standing a breath ago.",
+      "windup": 0.9
+    },
+    {
+      "active": 0.15,
+      "counter": "A fast lunge with little warning: back one step out of the fangs' arc, or parry the strike and cut at the leg groups before the weaver resets its stance.",
+      "damage": 8.0,
+      "name": "fang_lash",
+      "range": 2.2,
+      "recover": 0.5,
+      "telegraph": "The weaver flattens its body, its ten jade eyes flare pale, and its black fangs slide free of the chelicerae with a dry click.",
+      "windup": 0.45
+    }
+  ],
+  "behaviour": "ambusher",
+  "body": {
+    "accent": "#a8d7c1",
+    "build": "sleeve_silk_weaver",
+    "color": "#39453f",
+    "features": [
+      "oily dark carapace",
+      "many low scuttling legs",
+      "pale fen-silk streamers",
+      "jade fog-mist eyes"
+    ],
+    "height": 0.65
+  },
+  "damage": 9.0,
+  "death_fx": "sleeve_silk_weaver",
+  "description": "A low, many-legged beast that nests in oily sumps and wells, snapping at anything that moves.",
+  "element": "water",
+  "faction": "beast",
+  "health": 70.0,
+  "id": "sump_crawler",
+  "loot": [
+    {
+      "chance": 1.0,
+      "count": [
+        1.0,
+        3.0
+      ],
+      "id": "scavenger_cloth_bundle"
+    },
+    {
+      "chance": 0.45,
+      "count": [
+        1.0,
+        2.0
+      ],
+      "id": "copper_wire_spool"
+    },
+    {
+      "chance": 0.2,
+      "count": [
+        1.0,
+        1.0
+      ],
+      "id": "duct_tape_roll"
+    }
+  ],
+  "move_speed": 6.3,
+  "movement": "silk_drop",
+  "name": "Oil-mire Crawler",
+  "pack_size": [
+    2,
+    2
+  ],
+  "quirk": "ambush",
+  "sight_range": 16.0,
+  "spawn": {
+    "groups": 2,
+    "where": [
+      "ruin",
+      "open"
+    ]
+  },
+  "tier": 1.0,
+  "weak_point": {
+    "exposed": "after:veil_snare",
+    "multiplier": 2.0,
+    "part": "weak_point"
+  },
+  "weakness": "fire",
+  "windup": 0.6
+}
