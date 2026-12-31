@@ -29,7 +29,8 @@ const ARRAY_COLORS := [
 ]
 
 ## Tests point this elsewhere so they never touch the player's own file.
-static var default_cfg_path := "user://map_travel.cfg"
+const PROD_CFG := "user://map_travel.cfg"
+static var default_cfg_path := PROD_CFG
 
 var cfg_path := ""
 var arrays: Array[Dictionary] = []          # {id, name, pos: Vector2, node, light, mat, mark}
@@ -51,6 +52,7 @@ var banner: PanelContainer
 var banner_top: Label
 var banner_label: Label
 var fade: ColorRect
+var flight: ArrayTravel
 var last_toast := ""
 
 var _node_holder: Node3D
@@ -64,6 +66,7 @@ var _intensity := 0.0
 var _combat_node: Node
 var _banner_tween: Tween
 var _fade_tween: Tween
+var _flight_target := -1
 
 func setup(world_node: Node3D, who: Node3D, map_data: MapData) -> void:
 	world = world_node
@@ -76,6 +79,7 @@ func setup(world_node: Node3D, who: Node3D, map_data: MapData) -> void:
 	_load_layout()
 	_build_visuals()
 	_build_ui()
+	_build_flight()
 	load_cfg()
 	_apply_loaded()
 	_tick = 0.0
@@ -254,6 +258,14 @@ func _build_ui() -> void:
 	fade.modulate.a = 0.0
 	fade_layer.add_child(fade)
 
+func _build_flight() -> void:
+	flight = ArrayTravel.new()
+	flight.name = "ArrayTravel"
+	add_child(flight)
+	flight.setup(world, player)
+	if not flight.finished.is_connected(_on_flight_finished):
+		flight.finished.connect(_on_flight_finished)
+
 func _show_banner(region_name: String) -> void:
 	if banner == null:
 		return
@@ -283,6 +295,8 @@ func load_cfg() -> void:
 	attuned.clear()
 	discovered.clear()
 	notes.clear()
+	if data != null and data.uses_slot_store:
+		return
 	if cfg_path == "" or not FileAccess.file_exists(cfg_path):
 		return
 	var cfg := ConfigFile.new()
@@ -302,6 +316,10 @@ func load_cfg() -> void:
 			notes.append({"pos": p, "text": text.substr(0, note_max_length)})
 
 func save_cfg() -> bool:
+	if data != null and data.uses_slot_store:
+		# Slot state is written with the save (MapData listens to GameState.saved), so
+		# changes after loading a slot never clobber that slot's file before it is saved.
+		return true
 	if cfg_path == "":
 		cfg_path = default_cfg_path
 	var cfg := ConfigFile.new()
@@ -321,6 +339,48 @@ func _apply_loaded() -> void:
 			_light_up(a)
 			_add_array_marker(a)
 	_push_notes()
+
+## The travel state as plain data, for the save-slot sidecar (MapData).
+func to_state() -> Dictionary:
+	var att: Array = []
+	for id in attuned:
+		att.append(str(id))
+	var reg: Array = []
+	for nm in discovered:
+		reg.append(str(nm))
+	var pos: Array = []
+	var txt: Array = []
+	for n in notes:
+		pos.append(n.pos)
+		txt.append(str(n.text))
+	return {"attuned": att, "regions": reg, "note_pos": pos, "note_text": txt}
+
+## Replaces attuned arrays, discovered regions and player notes with saved state.
+func apply_state(d: Dictionary) -> void:
+	attuned.clear()
+	discovered.clear()
+	notes.clear()
+	for id in d.get("attuned", []):
+		if str(id) != "":
+			attuned[str(id)] = true
+	for nm in d.get("regions", []):
+		if str(nm) != "":
+			discovered[str(nm)] = true
+	var pos: Array = d.get("note_pos", []) if d.get("note_pos", []) is Array else []
+	var txt: Array = d.get("note_text", []) if d.get("note_text", []) is Array else []
+	for i in mini(pos.size(), txt.size()):
+		var t := str(txt[i]).strip_edges()
+		if pos[i] is Vector2 and t != "" and notes.size() < max_notes:
+			notes.append({"pos": pos[i], "text": t.substr(0, note_max_length)})
+	for a in arrays:
+		if a.mat is ShaderMaterial:
+			(a.mat as ShaderMaterial).set_shader_parameter("attuned", 0.0)
+		if a.light is OmniLight3D:
+			(a.light as OmniLight3D).light_energy = 0.5
+		if a.mark != null and data != null:
+			data.remove_marker(a.mark)
+			a.mark = null
+	_apply_loaded()
 
 func _light_up(a: Dictionary) -> void:
 	if a.mat is ShaderMaterial:
@@ -512,6 +572,9 @@ func travel_to(id: String) -> bool:
 	Game.sfx("map_ping")
 	if _fade_tween and _fade_tween.is_valid():
 		_fade_tween.kill()
+	if flight and is_instance_valid(player) and flight.start(player.global_position, _ground_point(arrays[idx].pos)):
+		_flight_target = idx
+		return true
 	if fade == null:
 		_arrive(idx)
 		_travel_done()
@@ -523,6 +586,13 @@ func travel_to(id: String) -> bool:
 	_fade_tween.tween_property(fade, "modulate:a", 0.0, FADE_OUT)
 	_fade_tween.tween_callback(_travel_done)
 	return true
+
+func _on_flight_finished(_skipped: bool) -> void:
+	var idx := _flight_target
+	_flight_target = -1
+	if idx >= 0:
+		_arrive(idx)
+	_travel_done()
 
 ## Moves the player at once (tests and the fade's midpoint both come through here).
 func _arrive(idx: int) -> void:

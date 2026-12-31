@@ -1181,7 +1181,7 @@ static func _add_karst(st: SurfaceTool, noise: FastNoiseLite, cx: float, cz: flo
 			var yy := y + 0.7 * noise.get_noise_2d(cos(a) * 2.4 + phase, y * 0.16) * (0.15 + t * 0.85)
 			var lead := t * t
 			var p := Vector3(cx + cos(a) * r + lean_x * lead, yy, cz + sin(a) * r + lean_z * lead)
-			var veg := clampf(smoothstep(0.86, 0.99, t) * 0.90 + 0.46 * shelf * smoothstep(0.30, 0.65, t), 0.0, 0.90)
+			var veg := clampf(smoothstep(0.84, 0.99, t) * 0.90 + 0.62 * shelf * smoothstep(0.22, 0.58, t), 0.0, 0.90)
 			row.append([p, veg])
 		grid.append(row)
 	# normals from the grid, oriented outward (and upward on ledges)
@@ -1284,7 +1284,7 @@ static func _add_karst(st: SurfaceTool, noise: FastNoiseLite, cx: float, cz: flo
 		var f := 0.12 + 0.55 * absf(sin(phase * 0.9 + float(k) * 2.7 + 0.4))
 		var base := in_pt.lerp(tp, f).lerp(center, 0.15)
 		base.y -= 0.25
-		var sc := 0.75 + 0.55 * absf(sin(phase * 1.3 + float(k) * 1.7))
+		var sc := 0.85 + 0.55 * absf(sin(phase * 1.3 + float(k) * 1.7))
 		tree_spots.append([base, sc])
 	if kind == 2:
 		var ji := clampi(int(round(shoulder_t * float(segs))), 1, segs - 1)
@@ -1292,6 +1292,22 @@ static func _add_karst(st: SurfaceTool, noise: FastNoiseLite, cx: float, cz: flo
 		var sp: Vector3 = grid[ji][si][0]
 		var out := Vector3(sp.x - cx, 0.0, sp.z - cz).normalized()
 		tree_spots.append([sp + out * base_radius * 0.05 + Vector3(0.0, -0.2, 0.0), 0.72 + 0.22 * absf(sin(phase * 1.3))])
+	# mossy ledges on the flanks get an extra pine
+	if absf(sin(phase * 2.7)) > 0.35:
+		var best_j := -1
+		var best_i := -1
+		var best_up := 0.0
+		for j in range(2, segs):
+			for i in cols:
+				var ny: float = nrm_grid[j][i].y
+				if ny > 0.5 and ny > best_up:
+					best_up = ny
+					best_j = j
+					best_i = i
+		if best_j > 0:
+			var lp: Vector3 = grid[best_j][best_i][0]
+			if lp.y > 8.0:
+				tree_spots.append([lp + Vector3(0.0, -0.2, 0.0), 0.72 + 0.20 * absf(sin(phase * 1.1))])
 
 ## Tiny conifer for floating mountain tops: trunk + three ragged foliage cones.
 static func _add_tree(st: SurfaceTool, x: float, y: float, z: float, height: float, rng: RandomNumberGenerator) -> void:
@@ -1465,7 +1481,7 @@ static func _add_floating_mountain(st: SurfaceTool, noise: FastNoiseLite, rng: R
 	for i in sides:
 		_karst_tri(st, prev[i], prev[i + 1], tip_v, root_rgb)
 	# tiny trees on the green top
-	var tree_count := 11 + rng.randi_range(0, 6)
+	var tree_count := 16 + rng.randi_range(0, 6)
 	for k in tree_count:
 		var a := rng.randf() * TAU
 		var rr := sqrt(rng.randf()) * plateau_r * 0.66
@@ -1484,9 +1500,9 @@ static func _peak_material(haze := 0.0) -> ShaderMaterial:
 	m.set_shader_parameter("stone_tint", Color(0.58, 0.52, 0.42))
 	m.set_shader_parameter("grey_tint", Color(0.48, 0.47, 0.44))
 	m.set_shader_parameter("dark_tint", Color(0.27, 0.26, 0.24))
-	m.set_shader_parameter("moss_tint", Color(0.13, 0.23, 0.10))
-	m.set_shader_parameter("grass_tint", Color(0.20, 0.31, 0.13))
-	m.set_shader_parameter("veg_coverage", 0.36)
+	m.set_shader_parameter("moss_tint", Color(0.11, 0.25, 0.08))
+	m.set_shader_parameter("grass_tint", Color(0.18, 0.34, 0.10))
+	m.set_shader_parameter("veg_coverage", 0.40)
 	m.set_shader_parameter("haze", haze)
 	m.set_shader_parameter("haze_color", Vector3(0.24, 0.29, 0.36))
 	m.set_shader_parameter("night", 0.0)
@@ -1590,14 +1606,17 @@ func _build_peaks() -> void:
 			var sc: float = sp[1]
 			var rngc := RandomNumberGenerator.new()
 			rngc.seed = int(absf(base.x * 13.7 + base.z * 7.3 + base.y * 3.1)) + 17
-			var clump := 2 + rngc.randi() % 2
+			var clump := 2 + rngc.randi() % 3
+			if rngc.randf() < 0.35:
+				clump += 1
 			for k in clump:
 				var off := Vector3.ZERO
 				if k > 0:
 					var oa := rngc.randf() * TAU
-					var od := rngc.randf_range(0.8, 1.9) * sc
+					var od := rngc.randf_range(1.5, 3.4) * sc
 					off = Vector3(cos(oa) * od, 0.0, sin(oa) * od)
-				var s := sc * rngc.randf_range(0.72, 1.12)
+				# bigger, fuller clumps read as green crowns from the play area
+				var s := sc * rngc.randf_range(1.55, 2.15)
 				var basis := Basis(Vector3.UP, rngc.randf() * TAU).scaled(Vector3(s, s * rngc.randf_range(0.9, 1.25), s))
 				pine_xf.append(Transform3D(basis, base + off + Vector3(0.0, -0.15, 0.0)))
 		if not pine_xf.is_empty():

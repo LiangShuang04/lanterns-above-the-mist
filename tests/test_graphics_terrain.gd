@@ -51,6 +51,18 @@ func _run() -> void:
 	check(slots[GroundPaint.LAYER_FOREST] == 0, "forest floor scan is on layer 0")
 	var sharpness = terrain.material._shader_parameters.get("blend_sharpness")
 	check(sharpness != null and absf(float(sharpness) - 0.85) < 0.001, "height blending sharpness is 0.85 (%s)" % [sharpness])
+	var sp: Dictionary = terrain.material._shader_parameters
+	var mv1: Variant = sp.get("macro_variation1")
+	var mv2: Variant = sp.get("macro_variation2")
+	var mv_ok := mv1 is Color and mv2 is Color and (mv1 as Color).r < 0.99 and (mv2 as Color).r < 0.99
+	check(terrain.material.macro_variation_enabled and sp.get("noise_texture") != null and mv_ok, "macro variation uses a noise texture and non-white variation colours")
+	check(float(sp.get("depth_blur") if sp.get("depth_blur") != null else 0.0) >= 1.0 and float(sp.get("bias_distance") if sp.get("bias_distance") != null else 9999.0) <= 16.0, "distance blend blurs far ground texture sampling")
+	var detile_ok := true
+	for i in terrain.assets.get_texture_count():
+		var ta := terrain.assets.get_texture_asset(i)
+		if ta == null or ta.detiling_rotation <= 0.0 or ta.detiling_shift <= 0.0:
+			detile_ok = false
+	check(detile_ok, "every terrain layer has detiling rotation and shift")
 
 	var track_base_ok := true
 	var track_count := 0
