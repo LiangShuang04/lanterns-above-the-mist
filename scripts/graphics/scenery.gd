@@ -24,6 +24,17 @@ const COVER_LEAF_FULL := 48.0
 const COVER_SNOW_BASE := 72.0
 const COVER_SNOW_FULL := 96.0
 const COVER_OFFSET := 0.35
+const COVER_SLOPE_MIN := 0.35
+const COVER_SLOPE_FULL := 0.80
+const COVER_PATCH_LO := -0.05
+const COVER_PATCH_HI := 0.42
+const PEAK_STREAK_MIN := 0.68
+const PEAK_STREAK_AMP := 0.52
+const PEAK_SCAN_STONE_SCALE := 0.07
+const PEAK_SCAN_NORMAL_STRENGTH := 1.45
+const PEAK_SCAN_ROCK_CONTRAST := 2.15
+const PEAK_SCAN_DETAIL_CONTRAST := 1.12
+const PEAK_SCAN_STRATA_GAIN := 1.35
 const PINE_SCAN_SPOTS := 20
 
 var spring_position := Vector3.ZERO
@@ -42,6 +53,7 @@ static var _fern_variants := []
 static var _grass_variants := []
 static var _cliff_cache := {}
 static var _pine_scan_cache: Array = []
+static var _peak_scan := false
 
 ## Drops the static scan caches (tests switch the CC0 root and rebuild the peaks).
 static func reset_scan_caches() -> void:
@@ -51,6 +63,7 @@ static func reset_scan_caches() -> void:
 	_grass_variants = []
 	_cliff_cache = {}
 	_pine_scan_cache = []
+	_peak_scan = false
 
 static func build(world: Node3D, terrain: Terrain3D, rects: Array[Rect2]) -> Node3D:
 	var old := world.get_node_or_null("Scenery")
@@ -171,6 +184,16 @@ static func _peak_stone_texture() -> Texture2D:
 	if ResourceLoader.exists(PEAK_ROCK_TEX):
 		return load(PEAK_ROCK_TEX)
 	return _stone_texture()
+
+## Scan normal map for the karst towers and floating peaks (rock_cliff -> rock_formation ->
+## rock_surface, the same order as the albedo). Null when the CC0 files are missing.
+static func _peak_scan_normal() -> Texture2D:
+	for key in ["rock_cliff", "rock_formation", "rock_surface"]:
+		if ScanLibrary.texture(key, "albedo") != null:
+			var nor := ScanLibrary.texture(key, "normal")
+			if nor != null:
+				return nor
+	return null
 
 static func _moss_texture() -> Texture2D:
 	var scan := ScanLibrary.texture("dry_ground_rocks", "albedo")
@@ -1179,7 +1202,18 @@ func _build_grass(terrain: Terrain3D, rects: Array[Rect2], spring: Vector3) -> v
 
 # ------------------------------------------------------------------ karst cliffs and floating mountains
 
+## Vertical water-streak variation baked into the stone vertex colour (enabled only when the
+## CC0 rock scans are present): bands vary around the tower and only slowly with height.
+static func _karst_streaked(rgb: Color, p: Vector3) -> Color:
+	var s1 := 0.5 + 0.5 * sin(p.x * 0.115 + p.z * 0.083 + sin(p.y * 0.035) * 1.1)
+	var s2 := 0.5 + 0.5 * sin(p.x * 0.29 - p.z * 0.17 + sin(p.y * 0.07 + 0.8) * 0.7 + 1.7)
+	var s := 0.55 * s1 + 0.45 * s2
+	var v := PEAK_STREAK_MIN + PEAK_STREAK_AMP * s
+	return Color(rgb.r * v, rgb.g * v * (0.985 + 0.03 * s), rgb.b * v * 0.95)
+
 static func _karst_vert(st: SurfaceTool, p: Vector3, veg: float, n: Vector3, rgb: Color) -> void:
+	if _peak_scan:
+		rgb = _karst_streaked(rgb, p)
 	st.set_color(Color(rgb.r, rgb.g, rgb.b, veg))
 	st.set_normal(n.normalized())
 	st.set_uv(Vector2(p.x + p.z, p.y) * 0.01)
@@ -1194,16 +1228,28 @@ static func _karst_tri(st: SurfaceTool, a: Array, b: Array, c: Array, rgb: Color
 	for q in [a, b, c]:
 		_karst_vert(st, q[0], q[1], q[2], rgb)
 
-## Snow (snow) and dry leaf litter (red_leaf_ground) on the high peaks: alphas blended by
-## world height (cross-fading between dry leaves and snow), never a hard patch. cover is
-## [leaf SurfaceTool or null, snow SurfaceTool or null]; empty when no CC0 files are fetched.
-static func _cover_alphas(y: float) -> Vector2:
-	var snow := smoothstep(COVER_SNOW_BASE, COVER_SNOW_FULL, y)
-	var leaf := smoothstep(COVER_LEAF_BASE, COVER_LEAF_FULL, y) * (1.0 - snow)
-	return Vector2(leaf, snow)
+## Snow (snow) and dry leaf litter (red_leaf_ground) on the high peaks: blended by world
+## height (cross-fading between dry leaves and snow), only on up-facing ledges and tops, and
+## broken into patches by position noise so it reads as patches, never a flat wash. Returns
+## (leaf alpha, snow alpha, patch shade). cover is [leaf dict or null, snow dict or null];
+## empty when no CC0 files are fetched.
+static func _cover_patch(p: Vector3) -> float:
+	var q1 := sin(p.x * 0.052 + sin(p.z * 0.041 + 1.3) * 1.6 + sin(p.y * 0.037))
+	var q2 := sin(p.z * 0.081 - p.x * 0.029 + sin(p.y * 0.06 + p.x * 0.02) * 1.1 + 2.1)
+	var q3 := sin(p.x * 0.21 + p.z * 0.17 + p.y * 0.13 + 0.6)
+	return smoothstep(COVER_PATCH_LO, COVER_PATCH_HI, q1 * 0.5 + q2 * 0.32 + q3 * 0.18)
 
-static func _cover_put(st: SurfaceTool, p: Vector3, n: Vector3, alpha: float) -> void:
-	st.set_color(Color(1.0, 1.0, 1.0, clampf(alpha, 0.0, 1.0)))
+static func _cover_weights(p: Vector3, n: Vector3) -> Vector3:
+	var snow_h := smoothstep(COVER_SNOW_BASE, COVER_SNOW_FULL, p.y)
+	var leaf_h := smoothstep(COVER_LEAF_BASE, COVER_LEAF_FULL, p.y) * (1.0 - snow_h)
+	var up := smoothstep(COVER_SLOPE_MIN, COVER_SLOPE_FULL, n.y)
+	var patch := _cover_patch(p)
+	var cover := up * patch
+	return Vector3(leaf_h * cover, snow_h * cover, patch)
+
+static func _cover_put(st: SurfaceTool, p: Vector3, n: Vector3, alpha: float, shade: float) -> void:
+	var tone := 0.76 + 0.26 * shade
+	st.set_color(Color(tone, tone, tone, clampf(alpha, 0.0, 1.0)))
 	st.set_normal(n)
 	st.set_uv(Vector2(p.x + p.z, p.y) * 0.1)
 	st.set_uv2(Vector2.ZERO)
@@ -1212,22 +1258,22 @@ static func _cover_put(st: SurfaceTool, p: Vector3, n: Vector3, alpha: float) ->
 static func _cover_tri(cover: Array, p0: Vector3, p1: Vector3, p2: Vector3, n0: Vector3, n1: Vector3, n2: Vector3) -> void:
 	if cover.size() != 2:
 		return
-	var a0 := _cover_alphas(p0.y)
-	var a1 := _cover_alphas(p1.y)
-	var a2 := _cover_alphas(p2.y)
+	var w0 := _cover_weights(p0, n0)
+	var w1 := _cover_weights(p1, n1)
+	var w2 := _cover_weights(p2, n2)
 	var leaf: Dictionary = cover[0]
 	var leaf_st: SurfaceTool = leaf.get("st", null)
-	if leaf_st != null and maxf(a0.x, maxf(a1.x, a2.x)) > 0.01:
-		_cover_put(leaf_st, p0, n0, a0.x)
-		_cover_put(leaf_st, p1, n1, a1.x)
-		_cover_put(leaf_st, p2, n2, a2.x)
+	if leaf_st != null and maxf(w0.x, maxf(w1.x, w2.x)) > 0.02:
+		_cover_put(leaf_st, p0, n0, w0.x, w0.z)
+		_cover_put(leaf_st, p1, n1, w1.x, w1.z)
+		_cover_put(leaf_st, p2, n2, w2.x, w2.z)
 		leaf["count"] = int(leaf.get("count", 0)) + 3
 	var snow: Dictionary = cover[1]
 	var snow_st: SurfaceTool = snow.get("st", null)
-	if snow_st != null and maxf(a0.y, maxf(a1.y, a2.y)) > 0.01:
-		_cover_put(snow_st, p0, n0, a0.y)
-		_cover_put(snow_st, p1, n1, a1.y)
-		_cover_put(snow_st, p2, n2, a2.y)
+	if snow_st != null and maxf(w0.y, maxf(w1.y, w2.y)) > 0.02:
+		_cover_put(snow_st, p0, n0, w0.y, w0.z)
+		_cover_put(snow_st, p1, n1, w1.y, w1.z)
+		_cover_put(snow_st, p2, n2, w2.y, w2.z)
 		snow["count"] = int(snow.get("count", 0)) + 3
 
 static func _cover_quad(cover: Array, a: Array, b: Array, c: Array, d: Array, na: Vector3, nb: Vector3, nc: Vector3, nd: Vector3) -> void:
@@ -1637,21 +1683,34 @@ static func _add_floating_mountain(st: SurfaceTool, noise: FastNoiseLite, rng: R
 		_add_tree(st, tx, ty, tz, rng.randf_range(2.4, 4.2), rng)
 
 static func _peak_material(haze := 0.0) -> ShaderMaterial:
+	var scan_normal := _peak_scan_normal()
+	var scanned := scan_normal != null
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/karst_stone.gdshader")
 	m.set_shader_parameter("stone_tex", _peak_stone_texture())
 	m.set_shader_parameter("moss_tex", _moss_texture())
-	m.set_shader_parameter("stone_scale", 0.04)
+	m.set_shader_parameter("stone_scale", PEAK_SCAN_STONE_SCALE if scanned else 0.04)
 	m.set_shader_parameter("moss_scale", 0.12)
-	m.set_shader_parameter("stone_tint", Color(0.58, 0.52, 0.42))
-	m.set_shader_parameter("grey_tint", Color(0.48, 0.47, 0.44))
-	m.set_shader_parameter("dark_tint", Color(0.27, 0.26, 0.24))
+	m.set_shader_parameter("stone_tint", Color(0.53, 0.47, 0.38) if scanned else Color(0.58, 0.52, 0.42))
+	m.set_shader_parameter("grey_tint", Color(0.485, 0.465, 0.435) if scanned else Color(0.48, 0.47, 0.44))
+	m.set_shader_parameter("dark_tint", Color(0.22, 0.21, 0.20) if scanned else Color(0.27, 0.26, 0.24))
 	m.set_shader_parameter("moss_tint", Color(0.11, 0.25, 0.08))
 	m.set_shader_parameter("grass_tint", Color(0.18, 0.34, 0.10))
 	m.set_shader_parameter("veg_coverage", 0.40)
 	m.set_shader_parameter("haze", haze)
 	m.set_shader_parameter("haze_color", Vector3(0.24, 0.29, 0.36))
 	m.set_shader_parameter("night", 0.0)
+	if scanned:
+		m.set_shader_parameter("normal_tex", scan_normal)
+		m.set_shader_parameter("normal_strength", PEAK_SCAN_NORMAL_STRENGTH)
+		m.set_shader_parameter("rock_contrast", PEAK_SCAN_ROCK_CONTRAST)
+		m.set_shader_parameter("detail_contrast", PEAK_SCAN_DETAIL_CONTRAST)
+		m.set_shader_parameter("strata_gain", PEAK_SCAN_STRATA_GAIN)
+	else:
+		m.set_shader_parameter("normal_strength", 0.0)
+		m.set_shader_parameter("rock_contrast", 1.76)
+		m.set_shader_parameter("detail_contrast", 0.84)
+		m.set_shader_parameter("strata_gain", 1.0)
 	return m
 
 ## Alpha-blended, height-dithered cover material for the snow / leaf-litter shell on the
@@ -1800,12 +1859,14 @@ func _build_peaks() -> void:
 		{"name": "KarstFar", "count": 10, "rmin": 330.0, "rmax": 480.0, "hmin": 70.0, "hmax": 180.0, "smin": 0.13, "smax": 0.40, "sides": 16, "segs": 8, "sats": [0, 2], "sky_gap": false, "haze": 0.27},
 		{"name": "KarstHorizon", "count": 9, "rmin": 540.0, "rmax": 730.0, "hmin": 100.0, "hmax": 250.0, "smin": 0.12, "smax": 0.36, "sides": 14, "segs": 7, "sats": [0, 1], "sky_gap": false, "haze": 0.40},
 	]
+	# CC0 rock scans present: world-triplanar normal + deeper contrast + vertex streaks.
+	_peak_scan = _peak_scan_normal() != null
 	# azimuth of the start view's forward direction (camera yaw 0 looks down -Z)
 	var forward := -PI * 0.5
 	var pine_spots := []
 	# High-peak snow and dry leaf litter: only built when those CC0 scans are fetched.
-	var leaf_mat: BaseMaterial3D = _cover_material("red_leaf_ground", Color(1.0, 0.96, 0.90), 0)
-	var snow_mat: BaseMaterial3D = _cover_material("snow", Color(0.96, 0.98, 1.0), 1)
+	var leaf_mat: BaseMaterial3D = _cover_material("red_leaf_ground", Color(0.84, 0.78, 0.70), 0)
+	var snow_mat: BaseMaterial3D = _cover_material("snow", Color(0.88, 0.91, 0.95), 1)
 	var cover_holder: Node3D = null
 	if leaf_mat != null or snow_mat != null:
 		cover_holder = Node3D.new()
