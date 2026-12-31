@@ -100,6 +100,13 @@ func _run() -> void:
 	check(hands.toasts.size() == 1 and hands.toasts[0].length() > 12, "First perfect dodge shows the explaining toast")
 	check(_mesh_children() >= 1, "A glowing brush stroke is painted in the world")
 	check(e1.get_node_or_null("SealMark") != null, "The marked attacker carries a glowing seal mark")
+	check(player.find_children("*", "MeshInstance3D", true, false).is_empty() and board.get_node_or_null("SealIndicator") != null, "Seal indicator lives in the world, not under the player")
+	player.position = Vector3(2.0, 0.0, 1.0)
+	await frames(1)
+	var indicator := board.get_node_or_null("SealIndicator") as Node3D
+	check(indicator != null and indicator.global_position.distance_to(player.global_position + Vector3(0.0, ThreeStrokeSeal.INDICATOR_Y, 0.0)) < 0.01, "Seal indicator follows the player each physics frame")
+	player.position = Vector3.ZERO
+	await frames(1)
 	await frames(20)
 	check(not seal.is_time_slowed() and is_equal_approx(Engine.time_scale, 1.0), "Time scale restores after the slow-motion beat")
 
@@ -266,12 +273,16 @@ func _run() -> void:
 				if mi.get_surface_override_material(surface) == null:
 					seal_overrides = false
 	check(seal_overrides, "Seal meshes under the player all carry surface override materials")
+	check(real_seal != null and (real_seal as Node).find_children("*", "MeshInstance3D", true, false).is_empty() and holder.get_node_or_null("SealIndicator") != null, "No Seal MeshInstance3D is a descendant of the player")
 	var dodges: Array = []
 	if real_player.has_signal("dodge_started"):
 		real_player.dodge_started.connect(func(air, dir): dodges.append([air, dir]))
 	real_player.call("dodge", Vector3.RIGHT)
 	await frames(2)
 	check(dodges.size() == 1 and dodges[0][0] == true, "Real player dodge() emits dodge_started (air dash when airborne)")
+	real_player.queue_free()
+	await frames(2)
+	check(holder.get_node_or_null("SealIndicator") == null, "Seal indicator is freed with the player")
 	holder.queue_free()
 	await frames(2)
 	Engine.time_scale = 1.0
