@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "replace_random_spawns": false,
+  "replace_random_spawns": true,
   "rings": [
     {"max_dist": 22, "name": "Terrace Shade", "danger": 0},
     {"max_dist": 36, "name": "Mistsea Flats", "danger": 1},
@@ -13,59 +13,59 @@
       "kind": "camp",
       "name": "Shardgate Camp",
       "anchor": "Ruin01",
-      "offset": [2, 2],
+      "offset": [-17, 2],
       "danger": 1,
-      "members": [{"enemy": "dust_reaver", "count": 2}, {"enemy": "scrap_slinger", "count": 1}],
+      "members": [{"enemy": "dust_reaver", "count": 1}, {"enemy": "scrap_slinger", "count": 1}],
       "cache": {"tier": 1, "rolls": 3},
-      "xp_bonus": 40
+      "xp_bonus": 45
     },
     {
       "id": "camp_dispatch",
       "kind": "camp",
       "name": "Tidewatch Camp",
       "anchor": "Ruin12",
-      "offset": [-2, -2],
+      "offset": [-14, -21],
       "danger": 1,
-      "members": [{"enemy": "dust_reaver", "count": 2}, {"enemy": "scrap_slinger", "count": 1}],
+      "members": [{"enemy": "dust_reaver", "count": 1}, {"enemy": "scrap_slinger", "count": 1}],
       "cache": {"tier": 1, "rolls": 3},
-      "xp_bonus": 45
+      "xp_bonus": 50
     },
     {
       "id": "camp_switchyard",
       "kind": "camp",
       "name": "Old Weirs Camp",
       "anchor": "Ruin10",
-      "offset": [-1, -2],
+      "offset": [-4, -2],
       "danger": 2,
-      "members": [{"enemy": "dust_reaver", "count": 2}, {"enemy": "scrap_slinger", "count": 1}],
+      "members": [{"enemy": "dust_reaver", "count": 1}, {"enemy": "scrap_slinger", "count": 1}],
       "cache": {"tier": 2, "rolls": 4},
-      "xp_bonus": 70
+      "xp_bonus": 75
     },
     {
       "id": "camp_east_platform",
       "kind": "camp",
       "name": "Eastwind Camp",
       "anchor": "Ruin02",
-      "offset": [2, -2],
+      "offset": [2, 2],
       "danger": 2,
-      "members": [{"enemy": "dust_reaver", "count": 2}, {"enemy": "scrap_slinger", "count": 1}],
+      "members": [{"enemy": "dust_reaver", "count": 1}, {"enemy": "scrap_slinger", "count": 1}],
       "cache": {"tier": 2, "rolls": 3},
-      "xp_bonus": 70
+      "xp_bonus": 75
     },
     {
       "id": "trap_drift_a",
       "kind": "ambush",
       "anchor": "Ruin14",
-      "offset": [3, 0],
+      "offset": [-14, -14],
       "danger": 1,
       "trigger_radius": 6.0,
-      "members": [{"enemy": "sump_crawler", "count": 2}]
+      "members": [{"enemy": "sump_crawler", "count": 1}]
     },
     {
       "id": "trap_drift_b",
       "kind": "ambush",
       "anchor": "Ruin15",
-      "offset": [4, 0],
+      "offset": [-1, 16],
       "danger": 1,
       "trigger_radius": 6.0,
       "members": [{"enemy": "sump_crawler", "count": 2}]
@@ -74,24 +74,24 @@
       "id": "trap_drift_c",
       "kind": "ambush",
       "anchor": "Ruin04",
-      "offset": [2, -2],
+      "offset": [-2, -2],
       "danger": 2,
       "trigger_radius": 6.0,
-      "members": [{"enemy": "sump_crawler", "count": 2}]
+      "members": [{"enemy": "sump_crawler", "count": 1}]
     },
     {
       "id": "patrol_switchyard",
       "kind": "patrol",
       "danger": 0,
-      "safe_dist": 24,
-      "route": [[20, -18], [26, -20], [22, -28], [16, -24]],
+      "safe_dist": 31,
+      "route": [[24, -22], [28, -24], [26, -19], [22, -23]],
       "members": [{"enemy": "rust_hound", "count": 2}]
     },
     {
       "id": "patrol_outer_loop",
       "kind": "patrol",
       "danger": 2,
-      "route": [[42, -15], [44, 0], [38, 16]],
+      "route": [[46, -16], [47, 0], [40, 24]],
       "members": [{"enemy": "dust_reaver", "count": 1}]
     },
     {
