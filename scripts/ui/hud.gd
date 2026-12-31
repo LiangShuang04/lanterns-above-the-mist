@@ -15,8 +15,14 @@ const LOW_WATER := 25.0
 const LOW_FOOD := 25.0
 const HIGH_RADS := 60.0
 const REALM_POLL := 0.25
-const HINT_TIME := 12.0
+const TURN_RATE := 12.0   # compass heading smoothing, same as Minimap.TURN_RATE
+const HINT_MOVE_TIME := 8.0    # the hint fades after this much actual movement
+const HINT_FALLBACK := 45.0    # ... or after this long in the world even if standing still
 const HINT_FADE := 1.5
+const HINT_MARGIN := 24.0
+const HINT_TOP := 18.0
+const HINT_W := 400.0          # top-left corner, clear of the compass (starts at x = 440)
+const BANNER_MAX_W := 540.0    # keeps the top banner clear of the tracker and minimap
 const ROW_W := 240.0
 const NEED_W := 28.0
 const QI_COLOR := Color(0.46, 0.76, 0.66)
@@ -76,6 +82,8 @@ var radio_wait := 0.0
 var _radio_tween: Tween
 var _save_tween: Tween
 var _rng := RandomNumberGenerator.new()
+var _compass_player: Node3D
+var _has_heading := false
 var _spells: Node
 var _spell_conns := {}
 var _qi := 0.0
@@ -83,7 +91,16 @@ var _max_qi := 100.0
 var _has_qi := false
 var _realm_t := 0.0
 var _realm_sig := ""
-var _hint_t := HINT_TIME
+var _hint_t := HINT_MOVE_TIME
+var _hint_elapsed := 0.0
+var _hint_last_pos := Vector3.INF
+var _hint_faded := false
+var _hint_raw := ""
+var _hint_wrapped := ""
+var _banner_active := false
+var _banner_held := false
+var _map_data_node: Node
+var _progression_hud: Node
 
 const RADIO_FIRST := Vector2(45, 80)    # seconds before the first broadcast
 const RADIO_EVERY := Vector2(110, 210)  # and between broadcasts
@@ -153,6 +170,7 @@ func _ready() -> void:
 				st.connect(sig, cb.unbind(argc) if argc > 0 else cb)
 	update_tracker()
 	var player := get_parent().get_node_or_null("Player") as Node3D
+	_compass_player = player
 	landmarks = Landmarks.new()
 	add_child(landmarks)
 	if player and landmarks.setup(get_parent(), player):
@@ -175,6 +193,7 @@ func _ready() -> void:
 	_on_equipped()
 	_refresh_realm()
 	_bind_spells(_find_spells())
+	_bind_banner_blockers()
 
 func _process(delta: float) -> void:
 	crosshair.visible = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
@@ -184,10 +203,7 @@ func _process(delta: float) -> void:
 			var line := _pending_elite
 			_pending_elite = ""
 			toast(line)
-	var cam := get_viewport().get_camera_3d()
-	if cam:
-		var f := -cam.global_basis.z
-		compass.set_heading(atan2(f.x, -f.z))
+	_update_compass(delta)
 	radio_wait -= delta
 	if radio_wait <= 0.0:
 		radio_wait = _rng.randf_range(RADIO_EVERY.x, RADIO_EVERY.y)
@@ -206,10 +222,20 @@ func _process(delta: float) -> void:
 		hotbar.refresh(_spells, _qi, _has_qi)
 	elif hotbar.visible:
 		_bind_spells(null)
-	if hint != null and _hint_t > 0.0:
-		_hint_t -= delta
-		if _hint_t <= 0.0:
-			_fade_hint()
+	_update_hint(delta)
+	_update_banner()
+
+## The compass follows the player's body (MapData.facing_yaw), eased with the minimap's
+## TURN_RATE so both agree. No usable facing (or no player) keeps the last heading.
+func _update_compass(delta: float) -> void:
+	if not MapData.has_facing(_compass_player):
+		return
+	var target := MapData.facing_yaw(_compass_player, compass.heading)
+	if not _has_heading or delta <= 0.0:
+		_has_heading = true
+	else:
+		target = lerp_angle(compass.heading, target, 1.0 - exp(-TURN_RATE * delta))
+	compass.set_heading(target)
 
 func _on_pack_toggled(open: bool) -> void:
 	equipment.visible = not open
@@ -218,45 +244,113 @@ func _on_pack_toggled(open: bool) -> void:
 		radio_line.visible = not open
 		radio.get_child(0).visible = not open
 
-const HINT_MARGIN := 24.0
 var hint: Label
 
-## The camera's control hint (Player/CameraRig/HUD/Hint) joins the scaled root, under the
-## compass, wrapped inside the 1280×720 design area so it scales with the rest and never
-## runs off the side of a 720p window.
+## The camera's control hint (Player/CameraRig/HUD/Hint) joins the scaled root in the free
+## top-left corner, wrapped to HINT_W at the " · " entry separators so a line never breaks
+## inside an entry, and clear of the compass, the banners and the minimap.
 func _adopt_hint() -> void:
 	hint = get_parent().get_node_or_null("Player/CameraRig/HUD/Hint") as Label
 	if hint == null:
 		return
 	hint.reparent(root, false)
-	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hint.clip_text = false
 	hint.grow_horizontal = Control.GROW_DIRECTION_END
 	hint.grow_vertical = Control.GROW_DIRECTION_END
 	root.resized.connect(_fit_hint)
+	hint.resized.connect(_on_hint_resized)
 	_fit_hint()
 	hint.visible = true
 	if hint.modulate.a < 1.0:
 		hint.modulate.a = 1.0
+	_hint_last_pos = Vector3.INF
 
-## After HINT_TIME seconds in the world the controls hint fades away and leaves the top clear.
+## The minimap also sizes the hint once (to run short of the minimap); keep our corner width
+## and our own entry-based line breaks.
+func _on_hint_resized() -> void:
+	if hint != null and is_instance_valid(hint) and (absf(hint.size.x - HINT_W) > 0.5 or hint.autowrap_mode != TextServer.AUTOWRAP_OFF):
+		_fit_hint()
+
+## Fades the hint after HINT_MOVE_TIME of real movement (standing still does not count),
+## with HINT_FALLBACK as the long stop for a player who never moves.
+func _update_hint(delta: float) -> void:
+	if hint == null or not is_instance_valid(hint):
+		return
+	if hint.autowrap_mode != TextServer.AUTOWRAP_OFF or absf(hint.size.x - HINT_W) > 0.5:
+		_fit_hint()
+	if _hint_t <= 0.0:
+		# the camera re-shows its own label while the mouse is free; keep ours hidden
+		if _hint_faded and hint.visible:
+			hint.visible = false
+		return
+	var moved := false
+	if _compass_player != null and is_instance_valid(_compass_player):
+		var pos := _compass_player.global_position
+		if _hint_last_pos.is_finite() and delta > 0.0:
+			var d := Vector2(pos.x - _hint_last_pos.x, pos.z - _hint_last_pos.z).length()
+			var state = _compass_player.get("state")
+			moved = d > 0.5 * delta and state != "fly" and visible
+		_hint_last_pos = pos
+	_hint_elapsed += delta
+	if moved:
+		_hint_t = maxf(0.0, _hint_t - delta)
+	if _hint_t <= 0.0 or _hint_elapsed >= HINT_FALLBACK:
+		_hint_t = 0.0
+		_fade_hint()
+
+## After the hint's time it fades away and leaves the top clear.
 func _fade_hint() -> void:
 	if hint == null or not is_instance_valid(hint):
 		return
 	var tw := create_tween()
 	tw.tween_property(hint, "modulate:a", 0.0, HINT_FADE)
 	tw.tween_callback(func():
+		_hint_faded = true
 		if is_instance_valid(hint):
 			hint.visible = false)
 
 func _fit_hint() -> void:
-	if hint == null:
+	if hint == null or not is_instance_valid(hint):
 		return
-	var w := maxf(1.0, root.size.x - HINT_MARGIN * 2.0)
-	hint.size = Vector2(w, hint.size.y)
-	hint.size = Vector2(w, hint.get_minimum_size().y)
-	hint.position = Vector2(HINT_MARGIN, 70)
+	hint.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_wrap_hint()
+	hint.size = Vector2(HINT_W, 0.0)
+	hint.size = Vector2(HINT_W, hint.get_minimum_size().y)
+	hint.position = Vector2(HINT_MARGIN, HINT_TOP)
+
+## Greedy wrap of the hint's " · " separated entries: a line only breaks between entries.
+## Rewraps from the raw string even if the label now holds our own line-broken text.
+func _wrap_hint() -> void:
+	var current := hint.text
+	if _hint_raw != "" and current == _hint_wrapped:
+		current = _hint_raw
+	else:
+		_hint_raw = current.replace("\n", " · ")
+	var f := hint.get_theme_font("font")
+	var fs := hint.get_theme_font_size("font_size")
+	var entries := _hint_raw.split(" · ", false)
+	var lines := PackedStringArray()
+	var line := ""
+	for raw_e in entries:
+		var e := str(raw_e).strip_edges()
+		if e == "":
+			continue
+		if line == "":
+			line = e
+			continue
+		var cand := line + " · " + e
+		if f.get_string_size(cand, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x <= HINT_W:
+			line = cand
+		else:
+			lines.append(line)
+			line = e
+	if line != "":
+		lines.append(line)
+	var wrapped := "\n".join(lines)
+	_hint_wrapped = wrapped
+	if hint.text != wrapped:
+		hint.text = wrapped
 
 func _build_vignette() -> void:
 	vignette = ColorRect.new()
@@ -655,18 +749,127 @@ func show_banner(site: String) -> void:
 func banner_line(top: String, main: String) -> void:
 	banner_top.text = top.to_upper()
 	banner_site.text = main
+	var f := banner_site.get_theme_font("font")
+	var fs := banner_site.get_theme_font_size("font_size")
+	var tw := f.get_string_size(main, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	if tw > BANNER_MAX_W:
+		var mh := f.get_multiline_string_size(main, HORIZONTAL_ALIGNMENT_CENTER, BANNER_MAX_W, fs).y
+		banner_site.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		banner_site.custom_minimum_size = Vector2(BANNER_MAX_W, mh)
+		banner_site.size = Vector2(BANNER_MAX_W, mh)
+	else:
+		banner_site.autowrap_mode = TextServer.AUTOWRAP_OFF
+		banner_site.custom_minimum_size = Vector2.ZERO
 	banner.visible = true
 	banner.reset_size()
 	banner.offset_left = -banner.size.x * 0.5
 	banner.offset_right = banner.size.x * 0.5
-	if _banner_tween:
+	_banner_active = true
+	_banner_held = false
+	if _banner_tween and _banner_tween.is_valid():
+		_banner_tween.kill()
+	banner.modulate.a = 0.0
+	banner.visible = false
+	if _banner_blocked():
+		_hold_banner()
+	else:
+		_show_banner_now()
+	compass.queue_redraw()
+
+## Map banners (FastTravel, Discoveries) and the breakthrough label live in files we do not
+## own: watch their visibility and hold our banner while one of them is on screen.
+func _bind_banner_blockers() -> void:
+	var world := get_parent()
+	if world == null:
+		return
+	if _map_data_node == null or not is_instance_valid(_map_data_node):
+		_map_data_node = world.get_node_or_null("MapData")
+	if _progression_hud == null or not is_instance_valid(_progression_hud):
+		for c in world.get_children():
+			if c is ProgressionHud:
+				_progression_hud = c
+				break
+	for c in _blocker_controls():
+		if c != null and is_instance_valid(c) and not c.visibility_changed.is_connected(_on_blocker_visibility):
+			c.visibility_changed.connect(_on_blocker_visibility)
+
+func _blocker_controls() -> Array:
+	var out: Array = []
+	if _map_data_node != null and is_instance_valid(_map_data_node):
+		for key in ["travel", "discoveries"]:
+			var owner = _map_data_node.get(key)
+			if owner != null and is_instance_valid(owner):
+				var b = owner.get("banner")
+				if b is Control:
+					out.append(b)
+	if _progression_hud != null and is_instance_valid(_progression_hud):
+		var lbl = _progression_hud.get("breakthrough_label")
+		if lbl is Control:
+			out.append(lbl)
+	return out
+
+func _on_blocker_visibility() -> void:
+	if not _banner_active:
+		return
+	if _banner_held:
+		if not _banner_blocked():
+			_show_banner_now()
+	elif not _banner_held and _banner_blocked():
+		_hold_banner()
+
+## True while a map banner is on screen, or the breakthrough label would intersect ours.
+func _banner_blocked() -> bool:
+	if _map_data_node != null and is_instance_valid(_map_data_node):
+		for key in ["travel", "discoveries"]:
+			var owner = _map_data_node.get(key)
+			if owner != null and is_instance_valid(owner):
+				var b = owner.get("banner")
+				if b is CanvasItem:
+					var ci := b as CanvasItem
+					if ci.visible and ci.is_visible_in_tree():
+						return true
+	if _progression_hud != null and is_instance_valid(_progression_hud):
+		var lbl = _progression_hud.get("breakthrough_label")
+		if lbl is Control:
+			var c := lbl as Control
+			if c.visible and c.is_visible_in_tree() and banner.get_global_rect().intersects(c.get_global_rect()):
+				return true
+	return false
+
+func _hold_banner() -> void:
+	if _banner_tween and _banner_tween.is_valid():
+		_banner_tween.kill()
+	banner.visible = false
+	banner.modulate.a = 0.0
+	_banner_held = true
+
+func _show_banner_now() -> void:
+	_banner_held = false
+	banner.visible = true
+	if _banner_tween and _banner_tween.is_valid():
 		_banner_tween.kill()
 	_banner_tween = create_tween()
 	_banner_tween.tween_property(banner, "modulate:a", 1.0, 0.5)
 	_banner_tween.tween_interval(2.8)
 	_banner_tween.tween_property(banner, "modulate:a", 0.0, 0.8)
-	_banner_tween.tween_callback(banner.hide)
-	compass.queue_redraw()
+	_banner_tween.tween_callback(_on_banner_finished)
+
+func _on_banner_finished() -> void:
+	banner.visible = false
+	banner.modulate.a = 0.0
+	_banner_active = false
+	_banner_held = false
+
+## Runs only while a banner is showing or held: hides it if a blocker appears, shows a
+## held banner once the blockers are gone.
+func _update_banner() -> void:
+	if not _banner_active:
+		return
+	if _banner_held:
+		if not _banner_blocked():
+			_show_banner_now()
+	elif banner != null and banner.visible and _banner_blocked():
+		_hold_banner()
 
 func _build_tracker() -> void:
 	tracker = VBoxContainer.new()
@@ -956,19 +1159,24 @@ class Hotbar extends Control:
 class Compass extends Control:
 	const SPAN := PI * 0.75   # the strip shows 135 degrees
 	const POINTS := ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
+	const BG := Color(0.09, 0.08, 0.07, 0.85)   # opaque enough to read over world labels
 	var heading := 0.0
 	var marks: Array = []   # Landmarks.Mark, kept up to date by Landmarks (same array)
 	var _sig := 0.0
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		clip_contents = true
+	## X on the strip of a bearing (radians, clockwise from north); centre is ahead.
+	func mark_x(bearing: float) -> float:
+		return size.x * 0.5 + angle_difference(heading, bearing) / SPAN * size.x
 	func set_heading(h: float) -> void:
 		# also redraw when the marks' bearings move (the player walked): a cheap checksum
 		var sig := 0.0
 		for m in marks:
 			sig += m.bearing
-		if absf(angle_difference(h, heading)) > 0.002 or absf(sig - _sig) > 0.002:
-			heading = h
+		var moved := absf(angle_difference(h, heading)) > 0.002
+		heading = h
+		if moved or absf(sig - _sig) > 0.002:
 			_sig = sig
 			queue_redraw()
 	func _draw() -> void:
@@ -976,13 +1184,13 @@ class Compass extends Control:
 		var mid := w * 0.5
 		var f := UiTheme.font()
 		var row := 22.0   # cardinal points above, landmarks below
-		draw_rect(Rect2(Vector2.ZERO, size), Color(0.09, 0.08, 0.07, 0.6))
+		draw_rect(Rect2(Vector2.ZERO, size), BG)
 		draw_line(Vector2(0, size.y - 0.5), Vector2(w, size.y - 0.5), Color(0.45, 0.38, 0.30, 0.6), 1.0)
 		# landmarks: every diamond, but a name only where it does not run into another;
 		# sites first, then the marks nearest the middle (where the player looks)
 		var order: Array = []
 		for m in marks:
-			var mx := mid + angle_difference(heading, m.bearing) / SPAN * w
+			var mx := mark_x(m.bearing)
 			if mx > -60 and mx < w + 60:
 				order.append([(0.0 if m.site else 1000.0) + absf(mx - mid), mx, m])
 		order.sort_custom(func(a, b): return a[0] < b[0])
@@ -1006,7 +1214,7 @@ class Compass extends Control:
 				draw_string(f, Vector2(mx - 90, row + 21), m.name, HORIZONTAL_ALIGNMENT_CENTER, 180, fs, c)
 		for i in 24:
 			var a := i * TAU / 24.0
-			var x := mid + angle_difference(heading, a) / SPAN * w
+			var x := mark_x(a)
 			if x < -20 or x > w + 20:
 				continue
 			var fade := 1.0 - absf(x - mid) / mid
