@@ -40,6 +40,7 @@ var buff_mult := 0.0
 var buff_until := 0
 
 var _stoking := false
+var _pad_stoke := false
 var _phase_left := 0.0
 var _gust_left := 0.0
 var _mouse_before := Input.MOUSE_MODE_VISIBLE
@@ -96,7 +97,7 @@ func _build() -> void:
 	_game_box.add_child(_heat_bar)
 	_phase_label = UiTheme.label(_game_box, 14)
 	var hint := UiTheme.label(_game_box, 12, Color(0.75, 0.68, 0.58))
-	hint.text = "Hold Left Mouse or RB / RT to work the bellows — keep the needle in the bright band."
+	hint.text = "Hold Left Mouse (or RB / RT on a pad) to work the bellows — keep the needle in the bright band."
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_result_label = UiTheme.label(col, 14, Color(0.9, 0.86, 0.7))
 	_leave_button = UiTheme.button(col, "Step away", close, Vector2(110, 30))
@@ -265,6 +266,7 @@ func open() -> void:
 	if visible or Gameplay.cinematic_active(self) or UiScreen.any_open(get_tree(), self):
 		return
 	visible = true
+	_pad_stoke = false
 	_mouse_before = Input.mouse_mode
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	running = false
@@ -283,6 +285,7 @@ func close() -> void:
 	if running:
 		_abort("You step away; the fire dies")
 	visible = false
+	_pad_stoke = false
 	ScreenBackdrop.release(self)
 	_release_focus()
 	Input.mouse_mode = _mouse_before
@@ -311,6 +314,7 @@ func _start(id: String) -> void:
 	_phase_left = PHASE_TIME
 	_gust_left = randf_range(GUST_RANGE.x, GUST_RANGE.y)
 	_stoking = false
+	_pad_stoke = false
 	_list_box.visible = false
 	_game_box.visible = true
 	_leave_button.visible = false
@@ -324,6 +328,7 @@ func _abort(msg := "") -> void:
 	if not running:
 		return
 	running = false
+	_pad_stoke = false
 	var r := _recipe(recipe_id)
 	if not r.is_empty():
 		var inv := Game.inventory()
@@ -344,6 +349,7 @@ func _abort(msg := "") -> void:
 
 func _finish() -> void:
 	running = false
+	_pad_stoke = false
 	var frac := in_band / maxf(spent, 0.001)
 	var grade := grade_for(frac)
 	var r := _recipe(recipe_id)
@@ -400,7 +406,7 @@ func _exit_tree() -> void:
 		ScreenBackdrop.release(self)
 
 func _tick(delta: float) -> void:
-	_stoking = Input.is_action_pressed("attack") or (InputMap.has_action("kiln_stoke") and Input.is_action_pressed("kiln_stoke"))
+	_stoking = Input.is_action_pressed("attack") or _pad_stoke
 	var band: Array = PHASES[phase]
 	heat += (STOKE_RATE if _stoking else -COOL_RATE) * delta
 	_gust_left -= delta
@@ -467,6 +473,10 @@ func _input(event: InputEvent) -> void:
 		_using_pad = true
 	elif event is InputEventKey or event is InputEventMouseButton:
 		_using_pad = false
+	if event is InputEventJoypadMotion and (event as InputEventJoypadMotion).axis == JOY_AXIS_TRIGGER_RIGHT:
+		_pad_stoke = visible and running and (event as InputEventJoypadMotion).axis_value > 0.5
+	if not visible or not running:
+		_pad_stoke = false
 
 func _unhandled_input(event: InputEvent) -> void:
 	if Gameplay.cinematic_active(self):
@@ -478,6 +488,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _on_died() -> void:
 	if running:
 		_abort("The fire dies untended")
+	_pad_stoke = false
 	if visible:
 		visible = false
 		ScreenBackdrop.release(self)

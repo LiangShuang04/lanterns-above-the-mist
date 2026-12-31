@@ -135,7 +135,3 @@ cycle_emote={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,"physical_keycode":90)]
 }
-kiln_stoke={
-"deadzone": 0.2,
-"events": [Object(InputEventJoypadMotion,"axis":5,"axis_value":1.0)]
-}

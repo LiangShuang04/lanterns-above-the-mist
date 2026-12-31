@@ -82,11 +82,26 @@ func _run() -> void:
 	Game.vitals().reset()
 	await frames(2)
 
-	# --- input bindings: insights has an open pad binding, the kiln bellows has a trigger ---
+	# --- input bindings: insights has an open pad binding, the kiln bellows is context-only ---
 	check(_has_any_pad_event("perks") and _has_pad_event("perks", JOY_AXIS_TRIGGER_LEFT),
 		"Insights (perks) has an open pad binding (left trigger)")
-	check(InputMap.has_action("kiln_stoke") and _has_pad_event("kiln_stoke", JOY_AXIS_TRIGGER_RIGHT),
-		"The kiln bellows action is bound to the right trigger on pad")
+	var lt_clash := false
+	for a in InputMap.get_actions():
+		if str(a) != "perks":
+			for ev in InputMap.action_get_events(a):
+				if ev is InputEventJoypadMotion and (ev as InputEventJoypadMotion).axis == JOY_AXIS_TRIGGER_LEFT:
+					lt_clash = true
+	check(not lt_clash, "LT is bound to perks only")
+	check(not InputMap.has_action("kiln_stoke"),
+		"The kiln bellows has no global action (stoking is handled only inside the kiln screen)")
+	var rt_clash := false
+	for a in InputMap.get_actions():
+		if str(a) == "spirit_sense":
+			continue
+		for ev in InputMap.action_get_events(a):
+			if ev is InputEventJoypadMotion and (ev as InputEventJoypadMotion).axis == JOY_AXIS_TRIGGER_RIGHT:
+				rt_clash = true
+	check(not rt_clash, "The right trigger is bound to spirit_sense only (no gameplay action)")
 	check(_has_any_pad_event("interact"), "Interact has its pad binding (X) for the kiln prompt")
 
 	# --- insights screen --------------------------------------------------------------
@@ -206,6 +221,11 @@ func _run() -> void:
 	check(not alchemy.visible, "Pad B closes the kiln screen")
 	check(alchemy.get("running") == false, "Pad B aborts a running refinement")
 	check(inv.count_of("mistvein_grass") == 3 and inv.count_of("dewspring_root") == 1, "Aborting with B refunds the herbs")
+	await _joy_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	await frames(2)
+	check(alchemy.get("_pad_stoke") == false, "The right trigger does nothing while the kiln screen is closed")
+	await _joy_axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	await frames(1)
 
 	# reopen with A and finish a whole run using only the pad trigger
 	alchemy.call("open")
