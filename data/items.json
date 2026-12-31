@@ -2582,6 +2582,146 @@
     }
   },
   {
+    "id": "scroll_cinder_sparrows",
+    "name": "Cinder Sparrows Scroll",
+    "category": "consumable",
+    "rarity": "uncommon",
+    "value": 90,
+    "weight": 0.3,
+    "description": "A scroll of scorched silk still warm to the touch. Read it and embers lift off the page, wheeling into small birds that circle your head once before settling into your marrow.",
+    "stats": {},
+    "stack": 3,
+    "look": {
+      "shape": "sheet",
+      "size": [
+        0.24,
+        0.03,
+        0.32
+      ],
+      "color": "#e0a860",
+      "metal": 0.0,
+      "rough": 0.75
+    },
+    "spawn": {
+      "where": [
+        "ruin"
+      ],
+      "count": 0
+    }
+  },
+  {
+    "id": "scroll_hoarfrost_needles",
+    "name": "Hoarfrost Needles Scroll",
+    "category": "consumable",
+    "rarity": "uncommon",
+    "value": 90,
+    "weight": 0.3,
+    "description": "Frost rims the edge of this scroll. Each breath you exhale while reading turns to crystal in the air, and the seven needles of a winter condensation fix themselves in your memory.",
+    "stats": {},
+    "stack": 3,
+    "look": {
+      "shape": "sheet",
+      "size": [
+        0.24,
+        0.03,
+        0.32
+      ],
+      "color": "#cfe6ef",
+      "metal": 0.0,
+      "rough": 0.75
+    },
+    "spawn": {
+      "where": [
+        "ruin"
+      ],
+      "count": 2
+    }
+  },
+  {
+    "id": "scroll_stonewake",
+    "name": "Stonewake Scroll",
+    "category": "consumable",
+    "rarity": "rare",
+    "value": 220,
+    "weight": 0.3,
+    "description": "A heavy scroll bound in cloth patterned with mountain seams. The earth-spirit inside hums, and the shape of rising stone unspools in your mind like a ridge tearing upward.",
+    "stats": {},
+    "stack": 3,
+    "look": {
+      "shape": "sheet",
+      "size": [
+        0.24,
+        0.03,
+        0.32
+      ],
+      "color": "#cbb083",
+      "metal": 0.0,
+      "rough": 0.75
+    },
+    "spawn": {
+      "where": [
+        "ruin"
+      ],
+      "count": 1
+    }
+  },
+  {
+    "id": "scroll_loomlight_thunder",
+    "name": "Loomlight Thunder Scroll",
+    "category": "consumable",
+    "rarity": "epic",
+    "value": 520,
+    "weight": 0.3,
+    "description": "This scroll hums and spits pale blue sparks, its silk threaded with static. Read it and lightning forks between the glyphs, charting the sky-fire that leaps from foe to foe.",
+    "stats": {},
+    "stack": 3,
+    "look": {
+      "shape": "sheet",
+      "size": [
+        0.24,
+        0.03,
+        0.32
+      ],
+      "color": "#d7e3f0",
+      "metal": 0.0,
+      "rough": 0.7
+    },
+    "spawn": {
+      "where": [
+        "ruin"
+      ],
+      "count": 1
+    }
+  },
+  {
+    "id": "scroll_tide_bell",
+    "name": "Tide Bell Scroll",
+    "category": "consumable",
+    "rarity": "rare",
+    "value": 220,
+    "weight": 0.3,
+    "description": "Damp despite the years, this scroll tolls faintly like a bronze bell when unrolled. Water gathers into a ringing sphere, and its warding swell settles into your qi.",
+    "stats": {},
+    "stack": 3,
+    "look": {
+      "shape": "sheet",
+      "size": [
+        0.24,
+        0.03,
+        0.32
+      ],
+      "color": "#a9dcd4",
+      "metal": 0.0,
+      "rough": 0.75
+    },
+    "spawn": {
+      "where": [
+        "ruin"
+      ],
+      "count": 0
+    }
+  },
+  {
     "id": "mistvein_grass",
     "name": "Mistvein Grass",
     "category": "material",

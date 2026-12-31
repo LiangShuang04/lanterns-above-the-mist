@@ -321,22 +321,19 @@ func _run() -> void:
 	_advance(sense, 1.25)
 	check(not sense.rippling, "the V-triggered ripple finishes")
 
-	# --- a Spells system node exposing a qi API is charged; short qi refuses the cast
-	var spells := FakeQi.new()
-	spells.name = "Spells"
-	spells.qi = 25.0
-	root.add_child(spells)
+	# --- our qi API (Vitals qi section, then Spells autoload) is charged; short qi refuses
+	var v := Game.vitals()
+	v.qi = 25.0
 	sense.cooldown = 0.0
 	var casts_qi := sense.cast_count
 	var ok_qi := sense.cast()
-	check(ok_qi and sense.cast_count == casts_qi + 1 and is_equal_approx(spells.qi, 15.0), "a Spells node with qi/spend_qi is charged 10 qi on cast (%.1f left)" % spells.qi)
+	check(ok_qi and sense.cast_count == casts_qi + 1 and is_equal_approx(v.qi, 15.0), "the cast charges QI_COST from Vitals qi (%.1f left)" % v.qi)
 	_advance(sense, 1.25)
-	spells.qi = 5.0
+	v.qi = 5.0
 	sense.cooldown = 0.0
 	var casts_short := sense.cast_count
-	check(not sense.cast() and sense.cast_count == casts_short and is_equal_approx(spells.qi, 5.0), "with too little qi the cast is refused and nothing is charged (%.1f left)" % spells.qi)
-	root.remove_child(spells)
-	spells.free()
+	check(not sense.cast() and sense.cast_count == casts_short and is_equal_approx(v.qi, 5.0), "with too little qi the cast is refused and nothing is charged (%.1f left)" % v.qi)
+	v.reset()
 
 	# --- cleanup
 	var k := sense._mark_objs.size() - 1
