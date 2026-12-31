@@ -100,4 +100,8 @@ perks={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,"physical_keycode":75)]
 }
+photo_mode={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":4194332)]
+}
 
