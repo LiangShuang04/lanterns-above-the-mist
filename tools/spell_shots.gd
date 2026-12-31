@@ -4,21 +4,29 @@ extends SceneTree
 ##
 ## Loads main.tscn, gives the player unlimited qi and all five spells from
 ## data/spells.json, then captures every attack against a dummy 8 m ahead
-## (1.5 m for the light and heavy sword swings), with a rock beside the impact
-## point so the light on the surroundings shows. Per attack it saves four PNG
+## (1.1 m for the light and heavy sword swings), with a rock on the far side of
+## the dummy from the shot camera and behind the impact. Per attack it saves four PNG
 ## frames, <label>_<id>_<n>.png (cast, flight, impact, 1 s after impact), times
 ## the rendered frames of the attack window, and writes <label>_report.txt with
-## the average and worst frame time (ms) per attack, then quits.
+## the average and worst frame time (ms) and the dummy's damage per attack, then quits.
+## Projectile spells that deal no damage fail the run (exit non-zero).
 ##
-## The capture camera is placed once per attack and never moves afterwards (no
-## screen shake, no camera movement of any kind). Bad input prints a clear
-## message and exits non-zero. Nothing is written inside res://.
+## All HUD CanvasLayers are hidden. The game's own third-person camera stays current and is
+## aimed from behind the player at the dummy (so spells cast through the active camera hit
+## it); frames are rendered by a SubViewport sharing the same 3D world (own_world_3d = false)
+## with its own shot camera: well to the side of the path for spells (4 m sideways and 1.5 m up
+## from a point 5.5 m ahead of the player, looking back at that point, so the player, flight
+## path and dummy are all visible without overlapping; 2.4:1 frame so the whole side view and
+## the dummy fit), a close side view for melee. The
+## shot camera is placed once per attack and never moves afterwards (no screen shake, no
+## camera movement of any kind). Bad input prints a clear message and exits non-zero.
+## Nothing is written inside res://.
 
 const MAIN_SCENE := "res://scenes/main.tscn"
 const SPELLS_PATH := "res://data/spells.json"
 const ARTS_PATH := "res://data/sword_arts.json"
 const TIMEOUT_S := 300.0
-const MELEE_DIST := 1.5
+const MELEE_DIST := 1.1
 const RANGED_DIST := 8.0
 const PHYS_HZ := 60.0
 const WEAPON_ID := "rusty_rapier"
@@ -28,6 +36,8 @@ const LABEL_CHARS := "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ012345
 const DUMMY_SOURCE := """extends CharacterBody3D
 var health := 100000.0
 var max_health := 100000.0
+var damage_taken := 0.0
+var hits := 0
 var hit_pause := 0.0
 var state := "idle"
 var enemy_id := "capture_dummy"
@@ -36,7 +46,19 @@ var home := Vector3.ZERO
 
 func take_hit(damage: float, _from: Vector3, _impulse := Vector3.ZERO, _point := Vector3.ZERO) -> void:
 	health = maxf(0.0, health - damage)
+	damage_taken += damage
+	hits += 1
 """
+
+const SHOT_W := 1728
+const SHOT_H := 720
+const RANGED_FOV := 70.0
+const MELEE_FOV := 55.0
+const ROCK_BACK := 1.3
+const ROCK_SIDE := 1.9
+const SHOT_AHEAD := 5.5
+const SHOT_SIDE := 4.0
+const SHOT_UP := 1.5
 
 var failures := 0
 var written := 0
@@ -46,7 +68,9 @@ var terrain: Terrain3D
 var combat: Node
 var caster: Node
 var arts: Node
+var shot_vp: SubViewport
 var shot_cam: Camera3D
+var game_cam: Camera3D
 var dummy: CharacterBody3D
 var rock: StaticBody3D
 var out_dir := ""
@@ -102,6 +126,7 @@ func _run() -> void:
 		return
 	root.add_child(main)
 	await _frames(150)
+	_hide_ui()
 
 	player = main.get_node_or_null("Player") as CharacterBody3D
 	terrain = main.get_node_or_null("Terrain") as Terrain3D
@@ -171,7 +196,10 @@ func _run() -> void:
 	attacks.clear()
 	for entry in parsed:
 		var eid := str(entry.get("id", ""))
-		attacks.append({"id": eid, "kind": "spell", "def": entry, "dist": RANGED_DIST, "slot": int(slot_of.get(eid, -1))})
+		var spell_dist := RANGED_DIST
+		if str(entry.get("shape", "")) == "nova":
+			spell_dist = minf(float(entry.get("range", 6.5)) * 0.55, RANGED_DIST)
+		attacks.append({"id": eid, "kind": "spell", "def": entry, "dist": spell_dist, "slot": int(slot_of.get(eid, -1))})
 	attacks.append({"id": "crescent", "kind": "art", "def": arts_parsed.get("crescent", {}), "dist": RANGED_DIST})
 	attacks.append({"id": "flying_sword", "kind": "art", "def": arts_parsed.get("flying_sword", {}), "dist": RANGED_DIST})
 	attacks.append({"id": "light", "kind": "melee", "def": {}, "dist": MELEE_DIST, "moveset": moveset})
@@ -206,6 +234,7 @@ func _run() -> void:
 func _run_attack(a: Dictionary) -> void:
 	var id := str(a.id)
 	var dist := float(a.dist)
+	_hide_ui()
 	if only_id != "" and id != only_id:
 		print("skipped %s (id filter '%s')" % [id, only_id])
 		report_lines.append("%s\tskipped (id filter)" % id)
@@ -215,23 +244,28 @@ func _run_attack(a: Dictionary) -> void:
 	dp.y = _ground_height(dp.x, dp.z)
 	dummy.global_position = dp
 	dummy.set("health", 100000.0)
-	var rp := dp + side * 1.7 - forward * 0.5
+	dummy.set("damage_taken", 0.0)
+	dummy.set("hits", 0)
+	var rp := dp - side * ROCK_SIDE + forward * ROCK_BACK
 	rp.y = _ground_height(rp.x, rp.z)
 	rock.global_position = rp
-	if is_melee:
-		var model := player.get_node_or_null("Model") as Node3D
-		if model != null:
-			model.rotation.y = atan2(-forward.x, -forward.z)
+	var model := player.get_node_or_null("Model") as Node3D
+	if model != null:
+		model.rotation.y = atan2(-forward.x, -forward.z)
+	_aim_camera_at(dp)
 	var cam_pos: Vector3
 	var look_pt: Vector3
 	if is_melee:
-		cam_pos = player.global_position - forward * 1.9 + side * 1.7 + Vector3.UP * 1.7
-		look_pt = player.global_position + forward * 0.8 + Vector3.UP * 1.0
+		cam_pos = player.global_position - forward * 2.2 + side * 1.6 + Vector3.UP * 1.6
+		look_pt = player.global_position + forward * 0.6 + Vector3.UP * 1.0
+		shot_cam.fov = MELEE_FOV
 	else:
-		var origin := player.global_position + Vector3.UP * 1.25
-		var aim := ((dp + Vector3.UP * 0.9) - origin).normalized()
-		cam_pos = player.global_position - forward * 3.0 + side * 2.4 + Vector3.UP * 2.1
-		look_pt = cam_pos + aim
+		var point := player.global_position + forward * SHOT_AHEAD + Vector3.UP * 1.0
+		cam_pos = point + side * SHOT_SIDE + Vector3.UP * SHOT_UP
+		var cam_ground := _ground_height(cam_pos.x, cam_pos.z)
+		cam_pos.y = maxf(cam_pos.y, cam_ground + 1.05)
+		look_pt = point
+		shot_cam.fov = RANGED_FOV
 	shot_cam.global_position = cam_pos
 	shot_cam.global_basis = _look_basis((look_pt - cam_pos).normalized())
 	await _frames(2)
@@ -254,7 +288,7 @@ func _run_attack(a: Dictionary) -> void:
 		var nf := maxi(int(round(times[i] * PHYS_HZ)), prev_nf + 1)
 		await _wait_physics(nf - prev_nf)
 		prev_nf = nf
-		_save_frame(id, i, times[i])
+		await _save_frame(id, i, times[i])
 	var samples := await _watch_stop()
 	var avg := 0.0
 	var worst := 0.0
@@ -262,8 +296,14 @@ func _run_attack(a: Dictionary) -> void:
 		avg += t
 		worst = maxf(worst, t)
 	avg /= maxf(1, samples.size())
-	report_lines.append("%s\t%.2f\t%.2f\t4\t%.2f\t%.2f\t%.2f\t%.2f" % [id, avg, worst, times[0], times[1], times[2], times[3]])
-	print("%s: avg %.2f ms, worst %.2f ms over %d frame sample(s)" % [id, avg, worst, samples.size()])
+	var damage := float(dummy.get("damage_taken"))
+	var hits := int(dummy.get("hits"))
+	report_lines.append("%s\t%.2f\t%.2f\t4\t%.2f\t%.2f\t%.2f\t%.2f\t%.1f\t%d" % [id, avg, worst, times[0], times[1], times[2], times[3], damage, hits])
+	print("%s: avg %.2f ms, worst %.2f ms over %d frame sample(s); dummy took %.1f damage (%d hit(s))" % [id, avg, worst, samples.size(), damage, hits])
+	if _needs_hit(a) and damage <= 0.0:
+		failures += 1
+		print("FAIL %s: the dummy took no damage (spell missed)" % id)
+		report_lines[report_lines.size() - 1] += "\tMISSED"
 
 
 func _trigger(a: Dictionary) -> bool:
@@ -283,6 +323,40 @@ func _trigger(a: Dictionary) -> bool:
 		"melee":
 			return bool(combat.call("begin_attack", str(a.id)))
 	return false
+
+
+func _needs_hit(a: Dictionary) -> bool:
+	if str(a.kind) != "spell":
+		return false
+	var shape := str(a.get("def", {}).get("shape", ""))
+	return shape in ["projectile", "fan", "chain", "line", "nova"]
+
+
+func _aim_camera_at(dp: Vector3) -> void:
+	var to := dp + Vector3.UP * 0.9
+	var from := player.global_position + Vector3.UP * 1.25
+	var dir := to - from
+	dir.y = 0.0
+	if dir.length_squared() < 0.0001:
+		dir = forward
+	dir = dir.normalized()
+	var rig := player.get_node_or_null("CameraRig")
+	var pcam := player.get_node_or_null("CameraRig/SpringArm3D/Camera3D") as Camera3D
+	if rig != null and pcam != null:
+		rig.set("yaw", atan2(-dir.x, -dir.z))
+		rig.set("pitch", deg_to_rad(8.0))
+		if rig.has_method("_update_rotation"):
+			rig.call("_update_rotation")
+		game_cam = pcam
+		pcam.make_current()
+		return
+	if game_cam == null or not is_instance_valid(game_cam):
+		game_cam = Camera3D.new()
+		game_cam.name = "AimCamera"
+		main.add_child(game_cam)
+	game_cam.global_position = player.global_position - dir * 3.0 + Vector3.UP * 2.0
+	game_cam.global_basis = _look_basis((to - game_cam.global_position).normalized())
+	game_cam.make_current()
 
 
 func _attack_times(a: Dictionary, dist: float) -> PackedFloat64Array:
@@ -321,10 +395,11 @@ func _attack_times(a: Dictionary, dist: float) -> PackedFloat64Array:
 
 
 func _save_frame(id: String, i: int, at_s: float) -> void:
-	var img := root.get_viewport().get_texture().get_image()
+	await RenderingServer.frame_post_draw
+	var img := shot_vp.get_texture().get_image()
 	if img == null:
 		failures += 1
-		print("FAIL %s: the viewport image is null" % id)
+		print("FAIL %s: the shot viewport image is null" % id)
 		return
 	var path := "%s/%s_%s_%d.png" % [out_dir, label, id, i + 1]
 	if img.save_png(path) != OK:
@@ -410,12 +485,31 @@ func _make_rock() -> void:
 	main.add_child(rock)
 
 
+func _hide_ui() -> void:
+	if main == null:
+		return
+	for n in main.find_children("*", "CanvasLayer", true, false):
+		if n is CanvasLayer:
+			(n as CanvasLayer).visible = false
+
+
 func _make_camera() -> void:
+	game_cam = player.get_node_or_null("CameraRig/SpringArm3D/Camera3D") as Camera3D
+	if game_cam != null:
+		game_cam.make_current()
+	shot_vp = SubViewport.new()
+	shot_vp.name = "ShotViewport"
+	shot_vp.own_world_3d = false
+	shot_vp.size = Vector2i(SHOT_W, SHOT_H)
+	shot_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	shot_vp.msaa_3d = Viewport.MSAA_2X
+	main.add_child(shot_vp)
 	shot_cam = Camera3D.new()
 	shot_cam.name = "ShotCamera"
-	shot_cam.top_level = true
-	main.add_child(shot_cam)
-	shot_cam.make_current()
+	shot_cam.near = 0.05
+	shot_cam.far = 400.0
+	shot_vp.add_child(shot_cam)
+	shot_cam.current = true
 
 
 func _look_basis(dir: Vector3) -> Basis:
@@ -497,7 +591,7 @@ func _write_report() -> void:
 		print("FAIL: cannot write %s (error %d)" % [path, FileAccess.get_open_error()])
 		return
 	f.store_line("# spell_shots report: label=%s time=%s id_filter=%s" % [label, hour_of_day, only_id if only_id != "" else "-"])
-	f.store_line("# attack\tavg_frame_ms\tworst_frame_ms\tframes\tcast_s\tflight_s\timpact_s\tafter_s")
+	f.store_line("# attack\tavg_frame_ms\tworst_frame_ms\tframes\tcast_s\tflight_s\timpact_s\tafter_s\tdummy_damage\thits")
 	for line in report_lines:
 		f.store_line(line)
 	f.close()
