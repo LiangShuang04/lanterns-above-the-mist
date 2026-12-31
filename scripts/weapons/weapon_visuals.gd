@@ -4,6 +4,15 @@ extends Node3D
 const MODEL_PATH := "res://assets/models/weapon_%s.glb"
 const MAX_KICK := deg_to_rad(0.5)
 const HELD_SCALE := 1.1
+## Story 008: one-handed weapons hang clear of the robe and hips. The tip points
+## down, forward and outward beside the leg; the aim is built from the hand node's
+## position and the player's forward/side axes alone, never from body vertices.
+const HOLD_STATES := ["idle", "walk", "run"]
+const HOLD_OUT := 0.55
+const HOLD_FWD := 0.30
+const HOLD_DOWN := 0.78
+const HOLD_GRIP_OUT := 0.05
+const HOLD_REGRIP_RATE := 8.0
 static var designs: Dictionary = {}
 var player: Node3D
 var combat: Node
@@ -17,6 +26,9 @@ var impacts: WeaponImpacts
 var camera: Camera3D
 var kick_left := 0.0
 var kick_applied := 0.0
+var hold_active := false
+var hold_blend := 1.0
+var frozen_grip := Transform3D.IDENTITY
 
 static func attach(actor: Node3D) -> Node:
 	var existing := actor.get_node_or_null("WeaponVisuals")
@@ -155,6 +167,80 @@ func refresh() -> void:
 		weapon.add_child(marker)
 		if player.has_method("set_off_hand_target"):
 			player.call("set_off_hand_target", marker)
+	else:
+		_begin_hold()
+
+## Story 008 one-handed hold: start from the clear-hang pose of the current hand
+## pose, so equipping never snaps the weapon and attack/cast can freeze it.
+func _begin_hold() -> void:
+	frozen_grip = _hold_grip()
+	hold_active = str(player.get("state")) in HOLD_STATES
+	hold_blend = 1.0 if hold_active else 0.0
+	weapon.transform = frozen_grip
+
+## Re-aims the one-handed weapon every physics frame while the player idles,
+## walks or runs. Leaving a hold state freezes the current grip (the weapon then
+## follows the hand rigidly through attacks and casts); re-entering blends back
+## into the hang pose over ~0.12 s.
+func _update_one_hand_hold(delta: float) -> void:
+	var want_hold: bool = str(player.get("state")) in HOLD_STATES
+	if want_hold and not hold_active:
+		hold_blend = 0.0
+	elif not want_hold and hold_active:
+		frozen_grip = weapon.transform
+		hold_blend = 0.0
+	hold_active = want_hold
+	if want_hold:
+		hold_blend = minf(1.0, hold_blend + delta * HOLD_REGRIP_RATE)
+		weapon.transform = _blend_grip(frozen_grip, _hold_grip(), hold_blend)
+	else:
+		weapon.transform = frozen_grip
+
+## The local transform that hangs the weapon clear of the body right now: the
+## grip rests against the palm (a little outward), the shaft points down,
+## forward and outward in the player's own axes, and the palm's rotation is
+## divided out so the aim never depends on how the hand is turned.
+func _hold_grip() -> Transform3D:
+	var palm := weapon.get_parent() as Node3D
+	if palm == null:
+		return Transform3D.IDENTITY
+	var axes := _player_axes()
+	var tip_dir := (axes.x * HOLD_OUT - axes.y * HOLD_DOWN - axes.z * HOLD_FWD).normalized()
+	var fwd := -axes.z
+	var z_ax := fwd - tip_dir * fwd.dot(tip_dir)
+	if z_ax.length_squared() < 0.0001:
+		z_ax = axes.x - tip_dir * axes.x.dot(tip_dir)
+	z_ax = z_ax.normalized()
+	var x_ax := tip_dir.cross(z_ax)
+	var basis := Basis(x_ax, tip_dir, z_ax) * Basis(Vector3.UP, deg_to_rad(_hold_rot()))
+	var origin := palm.global_transform.origin + axes.x * HOLD_GRIP_OUT
+	# The held scale rides in the transform: assigning it every frame must not
+	# reset the node's scale the way a separate .scale assignment would.
+	return palm.global_transform.affine_inverse() * Transform3D(basis.scaled(Vector3.ONE * HELD_SCALE), origin)
+
+## Twist around the shaft in degrees: per-weapon "hold_rot" data wins, otherwise
+## the archetype default — edged weapons carry the edge forward (0), blunt heads
+## hang quarter-turned (90) so their faces read broadside to the leg.
+func _hold_rot() -> float:
+	if design.has("hold_rot"):
+		return float(design.hold_rot)
+	for raw in design.get("parts", []):
+		var shape := str((raw as Dictionary).get("shape", ""))
+		if shape == "blade" or shape == "wedge":
+			return 0.0
+	return 90.0
+
+func _player_axes() -> Basis:
+	var model := player.get_node_or_null("Model") as Node3D
+	return model.global_basis if model else player.global_basis
+
+func _blend_grip(from: Transform3D, to: Transform3D, weight: float) -> Transform3D:
+	if weight >= 0.999:
+		return to
+	if weight <= 0.001:
+		return from
+	var q: Quaternion = from.basis.get_rotation_quaternion().slerp(to.basis.get_rotation_quaternion(), weight)
+	return Transform3D(Basis(q).scaled(Vector3.ONE * HELD_SCALE), from.origin.lerp(to.origin, weight))
 
 func _get_hand(side: String) -> Node3D:
 	if player.has_method("get_hand"):
@@ -212,8 +298,9 @@ func _make_trail(held: Node3D, held_design: Dictionary) -> Trail3D:
 	held.add_child(t)
 	return t
 
-## Grip sits in the palm; one-hand weapons stand upright with the striking side forward,
-## two-hand weapons angle across the body so the off-hand reaches the second grip.
+## Two-hand weapons angle across the body so the off-hand reaches the second
+## grip. The one-handed branch is only the first pose of refresh(); _begin_hold
+## replaces it with the Story 008 clear hang in the same call.
 static func _grip_transform(two_hand: bool) -> Transform3D:
 	if two_hand:
 		var s := sqrt(0.5)
@@ -226,6 +313,9 @@ func _remove_weapon() -> void:
 		weapon.get_parent().remove_child(weapon)
 		weapon.queue_free()
 	weapon = null
+	hold_active = false
+	hold_blend = 0.0
+	frozen_grip = Transform3D.IDENTITY
 	if trail:
 		trail.emitting = false
 		trail.clear()
@@ -237,6 +327,8 @@ func _remove_weapon() -> void:
 func _physics_process(delta: float) -> void:
 	if not combat:
 		_connect_combat()
+	if weapon and design.get("hold", "one_hand") != "two_hand":
+		_update_one_hand_hold(delta)
 	if not weapon or not trail:
 		return
 	var attacking: bool = player.get("state") == "attack"
