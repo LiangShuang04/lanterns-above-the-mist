@@ -77,6 +77,13 @@ def test_real_pins():
         assert e["sha256"] == sha, (name, e["sha256"])
         assert e["url"] == "https://ambientcg.com/get?file=%s.zip" % name, e["url"]
         assert fa.decal_id(name) == name.split("_1K")[0]
+    assert "models/fir_sapling/fir_sapling.bin" in files
+    assert "models/fir_sapling/fir_sapling_1k.gltf" in files
+    assert "models/fir_sapling_medium/fir_sapling_medium.bin" in files
+    assert "models/fir_sapling_medium/fir_sapling_medium_1k.gltf" in files
+    for slug in ("fir_sapling", "fir_sapling_medium", "pine_sapling_small"):
+        assert slug in fa.MODELS, "conifer model %s missing from MODELS" % slug
+        assert slug in fa.LITE, "conifer model %s has no lite step" % slug
     fa.check_expected(files, decals)
     assert fa.pinned_bytes(files, decals) == (
         sum(e["size"] for e in files.values()) + sum(e["size"] for e in decals.values())), "decal zips count in budget"
@@ -276,9 +283,46 @@ def test_lite_names_missing_file():
     print("ok lite names missing file")
 
 
+def test_gltf_triangles():
+    reset()
+    d = fa.ROOT / "models" / "tri_count"
+    d.mkdir(parents=True)
+    p = d / "tri_count_1k.gltf"
+    p.write_text(json.dumps({
+        "meshes": [{"primitives": [{"indices": 0}, {"indices": 1}, {"attributes": {"POSITION": 2}}]}],
+        "accessors": [{"count": 30}, {"count": 12}, {"count": 9}],
+    }), encoding="utf-8")
+    assert fa.gltf_triangles(p) == 17, fa.gltf_triangles(p)
+    p.write_text("not json", encoding="utf-8")
+    assert fa.gltf_triangles(p) == 0
+    print("ok gltf triangles")
+
+
+def test_keep_leaf_alpha():
+    reset()
+    d = fa.ROOT / "models" / "alpha_test"
+    d.mkdir(parents=True)
+    src = d / "alpha_test_1k.gltf"
+    out = d / "alpha_test_lite.gltf"
+    src.write_text(json.dumps({"materials": [
+        {"name": "bark"},
+        {"name": "leaf", "alphaMode": "MASK", "alphaCutoff": 0.5, "doubleSided": True},
+    ]}), encoding="utf-8")
+    out.write_text(json.dumps({"materials": [
+        {"name": "bark", "doubleSided": True},
+        {"name": "leaf", "doubleSided": True},
+    ]}), encoding="utf-8")
+    fa.keep_leaf_alpha(src, out)
+    mats = json.loads(out.read_text(encoding="utf-8"))["materials"]
+    assert "alphaMode" not in mats[0], mats[0]
+    assert mats[1].get("alphaMode") == "MASK" and mats[1].get("alphaCutoff") == 0.5, mats[1]
+    print("ok keep leaf alpha")
+
+
 def main():
     tests = [test_real_pins, test_host_validation, test_extract_and_skip, test_mismatch_and_bad_zip,
-             test_member_rules, test_pack_names_missing_file, test_lite_names_missing_file]
+             test_member_rules, test_pack_names_missing_file, test_lite_names_missing_file,
+             test_gltf_triangles, test_keep_leaf_alpha]
     failures = 0
     for t in tests:
         try:

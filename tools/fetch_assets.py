@@ -12,7 +12,8 @@ the zip is opened, and zips count against the same budget.
 Usage: python3 tools/fetch_assets.py            (skips files that already exist and match)
 Terrain textures are also packed the way Terrain3D wants them:
   <slug>_alb_h.png  = albedo RGB + height A,   <slug>_nrm_r.png = OpenGL normal RGB + roughness A.
-Models get a lighter <slug>_lite.gltf from gltfpack (meshoptimizer).
+Models get a lighter <slug>_lite.gltf from gltfpack (meshoptimizer); leaf alpha
+(alphaMode/alphaCutoff) is copied back from the source glTF because gltfpack drops it.
 Needs Pillow for the packing step (pip install pillow) and gltfpack (npm i -g gltfpack).
 """
 import hashlib
@@ -41,7 +42,7 @@ TEXTURES = {  # slug: real width in metres of one tile
     "forest_floor": 4, "forest_leaves_02": 3, "japanese_stone_wall": 2.7,
     "mossy_stone_wall": 2, "worn_mossy_plasterwall": 2, "grey_roof_tiles_02": 2,
     "mossy_cobblestone": 2, "cliff_side": 4, "rock_face_04": 4, "mud_forest": 3,
-    "snow_02": 3, "dry_decay_leaves": 3,
+    "snow_02": 3, "dry_decay_leaves": 3, "rock_08": 2,
 }
 TERRAIN = ["coast_sand_01", "dry_ground_rocks", "forrest_ground_01", "rock_face_03", "leafy_grass",
            "brown_mud_leaves_01", "monastery_stone_floor",
@@ -55,14 +56,18 @@ LITE = {"rock_07": 0.06, "namaqualand_boulder_02": 0.05, "dead_tree_trunk": 0.04
         "boulder_01": 0.06, "rock_face_01": 0.05, "mountainside": 0.04, "rock_moss_set_02": 0.06,
         "tree_stump_01": 0.06, "root_cluster_01": 0.08, "moss_01": 0.10, "shrub_03": 0.15,
         "grass_medium_02": 0.20, "nettle_plant": 0.15, "periwinkle_plant": 0.15,
+        "fir_sapling": 0.025, "fir_sapling_medium": 0.007,
         "pine_sapling_small": 0.04, "ceramic_vase_02": 0.15,
         "brass_pot_01": 0.15, "wooden_bucket_01": 0.15, "stone_fire_pit": 0.08}
+# Sapling scans have hundreds of thousands of triangles; the in-game lod targets this many
+# triangles across the whole _lite.gltf (about 8-15k) regardless of the ratio above.
+LITE_TRI_TARGET = {"fir_sapling": 12000, "fir_sapling_medium": 12000, "pine_sapling_small": 12000}
 MODELS = ["rock_07", "namaqualand_boulder_02", "dead_tree_trunk", "dry_branches_medium_01", "old_tyre",
           "Barrel_01", "metal_jerrycan", "concrete_road_barrier", "covered_car", "weed_plant_02", "shrub_04", "shrub_02",
           "fern_02", "rock_moss_set_01", "namaqualand_cliff_01", "grass_medium_01",
           "boulder_01", "rock_face_01", "mountainside", "rock_moss_set_02", "tree_stump_01",
           "root_cluster_01", "moss_01", "shrub_03", "grass_medium_02", "nettle_plant",
-          "periwinkle_plant", "pine_sapling_small", "ceramic_vase_02",
+          "periwinkle_plant", "fir_sapling", "fir_sapling_medium", "pine_sapling_small", "ceramic_vase_02",
           "brass_pot_01", "wooden_bucket_01", "stone_fire_pit"]
 MAX_BYTES = 1024 * 1024 * 1024
 MD5_RE = re.compile(r"^[0-9a-f]{32}$")
@@ -306,7 +311,88 @@ def trim_sheet():
     print("   trim sheet")
 
 
-def lite(slug, ratio):
+def gltf_triangles(path: Path) -> int:
+    """Triangle count of a .gltf from its accessor metadata; 0 when it cannot be read."""
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        return 0
+    if not isinstance(doc, dict):
+        return 0
+    meshes = doc.get("meshes")
+    accessors = doc.get("accessors")
+    if not isinstance(meshes, list) or not isinstance(accessors, list):
+        return 0
+    total = 0
+    for mesh in meshes:
+        if not isinstance(mesh, dict):
+            continue
+        for prim in mesh.get("primitives", []) or []:
+            if not isinstance(prim, dict):
+                continue
+            acc = None
+            idx = prim.get("indices")
+            if isinstance(idx, int) and 0 <= idx < len(accessors):
+                acc = accessors[idx]
+            else:
+                attrs = prim.get("attributes")
+                if isinstance(attrs, dict):
+                    pos = attrs.get("POSITION")
+                    if isinstance(pos, int) and 0 <= pos < len(accessors):
+                        acc = accessors[pos]
+            if isinstance(acc, dict) and isinstance(acc.get("count"), int):
+                total += acc["count"] // 3
+    return total
+
+
+def keep_leaf_alpha(src: Path, out: Path) -> None:
+    """Copy alphaMode/alphaCutoff (and doubleSided) from the source glTF materials back onto
+    gltfpack's output: gltfpack 1.3 drops alphaMode, which turns cut-out leaves opaque."""
+    try:
+        sdoc = json.loads(src.read_text(encoding="utf-8"))
+        odoc = json.loads(out.read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        return
+    if not isinstance(sdoc, dict) or not isinstance(odoc, dict):
+        return
+    smats = sdoc.get("materials")
+    omats = odoc.get("materials")
+    if not isinstance(smats, list) or not isinstance(omats, list):
+        return
+    by_name = {}
+    for m in smats:
+        if isinstance(m, dict) and isinstance(m.get("name"), str):
+            by_name[m["name"]] = m
+    changed = False
+    for i, m in enumerate(omats):
+        if not isinstance(m, dict):
+            continue
+        name = m.get("name")
+        sm = by_name.get(name) if isinstance(name, str) else None
+        if sm is None and i < len(smats) and isinstance(smats[i], dict):
+            sm = smats[i]
+        if not isinstance(sm, dict):
+            continue
+        mode = sm.get("alphaMode")
+        if isinstance(mode, str) and mode != "OPAQUE" and m.get("alphaMode") != mode:
+            m["alphaMode"] = mode
+            changed = True
+        cut = sm.get("alphaCutoff")
+        if isinstance(cut, (int, float)) and m.get("alphaCutoff") != cut:
+            if mode in ("MASK", "BLEND") or sm.get("alphaMode") == "MASK":
+                m["alphaCutoff"] = cut
+                changed = True
+        elif mode == "MASK" and not isinstance(m.get("alphaCutoff"), (int, float)):
+            m["alphaCutoff"] = 0.5
+            changed = True
+        if sm.get("doubleSided") is True and m.get("doubleSided") is not True:
+            m["doubleSided"] = True
+            changed = True
+    if changed:
+        out.write_text(json.dumps(odoc, separators=(",", ":")), encoding="utf-8")
+
+
+def lite(slug, ratio, target_tris=0):
     import subprocess
     base = ROOT / "models" / slug
     out = base / f"{slug}_lite.gltf"
@@ -315,9 +401,14 @@ def lite(slug, ratio):
     src = base / f"{slug}_1k.gltf"
     if not src.is_file():
         raise PinError("missing file %s (needed by the lite step)" % src)
+    if target_tris > 0:
+        tris = gltf_triangles(src)
+        if tris > 0:
+            ratio = min(1.0, max(0.001, float(target_tris) / float(tris)))
     subprocess.run(["gltfpack", "-i", str(src), "-o", str(out), "-si", str(ratio),
                     "-noq", "-tr", "-kn", "-km"], check=True, stdout=subprocess.DEVNULL)
-    print("   lite", slug, ratio)
+    keep_leaf_alpha(src, out)
+    print("   lite", slug, round(ratio, 4))
 
 
 def dir_bytes(root: Path) -> int:
@@ -353,7 +444,7 @@ def main():
             pack_terrain(s)
         trim_sheet()
         for s, r in LITE.items():
-            lite(s, r)
+            lite(s, r, LITE_TRI_TARGET.get(s, 0))
     except Exception as exc:  # noqa: BLE001
         print("error: %s" % exc, file=sys.stderr)
         return 1
