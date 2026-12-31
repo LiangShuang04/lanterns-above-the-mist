@@ -29,7 +29,8 @@ const ARRAY_COLORS := [
 ]
 
 ## Tests point this elsewhere so they never touch the player's own file.
-static var default_cfg_path := "user://map_travel.cfg"
+const PROD_CFG := "user://map_travel.cfg"
+static var default_cfg_path := PROD_CFG
 
 var cfg_path := ""
 var arrays: Array[Dictionary] = []          # {id, name, pos: Vector2, node, light, mat, mark}
@@ -294,6 +295,8 @@ func load_cfg() -> void:
 	attuned.clear()
 	discovered.clear()
 	notes.clear()
+	if data != null and data.uses_slot_store:
+		return
 	if cfg_path == "" or not FileAccess.file_exists(cfg_path):
 		return
 	var cfg := ConfigFile.new()
@@ -313,6 +316,10 @@ func load_cfg() -> void:
 			notes.append({"pos": p, "text": text.substr(0, note_max_length)})
 
 func save_cfg() -> bool:
+	if data != null and data.uses_slot_store:
+		# Slot state is written with the save (MapData listens to GameState.saved), so
+		# changes after loading a slot never clobber that slot's file before it is saved.
+		return true
 	if cfg_path == "":
 		cfg_path = default_cfg_path
 	var cfg := ConfigFile.new()
@@ -332,6 +339,48 @@ func _apply_loaded() -> void:
 			_light_up(a)
 			_add_array_marker(a)
 	_push_notes()
+
+## The travel state as plain data, for the save-slot sidecar (MapData).
+func to_state() -> Dictionary:
+	var att: Array = []
+	for id in attuned:
+		att.append(str(id))
+	var reg: Array = []
+	for nm in discovered:
+		reg.append(str(nm))
+	var pos: Array = []
+	var txt: Array = []
+	for n in notes:
+		pos.append(n.pos)
+		txt.append(str(n.text))
+	return {"attuned": att, "regions": reg, "note_pos": pos, "note_text": txt}
+
+## Replaces attuned arrays, discovered regions and player notes with saved state.
+func apply_state(d: Dictionary) -> void:
+	attuned.clear()
+	discovered.clear()
+	notes.clear()
+	for id in d.get("attuned", []):
+		if str(id) != "":
+			attuned[str(id)] = true
+	for nm in d.get("regions", []):
+		if str(nm) != "":
+			discovered[str(nm)] = true
+	var pos: Array = d.get("note_pos", []) if d.get("note_pos", []) is Array else []
+	var txt: Array = d.get("note_text", []) if d.get("note_text", []) is Array else []
+	for i in mini(pos.size(), txt.size()):
+		var t := str(txt[i]).strip_edges()
+		if pos[i] is Vector2 and t != "" and notes.size() < max_notes:
+			notes.append({"pos": pos[i], "text": t.substr(0, note_max_length)})
+	for a in arrays:
+		if a.mat is ShaderMaterial:
+			(a.mat as ShaderMaterial).set_shader_parameter("attuned", 0.0)
+		if a.light is OmniLight3D:
+			(a.light as OmniLight3D).light_energy = 0.5
+		if a.mark != null and data != null:
+			data.remove_marker(a.mark)
+			a.mark = null
+	_apply_loaded()
 
 func _light_up(a: Dictionary) -> void:
 	if a.mat is ShaderMaterial:

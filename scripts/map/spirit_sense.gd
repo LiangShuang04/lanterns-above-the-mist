@@ -574,7 +574,8 @@ func pending_count() -> int:
 	return _t_dist.size()
 
 func _input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo and event.is_action_pressed(SENSE_ACTION):
-		if not UiScreen.any_open(get_tree(), self) and not Game.vitals().dead and not get_tree().paused:
-			cast()
-		get_viewport().set_input_as_handled()
+	if event.is_echo() or not event.is_action_pressed(SENSE_ACTION):
+		return
+	if not UiScreen.any_open(get_tree(), self) and not Game.vitals().dead and not get_tree().paused:
+		cast()
+	get_viewport().set_input_as_handled()
