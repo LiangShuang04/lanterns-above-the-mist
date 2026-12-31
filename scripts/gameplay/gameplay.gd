@@ -47,6 +47,11 @@ static func install(world: Node3D) -> void:
 		var encounters: Script = load(encounters_path)
 		if encounters:
 			encounters.call("spawn", world)
+	var economy_path := "res://scripts/gameplay/economy.gd"
+	if ResourceLoader.exists(economy_path):
+		var economy: Script = load(economy_path)
+		if economy:
+			economy.call("install", world)  # graded beast cores where beasts fall (gp-economy)
 	for path in ["res://scripts/gameplay/progression_hud.gd", "res://scripts/gameplay/trace_screen.gd"]:
 		if ResourceLoader.exists(path):
 			var script: Script = load(path)

@@ -499,7 +499,7 @@ func _watch_state() -> void:
 			if st.has_signal(sig) and not st.is_connected(sig, _on_state_signal):
 				st.connect(sig, _on_state_signal)
 
-func _on_state_signal(_a: Variant = null) -> void:
+func _on_state_signal(_a: Variant = null, _b: Variant = null, _c: Variant = null) -> void:
 	refresh_marker()
 
 func _quests() -> Variant:
