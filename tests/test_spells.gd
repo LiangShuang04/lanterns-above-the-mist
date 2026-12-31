@@ -269,7 +269,7 @@ func _gameplay_checks() -> void:
 		var hb = hud.get("hotbar")
 		if hb != null:
 			hotbar_ok = bool(hb.get("visible")) and bool(hb.get("has_spells")) and (hb.get("slots") as Array).size() == 6
-	check(InputMap.has_action("cast") and _has_pad_event("cast") and Game.spells() != null and hotbar_ok, "HUD shows the 6-slot hotbar with the Spells autoload and cast input (RT pad default) present")
+	check(InputMap.has_action("cast") and _has_pad_event("cast") and Game.spells() != null and hotbar_ok, "HUD shows the 6-slot hotbar with the Spells autoload and cast input (D-pad Left pad default) present")
 	var qi_events := []
 	var qcb := func(q: float, m: float): qi_events.append([q, m])
 	caster.qi_changed.connect(qcb)
@@ -617,14 +617,19 @@ func _gamepad_modifier_checks() -> void:
 	if focus_now != null:
 		focus_now.release_focus()
 	await frames(1)
-	check(_has_pad_event("cast") and InputMap.action_get_events("cast").any(func(ev): return ev is InputEventJoypadMotion and (ev as InputEventJoypadMotion).axis == JOY_AXIS_TRIGGER_RIGHT and (ev as InputEventJoypadMotion).axis_value > 0.0), "cast has a real pad default (RT)")
+	check(_has_pad_event("cast") and InputMap.action_get_events("cast").any(func(ev): return ev is InputEventJoypadButton and (ev as InputEventJoypadButton).button_index == JOY_BUTTON_DPAD_LEFT), "cast has a real pad default (D-pad Left)")
 	var sword_pad_ok := _has_pad_event("sword_art") and not InputMap.action_get_events("sword_art").any(func(ev): return ev is InputEventJoypadMotion and (ev as InputEventJoypadMotion).axis == JOY_AXIS_TRIGGER_LEFT)
 	check(sword_pad_ok, "sword_art is on a free pad button, not the LT modifier")
 	var t_key := InputMap.action_get_events("sword_art").any(func(ev): return ev is InputEventKey and int((ev as InputEventKey).physical_keycode) == KEY_T)
 	check(t_key, "sword_art keyboard binding is T (meditate owns Q)")
 	var clash: Array = []
+	var left_clash: Array = []
 	for a in InputMap.get_actions():
 		var an := str(a)
+		if not an.begins_with("ui_") and an != "cast":
+			for ev in InputMap.action_get_events(a):
+				if ev is InputEventJoypadButton and (ev as InputEventJoypadButton).button_index == JOY_BUTTON_DPAD_LEFT:
+					left_clash.append(an)
 		if an.begins_with("ui_") or an == "sword_art":
 			continue
 		for ev in InputMap.action_get_events(a):
@@ -633,6 +638,7 @@ func _gamepad_modifier_checks() -> void:
 			elif ev is InputEventJoypadButton and (ev as InputEventJoypadButton).button_index == JOY_BUTTON_DPAD_RIGHT:
 				clash.append(an + ":D-Pad Right")
 	check(clash.is_empty(), "no other in-game action uses T or D-pad Right, including runtime pad defaults (%s)" % str(clash))
+	check(left_clash.is_empty(), "no other in-game action uses D-pad Left, including runtime pad defaults (%s)" % str(left_clash))
 	var buttons := [JOY_BUTTON_A, JOY_BUTTON_B, JOY_BUTTON_X, JOY_BUTTON_Y, JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER]
 	var actions := ["jump", "dodge", "interact", "inventory", "ragdoll", "attack"]
 	var expect_ids := ["cinder_sparrows", "tide_bell", "hoarfrost_needles", "stonewake", "loomlight_thunder"]
