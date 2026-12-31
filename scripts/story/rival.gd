@@ -7,7 +7,10 @@ extends Node
 ## this node is safe when the enemies branch is absent or a test stub stands in for it.
 ## Adds:
 ## - challenge notes at two named sites (data/dialogue_pei_hanlu.json "notes", own
-##   "rival_note" group so story note counts and targeting are untouched);
+##   "rival_note" group so story note counts and targeting are untouched); they appear
+##   only once a Pei Hanlu enemy is in the world (group "enemy", enemy_id "pei_hanlu");
+## - every rival note uses Story.make_note_prop (same look as story notes, no glow ring
+##   or turning), resting on its small stone;
 ## - a short talk just beyond challenge_radius while Pei Hanlu waits (accept the duel or
 ##   walk away), with different words once the player has lost or broken off a bout;
 ## - a spare / take-the-token choice after they yield, with a planted blade or a forfeit
@@ -45,6 +48,7 @@ var prompt_label: Label
 
 var _notes: Array[Dictionary] = []
 var _outcome_notes: Array[Dictionary] = []
+var _challenge_spawned := false
 var _enemy: Node3D
 var _enemy_connected := false
 var _player: Node3D
@@ -82,7 +86,6 @@ func _ready() -> void:
 				if r is Rect2:
 					rects.append(r as Rect2)
 	_load_data()
-	_spawn_challenge_notes()
 	_build_prompt()
 
 func _load_data() -> void:
@@ -111,9 +114,14 @@ func _note_def(id: String) -> Dictionary:
 
 func challenge_note_ids() -> Array[String]:
 	var out: Array[String] = []
+	var defs := {}
 	for entry in _note_entries():
 		if entry is Dictionary and not str((entry as Dictionary).get("site", "")).is_empty():
-			out.append(str((entry as Dictionary).get("id", "")))
+			defs[str((entry as Dictionary).get("id", ""))] = true
+	for entry in _notes:
+		var id := str(entry.get("id", ""))
+		if defs.has(id):
+			out.append(id)
 	return out
 
 func note_ids() -> Array[String]:
@@ -228,6 +236,9 @@ func _spot_for_site(site: String, index: int) -> Vector2:
 	return base + Vector2(cos(pref), sin(pref)) * SITE_MARGIN
 
 func _spawn_challenge_notes() -> void:
+	if _challenge_spawned:
+		return
+	_challenge_spawned = true
 	var index := 0
 	for entry in _note_entries():
 		if not entry is Dictionary:
@@ -241,12 +252,21 @@ func _spawn_challenge_notes() -> void:
 			continue
 		var spot := _spot_for_site(site, index)
 		var y := _ground_y(spot.x, spot.y)
-		_place_note(e, Vector3(spot.x, y, spot.y), 0.5, index)
+		_place_note(e, Vector3(spot.x, y, spot.y), Story.NOTE_LIFT, index)
 		index += 1
+
+## Challenge notes wait for the rival: Pei Hanlu's enemy must exist in group "enemy".
+func _ensure_challenge_notes() -> void:
+	if _challenge_spawned:
+		return
+	if _find_enemy() == null:
+		return
+	_spawn_challenge_notes()
 
 func _place_note(entry: Dictionary, at: Vector3, lift: float, phase: int) -> Node3D:
 	var id := str(entry.get("id", ""))
-	var prop_data := _make_note_prop(id)
+	var read := _is_flag_set(id)
+	var prop_data := Story.make_note_prop(id, read, "rival_note", "RivalNote_")
 	var prop: Node3D = prop_data["node"]
 	var mats: Array[StandardMaterial3D] = prop_data["mats"]
 	var pos := at + Vector3(0.0, lift, 0.0)
@@ -259,59 +279,8 @@ func _place_note(entry: Dictionary, at: Vector3, lift: float, phase: int) -> Nod
 		"id": id,
 		"title": str(entry.get("title", id)),
 		"text": str(entry.get("text", "")),
-		"base_y": pos.y,
-		"phase": float(phase),
 	})
-	var read := _is_flag_set(id)
-	for mat in mats:
-		_paint_note(mat, read)
 	return prop
-
-func _make_note_prop(id: String) -> Dictionary:
-	var prop := Node3D.new()
-	prop.name = "RivalNote_%s" % id.validate_node_name()
-	prop.add_to_group("rival_note")
-	var mats: Array[StandardMaterial3D] = []
-	var holder := ItemArt.story_note_node(id)
-	if holder != null:
-		holder.name = "NoteModel"
-		prop.add_child(holder)
-		mats = ItemArt.story_note_materials(holder)
-	else:
-		var mi := MeshInstance3D.new()
-		mi.name = "NoteBox"
-		var box := BoxMesh.new()
-		box.size = Vector3(0.36, 0.025, 0.26)
-		mi.mesh = box
-		mi.rotation = Vector3(-1.05, 0.0, 0.0)
-		var mat := StandardMaterial3D.new()
-		mat.roughness = 0.7
-		mat.set_meta("flat_paint", true)
-		mi.material_override = mat
-		prop.add_child(mi)
-		mats.append(mat)
-	for mat in mats:
-		mat.set_meta("base_albedo", mat.albedo_color)
-	return {"node": prop, "mats": mats}
-
-func _paint_note(mat: StandardMaterial3D, is_read: bool) -> void:
-	if mat.has_meta("flat_paint"):
-		mat.albedo_color = Color(0.42, 0.38, 0.30) if is_read else Color(0.82, 0.72, 0.52)
-		mat.emission_enabled = true
-		mat.emission = Color(0.75, 0.62, 0.42) if is_read else Color(1.0, 0.78, 0.45)
-		mat.emission_energy_multiplier = 0.10 if is_read else 0.9
-		return
-	var base: Color = mat.get_meta("base_albedo", mat.albedo_color)
-	if is_read:
-		mat.albedo_color = Color(base.r * 0.42, base.g * 0.38, base.b * 0.30, base.a)
-		mat.emission_enabled = true
-		mat.emission = Color(0.75, 0.62, 0.42)
-		mat.emission_energy_multiplier = 0.03
-	else:
-		mat.albedo_color = Color(base.r, base.g * 0.97, base.b * 0.92, base.a)
-		mat.emission_enabled = true
-		mat.emission = Color(1.0, 0.45, 0.20)
-		mat.emission_energy_multiplier = 0.15
 
 func _mark_note_read(entry: Dictionary) -> void:
 	entry["read"] = true
@@ -319,7 +288,7 @@ func _mark_note_read(entry: Dictionary) -> void:
 	if mats is Array:
 		for mat in (mats as Array):
 			if mat is StandardMaterial3D:
-				_paint_note(mat as StandardMaterial3D, true)
+				Story.paint_note(mat as StandardMaterial3D, true)
 
 func _spawn_outcome_note(flag: String, site: Vector3) -> Node3D:
 	var id := outcome_note_id(flag)
@@ -337,7 +306,7 @@ func _spawn_outcome_note(flag: String, site: Vector3) -> Node3D:
 	else:
 		at += Vector3(1.9, 0.0, -1.4)
 	at.y = _ground_y(at.x, at.z)
-	return _place_note(entry, at, 0.5, _notes.size())
+	return _place_note(entry, at, Story.NOTE_LIFT, _notes.size())
 
 # ---------------------------------------------------------------- outcome marks
 
@@ -659,12 +628,7 @@ func _process(delta: float) -> void:
 	if _player == null or not is_instance_valid(_player):
 		_player = _find_player()
 	_sync_enemy()
-	for entry in _notes:
-		var node: Variant = entry.get("node")
-		if not node is Node3D or not is_instance_valid(node):
-			continue
-		(node as Node3D).position.y = float(entry.get("base_y", 0.0)) + sin(_time * 1.6 + float(entry.get("phase", 0.0))) * 0.035
-		(node as Node3D).rotation.y += delta * 0.35
+	_ensure_challenge_notes()
 	var best: Dictionary = {}
 	var best_d := NOTE_REACH + 0.01
 	for entry in _notes:
