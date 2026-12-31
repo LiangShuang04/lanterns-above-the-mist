@@ -214,8 +214,6 @@ func mount() -> void:
 	player.attack_buffer_clock = 0.0
 	player.dodge_buffer = Vector3.ZERO
 	player.dodge_buffer_clock = 0.0
-	player.air_leap_clock = -1.0
-	player.leap_float_clock = 0.0
 	player.fall_peak = player.global_position.y
 	if not _has_vital_qi():
 		local_qi = local_max_qi

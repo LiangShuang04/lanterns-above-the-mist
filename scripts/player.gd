@@ -22,8 +22,6 @@ const RUN_STANCE := 0.065
 const COYOTE_TIME := 0.12
 const INPUT_BUFFER := 0.15
 const RUN_LEAN := 0.227
-const LEAP_VELOCITY := 4.1
-const LEAP_FLOAT_TIME := 0.42
 const AIR_DASH_TIME := 0.22
 const AIR_DASH_SPEED := 13.0
 const GROUND_ACCEL := 320.0
@@ -92,7 +90,6 @@ var turn_rate := 0.0
 var chain := Vector3.ZERO
 var state_age := 0.0
 var changed_state := false
-var anticipation := 0.0
 var jump_pending := false
 var landing_compression := 0.0
 var landing_penalty := 0.0
@@ -115,10 +112,6 @@ var attack_buffer := ""
 var attack_buffer_clock := 0.0
 var dodge_buffer := Vector3.ZERO
 var dodge_buffer_clock := 0.0
-var air_leap_available := true
-var air_leap_clock := -1.0
-var leap_weight := 0.0
-var leap_float_clock := 0.0
 var air_dash_available := true
 var air_dashing := false
 var air_dash_clock := 0.0
@@ -344,11 +337,8 @@ func _physics_process(delta: float) -> void:
 			return
 	if action_just_pressed("jump"):
 		jump_buffer = INPUT_BUFFER
-		if state not in ["attack", "dodge", "cast", "climb", "ragdoll", "meditate"]:
-			if _can_ground_jump():
-				_start_ground_jump(direction)
-			elif state in ["jump", "fall"] and _can_air_leap():
-				_try_air_leap(direction)
+		if state not in ["attack", "dodge", "cast", "climb", "ragdoll", "meditate"] and _can_ground_jump():
+			_start_ground_jump(direction)
 	if jump_buffer > 0.0 and not jump_pending and state not in ["attack", "dodge", "cast", "climb", "ragdoll", "meditate"] and _can_ground_jump():
 		_start_ground_jump(direction)
 	jump_buffer = maxf(0.0, jump_buffer - delta)
@@ -389,19 +379,9 @@ func _physics_process(delta: float) -> void:
 		response = AIR_ACCEL
 	velocity.x = move_toward(velocity.x, target_velocity.x, response * delta)
 	velocity.z = move_toward(velocity.z, target_velocity.z, response * delta)
-	if jump_pending:
-		anticipation -= delta
-		velocity.x *= 0.3
-		velocity.z *= 0.3
-		if anticipation <= 0.0:
-			jump_pending = false
-			velocity.y = 3.1
-			coyote_clock = 0.0
-			jump_buffer = 0.0
-			_set_state("jump")
-	elif not is_on_floor():
+	if not is_on_floor():
 		velocity.y -= gravity * delta * _air_gravity(delta)
-	else:
+	elif velocity.y < 0.0:
 		velocity.y = 0.0
 	var old_yaw := model.rotation.y
 	if direction.length_squared() > 0.0001:
@@ -417,10 +397,7 @@ func _physics_process(delta: float) -> void:
 	var speed := Vector2(actual.x, actual.z).length()
 	if is_on_floor():
 		coyote_clock = COYOTE_TIME
-		air_leap_available = true
 		air_dash_available = true
-		if air_leap_clock >= 0.0:
-			air_leap_clock = -1.0
 		if not was_floor and impact_speed > 2.0:
 			landing_compression = clampf(impact_speed / 22.0, 0.04, 0.34)
 			landing_penalty = 0.55 if impact_speed > 8.5 else 0.0
@@ -466,40 +443,15 @@ func _start_ground_jump(direction: Vector3) -> void:
 	if _try_mantle(direction if direction.length() > 0.1 else -model.global_basis.z):
 		jump_buffer = 0.0
 		return
-	jump_pending = true
-	anticipation = 0.13
+	jump_pending = false
 	coyote_clock = 0.0
 	jump_buffer = 0.0
-
-func _near_ground() -> bool:
-	var hit := _ground(global_position)
-	return not hit.is_empty() and global_position.y - hit.position.y < 0.35
-
-func _can_air_leap() -> bool:
-	if not air_leap_available or jump_pending:
-		return false
-	return not (velocity.y < 0.0 and _near_ground())
-
-func _try_air_leap(direction: Vector3) -> void:
-	air_leap_available = false
-	air_leap_clock = 0.0
-	leap_float_clock = LEAP_FLOAT_TIME
-	velocity.y = LEAP_VELOCITY
-	if direction.length_squared() > 0.01:
-		var target := direction * SPEED
-		velocity.x = lerpf(velocity.x, target.x, 0.5)
-		velocity.z = lerpf(velocity.z, target.z, 0.5)
-	_spend_qi(MoveKit.QI_LEAP)
+	velocity.y = 3.1
 	Game.sfx("jump", global_position)
 	_set_state("jump")
 
-func _air_gravity(delta: float) -> float:
-	var scale := 0.42 if absf(velocity.y) < 0.4 else 1.0
-	if leap_float_clock > 0.0:
-		leap_float_clock = maxf(0.0, leap_float_clock - delta)
-		if velocity.y > -0.3:
-			scale = 0.5
-	return scale
+func _air_gravity(_delta: float) -> float:
+	return 0.42 if absf(velocity.y) < 0.4 else 1.0
 
 ## Wall-run (qinggong): only ruin walls and pillars, never enemies or the map boundary.
 func _wallrun_allowed(collider: Object) -> bool:
@@ -575,8 +527,6 @@ func _begin_wallrun(normal: Vector3, flat_dir: Vector3, collider: Object) -> voi
 	jump_pending = false
 	jump_buffer = 0.0
 	air_dashing = false
-	air_leap_clock = -1.0
-	leap_float_clock = 0.0
 	if wall_mode == "along":
 		model.rotation.y = atan2(-t.x, -t.z)
 	else:
@@ -674,9 +624,6 @@ func _try_wall_mantle() -> bool:
 func _kick_off_wall() -> void:
 	wall_cooldown = WALLRUN_COOLDOWN
 	jump_buffer = 0.0
-	air_leap_available = true
-	air_leap_clock = -1.0
-	leap_float_clock = 0.0
 	air_dash_available = true
 	velocity = wall_normal * WALLRUN_KICK_OUT + wall_tangent * clampf(wall_along_speed * 0.4, 0.0, 2.4) + Vector3.UP * WALLRUN_KICK_UP
 	Game.sfx("jump", global_position)
@@ -813,7 +760,6 @@ func _animate(delta: float, speed: float) -> void:
 	walk = move_toward(walk, clampf(speed / SPEED, 0.0, 1.0), delta * 5.0)
 	var run_blend := clampf((speed - SPEED) / (RUN_SPEED - SPEED), 0.0, 1.0)
 	meditate_weight = move_toward(meditate_weight, 1.0 if state == "meditate" else 0.0, delta * 6.0)
-	leap_weight = move_toward(leap_weight, 1.0 if air_leap_clock >= 0.0 else 0.0, delta * 7.0)
 	wallrun_weight = move_toward(wallrun_weight, 1.0 if state == "wallrun" else 0.0, delta * 9.0)
 	# Distance drives the clock; cadence increases with speed, stride grows for running.
 	var cycle_distance := lerpf(1.0, 5.6, run_blend)
@@ -823,7 +769,9 @@ func _animate(delta: float, speed: float) -> void:
 	phase = fmod(phase + speed * delta / cycle_distance * TAU, TAU)
 	var s := sin(phase)
 	landing_compression = move_toward(landing_compression, 0.0, delta * 1.6)
-	var crouch := sin(clampf((0.13 - anticipation) / 0.13, 0.0, 1.0) * PI * 0.5) * 0.15 if jump_pending else 0.0
+	var crouch := 0.0
+	if state == "jump" and velocity.y > 0.0:
+		crouch = 0.15 * (1.0 - smoothstep(0.0, 0.16, state_age))
 	if state == "climb":
 		crouch = 0.13 * sin(clampf(state_age / 0.24, 0.0, 1.0) * PI) * (1.0 - smoothstep(0.55, 0.95, state_age))
 	if reach_time >= 0.0:
@@ -876,10 +824,28 @@ func _animate(delta: float, speed: float) -> void:
 	targets.backpack = _spring("backpack", Vector3(-lean * 0.7 + cos(phase * 2) * walk * 0.035, -chain.z * 0.6, -chain.x * 0.2), delta, 45.0)
 	targets.scarf = Vector3.ZERO
 	if state in ["jump", "fall", "ragdoll"]:
-		targets.thigh_l = Vector3(-0.35, 0, -0.08)
-		targets.thigh_r = Vector3(0.2, 0, 0.08)
-		targets.shin_l = Vector3(0.65, 0, 0)
-		targets.shin_r = Vector3(0.4, 0, 0)
+		# Positive thigh swings the leg forward; negative shin bends the knee the human way.
+		if state == "jump":
+			targets.thigh_l = Vector3(0.62, 0, -0.06)
+			targets.shin_l = Vector3(-1.05, 0, 0)
+			targets.foot_l = Vector3(0.15, 0, 0)
+			targets.thigh_r = Vector3(-0.12, 0, 0.06)
+			targets.shin_r = Vector3(-0.42, 0, 0)
+			targets.foot_r = Vector3(0.30, 0, 0)
+		elif state == "fall":
+			targets.thigh_l = Vector3(0.38, 0, -0.08)
+			targets.shin_l = Vector3(-0.72, 0, 0)
+			targets.foot_l = Vector3(0.22, 0, 0)
+			targets.thigh_r = Vector3(-0.08, 0, 0.08)
+			targets.shin_r = Vector3(-0.55, 0, 0)
+			targets.foot_r = Vector3(0.30, 0, 0)
+		else:
+			targets.thigh_l = Vector3(0.30, 0, -0.08)
+			targets.shin_l = Vector3(-0.65, 0, 0)
+			targets.foot_l = Vector3(0.20, 0, 0)
+			targets.thigh_r = Vector3(0.12, 0, 0.08)
+			targets.shin_r = Vector3(-0.50, 0, 0)
+			targets.foot_r = Vector3(0.20, 0, 0)
 		targets.arm_l.x = -0.7
 		targets.arm_r.x = -0.7
 	if wallrun_weight > 0.001:
@@ -891,10 +857,12 @@ func _animate(delta: float, speed: float) -> void:
 		targets.arm_r += Vector3(-0.85 - s * 0.32, 0.0, 0.62) * w
 		targets.fore_l += Vector3(0.75 - s * 0.25, 0.0, 0.0) * w
 		targets.fore_r += Vector3(0.75 + s * 0.25, 0.0, 0.0) * w
-		targets.thigh_l += Vector3(-0.35 + s * 0.55, 0.0, -0.14) * w
-		targets.thigh_r += Vector3(-0.35 - s * 0.55, 0.0, 0.14) * w
-		targets.shin_l += Vector3(0.70 - s * 0.40, 0.0, 0.0) * w
-		targets.shin_r += Vector3(0.70 + s * 0.40, 0.0, 0.0) * w
+		targets.thigh_l += Vector3(0.22 + s * 0.60, 0.0, -0.16) * w
+		targets.thigh_r += Vector3(0.22 - s * 0.60, 0.0, 0.16) * w
+		targets.shin_l += Vector3(-0.55 - s * 0.45, 0.0, 0.0) * w
+		targets.shin_r += Vector3(-0.55 + s * 0.45, 0.0, 0.0) * w
+		targets.foot_l += Vector3(0.28 + s * 0.12, 0.0, 0.0) * w
+		targets.foot_r += Vector3(0.28 - s * 0.12, 0.0, 0.0) * w
 		targets.backpack += Vector3(0.12, 0.0, 0.0) * w
 	if state == "climb":
 		# Readable hand-over-ledge arc: pull up, lead knee onto the lip, swing over, settle.
@@ -905,15 +873,14 @@ func _animate(delta: float, speed: float) -> void:
 		targets.torso.y += sin(state_age * 4.4) * 0.06 * climb_out
 		targets.head.x = 0.12 * pull
 		var lead := smoothstep(0.46, 0.80, state_age) * climb_out
-		targets.thigh_l.x = -0.80 * climb_out
-		targets.shin_l.x = 1.28 * climb_out
-		targets.thigh_r.x = lerpf(-0.18 * climb_out, -1.22, lead)
-		targets.shin_r.x = lerpf(0.30 * climb_out, 1.62, lead)
-		targets.foot_r.x = -0.35 * lead
+		targets.thigh_l.x = 0.25 * climb_out
+		targets.shin_l.x = -0.55 * climb_out
+		targets.foot_l.x = -0.20 * climb_out
+		targets.thigh_r.x = lerpf(-0.10 * climb_out, 1.05, lead)
+		targets.shin_r.x = lerpf(-0.35 * climb_out, -1.45, lead)
+		targets.foot_r.x = lerpf(-0.25 * climb_out, 0.25, lead)
 		targets.arm_l.x += -0.20 * pull
 		targets.arm_r.x += -0.20 * pull
-	if leap_weight > 0.001:
-		MoveKit.blend(targets, MoveKit.leap_pose(), leap_weight)
 	if meditate_weight > 0.001:
 		MoveKit.blend(targets, MoveKit.meditate_pose(time).get("pose", {}), meditate_weight)
 	if state == "emote" and emote_duration > 0.0:
@@ -1185,8 +1152,6 @@ func set_ragdoll(on: bool) -> void:
 		cast_clock = -1.0
 		meditating = false
 		air_dashing = false
-		air_leap_clock = -1.0
-		leap_float_clock = 0.0
 		invulnerable = false
 		jump_pending = false
 		jump_buffer = 0.0
@@ -1472,10 +1437,12 @@ func _combat_pose(targets: Dictionary, delta: float) -> void:
 			targets.torso.x -= weight * 0.15
 			targets.arm_l.x -= weight * 0.9
 			targets.arm_r.x -= weight * 0.9
-			targets.thigh_l.x -= weight * 0.35
-			targets.thigh_r.x -= weight * 0.25
-			targets.shin_l.x -= weight * 0.4
-			targets.shin_r.x -= weight * 0.3
+			targets.thigh_l.x += weight * 0.45
+			targets.shin_l.x -= weight * 0.75
+			targets.foot_l.x += weight * 0.20
+			targets.thigh_r.x -= weight * 0.15
+			targets.shin_r.x -= weight * 0.45
+			targets.foot_r.x += weight * 0.30
 		else:
 			var weight := sin(clampf(dodge_clock / 0.55, 0, 1) * PI)
 			body.position.y -= weight * 0.18
