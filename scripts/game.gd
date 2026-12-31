@@ -29,3 +29,7 @@ static func sfx(event: String, at := Vector3.INF) -> void:
 ## The backend's game state autoload ("GameState"), or null before it exists.
 static func state() -> Node:
 	return _root().get_node_or_null("GameState")
+
+## The spells autoload ("Spells"), or null before it exists.
+static func spells() -> Node:
+	return _root().get_node_or_null("Spells")
