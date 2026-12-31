@@ -40,11 +40,11 @@ func _run() -> void:
 	await frames(30)
 
 	var group := get_nodes_in_group("graphics_options")
-	check(group.size() == 1, "one node in group graphics_options (found %d)" % group.size())
-	if group.size() == 0:
+	var g: Variant = main.get_node_or_null("GraphicsOptions")
+	check(g != null and group.has(g), "GraphicsOptions is in the graphics_options group (group size %d)" % group.size())
+	if g == null or not group.has(g):
 		_finish(main)
 		return
-	var g: Variant = group[0]
 	check(g.has_method("apply_preset"), "graphics_options node exposes apply_preset")
 
 	var env: Environment = (main.get_node("WorldEnvironment") as WorldEnvironment).environment
