@@ -239,6 +239,7 @@ func _ready() -> void:
 	fx_script = _resolve_fx_script()
 	hit_react = HitReact.attach(self)
 	_refresh_weak_point_fx(true)
+	add_child(CampLife.attach(self))
 	_build_ai()
 
 func _name_map_entry() -> Dictionary:
