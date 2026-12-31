@@ -1127,8 +1127,12 @@ class Hotbar extends Control:
 			draw_string(f, r.position + Vector2(5, 13), str(i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(UiTheme.DIM, a))
 			var ir := Rect2(r.position + Vector2(12.0, 9.0), Vector2(32, 32))
 			draw_rect(ir.grow(1.0), Color(0.02, 0.03, 0.03, 0.75 * a))
-			draw_rect(ir, Color(col.darkened(0.2), 0.92 * a))
-			draw_rect(ir.grow(-5.0), Color(col.lightened(0.28), 0.95 * a))
+			var spell_icon := ItemArt.spell_icon(str(d.get("id", "")))
+			if spell_icon != null:
+				draw_texture_rect(spell_icon, ir, false, Color(1, 1, 1, a))
+			else:
+				draw_rect(ir, Color(col.darkened(0.2), 0.92 * a))
+				draw_rect(ir.grow(-5.0), Color(col.lightened(0.28), 0.95 * a))
 			if cost > 0.0:
 				var cc := Color(0.86, 0.42, 0.32) if dim else Color(QI_COLOR.lightened(0.12), 0.95 * a)
 				draw_string(f, r.position + Vector2(SLOT - 26.0, 52), str(roundi(cost)), HORIZONTAL_ALIGNMENT_RIGHT, 21.0, 11, cc)
