@@ -4,33 +4,43 @@
   "attacks": [
     {
       "active": 0.25,
-      "counter": "The slabs fall straight down and nowhere else: step inside its shadow as the stack rears, then strike the heart-stone while the stack hauls itself upright.",
-      "damage": 18.0,
-      "name": "slam",
-      "range": 2.4,
-      "recover": 0.9,
-      "telegraph": "The whole stack leans back until jade light spills from every crevice, then its upper slabs crash down in a ring of dust and stone chips.",
-      "windup": 0.9
-    },
-    {
-      "active": 0.15,
-      "counter": "The shards only travel in a narrow fan: one sidestep between them, then close in while it grinds new facets loose.",
-      "damage": 10.0,
-      "name": "shard_volley",
-      "range": 7.0,
-      "recover": 0.7,
-      "telegraph": "Its facets grind apart with a dry rasp and three floating shards rise from its flank, trembling with jade light, before they shoot forward.",
-      "windup": 0.7
-    },
-    {
-      "active": 0.5,
-      "counter": "Leave the cracked lane before the light flares; the surge runs straight for one breath, and the scattered slabs leave the heart-stone bare on the ground.",
+      "counter": "The column only falls down its straight pale lane: step out of the cracking strip during the long tilt, or roll through the slam. It lies prone and slow to rise afterwards.",
       "damage": 22.0,
-      "name": "crumble_dash",
+      "name": "column_topple",
       "range": 6.5,
-      "recover": 1.1,
-      "telegraph": "Tiny fissures spread across its surface, catching the light for a beat, then the whole cairn collapses forward and surges down a lane of glowing cracks.",
-      "windup": 1.4
+      "recover": 1.0,
+      "shape": "line",
+      "strength": 4.0,
+      "telegraph": "The summit slab tilts forward and jade cracks flare down a long straight lane in front of the sentinel, pale dust hissing from the seam; then the whole column topples flat along that lane.",
+      "width": 1.4,
+      "windup": 1.15
+    },
+    {
+      "active": 0.3,
+      "counter": "The plinth stamp only shatters the ground inside its jade ring: back away past the rim, leap the crest, or roll through as it lands, then strike while it grinds upright.",
+      "damage": 18.0,
+      "jump_height": 0.35,
+      "name": "plinth_stamp",
+      "range": 2.4,
+      "recover": 0.85,
+      "shape": "ring",
+      "start_radius": 0.4,
+      "strength": 4.0,
+      "telegraph": "The sentinel lifts its mossy plinth high and a ring of pale dust marks the stone around it while jade cracks race outward from the footing, growing brighter as the stone hangs overhead.",
+      "windup": 0.85
+    },
+    {
+      "active": 0.3,
+      "arc": 150.0,
+      "counter": "The lintel sweep only reaches the wide arc drawn in front of it: step behind the sentinel or back past the jade rim, or roll under the swing, then strike while its arm grinds back into place.",
+      "damage": 10.0,
+      "name": "lintel_sweep",
+      "range": 3.4,
+      "recover": 0.7,
+      "shape": "arc",
+      "strength": 3.0,
+      "telegraph": "The sentinel drags a fallen lintel slab loose and hauls it across its body; a pale wide arc with a jade rim is scored into the ground before it as the stone groans around to swing.",
+      "windup": 0.75
     }
   ],
   "behaviour": "brute",
@@ -47,7 +57,7 @@
     "height": 1.4
   },
   "damage": 15.0,
-  "death_fx": "cairnback_mimic",
+  "death_fx": "scrap_sentinel",
   "description": "A stone construct left by the Lantern Hall to pace the terrace stairs and turn away intruders.",
   "element": "metal",
   "faction": "construct",
