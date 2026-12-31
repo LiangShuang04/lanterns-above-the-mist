@@ -508,9 +508,11 @@ func _build_spring(terrain: Terrain3D, rects: Array[Rect2]) -> Vector3:
 		# dig a basin: the pool floor sits below the lowest surrounding ground, the bank rises
 		# back to the original terrain over a short rocky slope between 2.2 and 3.4 m
 		var basin_water := best_rim - 0.22
-		for x in range(floori(best.x - 4.2), ceili(best.x + 4.2) + 1):
-			for z in range(floori(best.y - 4.2), ceili(best.y + 4.2) + 1):
-				var d := Vector2(x, z).distance_to(best)
+		for x in range(floori(best.x - 4.4), ceili(best.x + 4.4) + 1):
+			for z in range(floori(best.y - 4.4), ceili(best.y + 4.4) + 1):
+				var ang := atan2(float(z) - best.y, float(x) - best.x)
+				var wob := 0.20 * sin(ang * 3.0 + 0.7) + 0.11 * sin(ang * 5.0 + 2.3) + 0.06 * sin(ang * 9.0 - 1.1)
+				var d := Vector2(x, z).distance_to(best) - wob
 				if d > 4.0:
 					continue
 				var p3 := Vector3(x, 0.0, z)
@@ -526,6 +528,19 @@ func _build_spring(terrain: Terrain3D, rects: Array[Rect2]) -> Vector3:
 	var water_y := best_rim - 0.22
 	spring_position = Vector3(best.x, water_y, best.y)
 
+	# the small cascade spills from a spout rock on the far rim (seen across the pool from the
+	# start) and lands just inside the near edge, feeding ripples and foam in the pool shader
+	var to_origin := Vector2(-best.x, -best.y)
+	if to_origin.length() < 0.1:
+		to_origin = Vector2(0.0, 1.0)
+	to_origin = to_origin.normalized()
+	var fall_dir := -to_origin
+	var fall_side := Vector2(-fall_dir.y, fall_dir.x)
+	var fall_top_r := 2.08
+	var fall_land_r := 1.74
+	var fall_top_y := 0.62
+	var fall_land := Vector2(best.x + fall_dir.x * fall_land_r, best.y + fall_dir.y * fall_land_r)
+
 	var spring := Node3D.new()
 	spring.name = "Spring"
 	add_child(spring)
@@ -533,17 +548,183 @@ func _build_spring(terrain: Terrain3D, rects: Array[Rect2]) -> Vector3:
 
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(SPRING_RADIUS * 2.0, SPRING_RADIUS * 2.0)
+	plane.subdivide_width = 18
+	plane.subdivide_depth = 18
 	var wmat := ShaderMaterial.new()
 	wmat.shader = load("res://shaders/spring_water.gdshader")
 	wmat.set_shader_parameter("centre", Vector2(spring_position.x, spring_position.z))
 	wmat.set_shader_parameter("night", 0.0)
+	wmat.set_shader_parameter("fall_pos", fall_land)
+	wmat.set_shader_parameter("refraction", 0.02)
+	wmat.set_shader_parameter("ripple_strength", 1.2)
+	wmat.set_shader_parameter("normal_scale", 0.30)
+	wmat.set_shader_parameter("shallow_color", Color(0.05, 0.22, 0.17))
+	wmat.set_shader_parameter("deep_color", Color(0.006, 0.055, 0.065))
+	wmat.set_shader_parameter("foam_color", Color(0.86, 0.94, 0.90))
+	wmat.set_shader_parameter("absorption", Vector3(2.6, 0.95, 1.25))
+	wmat.set_shader_parameter("foam", 0.8)
+	wmat.set_shader_parameter("shore_width", 0.055)
+	wmat.set_shader_parameter("fall_radius", 0.78)
+	wmat.set_shader_parameter("fall_foam", 1.0)
+	wmat.set_shader_parameter("roughness", 0.06)
+	wmat.set_shader_parameter("glow", 0.5)
+	wmat.set_shader_parameter("glow_color", Color(0.30, 0.95, 0.80))
+	# two seamless noise normal maps scrolled in the shader for the moving ripples
+	var noise_specs := [[SEED + 71, 0.018, 4.0], [SEED + 72, 0.031, 3.4]]
+	var noise_tex := []
+	for spec in noise_specs:
+		var fl := FastNoiseLite.new()
+		fl.seed = int(spec[0])
+		fl.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+		fl.frequency = float(spec[1])
+		fl.fractal_octaves = 3
+		var nt := NoiseTexture2D.new()
+		nt.width = 128
+		nt.height = 128
+		nt.seamless = true
+		nt.as_normal_map = true
+		nt.bump_strength = float(spec[2])
+		nt.generate_mipmaps = true
+		nt.noise = fl
+		noise_tex.append(nt)
+	wmat.set_shader_parameter("normal_a", noise_tex[0])
+	wmat.set_shader_parameter("normal_b", noise_tex[1])
 	plane.material = wmat
 	spring_water_mat = wmat
 	var water := MeshInstance3D.new()
 	water.name = "Water"
 	water.mesh = plane
 	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	water.visibility_range_end = 110.0
 	spring.add_child(water)
+
+	# small waterfall into the pool: a spout rock on the far rim and a curved ribbon of falling
+	# water (shared waterfall.gdshader, tuned so it fades only at the water's surface)
+	var fall_holder := Node3D.new()
+	fall_holder.name = "Fall"
+	spring.add_child(fall_holder)
+	var spout := MeshInstance3D.new()
+	spout.name = "FallRock"
+	var ribbon_st := SurfaceTool.new()
+	ribbon_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var fall_point := func(tt: float, side_off: float) -> Vector3:
+		var rr := lerpf(fall_top_r, fall_land_r, tt) + 0.03 * sin(tt * PI)
+		var yy := fall_top_y * (1.0 - tt * 0.55 - tt * tt * 0.45)
+		var ww := 0.34 + 0.14 * tt
+		var v2 := fall_dir * rr + fall_side * (side_off * ww * 0.5)
+		return Vector3(v2.x, yy, v2.y)
+	var fall_segs := 14
+	var fall_n := Vector3(-fall_dir.x, 0.25, -fall_dir.y).normalized()
+	for j in fall_segs:
+		var t0 := float(j) / float(fall_segs)
+		var t1 := float(j + 1) / float(fall_segs)
+		var q00: Vector3 = fall_point.call(t0, -1.0)
+		var q01: Vector3 = fall_point.call(t0, 1.0)
+		var q10: Vector3 = fall_point.call(t1, -1.0)
+		var q11: Vector3 = fall_point.call(t1, 1.0)
+		for tri in [[q00, Vector2(0.0, t0)], [q01, Vector2(1.0, t0)], [q11, Vector2(1.0, t1)],
+				[q00, Vector2(0.0, t0)], [q11, Vector2(1.0, t1)], [q10, Vector2(0.0, t1)]]:
+			ribbon_st.set_normal(fall_n)
+			ribbon_st.set_uv(tri[1])
+			ribbon_st.add_vertex(tri[0])
+	var fall_mat := ShaderMaterial.new()
+	fall_mat.shader = load("res://shaders/waterfall.gdshader")
+	fall_mat.set_shader_parameter("flow_speed", 3.2)
+	fall_mat.set_shader_parameter("opacity", 0.62)
+	fall_mat.set_shader_parameter("foot_fade", 0.88)
+	fall_mat.set_shader_parameter("foam_amount", 0.65)
+	fall_mat.set_shader_parameter("night", 0.0)
+	var ribbon := MeshInstance3D.new()
+	ribbon.name = "FallRibbon"
+	ribbon.mesh = ribbon_st.commit()
+	ribbon.material_override = fall_mat
+	ribbon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ribbon.visibility_range_end = 90.0
+	fall_holder.add_child(ribbon)
+
+	# pooled mist puffs at the foot of the fall; hidden and stopped on the low preset
+	var mist := GPUParticles3D.new()
+	mist.name = "FallMist"
+	mist.amount = 18
+	mist.lifetime = 1.9
+	mist.preprocess = 1.9
+	mist.local_coords = false
+	mist.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mist.visibility_aabb = AABB(Vector3(-2.0, -0.3, -2.0), Vector3(4.0, 3.5, 4.0))
+	mist.visibility_range_end = 42.0
+	var mpm := ParticleProcessMaterial.new()
+	mpm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	mpm.emission_box_extents = Vector3(0.42, 0.05, 0.42)
+	mpm.direction = Vector3(0.0, 1.0, 0.0)
+	mpm.spread = 55.0
+	mpm.initial_velocity_min = 0.12
+	mpm.initial_velocity_max = 0.42
+	mpm.gravity = Vector3(0.0, 0.06, 0.0)
+	mpm.turbulence_enabled = true
+	mpm.turbulence_noise_strength = 0.35
+	mpm.turbulence_noise_scale = 1.8
+	mpm.scale_min = 0.55
+	mpm.scale_max = 1.45
+	mpm.color = Color(0.86, 0.94, 1.0, 0.5)
+	var mist_alpha := Curve.new()
+	mist_alpha.add_point(Vector2(0.0, 0.0))
+	mist_alpha.add_point(Vector2(0.14, 1.0))
+	mist_alpha.add_point(Vector2(0.70, 0.55))
+	mist_alpha.add_point(Vector2(1.0, 0.0))
+	var mist_curve := CurveTexture.new()
+	mist_curve.curve = mist_alpha
+	mpm.alpha_curve = mist_curve
+	mist.process_material = mpm
+	var mist_quad := QuadMesh.new()
+	mist_quad.size = Vector2(0.5, 0.5)
+	var mist_mat := StandardMaterial3D.new()
+	mist_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	mist_mat.billboard_keep_scale = true
+	mist_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mist_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mist_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mist_mat.vertex_color_use_as_albedo = true
+	mist_mat.albedo_color = Color(0.80, 0.90, 0.96, 0.8)
+	mist_mat.albedo_texture = Dressing._soft_dot()
+	mist_mat.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+	mist_mat.distance_fade_min_distance = 0.8
+	mist_mat.distance_fade_max_distance = 3.5
+	mist_quad.material = mist_mat
+	mist.draw_pass_1 = mist_quad
+	mist.position = Vector3(fall_dir.x * fall_land_r, 0.06, fall_dir.y * fall_land_r)
+	fall_holder.add_child(mist)
+
+	# quality + day/night watch for the spring extras (polled 4x/s, freed with the spring):
+	# low turns refraction off and stops/hides the fall mist; the fall ribbon follows the night
+	var world_ref: Node = get_parent()
+	var watch := Timer.new()
+	watch.name = "QualityWatch"
+	watch.wait_time = 0.25
+	watch.one_shot = false
+	watch.autostart = true
+	fall_holder.add_child(watch)
+	watch.timeout.connect(func() -> void:
+		if not is_instance_valid(wmat):
+			return
+		var go: Node = world_ref.get_node_or_null("GraphicsOptions") if is_instance_valid(world_ref) else null
+		var preset := "ultra"
+		if go != null:
+			var pv: Variant = go.get("preset")
+			if pv is String:
+				preset = pv
+		var low := preset == "low"
+		wmat.set_shader_parameter("refraction", 0.0 if low else 0.02)
+		wmat.set_shader_parameter("normal_scale", 0.22 if low else 0.30)
+		if is_instance_valid(mist):
+			mist.emitting = not low
+			mist.visible = not low
+		if is_instance_valid(fall_mat) and is_instance_valid(world_ref):
+			var dn: Node = world_ref.get_node_or_null("DayNight")
+			var night := 0.0
+			if dn != null and dn.has_method("_night_factor"):
+				night = clampf(float(dn.call("_night_factor")), 0.0, 1.0)
+			fall_mat.set_shader_parameter("night", night)
+	)
 
 	# pebble bed under the water (always above the dug terrain, below the water surface)
 	var bed := MeshInstance3D.new()
@@ -553,7 +734,8 @@ func _build_spring(terrain: Terrain3D, rects: Array[Rect2]) -> Vector3:
 	bed.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	spring.add_child(bed)
 
-	# rim of real mossy rocks, half sunk, ringed round the basin
+	# rim of real mossy rocks, half sunk, ringed round the basin; low pebbles overlap the
+	# waterline so the shore reads as a broken, natural outline instead of a clean circle
 	var rocks := _rock_scan_variants("rock_moss_set_01")
 	var rim := Node3D.new()
 	rim.name = "Rim"
@@ -569,9 +751,9 @@ func _build_spring(terrain: Terrain3D, rects: Array[Rect2]) -> Vector3:
 				pick.append(wanted)
 		for vi in pick:
 			rock_meshes[str(vi)] = rocks[vi]["mesh"]
-		for i in 12:
-			var a := TAU * float(i) / 12.0 + rng_rim.randf_range(-0.1, 0.1)
-			var rr := rng_rim.randf_range(SPRING_RADIUS + 0.05, SPRING_RADIUS + 0.55)
+		for i in 16:
+			var a := TAU * float(i) / 16.0 + rng_rim.randf_range(-0.13, 0.13)
+			var rr := rng_rim.randf_range(SPRING_RADIUS - 0.10, SPRING_RADIUS + 0.52)
 			var wp := Vector2(best.x + cos(a) * rr, best.y + sin(a) * rr)
 			var gy := terrain.data.get_height(Vector3(wp.x, 0.0, wp.y))
 			var vi: int = pick[rng_rim.randi() % pick.size()]
@@ -582,7 +764,58 @@ func _build_spring(terrain: Terrain3D, rects: Array[Rect2]) -> Vector3:
 			var yaw := rng_rim.randf() * TAU
 			var xf := Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(sc, sc, sc)), Vector3(wp.x, gy - water_y - ink * h * sc, wp.y))
 			rb.add("%d|%d|%d" % [vi, floori(wp.x / Batch.CELL), floori(wp.y / Batch.CELL)], xf, Color(0.95, 0.98, 0.94), Color(0, 0, 0, 1), rock["local"])
+		# low pebbles breaking the waterline, some half in the pool (gap left at the fall landing)
+		for i in 14:
+			var a := rng_rim.randf() * TAU
+			if fall_dir.dot(Vector2(cos(a), sin(a))) > 0.90:
+				continue
+			var rr := rng_rim.randf_range(SPRING_RADIUS - 0.42, SPRING_RADIUS + 0.18)
+			var wp := Vector2(best.x + cos(a) * rr, best.y + sin(a) * rr)
+			var gy := terrain.data.get_height(Vector3(wp.x, 0.0, wp.y))
+			var vi: int = pick[rng_rim.randi() % pick.size()]
+			var rock: Dictionary = rocks[vi]
+			var sc: float = rng_rim.randf_range(0.22, 0.48) / maxf(rock["diameter"], 0.1)
+			var h: float = rock["size"].y
+			var ink := rng_rim.randf_range(0.28, 0.46)
+			var yaw := rng_rim.randf() * TAU
+			var xf := Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(sc, sc * 0.8, sc)), Vector3(wp.x, gy - water_y - ink * h * sc, wp.y))
+			rb.add("%d|%d|%d" % [vi, floori(wp.x / Batch.CELL), floori(wp.y / Batch.CELL)], xf, Color(0.9, 0.95, 0.92), Color(0, 0, 0, 1), rock["local"])
 		rb.build(rim, "Rim", rock_meshes, null, 75.0, true)
+		# spout rock: a scanned mossy boulder on the far rim, half sunk, the cascade pours off it
+		var sp_vi: int = pick[rng_rim.randi() % pick.size()]
+		var sp_rock: Dictionary = rocks[sp_vi]
+		var sp_sc: float = 1.65 / maxf(sp_rock["diameter"], 0.1)
+		var sp_h: float = sp_rock["size"].y
+		var sp_wp := Vector2(best.x + fall_dir.x * 2.52, best.y + fall_dir.y * 2.52)
+		var sp_gy := terrain.data.get_height(Vector3(sp_wp.x, 0.0, sp_wp.y))
+		var sp_yaw := atan2(fall_dir.x, fall_dir.y) + rng_rim.randf_range(-0.35, 0.35)
+		var sp_basis := Basis(Vector3.UP, sp_yaw).scaled(Vector3(sp_sc * 1.1, sp_sc * 0.92, sp_sc))
+		spout.mesh = sp_rock["mesh"]
+		spout.transform = Transform3D(sp_basis, Vector3(sp_wp.x - best.x, sp_gy - water_y - 0.16 * sp_h * sp_sc, sp_wp.y - best.y)) * (sp_rock["local"] as Transform3D)
+	else:
+		# procedural fallback rocks when the scan is missing
+		for i in 10:
+			var a := TAU * float(i) / 10.0 + rng_rim.randf_range(-0.15, 0.15)
+			if fall_dir.dot(Vector2(cos(a), sin(a))) > 0.92:
+				continue
+			var rr := rng_rim.randf_range(SPRING_RADIUS - 0.25, SPRING_RADIUS + 0.45)
+			var wp := Vector2(best.x + cos(a) * rr, best.y + sin(a) * rr)
+			var gy := terrain.data.get_height(Vector3(wp.x, 0.0, wp.y))
+			var mi := MeshInstance3D.new()
+			mi.name = "RimRock%d" % i
+			mi.mesh = _fallback_rock_mesh(SEED + 120 + i, rng_rim.randf_range(0.26, 0.5), 0.5)
+			mi.material_override = _boulder_material()
+			mi.position = Vector3(wp.x - best.x, gy - water_y, wp.y - best.y)
+			mi.rotation.y = rng_rim.randf() * TAU
+			mi.scale = Vector3(1.0, rng_rim.randf_range(0.55, 0.85), 1.0)
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			rim.add_child(mi)
+		spout.mesh = _fallback_rock_mesh(SEED + 44, 0.62, 0.5)
+		spout.material_override = _boulder_material()
+		spout.position = Vector3(fall_dir.x * 2.52, 0.38, fall_dir.y * 2.52)
+		spout.rotation.y = atan2(fall_dir.x, fall_dir.y)
+		spout.scale = Vector3(1.15, 0.85, 1.0)
+	fall_holder.add_child(spout)
 	# ferns tucked round the rocks are placed by _build_ferns; motes + glow here
 	var motes := GPUParticles3D.new()
 	motes.name = "Motes"

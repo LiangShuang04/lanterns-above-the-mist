@@ -1,0 +1,16 @@
+{
+  "_about": "Story 009 - rules for the deterministic story-site anchors (data/world_gen/migration.md section 5). The site table derives from the world seed alone: each site's rng is seeded world_seed + site_salt + global index, samples a polar point inside its distance band from spawn, and is rejected/resampled (attempts_per_site cap) when its slope exceeds max_slope_deg or it lands closer than min_spacing to an already-placed site. Bands keep every site outside the flat spawn basin (SPAWN_FLAT_OUTER 95 m in scripts/world_gen/ground.gd). Distances and radii are metres, slopes degrees. Kinds are generic placeholders; names are added later by the content team.",
+  "site_salt": 811,
+  "attempts_per_site": 120,
+  "min_spacing": 45.0,
+  "default_max_slope_deg": 30.0,
+  "slope_sample_radius": 0.75,
+  "flatten_blend": 26.0,
+  "bands": [
+    {"kind": "ruins", "count": 4, "min_dist": 120.0, "max_dist": 250.0, "radius": 8.0, "max_slope_deg": 26.0},
+    {"kind": "camp", "count": 6, "min_dist": 120.0, "max_dist": 250.0, "radius": 6.0, "max_slope_deg": 24.0},
+    {"kind": "shrine", "count": 3, "min_dist": 400.0, "max_dist": 900.0, "radius": 7.0, "max_slope_deg": 22.0},
+    {"kind": "workshop", "count": 3, "min_dist": 400.0, "max_dist": 900.0, "radius": 9.0, "max_slope_deg": 24.0},
+    {"kind": "beacon", "count": 2, "min_dist": 1600.0, "max_dist": 2600.0, "radius": 10.0, "max_slope_deg": 20.0}
+  ]
+}
