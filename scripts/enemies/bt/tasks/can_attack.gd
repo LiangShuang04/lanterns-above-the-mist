@@ -3,7 +3,7 @@ extends BTCondition
 
 func _tick(_delta: float) -> int:
 	var enemy := agent as WastelandEnemy
-	if enemy == null or not is_instance_valid(enemy.player):
+	if enemy == null or enemy.target_node() == null:
 		return BT.FAILURE
 	if Game.vitals().dead:
 		return BT.FAILURE
