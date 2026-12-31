@@ -7,11 +7,11 @@ class_name Dressing
 const MODELS := "res://assets/polyhaven/models/%s/%s_%s.gltf"
 const TEX := "res://assets/polyhaven/textures/%s/%s_%s_1k.%s"
 const TRACK_HALF := 1.7
-# japanese_stone_wall has 4 blocks across x 7 courses per texture tile (counted on its
-# displacement map). 2.0 m per tile gives 49 x 29 cm blocks (the ruin shader samples half
-# the tile width: 2 blocks x 7 courses), i.e. the 25-40 cm block scale; the old 2.7 m
-# gave 67 cm wide slabs. Without the scan the ruin keeps its old 2.7 m trim sheet.
-const RUIN_SCAN_METRES := 2.0
+## Layer names world.gd gives the two ground textures this file paints with (rocky gravel
+## track and the forest-floor base); terrain assets pack into lower slots when a scan is
+## missing, so the control ids are looked up by name, never assumed.
+const GROUND_FOREST_LAYER := "forest floor"
+const GROUND_ROCKY_LAYER := "rocky"
 
 static var rubble: Array[Transform3D] = []
 ## where things were put, for the loot: car and barrel-cluster centres (x, z)
@@ -43,8 +43,27 @@ static func sand_drifts(terrain: Terrain3D, rects: Array[Rect2]) -> void:
 				var add := 0.28 * pow(1.0 - d / 2.0, 2.0) * (0.6 + 0.4 * n.get_noise_2d(x, z))
 				terrain.data.set_height(p, terrain.data.get_height(p) + add)
 
+## Terrain texture slot of the named layer, -1 when that layer is not loaded. Same lookup
+## as GroundPaint.layer_slots.
+static func layer_slot(terrain: Terrain3D, layer_name: String) -> int:
+	if terrain == null or terrain.assets == null:
+		return -1
+	for i in terrain.assets.get_texture_count():
+		var t := terrain.assets.get_texture_asset(i)
+		if t != null and String(t.name) == layer_name:
+			return i
+	return -1
+
 ## Three scans: sand everywhere, stony hardpan in patches and round the ruins, gravel track.
 static func paint_ground(terrain: Terrain3D, rects: Array[Rect2]) -> void:
+	if terrain == null or terrain.data == null:
+		return
+	var forest := layer_slot(terrain, GROUND_FOREST_LAYER)
+	if forest < 0:
+		return
+	var rocky := layer_slot(terrain, GROUND_ROCKY_LAYER)
+	if rocky < 0:
+		rocky = forest
 	var macro := FastNoiseLite.new()
 	macro.seed = 21
 	macro.frequency = 0.035
@@ -63,12 +82,12 @@ static func paint_ground(terrain: Terrain3D, rects: Array[Rect2]) -> void:
 			stony = maxf(stony, (1.0 - smoothstep(1.0, 4.5, near + ragged * 6.0)) * 0.85)
 			var track := 1.0 - smoothstep(TRACK_HALF - 0.6, TRACK_HALF + 0.6, absf(z - track_z(x)) + ragged * 2.0)
 			if track > 0.02:
-				terrain.data.set_control_base_id(p, 1)
-				terrain.data.set_control_overlay_id(p, 0)
+				terrain.data.set_control_base_id(p, rocky)
+				terrain.data.set_control_overlay_id(p, forest)
 				terrain.data.set_control_blend(p, 1.0 - track * (0.45 + 0.25 * (edge.get_noise_2d(x * 0.4, z * 0.4) * 0.5 + 0.5)))
 			else:
-				terrain.data.set_control_base_id(p, 0)
-				terrain.data.set_control_overlay_id(p, 1)
+				terrain.data.set_control_base_id(p, forest)
+				terrain.data.set_control_overlay_id(p, rocky)
 				terrain.data.set_control_blend(p, stony)
 
 ## Light baking: contact shade (sky occlusion) round every ruin and solid prop is computed
@@ -102,18 +121,11 @@ static func bake_contact_shade(terrain: Terrain3D, rects: Array[Rect2], blockers
 
 # ---------------------------------------------------------------- ruins
 
+## The ruin shader is built for a trim sheet (pale stone on the left half of the tile, dark
+## trim on the right for the rebar vertices, roughness/AO from the packed arm map), so it
+## keeps the purpose-built Poly Haven trim sheet even when a wall scan is downloaded: a
+## ScanLibrary wall scan is a plain wall, not a trim sheet, and has no packed arm map.
 static func ruin_material() -> Material:
-	var scan_alb := ScanLibrary.texture("trim_ruin", "albedo")
-	if scan_alb != null:
-		var sm := ShaderMaterial.new()
-		sm.shader = load("res://shaders/ruin.gdshader")
-		sm.set_shader_parameter("albedo_tex", scan_alb)
-		var nor := ScanLibrary.texture("trim_ruin", "normal")
-		if nor != null:
-			sm.set_shader_parameter("normal_tex", nor)
-		sm.set_shader_parameter("metres", RUIN_SCAN_METRES)
-		sm.set_shader_parameter("tint", Color(0.80, 0.77, 0.72))
-		return sm
 	var path := "res://assets/polyhaven/textures/trim_ruin/trim_ruin_%s.png"
 	if not ResourceLoader.exists(path % "diff"):
 		var m := StandardMaterial3D.new()
