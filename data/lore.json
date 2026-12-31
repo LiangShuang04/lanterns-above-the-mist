@@ -233,6 +233,17 @@
       "voice": "Fast and cheerful, full of side remarks and half-finished sentences; prices everything, including compliments."
     }
   ],
+  "rival": {
+    "id": "pei_hanlu",
+    "name": "Pei Hanlu",
+    "faction": "cranecliff_pavilion",
+    "role": "Rival disciple of Cranecliff Pavilion; keeper of the training blade on the outer path",
+    "history": "Pei Hanlu grew up in Cranecliff Pavilion's training courts on a farther peak, raised on its ledgers and its measured courtesy. Cranecliff sent them to the Lantern Hall's ridges to weigh the last keeper of the old sect and report whether the Hall's fire is worth taking.",
+    "why_they_wait": "They wait alone on the outer path, a wind-scored training blade at rest, because Cranecliff's custom forbids a first blow against a fellow cultivator who has not been offered a fair bout. They will not follow or ambush; they keep their challenge circle and measure whoever steps inside it.",
+    "tie_to_hall": "On the Long Night, when the lanterns went dark, a Hall oil-carrier carried them out of the climbing fog at the foot of the Lantern Stair. They were a child of Cranecliff then, and they have never repaid that debt.",
+    "tie_to_player": "The carrier was you, the last outer disciple: Pei Hanlu remembers a steady hand and a lamp held low against the fog. They came to learn whether the Hall's last keeper still stands as they remember, and to test that answer with a blade before Cranecliff asks for the lantern fire.",
+    "voice": "Formal and patient, with a dry, exact edge; speaks of bouts as courtesies and of Cranecliff's ledgers with a quiet, unimpressed weight."
+  },
   "terms": [
     {
       "term": "Mistsea",
