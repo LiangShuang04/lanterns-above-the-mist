@@ -137,7 +137,7 @@ func _run() -> void:
 		return
 	var compass := hud.compass
 	var rig = player.get_node_or_null("CameraRig")
-	check(compass.BG.a >= 0.84 and compass.BG.a <= 0.9, "AC-4 compass background alpha is about 0.85 (%.2f)" % compass.BG.a)
+	check(compass.BG.a >= 0.30 and compass.BG.a <= 0.65, "compass smear is faint ink, no opaque slab (ink alpha %.2f)" % compass.BG.a)
 
 	# --- longest text from the real data
 	var quests: Array = JSON.parse_string(FileAccess.get_file_as_string("res://data/quests.json"))
