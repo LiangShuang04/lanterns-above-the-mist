@@ -13,8 +13,10 @@ extends Node
 
 signal revealed
 signal markers_changed
+signal lair_revealed(beast_id: String)
 
 const MARKERS_PATH := "res://data/map_markers.json"
+const INK_PATH := "res://data/map_ink.json"
 const SENSE_TYPES := {
 	"sense_herb": ["Spirit Sense", "herb"],
 	"sense_beast": ["Spirit Sense", "beast"],
@@ -60,6 +62,14 @@ var waypoint: Mark                 # the player's own pin, or null
 var player: Node3D
 var world: Node3D
 
+## Living ink state (persisted in the per-save sidecar beside the fog grid):
+var ink := {}                      # data/map_ink.json tuning
+var lairs: Array[Dictionary] = []  # {id, name, pos: Vector2, kind}
+var lair_near := 30.0
+var rumors := {}                   # beast_id -> true (hear_rumor)
+var shown_lairs := {}              # beast_id -> true (seen within lair_near or by rumor)
+var inked_regions := {}            # region name -> true (brush-wipe already played)
+
 ## The last grave (static so the map and a reloaded world agree; reset on setup).
 static var death_at := Vector2.INF
 ## Our own fog grid when the backend has none (reset on setup; persisted per save slot).
@@ -78,8 +88,10 @@ func setup(w: Node3D, who: Node3D) -> void:
 	world = w
 	player = who
 	name = "MapData"
+	add_to_group("map_data")
 	_load_types()
 	_load_places()
+	_load_ink()
 	own_fog.resize(FOG_N * FOG_N)
 	own_fog.fill(0)
 	death_at = Vector2.INF
@@ -175,6 +187,9 @@ func save_slot_state(slot_name := "") -> bool:
 	cfg.set_value("map", "fog", fog().duplicate())
 	if is_finite(death_at.x) and is_finite(death_at.y):
 		cfg.set_value("map", "death", death_at)
+	cfg.set_value("ink", "inked", inked_regions.keys())
+	cfg.set_value("ink", "rumors", rumors.keys())
+	cfg.set_value("ink", "lairs", shown_lairs.keys())
 	return cfg.save(path) == OK
 
 ## Restores the map state of `slot_name` (fog, grave, travel, discoveries) from its sidecar.
@@ -208,6 +223,15 @@ func load_slot_state(slot_name: String) -> bool:
 		})
 	if discoveries != null:
 		discoveries.apply_state({"discovered": cfg.get_value("poi", "discovered", [])})
+	inked_regions.clear()
+	for nm in cfg.get_value("ink", "inked", []):
+		inked_regions[str(nm)] = true
+	rumors.clear()
+	for id in cfg.get_value("ink", "rumors", []):
+		rumors[str(id)] = true
+	shown_lairs.clear()
+	for id in cfg.get_value("ink", "lairs", []):
+		shown_lairs[str(id)] = true
 	_last_cell = Vector2i(-999, -999)
 	if is_instance_valid(player):
 		reveal_around(player.global_position, true)
@@ -236,6 +260,9 @@ func reset_state() -> void:
 		discoveries.apply_state({})
 	extra.clear()
 	waypoint = null
+	inked_regions.clear()
+	rumors.clear()
+	shown_lairs.clear()
 	_last_cell = Vector2i(-999, -999)
 	if is_instance_valid(player):
 		reveal_around(player.global_position, true)
@@ -264,6 +291,7 @@ func _process(delta: float) -> void:
 	if _reveal <= 0.0 and is_instance_valid(player):
 		_reveal = 0.25
 		reveal_around(player.global_position)
+		_sense_lairs()
 
 # ---------------------------------------------------------------- data
 
@@ -340,7 +368,9 @@ func _load_places() -> void:
 	var layout = _json(LAYOUT_PATH)
 	if layout is Dictionary:
 		for r in layout.get("regions", []):
-			regions.append(_mark("", Vector2(r.at[0], r.at[1]), str(r.name).to_upper()))
+			var rm := _mark("", Vector2(r.at[0], r.at[1]), str(r.name).to_upper())
+			rm.id = str(r.name)
+			regions.append(rm)
 		var k := 0
 		for n in layout.get("notes", []):
 			var a := str(n.get("anchor", ""))
@@ -357,6 +387,77 @@ func _load_places() -> void:
 				m.id = a
 				notes.append(m)
 			k += 1
+
+func _load_ink() -> void:
+	var parsed = _json(INK_PATH)
+	if not parsed is Dictionary:
+		return
+	ink = parsed
+	lair_near = float(parsed.get("lair_near", lair_near))
+	lairs.clear()
+	for l in parsed.get("lairs", []):
+		if not l is Dictionary:
+			continue
+		var at: Variant = l.get("at", null)
+		if not at is Array or (at as Array).size() < 2:
+			continue
+		var id := str(l.get("id", ""))
+		if id == "":
+			continue
+		var nm := str(l.get("name", id))
+		lairs.append({"id": id, "name": nm, "pos": Vector2(float(at[0]), float(at[1])), "kind": str(l.get("kind", "king"))})
+
+## Beast King lairs: shown as a red seal once the player comes within lair_near, or a rumor.
+func _sense_lairs() -> void:
+	if lairs.is_empty() or not is_instance_valid(player):
+		return
+	var p := Vector2(player.global_position.x, player.global_position.z)
+	var r2 := lair_near * lair_near
+	for l in lairs:
+		var id := str(l.id)
+		if not shown_lairs.has(id) and (l.pos as Vector2).distance_squared_to(p) <= r2:
+			_reveal_lair(id)
+
+## The story team's rumor hook (persisted in the map sidecar): a Beast King's lair is marked.
+func hear_rumor(beast_id: String) -> void:
+	if beast_id == "":
+		return
+	var fresh := not rumors.has(beast_id)
+	rumors[beast_id] = true
+	for l in lairs:
+		if str(l.id) == beast_id:
+			if not shown_lairs.has(beast_id):
+				shown_lairs[beast_id] = true
+				lair_revealed.emit(beast_id)
+			break
+	if fresh:
+		_save_ink_state()
+
+func _reveal_lair(beast_id: String) -> void:
+	if shown_lairs.has(beast_id):
+		return
+	for l in lairs:
+		if str(l.id) == beast_id:
+			shown_lairs[beast_id] = true
+			lair_revealed.emit(beast_id)
+			_save_ink_state()
+			return
+
+func lair_by_id(beast_id: String) -> Dictionary:
+	for l in lairs:
+		if str(l.id) == beast_id:
+			return l
+	return {}
+
+func mark_region_inked(region_name: String) -> void:
+	if region_name == "" or inked_regions.has(region_name):
+		return
+	inked_regions[region_name] = true
+	_save_ink_state()
+
+func _save_ink_state() -> void:
+	if uses_slot_store and slot != "":
+		save_slot_state(slot)
 
 ## A site/landmark/ruin name shown on the maps: data/name_map.json "sites", unknown unchanged.
 func mapped_name(old_name: String) -> String:
