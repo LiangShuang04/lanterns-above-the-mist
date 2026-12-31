@@ -47,48 +47,6 @@ static func scroll_material() -> ShaderMaterial:
 	m.shader = _shader if _shader != null else MapArt.shader(MapArt.PAPER_SHADER).shader
 	return m
 
-static func draw_lair_seal(ci: CanvasItem, rect: Rect2, alpha := 0.94, kind := "king") -> void:
-	var s := rect.size
-	var p := rect.position
-	var red := Color(SEAL_RED, alpha)
-	var cut := Color(0.97, 0.93, 0.83, alpha * 0.94)
-	var lw := maxf(1.3, s.x * 0.07)
-	ci.draw_rect(rect, red)
-	ci.draw_rect(rect.grow(-maxf(1.6, s.x * 0.07)), Color(SEAL_RED.darkened(0.35), alpha), false, maxf(1.0, s.x * 0.035))
-	var inner := rect.grow(-maxf(3.2, s.x * 0.17))
-	ci.draw_rect(inner, cut, false, lw * 0.45)
-	var c := p + s * 0.5
-	if kind == "ray":
-		# swept manta wings and a whip tail carved in seal strokes
-		var wl := Vector2(c.x - s.x * 0.30, c.y - s.y * 0.04)
-		var wlm := Vector2(c.x - s.x * 0.11, c.y - s.y * 0.17)
-		var wmid := Vector2(c.x, c.y - s.y * 0.06)
-		var wrm := Vector2(c.x + s.x * 0.11, c.y - s.y * 0.17)
-		var wr := Vector2(c.x + s.x * 0.30, c.y - s.y * 0.04)
-		var wb := Vector2(c.x, c.y + s.y * 0.12)
-		ci.draw_line(wl, wlm, cut, lw, true)
-		ci.draw_line(wlm, wmid, cut, lw, true)
-		ci.draw_line(wmid, wrm, cut, lw, true)
-		ci.draw_line(wrm, wr, cut, lw, true)
-		ci.draw_line(wl, wb, cut, lw * 0.9, true)
-		ci.draw_line(wr, wb, cut, lw * 0.9, true)
-		ci.draw_line(wb, Vector2(c.x + s.x * 0.04, c.y + s.y * 0.30), cut, lw * 0.7, true)
-	elif kind == "antler":
-		# branching antlers over a small crown
-		ci.draw_line(Vector2(c.x - s.x * 0.10, c.y + s.y * 0.26), Vector2(c.x - s.x * 0.20, c.y - s.y * 0.24), cut, lw, true)
-		ci.draw_line(Vector2(c.x + s.x * 0.10, c.y + s.y * 0.26), Vector2(c.x + s.x * 0.20, c.y - s.y * 0.24), cut, lw, true)
-		ci.draw_line(Vector2(c.x - s.x * 0.16, c.y + s.y * 0.04), Vector2(c.x - s.x * 0.30, c.y - s.y * 0.02), cut, lw * 0.8, true)
-		ci.draw_line(Vector2(c.x + s.x * 0.16, c.y + s.y * 0.04), Vector2(c.x + s.x * 0.30, c.y - s.y * 0.02), cut, lw * 0.8, true)
-		ci.draw_line(Vector2(c.x - s.x * 0.18, c.y - s.y * 0.12), Vector2(c.x - s.x * 0.29, c.y - s.y * 0.20), cut, lw * 0.7, true)
-		ci.draw_line(Vector2(c.x + s.x * 0.18, c.y - s.y * 0.12), Vector2(c.x + s.x * 0.29, c.y - s.y * 0.20), cut, lw * 0.7, true)
-		ci.draw_line(Vector2(c.x - s.x * 0.08, c.y + s.y * 0.28), Vector2(c.x + s.x * 0.08, c.y + s.y * 0.28), cut, lw * 0.8, true)
-	else:
-		# three stacked bars and a vertical stroke: a beast-king tally mark
-		for i in 3:
-			var y := c.y - s.y * 0.17 + s.y * 0.17 * i
-			ci.draw_line(Vector2(c.x - s.x * 0.21, y), Vector2(c.x + s.x * 0.21, y), cut, lw * 0.85, true)
-		ci.draw_line(Vector2(c.x, c.y - s.y * 0.26), Vector2(c.x, c.y + s.y * 0.26), cut, lw * 0.85, true)
-
 ## A cinnabar seal stamp with carved seal-script strokes (drawn once by SealStamp).
 static func draw_seal(ci: CanvasItem, rect: Rect2, alpha := 0.92) -> void:
 	var s := rect.size

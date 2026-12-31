@@ -5,10 +5,6 @@ shader_type canvas_item;
 
 uniform sampler2D terrain : filter_linear, repeat_disable;
 uniform sampler2D fog : filter_linear, repeat_disable;
-// Living ink: R = start time (seconds on the map clock) of a fresh ink-bleed, 0 = settled.
-uniform sampler2D reveal : filter_nearest, repeat_disable;
-uniform float now = 0.0;
-uniform float reveal_dur = 1.5;
 uniform vec2 center = vec2(0.0);
 uniform float ppm = 5.0;
 uniform vec2 size = vec2(1200.0, 660.0);
@@ -140,22 +136,6 @@ void fragment() {
 	float drift_n = fbm(vec2(w.x * 0.11, w.y * 0.4) + vec2(4.0, 1.0));
 	float fine_n = fbm(vec2(w.x * 0.22, w.y * 0.82) + vec2(21.0, 9.0));
 	float seen = fog_at(uv + (drift_n - 0.5) * 0.006);
-
-	// living ink: ground explored since the map was last opened bleeds into the paper.
-	// Each cooling cell starts at its own clock time; a noisy wet front spreads from the
-	// cell centre over reveal_dur, lifting the mist as it goes and leaving a damp rim.
-	float rv = texture(reveal, clamp(uv, 0.0, 1.0)).r;
-	float live = step(0.001, rv);
-	float p = clamp((now - rv) / max(reveal_dur, 0.05), 0.0, 1.0);
-	vec2 cellf = (w + 64.0) * 0.5;
-	vec2 lc = fract(cellf) - 0.5;
-	float bleed_n = fbm(w * 1.35 + vec2(7.0, 3.0));
-	float edge = length(lc) * 1.15 + (bleed_n - 0.5) * 0.95;
-	float front = p * 1.85;
-	float wet = 1.0 - smoothstep(edge - 0.10, edge + 0.10, front);
-	float rim = smoothstep(edge - 0.55, edge - 0.12, front) * (1.0 - smoothstep(edge - 0.14, edge + 0.10, front));
-	seen = mix(seen, seen * wet, live);
-
 	float fogged = 1.0 - smoothstep(0.18, 0.82, seen);
 	float bands = fbm(vec2(w.x * 0.08, w.y * 0.34) + vec2(3.0, 7.0));
 	float drift = fbm(vec2(w.x * 0.045, w.y * 0.16) + vec2(19.0, 2.0));
@@ -164,9 +144,6 @@ void fragment() {
 	col = mix(col, mist, fogged * 0.95 * inside);
 	float wisp = smoothstep(0.10, 0.40, seen) * (1.0 - smoothstep(0.40, 0.85, seen));
 	col = mix(col, vec3(0.98, 0.97, 0.93), wisp * 0.22 * inside);
-	// the wet edge is a darker, damp ink stain spreading into the paper
-	float damp = clamp(rim * live, 0.0, 1.0);
-	col = mix(col, mix(col, ink, 0.55) * vec3(0.74, 0.71, 0.63), damp * 0.62 * inside);
 
 	// scroll structure: silk mounting and wooden rollers over the edges
 	float left_paper = ROLLER_W + SIDE_SILK;

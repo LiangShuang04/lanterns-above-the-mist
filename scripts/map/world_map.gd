@@ -63,25 +63,6 @@ var tooltip: PanelContainer
 var tooltip_label: Label
 var fog_img: Image
 var fog_tex: ImageTexture
-# Living ink scroll: reveal-time texture (R = bleed start on the map clock, 0 = settled),
-# region border rings and their brush-wipe state, and lair seal stamp state.
-var reveal_img: Image
-var reveal_tex: ImageTexture
-var reveal_dur := 1.5
-var _shown_fog := PackedByteArray()
-var _clock := 1.0
-var _reveal_animating := false
-var _reveal_end := 0.0
-var _region_pts: Array[PackedVector2Array] = []
-var _region_shown := PackedByteArray()
-var _region_start := PackedFloat32Array()
-var _region_prefix: Array[PackedStringArray] = []
-var _region_label_to_idx := {}
-var _region_wipe_dur := 1.25
-var _region_stagger := 0.18
-var _seal_dur := 0.45
-var _seal_start := {}
-var _seal_done := {}
 var zoom := 1.0                 # target zoom (1-4×); _vzoom eases towards it
 var center := Vector2.ZERO       # world (x, z) at the middle of the sheet
 var is_open := false
@@ -141,7 +122,6 @@ func setup(d: MapData, terrain_tex: Texture2D) -> void:
 	fog_tex = ImageTexture.create_from_image(fog_img)
 	paper.material.set_shader_parameter("terrain", terrain_tex)
 	paper.material.set_shader_parameter("fog", fog_tex)
-	_init_ink()
 	sheet.add_child(paper)
 	ink = WorldMapInk.new()
 	ink.name = "Ink"
@@ -153,7 +133,6 @@ func setup(d: MapData, terrain_tex: Texture2D) -> void:
 	sheet.add_child(ink)
 	data.markers_changed.connect(_invalidate)
 	data.revealed.connect(_invalidate)
-	data.revealed.connect(_on_revealed)
 	if data.discoveries:
 		data.discoveries.poi_discovered.connect(_on_poi_discovered)
 	_build_title()
@@ -185,219 +164,10 @@ func setup(d: MapData, terrain_tex: Texture2D) -> void:
 	fog_tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	fog_tip.modulate.a = 0.0
 	sheet.add_child(fog_tip)
+	data.revealed.connect(func(): _fog_dirty = true)
 	if data.travel:
 		data.travel.notes_changed.connect(_on_notes_changed)
-		data.travel.region_discovered.connect(_on_region_discovered)
-	data.lair_revealed.connect(_on_lair_revealed)
 	visible = false
-
-## Living ink scroll: reveal texture, region borders/prefixes, tuning from data/map_ink.json.
-func _init_ink() -> void:
-	var cfg: Dictionary = data.ink if data != null else {}
-	reveal_dur = maxf(float(cfg.get("bleed_seconds", 1.5)), 0.05)
-	_region_wipe_dur = maxf(float(cfg.get("region_wipe_seconds", 1.25)), 0.05)
-	_region_stagger = maxf(float(cfg.get("region_wipe_stagger", 0.18)), 0.0)
-	_seal_dur = maxf(float(cfg.get("seal_seconds", 0.45)), 0.05)
-	reveal_img = Image.create_empty(MapData.FOG_N, MapData.FOG_N, false, Image.FORMAT_RF)
-	reveal_img.fill(Color(0, 0, 0, 1))
-	reveal_tex = ImageTexture.create_from_image(reveal_img)
-	_shown_fog.resize(MapData.FOG_N * MapData.FOG_N)
-	_shown_fog.fill(0)
-	paper.material.set_shader_parameter("reveal", reveal_tex)
-	paper.material.set_shader_parameter("now", _clock)
-	paper.material.set_shader_parameter("reveal_dur", reveal_dur)
-	_build_region_borders()
-
-func _build_region_borders() -> void:
-	var n := data.regions.size()
-	_region_pts.clear()
-	_region_shown.resize(n)
-	_region_shown.fill(0)
-	_region_start.resize(n)
-	_region_start.fill(-1.0)
-	_region_prefix.clear()
-	_region_label_to_idx.clear()
-	var segs := 40
-	for i in n:
-		var c: Vector2 = data.regions[i].pos
-		var seedv := float(i) * 1.7 + float(posmod(hash(str(data.regions[i].label)), 1000)) * 0.01
-		var pts := PackedVector2Array()
-		pts.resize(segs)
-		for k in segs:
-			var a := TAU * float(k) / float(segs)
-			var dirv := Vector2(cos(a), sin(a))
-			var max_r := 1.2
-			for step in range(1, 31):
-				var r := float(step) * 1.2
-				var p := c + dirv * r
-				if absf(p.x) > 59.0 or absf(p.y) > 59.0:
-					break
-				var own := p.distance_squared_to(c)
-				var closest := true
-				for j in n:
-					if j != i and p.distance_squared_to(data.regions[j].pos) < own:
-						closest = false
-						break
-				if not closest:
-					break
-				max_r = r
-			var wob := 1.0 + 0.07 * sin(a * 3.0 + seedv) + 0.045 * sin(a * 7.0 + seedv * 2.3)
-			pts[k] = c + dirv * max_r * wob
-		_region_pts.append(pts)
-		var label := str(data.regions[i].label)
-		_region_label_to_idx[label] = i
-		var prefixes := PackedStringArray()
-		prefixes.resize(label.length() + 1)
-		for k in label.length() + 1:
-			prefixes[k] = label.substr(0, k)
-		_region_prefix.append(prefixes)
-
-## The original (layout) name of a region mark; travel.discovered keys use this case.
-func region_name_at(i: int) -> String:
-	if i < 0 or i >= data.regions.size():
-		return ""
-	var m: MapData.Mark = data.regions[i]
-	return m.id if m.id != "" else str(m.label)
-
-func region_shown(i: int) -> bool:
-	return i >= 0 and i < _region_shown.size() and _region_shown[i] != 0
-
-func region_wipe_progress(i: int) -> float:
-	if i < 0 or i >= _region_start.size():
-		return 0.0
-	var st := _region_start[i]
-	if st < 0.0:
-		return 1.0
-	return clampf((_clock - st) / maxf(_region_wipe_dur, 0.05), 0.0, 1.0)
-
-func region_border_world(i: int) -> PackedVector2Array:
-	if i < 0 or i >= _region_pts.size():
-		return PackedVector2Array()
-	return _region_pts[i]
-
-func _is_region_discovered(i: int) -> bool:
-	if data.travel != null and data.travel.discovered.has(region_name_at(i)):
-		return true
-	return false
-
-func _sync_regions() -> void:
-	var order := 0
-	for i in data.regions.size():
-		if _region_shown[i] != 0 or not _is_region_discovered(i):
-			continue
-		var nm := region_name_at(i)
-		_region_shown[i] = 1
-		if data.inked_regions.has(nm):
-			_region_start[i] = -1.0
-		else:
-			_region_start[i] = _clock + float(order) * _region_stagger
-			order += 1
-			data.mark_region_inked(nm)
-
-func _on_region_discovered(region_nm: String) -> void:
-	_invalidate()
-	if not is_open:
-		return
-	for i in data.regions.size():
-		if region_name_at(i) == region_nm and _region_shown[i] == 0:
-			_region_shown[i] = 1
-			_region_start[i] = _clock
-			data.mark_region_inked(region_nm)
-			break
-
-func _on_lair_revealed(beast_id: String) -> void:
-	if is_open and not _seal_done.has(beast_id):
-		_seal_start[beast_id] = _clock
-		_seal_done[beast_id] = true
-	_invalidate()
-
-func _sync_lairs() -> void:
-	var delay := 0.0
-	for id in data.shown_lairs:
-		var key := str(id)
-		if not _seal_done.has(key):
-			_seal_start[key] = _clock + delay
-			_seal_done[key] = true
-			delay += 0.12
-
-func lair_stamp_state(beast_id: String) -> Dictionary:
-	if not data.shown_lairs.has(beast_id) or not _seal_done.has(beast_id):
-		return {}
-	var st := float(_seal_start.get(beast_id, _clock))
-	var p := clampf((_clock - st) / maxf(_seal_dur, 0.05), 0.0, 1.0)
-	var e := 1.0 - pow(1.0 - p, 3.0)
-	return {"progress": p, "scale": lerpf(1.75, 1.0, e), "alpha": clampf(p * 2.2, 0.0, 1.0) * 0.94}
-
-func _on_revealed() -> void:
-	_fog_dirty = true
-	if is_open:
-		_queue_new_reveals()
-
-func _queue_new_reveals() -> void:
-	if not is_open or reveal_img == null:
-		return
-	var f := data.fog()
-	var n := MapData.FOG_N * MapData.FOG_N
-	if _shown_fog.size() != n:
-		_shown_fog.resize(n)
-		_shown_fog.fill(0)
-	var changed := false
-	var started := false
-	for i in n:
-		var cur := f[i] != 0
-		var was := _shown_fog[i] != 0
-		if cur == was:
-			continue
-		var x := i % MapData.FOG_N
-		var y := i / MapData.FOG_N
-		if cur:
-			reveal_img.set_pixel(x, y, Color(_clock, 0.0, 0.0, 1.0))
-			_shown_fog[i] = 1
-			started = true
-		else:
-			reveal_img.set_pixel(x, y, Color(0.0, 0.0, 0.0, 1.0))
-			_shown_fog[i] = 0
-		changed = true
-	if changed:
-		reveal_tex.update(reveal_img)
-	if started:
-		_reveal_animating = true
-		_reveal_end = _clock + reveal_dur + 0.05
-		paper.material.set_shader_parameter("now", _clock)
-
-## Replays the ink-bleed on opening for ground explored since the map was last open.
-func _replay_reveals() -> void:
-	if reveal_img == null:
-		return
-	var f := data.fog()
-	var n := MapData.FOG_N * MapData.FOG_N
-	if _shown_fog.size() != n:
-		_shown_fog.resize(n)
-		_shown_fog.fill(0)
-	var any := false
-	for i in n:
-		var x := i % MapData.FOG_N
-		var y := i / MapData.FOG_N
-		if f[i] != 0 and _shown_fog[i] == 0:
-			reveal_img.set_pixel(x, y, Color(_clock, 0.0, 0.0, 1.0))
-			_shown_fog[i] = 1
-			any = true
-		else:
-			if f[i] == 0:
-				_shown_fog[i] = 0
-			reveal_img.set_pixel(x, y, Color(0.0, 0.0, 0.0, 1.0))
-	reveal_tex.update(reveal_img)
-	paper.material.set_shader_parameter("now", _clock)
-	_reveal_animating = any
-	_reveal_end = _clock + reveal_dur + 0.05 if any else 0.0
-
-func is_reveal_animating() -> bool:
-	return _reveal_animating
-
-func reveal_start_at(cell: Vector2i) -> float:
-	if reveal_img == null or cell.x < 0 or cell.y < 0 or cell.x >= MapData.FOG_N or cell.y >= MapData.FOG_N:
-		return 0.0
-	return reveal_img.get_pixel(cell.x, cell.y).r
 
 func _build_travel_dialog() -> void:
 	travel_dialog = ConfirmationDialog.new()
@@ -816,9 +586,6 @@ func open() -> void:
 	add_to_group("ui_screen")
 	get_tree().paused = true
 	_refresh_fog()
-	_replay_reveals()
-	_sync_regions()
-	_sync_lairs()
 	_apply_view()
 	_invalidate()
 	_animate(true)
@@ -1209,13 +976,6 @@ func _step_motion(delta: float) -> void:
 func _process(delta: float) -> void:
 	if not visible:
 		return
-	_clock += delta
-	if _reveal_animating:
-		if _clock >= _reveal_end:
-			_reveal_animating = false
-			paper.material.set_shader_parameter("now", _reveal_end)
-		else:
-			paper.material.set_shader_parameter("now", _clock)
 	_step_motion(delta)
 	_step_pad(delta)
 	if _fog_dirty:
@@ -1505,16 +1265,6 @@ class WorldMapInk extends Control:
 			_add_icon(at, r)
 			var tl := _type_label(d, m.type)
 			_add_hover(m.label if m.label != "" else tl, tl, m.pos, at, r + 2.0, _type_prio(d, m.type))
-		# 2b) Beast King lairs already found: red seal stamps with a hover name
-		for id in d.shown_lairs:
-			var l: Dictionary = d.lair_by_id(str(id))
-			if l.is_empty():
-				continue
-			var lpos: Vector2 = l.pos
-			var lat := map.world_to_sheet(lpos)
-			var lr := clampf(glyph_r * 1.5, 10.0, 18.0)
-			_add_icon(lat, lr)
-			_add_hover(str(l.get("name", id)), "Beast King Lair", lpos, lat, lr + 4.0, 5)
 		# 3) notes
 		for n2 in d.notes:
 			if not d.is_explored(Vector3(n2.pos.x, 0, n2.pos.y)):
@@ -1575,10 +1325,7 @@ class WorldMapInk extends Control:
 			var sr := _glyph_r * 1.15
 			_place(serif, m.label, 15, at, at + Vector2(-w * 0.5, -sr - 10.0), MapArt.INK, 0.0, K_SITE, sr + 10.0, false)
 		# 8) region names
-		for ri in d.regions.size():
-			if not map.region_shown(ri):
-				continue
-			var r: MapData.Mark = d.regions[ri]
+		for r in d.regions:
 			if r.label == "":
 				continue
 			var at := map.world_to_sheet(r.pos)
@@ -1809,8 +1556,12 @@ class WorldMapInk extends Control:
 		var caps := MapArt.caps()
 		var serif := MapArt.serif()
 		var hand := MapArt.hand()
-		# region borders and names: brush-written in (stroke wipe) the first time a region is inked
-		_draw_regions(caps)
+		# region names: wide spaced capitals, faint, under everything else
+		for i in _l_text.size():
+			if _l_kind[i] == K_REGION:
+				draw_string(caps, _l_at[i], _l_text[i], HORIZONTAL_ALIGNMENT_LEFT, -1, _l_size[i], _l_col[i])
+		for i in _f_text.size():
+			draw_string(caps, _f_at[i], _f_text[i], HORIZONTAL_ALIGNMENT_LEFT, -1, _rsize, Color(MapArt.INK, 0.12))
 		# temple ruins: ink-washed courtyards with painted walls and eaves where explored
 		var ruin_wall := Color(MapArt.INK, 0.62)
 		var ruin_wash := Color(0.22, 0.17, 0.13, 0.17)
@@ -1893,8 +1644,6 @@ class WorldMapInk extends Control:
 			if _l_kind[i] == K_WP:
 				draw_string_outline(serif, _l_at[i], _l_text[i], HORIZONTAL_ALIGNMENT_LEFT, -1, _l_size[i], 4, Color(0.95, 0.92, 0.84, 0.95))
 				draw_string(serif, _l_at[i], _l_text[i], HORIZONTAL_ALIGNMENT_LEFT, -1, _l_size[i], _l_col[i])
-		# Beast King lairs: red seals stamped down once found
-		_draw_lair_seals(ppm)
 		# the player: view cone and arrow
 		if is_instance_valid(me):
 			var at := map.world_to_sheet(me_xz)
@@ -1918,75 +1667,6 @@ class WorldMapInk extends Control:
 		_draw_scale(ppm)
 		if map._pad_mode:
 			_draw_crosshair()
-
-	## Region borders and names, wipe-animated on the map clock (no allocations).
-	func _draw_regions(caps: Font) -> void:
-		var d := map.data
-		for ri in d.regions.size():
-			if not map.region_shown(ri):
-				continue
-			var p := map.region_wipe_progress(ri)
-			if p <= 0.0:
-				continue
-			var pts: PackedVector2Array = map._region_pts[ri]
-			var n := pts.size()
-			if n >= 3:
-				var drawn := p * float(n)
-				var col := Color(MapArt.INK, 0.36)
-				var col2 := Color(MapArt.INK, 0.16)
-				for k in n:
-					var f := clampf(drawn - float(k), 0.0, 1.0)
-					if f <= 0.0:
-						break
-					var sa := map.world_to_sheet(pts[k])
-					var sb := map.world_to_sheet(pts[(k + 1) % n])
-					if f < 1.0:
-						sb = sa.lerp(sb, f)
-					draw_line(sa, sb, col, 1.6, true)
-					draw_line(sa + Vector2(0.6, -0.4), sb + Vector2(0.6, -0.4), col2, 0.9, true)
-		for i in _l_text.size():
-			if _l_kind[i] == K_REGION:
-				_draw_region_text(caps, _l_text[i], _l_at[i], _l_size[i], _l_col[i])
-		for i in _f_text.size():
-			var ft := _f_text[i]
-			if map._region_label_to_idx.has(ft):
-				_draw_region_text(caps, ft, _f_at[i], _rsize, Color(MapArt.INK, 0.12))
-			else:
-				draw_string(caps, _f_at[i], ft, HORIZONTAL_ALIGNMENT_LEFT, -1, _rsize, Color(MapArt.INK, 0.12))
-
-	func _draw_region_text(caps: Font, text: String, at: Vector2, fsize: int, col: Color) -> void:
-		var idx := int(map._region_label_to_idx.get(text, -1))
-		if idx < 0:
-			draw_string(caps, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, col)
-			return
-		if not map.region_shown(idx):
-			return
-		var p := map.region_wipe_progress(idx)
-		if p <= 0.0:
-			return
-		var prefixes: PackedStringArray = map._region_prefix[idx]
-		var nlast := prefixes.size() - 1
-		var c := clampi(int(ceil(p * float(nlast))), 0, nlast)
-		if c <= 0:
-			return
-		draw_string(caps, at, prefixes[c], HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, col)
-
-	func _draw_lair_seals(ppm: float) -> void:
-		var d := map.data
-		for id in d.shown_lairs:
-			var l: Dictionary = d.lair_by_id(str(id))
-			if l.is_empty():
-				continue
-			var at := map.world_to_sheet(l.pos)
-			var p := 1.0
-			if map._seal_done.has(str(id)):
-				var st := float(map._seal_start.get(str(id), map._clock))
-				p = clampf((map._clock - st) / maxf(map._seal_dur, 0.05), 0.0, 1.0)
-			var e := 1.0 - pow(1.0 - p, 3.0)
-			var sc := lerpf(1.75, 1.0, e)
-			var al := clampf(p * 2.2, 0.0, 1.0) * 0.94
-			var sz := clampf(18.0 + ppm * 1.6, 20.0, 30.0) * sc
-			ScrollArt.draw_lair_seal(self, Rect2(at - Vector2(sz, sz) * 0.5, Vector2(sz, sz)), al, str(l.get("kind", "king")))
 
 	## The pad's centre crosshair: a small cinnabar ring and cross over the sheet centre.
 	func _draw_crosshair() -> void:
