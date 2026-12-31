@@ -8,6 +8,7 @@ signal state_changed(enemy, state)
 
 static var bark_data: Dictionary = {}
 static var enemy_bark_data: Dictionary = {}
+static var enemy_name_map: Dictionary = {}
 static var wear_textures := {}
 static var tinted_meshes := {}
 var enemy_id := ""
@@ -82,7 +83,17 @@ func configure(entry: Dictionary, uid: String, target: CharacterBody3D, nav: Ene
 	data = entry.duplicate(true)
 	enemy_id = str(data.id)
 	display_name = str(data.name)
+	var mapped := _name_map_entry()
+	if mapped.has("name"):
+		display_name = str(mapped.name)
+		data.name = display_name
+		if mapped.has("description"):
+			data.description = str(mapped.description)
 	elite = data.get("elite", {})
+	if not elite.is_empty():
+		var raw_name := str(entry.get("name", ""))
+		var individual := raw_name.get_slice(", ", 0) if ", " in raw_name else ""
+		display_name = "%s%s %s" % [individual + ", " if individual != "" else "", str(elite.get("prefix", "")), display_name]
 	shield = float(elite.get("effect_value", 0)) if elite.get("effect") == "shielded" else 0.0
 	spawn_uid = uid
 	max_health = float(data.health)
@@ -216,6 +227,14 @@ func _ready() -> void:
 	fx_script = _resolve_fx_script()
 	_refresh_weak_point_fx(true)
 	_build_ai()
+
+func _name_map_entry() -> Dictionary:
+	if enemy_name_map.is_empty() and FileAccess.file_exists("res://data/name_map.json"):
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/name_map.json"))
+		if parsed is Dictionary and parsed.get("enemies") is Dictionary:
+			enemy_name_map = parsed.enemies
+	var entry_value: Variant = enemy_name_map.get(enemy_id, {})
+	return entry_value if entry_value is Dictionary else {}
 
 func _dress_mesh_instance(mesh_instance: MeshInstance3D, materials_script: Script) -> void:
 	var mesh := mesh_instance.mesh
@@ -637,7 +656,7 @@ func _reset_attack_state() -> void:
 
 func _begin_data_attack(attack_name: String) -> void:
 	var attack := attack_data(attack_name)
-	var config: Dictionary = preload("res://scripts/enemies/attack_shapes.gd").config(enemy_id, attack_name, attack)
+	var config: Dictionary = preload("res://scripts/enemies/attack_shapes.gd").config(enemy_id, attack_name, attack, str(data.body.build))
 	var shape := str(config.get("shape", "arc"))
 	var reach := float(attack.get("range", data.attack_range))
 	cooldown = attack_interval()
@@ -646,7 +665,7 @@ func _begin_data_attack(attack_name: String) -> void:
 	attack_prev_radius = float(config.get("start_radius", 0.4))
 	attack_dash_speed = 0.0
 	Game.sfx("enemy_attack", global_position)
-	if shape == "leap" or (shape == "line" and bool(config.get("moving", false))):
+	if bool(config.get("moving", false)) and shape in ["leap", "line"]:
 		var target := attack_target_point if shape == "leap" else attack_origin + attack_direction * reach
 		var dir := Vector3(target.x - global_position.x, 0, target.z - global_position.z)
 		if dir.length_squared() > 0.01:
@@ -683,7 +702,7 @@ func _update_data_attack(state_time_value: float) -> void:
 	var attack := attack_data(current_attack)
 	if attack.is_empty() or attack_resolved:
 		return
-	var config: Dictionary = preload("res://scripts/enemies/attack_shapes.gd").config(enemy_id, current_attack, attack)
+	var config: Dictionary = preload("res://scripts/enemies/attack_shapes.gd").config(enemy_id, current_attack, attack, str(data.body.build))
 	var shape := str(config.get("shape", "arc"))
 	var reach := float(attack.get("range", data.attack_range))
 	var active := active_duration()

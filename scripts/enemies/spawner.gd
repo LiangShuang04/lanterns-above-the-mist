@@ -114,9 +114,25 @@ static func spawn(world: Node3D, terrain: Terrain3D, rects: Array[Rect2]) -> Nod
 				enemy.pack_slot = member
 	return root
 
+static var _array_positions: Array[Vector2] = []
+
+static func spirit_array_positions() -> Array[Vector2]:
+	if _array_positions.is_empty() and FileAccess.file_exists("res://data/map_travel.json"):
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/map_travel.json"))
+		if parsed is Dictionary:
+			for entry in parsed.get("arrays", []):
+				if entry is Dictionary:
+					var pos: Variant = entry.get("position", [])
+					if pos is Array and (pos as Array).size() >= 2:
+						_array_positions.append(Vector2(float(pos[0]), float(pos[1])))
+	return _array_positions
+
 static func valid_location(p: Vector2, rects: Array[Rect2], start: Vector2) -> bool:
 	if absf(p.x) > 57.5 or absf(p.y) > 57.5 or p.distance_to(start) < 40:
 		return false
+	for array_pos in spirit_array_positions():
+		if p.distance_to(array_pos) < 5.0:
+			return false
 	for r in rects:
 		if r.grow(1.0).has_point(p):
 			return false

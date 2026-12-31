@@ -1,0 +1,179 @@
+# Stormknot Elder ("stormknot_elder") — an original cultivation-realm spirit beast:
+# a walking storm grove. Its identity, readable from the front: a tall cluster of EIGHT
+# thick jointed jade-green bamboo culms rising from its back and shoulders to about twice
+# body height (~6.9 m at the tallest tip on a 3.5 m body), with leaf sprays at their tops,
+# and emit_violet lightning filaments crackling between the culms. The torso is a huge knot
+# of six interwoven twisting root strands (not a smooth capsule); arms and legs are braided
+# root strands; wide root-splayed feet. A knotted root skull with storm-lit eyes sits under
+# the culm cluster; trapped storm clouds with gold motes ride the shoulders and crown. The
+# stormknot: a swollen burl on the chest split around a clear glowing violet core — the
+# weak point. Muted bark and ink tones against jade bamboo and violet storm light.
+# Z-up, metres, +Y forward (the front ends up on -Z in Godot).
+# Articulated parts carry an explicit pivot() at their joint:
+# torso, head, arm_l/r, thigh_l/r, shin_l/r, weak_point.
+smooth(40)
+
+def _c(a) = cos(a)
+def _s(a) = sin(a)
+def _pw(f) = sin(pi * f)
+
+# ---- torso: a huge knot of six interwoven twisting root strands around a core ----
+def _sx(k, t) = (0.48 + 0.14 * _s(k * 2.1 + t * 1.9)) * _c(k * 1.047 + t * 0.9)
+def _sy(k, t) = (0.48 + 0.14 * _s(k * 2.1 + t * 1.9)) * _s(k * 1.047 + t * 0.9)
+_strands = union([tube([(_sx(k, 0.0), _sy(k, 0.0), 0.95), (_sx(k, 1.0), _sy(k, 1.0), 1.5), (_sx(k, 2.0), _sy(k, 2.0), 2.1), (_sx(k, 3.0), _sy(k, 3.0), 2.6)], r=0.21, segs=6) for k in range(6)]) | mat("root", color=(0.29, 0.26, 0.21), roughness=0.95)
+_core_mass = icosphere(1.0, subdiv=1) | scale(0.24, 0.22, 0.78) | move(0, 0.0, 1.80) | mat("bark", color=(0.36, 0.32, 0.26), roughness=0.95)
+_haunch = icosphere(1.0, subdiv=1) | scale(0.62, 0.54, 0.48) | move(0, -0.04, 1.12) | deform("noise", amount=0.016, scale=0.12, seed=3) | mat("bark", color=(0.36, 0.32, 0.26), roughness=0.95)
+_chest = icosphere(1.0, subdiv=1) | scale(0.56, 0.48, 0.42) | move(0, 0.06, 2.50) | deform("noise", amount=0.012, scale=0.10, seed=7) | mat("bark", color=(0.38, 0.34, 0.27), roughness=0.95)
+_knots = union([icosphere(1.0, subdiv=1) | scale(0.26, 0.24, 0.22) | move(-0.70, 0.06, 2.36) | mat("root", color=(0.29, 0.26, 0.21), roughness=0.95),
+                icosphere(1.0, subdiv=1) | scale(0.26, 0.24, 0.22) | move(0.70, 0.06, 2.36) | mat("root", color=(0.29, 0.26, 0.21), roughness=0.95)])
+
+# ---- leaf strips: solid drooping sheets rooted at (bx, by, zb) ----
+def _lxa(bx, a, tl, L, W, f, sg) = bx + L * _s(tl) * f * _c(a) - sg * 0.5 * W * _pw(f) * _s(a)
+def _lya(by, a, tl, L, W, f, sg) = by + L * _s(tl) * f * _s(a) + sg * 0.5 * W * _pw(f) * _c(a)
+def _lz(zb, tl, L, f) = zb + L * (_c(tl) * f - 0.35 * f * f)
+def _leaf(bx, by, zb, a, tl, L, W) = sheet([
+    [(_lxa(bx, a, tl, L, W, 0.06, 1), _lya(by, a, tl, L, W, 0.06, 1), _lz(zb, tl, L, 0.06)), (_lxa(bx, a, tl, L, W, 0.06, -1), _lya(by, a, tl, L, W, 0.06, -1), _lz(zb, tl, L, 0.06))],
+    [(_lxa(bx, a, tl, L, W, 0.28, 1), _lya(by, a, tl, L, W, 0.28, 1), _lz(zb, tl, L, 0.28)), (_lxa(bx, a, tl, L, W, 0.28, -1), _lya(by, a, tl, L, W, 0.28, -1), _lz(zb, tl, L, 0.28))],
+    [(_lxa(bx, a, tl, L, W, 0.52, 1), _lya(by, a, tl, L, W, 0.52, 1), _lz(zb, tl, L, 0.52)), (_lxa(bx, a, tl, L, W, 0.52, -1), _lya(by, a, tl, L, W, 0.52, -1), _lz(zb, tl, L, 0.52))],
+    [(_lxa(bx, a, tl, L, W, 0.76, 1), _lya(by, a, tl, L, W, 0.76, 1), _lz(zb, tl, L, 0.76)), (_lxa(bx, a, tl, L, W, 0.76, -1), _lya(by, a, tl, L, W, 0.76, -1), _lz(zb, tl, L, 0.76))],
+    [(_lxa(bx, a, tl, L, W, 1.0, 1), _lya(by, a, tl, L, W, 1.0, 1), _lz(zb, tl, L, 1.0)), (_lxa(bx, a, tl, L, W, 1.0, -1), _lya(by, a, tl, L, W, 1.0, -1), _lz(zb, tl, L, 1.0))]
+  ], t=0.035) | mat("leaf", color=(0.40, 0.50, 0.28), roughness=0.8)
+def _sleaf(bx, by, zb, a, tl, L, W) = sheet([
+    [(_lxa(bx, a, tl, L, W, 0.10, 1), _lya(by, a, tl, L, W, 0.10, 1), _lz(zb, tl, L, 0.10)), (_lxa(bx, a, tl, L, W, 0.10, -1), _lya(by, a, tl, L, W, 0.10, -1), _lz(zb, tl, L, 0.10))],
+    [(_lxa(bx, a, tl, L, W, 0.55, 1), _lya(by, a, tl, L, W, 0.55, 1), _lz(zb, tl, L, 0.55)), (_lxa(bx, a, tl, L, W, 0.55, -1), _lya(by, a, tl, L, W, 0.55, -1), _lz(zb, tl, L, 0.55))],
+    [(_lxa(bx, a, tl, L, W, 1.0, 1), _lya(by, a, tl, L, W, 1.0, 1), _lz(zb, tl, L, 1.0)), (_lxa(bx, a, tl, L, W, 1.0, -1), _lya(by, a, tl, L, W, 1.0, -1), _lz(zb, tl, L, 1.0))]
+  ], t=0.035) | mat("leaf", color=(0.40, 0.50, 0.28), roughness=0.8)
+def _spray(x, y, z, a) = union([
+    _sleaf(x, y, z, a, 1.05, 0.62, 0.16),
+    _sleaf(x, y, z, a + 2.2, 1.20, 0.54, 0.14),
+    _sleaf(x, y, z, a + 4.4, 0.90, 0.58, 0.15)
+  ])
+def _spray2(x, y, z, a) = union([
+    _sleaf(x, y, z, a, 1.05, 0.62, 0.16),
+    _sleaf(x, y, z, a + 2.2, 1.20, 0.54, 0.14)
+  ])
+
+# ---- the culm cluster: eight thick jointed jade culms from back and shoulders, ----
+# ---- rising to about twice body height (tallest tip ~6.85 m), with leaf sprays ----
+def _culm(x, y, z, lx, ly, h1, h2, r) = union([
+    tube([(x, y, z), (x + lx * 0.45, y + ly * 0.45, z + h1 * 0.55), (x + lx * 0.7, y + ly * 0.7, z + h1)], r=r, segs=6),
+    tube([(x + lx * 0.7, y + ly * 0.7, z + h1), (x + lx, y + ly, z + h1 + h2)], r=r * 0.78, segs=6),
+    icosphere(r * 0.8, subdiv=0, at=(x + lx * 0.7, y + ly * 0.7, z + h1)),
+    torus(r * 1.05, r * 0.13, segs=6, rings=4) | rot(90, 0, 0) | move(x + lx * 0.7, y + ly * 0.7, z + h1),
+    torus(r * 1.03, r * 0.11, segs=6, rings=4) | rot(90, 0, 0) | move(x + lx, y + ly, z + h1 + h2)
+  ]) | mat("bamboo", color=(0.40, 0.60, 0.42), roughness=0.55)
+_culms = union([
+    _culm(-0.30, -0.46, 2.10, 0.10, -0.15, 2.3, 2.0, 0.135),
+    _culm(0.02, -0.56, 2.05, -0.06, -0.10, 2.6, 2.2, 0.14),
+    _culm(0.34, -0.44, 2.15, 0.12, -0.10, 2.1, 1.8, 0.125),
+    _culm(-0.62, -0.24, 2.30, -0.22, -0.12, 1.8, 1.6, 0.115),
+    _culm(0.62, -0.22, 2.30, 0.24, -0.10, 1.7, 1.5, 0.115),
+    _culm(-0.80, 0.02, 2.45, -0.30, 0.02, 1.5, 1.3, 0.105),
+    _culm(0.80, 0.02, 2.45, 0.30, 0.00, 1.4, 1.3, 0.105),
+    _culm(-0.44, 0.18, 2.55, -0.12, 0.10, 1.2, 1.1, 0.10)
+  ])
+_culm_tops = union([
+    icosphere(0.09, subdiv=0, at=(-0.20, -0.61, 6.40)),
+    icosphere(0.095, subdiv=0, at=(-0.04, -0.66, 6.85)),
+    icosphere(0.085, subdiv=0, at=(0.46, -0.54, 6.05)),
+    icosphere(0.08, subdiv=0, at=(-0.84, -0.36, 5.70)),
+    icosphere(0.08, subdiv=0, at=(0.86, -0.32, 5.50)),
+    icosphere(0.075, subdiv=0, at=(-1.10, 0.04, 5.25)),
+    icosphere(0.075, subdiv=0, at=(1.10, 0.02, 5.15)),
+    icosphere(0.07, subdiv=0, at=(-0.56, 0.28, 4.85))
+  ]) | mat("bamboo", color=(0.43, 0.63, 0.45), roughness=0.55)
+_sprays = union([
+    _spray(-0.20, -0.61, 6.40, 0.4), _spray(-0.04, -0.66, 6.85, 2.6), _spray(0.46, -0.54, 6.05, 4.8),
+    _spray(-0.84, -0.36, 5.70, 1.6), _spray(0.86, -0.32, 5.50, 3.9), _spray(-1.10, 0.04, 5.25, 5.6),
+    _spray2(1.10, 0.02, 5.15, 0.9), _spray2(-0.56, 0.28, 4.85, 2.2),
+    _spray2(-0.26, -0.53, 4.60, 5.9), _spray2(0.40, -0.50, 4.75, 2.9)
+  ]) | decimate(ratio=0.6)
+
+# ---- storm charge: violet lightning filaments crackling between the culms ----
+_filaments = union([
+    tube([(-0.22, -0.58, 5.60), (-0.10, -0.48, 5.95), (-0.04, -0.68, 5.80), (-0.03, -0.64, 5.70)], r=0.022, segs=6),
+    tube([(0.02, -0.63, 5.30), (0.18, -0.48, 5.65), (0.34, -0.60, 5.45), (0.44, -0.52, 5.30)], r=0.022, segs=6),
+    tube([(-0.24, -0.56, 4.90), (-0.45, -0.36, 5.25), (-0.65, -0.44, 5.05), (-0.79, -0.33, 4.90)], r=0.022, segs=6),
+    tube([(0.76, -0.28, 4.20), (0.85, -0.08, 4.50), (0.94, -0.04, 4.32), (0.99, 0.02, 4.20)], r=0.022, segs=6),
+    tube([(-0.95, 0.03, 3.90), (-0.78, 0.24, 4.18), (-0.63, 0.10, 4.00), (-0.51, 0.24, 3.88)], r=0.022, segs=6)
+  ]) | mat("emit_violet", color=(0.62, 0.42, 1.0), emissive=(0.55, 0.35, 0.95), roughness=0.3)
+
+# ---- trapped storm clouds on the shoulders with gold motes ----
+def _cl(x, y, z, sx, sy, sz) = icosphere(1.0, subdiv=1) | scale(sx, sy, sz) | move(x, y, z) | mat("cloud", color=(0.74, 0.76, 0.80, 0.55), roughness=0.9)
+_clouds = union([
+    _cl(-0.80, 0.04, 2.66, 0.30, 0.24, 0.18), _cl(-0.62, -0.12, 2.80, 0.22, 0.18, 0.14),
+    _cl(0.80, 0.04, 2.66, 0.30, 0.24, 0.18), _cl(0.62, -0.12, 2.80, 0.22, 0.18, 0.14),
+    icosphere(0.030, subdiv=0, at=(-0.82, 0.24, 2.56)) | mat("emit_gold", color=(0.98, 0.78, 0.30), emissive=(0.95, 0.72, 0.22), roughness=0.35),
+    icosphere(0.026, subdiv=0, at=(0.82, 0.24, 2.56)) | mat("emit_gold", color=(0.98, 0.78, 0.30), emissive=(0.95, 0.72, 0.22), roughness=0.35)
+  ])
+torso = union([_core_mass, _strands, _haunch, _chest, _knots, _culms, _culm_tops, _sprays, _filaments, _clouds]) | decimate(ratio=0.65) | pivot((0, 0, 1.80))
+
+# ---- head: knotted root skull with storm-lit eyes, a reduced crown fan under the culms ----
+_skull = icosphere(1.0, subdiv=1) | scale(0.34, 0.30, 0.28) | move(0, 0.10, 2.98) | deform("noise", amount=0.012, scale=0.10, seed=8) | mat("bark", color=(0.38, 0.34, 0.27), roughness=0.95)
+_brow = tube([(-0.20, 0.32, 3.14), (0.0, 0.37, 3.20), (0.20, 0.32, 3.14)], r=0.05, segs=6) | mat("root", color=(0.29, 0.26, 0.21), roughness=0.95)
+_eyes = union([icosphere(0.060, subdiv=0, at=(-0.13, 0.33, 3.02)) for sx in (-1, 1)]) | mat("emit_violet", color=(0.62, 0.42, 1.0), emissive=(0.55, 0.35, 0.95), roughness=0.3)
+_beard = union([
+    tube([(0.0, 0.28, 2.76), (0.02, 0.30, 2.55), (0.0, 0.28, 2.40)], r=0.045, segs=6),
+    tube([(-0.09, 0.25, 2.74), (-0.10, 0.27, 2.58), (-0.08, 0.25, 2.46)], r=0.038, segs=6),
+    tube([(0.09, 0.25, 2.74), (0.10, 0.27, 2.58), (0.08, 0.25, 2.46)], r=0.038, segs=6)
+  ]) | mat("moss", color=(0.26, 0.34, 0.22), roughness=0.95)
+# six leaves frame the skull; the culm cluster owns the tall silhouette now
+_canopy = union([
+    _leaf(0, 0, 3.16, pi / 4, 1.05, 0.86, 0.25), _leaf(0, 0, 3.16, 3 * pi / 4, 1.05, 0.86, 0.25),
+    _leaf(0, 0, 3.16, 5 * pi / 4, 1.05, 0.86, 0.25), _leaf(0, 0, 3.16, 7 * pi / 4, 1.05, 0.86, 0.25),
+    _leaf(0, 0, 3.14, pi / 6, 0.55, 0.68, 0.19), _leaf(0, 0, 3.14, 5 * pi / 6, 0.55, 0.68, 0.19)
+  ]) | decimate(ratio=0.7)
+_ribs = union([_leaf(0, 0, 3.175, 3 * pi / 4, 1.05, 0.84, 0.05), _leaf(0, 0, 3.175, 7 * pi / 4, 1.05, 0.84, 0.05)]) | mat("emit_violet", color=(0.62, 0.42, 1.0), emissive=(0.55, 0.35, 0.95), roughness=0.3) | decimate(ratio=0.7)
+# a small trapped cloud draped over the skull top, clear of the skull surface
+_crown_cloud = _cl(0.0, 0.0, 3.34, 0.30, 0.24, 0.13)
+head = union([_skull, _brow, _eyes, _beard, _canopy, _ribs, _crown_cloud]) | decimate(ratio=0.85) | pivot((0, 0.10, 2.95))
+
+# ---- arms: braided root strands with boulder fists and a bamboo sprout on each shoulder ----
+def _arm(sx) = union([
+    icosphere(1.0, subdiv=1) | scale(0.24, 0.24, 0.22) | move(sx * 0.74, 0.08, 2.42) | mat("bark", color=(0.36, 0.32, 0.26), roughness=0.95),
+    tube([(sx * 0.74, 0.08, 2.36), (sx * 1.00, 0.20, 2.14), (sx * 0.94, 0.10, 1.96)], r=0.15, segs=6) | mat("root", color=(0.29, 0.26, 0.21), roughness=0.95),
+    tube([(sx * 0.74, 0.08, 2.36), (sx * 0.88, 0.02, 2.20), (sx * 0.97, 0.15, 1.96)], r=0.15, segs=6) | mat("bark", color=(0.36, 0.32, 0.26), roughness=0.95),
+    icosphere(0.16, subdiv=0, at=(sx * 0.96, 0.13, 1.95)) | mat("root", color=(0.29, 0.26, 0.21), roughness=0.95),
+    tube([(sx * 0.96, 0.13, 1.95), (sx * 1.06, 0.30, 1.74), (sx * 1.00, 0.24, 1.58)], r=0.125, segs=6) | mat("bark", color=(0.36, 0.32, 0.26), roughness=0.95),
+    tube([(sx * 0.96, 0.13, 1.95), (sx * 0.94, 0.22, 1.78), (sx * 1.03, 0.28, 1.58)], r=0.125, segs=6) | mat("root", color=(0.29, 0.26, 0.21), roughness=0.95),
+    icosphere(0.11, subdiv=0, at=(sx * 1.01, 0.26, 1.57)) | mat("root", color=(0.29, 0.26, 0.21), roughness=0.95),
+    icosphere(1.0, subdiv=1) | scale(0.24, 0.26, 0.22) | move(sx * 1.04, 0.32, 1.42) | deform("noise", amount=0.012, scale=0.10, seed=5) | mat("root", color=(0.29, 0.26, 0.21), roughness=0.95),
+    tube([(sx * 0.98, 0.40, 1.34), (sx * 0.96, 0.46, 1.16)], r=0.055, segs=6) | mat("root", color=(0.29, 0.26, 0.21), roughness=0.95),
+    tube([(sx * 1.06, 0.42, 1.32), (sx * 1.08, 0.48, 1.14)], r=0.055, segs=6) | mat("root", color=(0.29, 0.26, 0.21), roughness=0.95),
+    tube([(sx * 1.12, 0.32, 1.30), (sx * 1.16, 0.34, 1.12)], r=0.050, segs=6) | mat("root", color=(0.29, 0.26, 0.21), roughness=0.95),
+    cyl(0.048, 0.42, segs=6, at=(sx * 0.72, 0.02, 2.70)) | mat("bamboo", color=(0.40, 0.60, 0.42), roughness=0.55),
+    torus(0.052, 0.012, segs=6, rings=4) | rot(90, 0, 0) | move(sx * 0.72, 0.02, 2.84) | mat("bamboo", color=(0.43, 0.63, 0.45), roughness=0.55),
+    _sleaf(sx * 0.72, 0.02, 2.90, pi / 2 - sx * 0.9, 0.75, 0.30, 0.11)
+  ])
+arm_l = _arm(-1) | decimate(ratio=0.75) | pivot((-0.74, 0.08, 2.42))
+arm_r = _arm(1) | decimate(ratio=0.75) | pivot((0.74, 0.08, 2.42))
+
+# ---- legs: braided root strands, wide root-splayed feet ----
+def _thigh(sx) = union([
+    icosphere(1.0, subdiv=1) | scale(0.30, 0.30, 0.26) | move(sx * 0.38, 0.0, 1.28) | deform("noise", amount=0.012, scale=0.10, seed=9) | mat("bark", color=(0.36, 0.32, 0.26), roughness=0.95),
+    tube([(sx * 0.38, 0.0, 1.20), (sx * 0.46, 0.10, 1.02), (sx * 0.40, 0.02, 0.82)], r=0.15, segs=6) | mat("root", color=(0.29, 0.26, 0.21), roughness=0.95),
+    tube([(sx * 0.38, 0.0, 1.20), (sx * 0.34, 0.06, 1.00), (sx * 0.44, 0.04, 0.82)], r=0.15, segs=6) | mat("bark", color=(0.36, 0.32, 0.26), roughness=0.95)
+  ])
+def _shin(sx) = union([
+    tube([(sx * 0.42, 0.03, 0.82), (sx * 0.50, 0.14, 0.60), (sx * 0.44, 0.10, 0.36)], r=0.12, segs=6) | mat("bark", color=(0.36, 0.32, 0.26), roughness=0.95),
+    tube([(sx * 0.42, 0.03, 0.82), (sx * 0.38, 0.10, 0.58), (sx * 0.46, 0.10, 0.36)], r=0.12, segs=6) | mat("root", color=(0.29, 0.26, 0.21), roughness=0.95),
+    icosphere(0.135, subdiv=0, at=(sx * 0.46, 0.10, 0.30)) | mat("root", color=(0.29, 0.26, 0.21), roughness=0.95),
+    tube([(sx * 0.46, 0.10, 0.28), (sx * 0.40, 0.52, 0.06)], r=0.058, segs=6) | mat("root", color=(0.29, 0.26, 0.21), roughness=0.95),
+    tube([(sx * 0.46, 0.10, 0.28), (sx * 0.56, 0.46, 0.06)], r=0.058, segs=6) | mat("root", color=(0.29, 0.26, 0.21), roughness=0.95),
+    tube([(sx * 0.46, 0.10, 0.28), (sx * 0.72, 0.18, 0.06)], r=0.055, segs=6) | mat("root", color=(0.29, 0.26, 0.21), roughness=0.95),
+    tube([(sx * 0.46, 0.10, 0.28), (sx * 0.28, 0.30, 0.07)], r=0.055, segs=6) | mat("root", color=(0.29, 0.26, 0.21), roughness=0.95),
+    tube([(sx * 0.46, 0.10, 0.28), (sx * 0.50, -0.18, 0.08)], r=0.050, segs=6) | mat("root", color=(0.29, 0.26, 0.21), roughness=0.95)
+  ])
+thigh_l = _thigh(-1) | decimate(ratio=0.75) | pivot((-0.38, 0.0, 1.28))
+thigh_r = _thigh(1) | decimate(ratio=0.75) | pivot((0.38, 0.0, 1.28))
+shin_l = _shin(-1) | decimate(ratio=0.75) | pivot((-0.42, 0.02, 0.80))
+shin_r = _shin(1) | decimate(ratio=0.75) | pivot((0.42, 0.02, 0.80))
+
+# ---- the stormknot: a swollen burl on the chest split around a clear violet core ----
+_burl = icosphere(1.0, subdiv=1) | scale(0.26, 0.20, 0.24) | move(0, 0.52, 2.10) | deform("noise", amount=0.010, scale=0.10, seed=4) | mat("stone", color=(0.34, 0.33, 0.30), roughness=0.9)
+_rim = torus(0.20, 0.040, segs=10, rings=5) | rot(90, 0, 0) | move(0, 0.56, 2.10) | mat("root", color=(0.29, 0.26, 0.21), roughness=0.95)
+_core = icosphere(0.155, subdiv=1, at=(0, 0.66, 2.10)) | mat("emit_violet", color=(0.62, 0.42, 1.0), emissive=(0.55, 0.35, 0.95), roughness=0.3)
+_wisps = union([
+    _cl(-0.16, 0.62, 2.24, 0.10, 0.08, 0.07), _cl(0.15, 0.60, 2.26, 0.09, 0.07, 0.06)
+  ])
+weak_point = union([_burl, _rim, _core, _wisps]) | pivot((0, 0.52, 2.10))

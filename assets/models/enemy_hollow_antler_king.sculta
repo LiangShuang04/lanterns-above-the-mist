@@ -1,0 +1,132 @@
+# Hollow-Antler King ("hollow_antler_king") — an original cultivation-realm spirit beast king:
+# a regal elk ~4.1 m at the tallest tine that hovers a half-metre above the mist, hooves never
+# touching the ground. Its identity, readable from the front: two ENORMOUS branching antlers of
+# pale glacier ice, each a thick main beam sweeping up, out and back with six tapering curved
+# tines, spanning over three metres tip to tip, with bright cyan spirit seams along the beams
+# and glowing hollows at the tine roots, plus the Hollow Moon pearl cradled in a bronze
+# crown-collar between the antler bases. Pale silver-blue coat, deep chest, long jagged mane,
+# thick tapering legs and small rounded mist puffs under the hooves.
+# Z-up, metres, +Y forward (the front ends up on -Z in Godot). Articulated parts carry an
+# explicit pivot() at their joint: torso, neck, head, thigh_l/r (hind), shin_l/r (fore),
+# tail, weak_point.
+smooth(40)
+
+# ---- torso: hovering elk barrel, deep chest, long mane dewlap, rime spine, soft mist ----
+_barrel = icosphere(1.0, subdiv=2) | scale(0.52, 0.95, 0.50) | move(0, 0.05, 1.85) | deform("noise", amount=0.012, scale=0.10, seed=6) | mat("hide", color=(0.56, 0.61, 0.70), roughness=0.9)
+_rump = icosphere(1.0, subdiv=2) | scale(0.44, 0.50, 0.42) | move(0, -0.72, 1.76) | deform("noise", amount=0.010, scale=0.10, seed=3) | mat("hide", color=(0.56, 0.61, 0.70), roughness=0.9)
+_withers = icosphere(1.0, subdiv=2) | scale(0.46, 0.40, 0.30) | move(0, 0.36, 2.14) | mat("hide", color=(0.54, 0.59, 0.68), roughness=0.9)
+_belly = icosphere(1.0, subdiv=1) | scale(0.42, 0.80, 0.34) | move(0, 0.10, 1.48) | mat("hide_belly", color=(0.74, 0.77, 0.79), roughness=0.95)
+_dewlap = icosphere(1.0, subdiv=1) | scale(0.30, 0.44, 0.28) | move(0, 0.58, 1.42) | deform("noise", amount=0.014, scale=0.12, seed=8) | mat("mane", color=(0.38, 0.42, 0.52), roughness=0.95)
+_spine_rime = union([
+    cone(0.045, 0.004, 0.20, segs=5, at=(0, 0.34, 2.49)) | rot(18, 0, 0),
+    cone(0.045, 0.004, 0.22, segs=5, at=(0, 0.10, 2.43)) | rot(18, 0, 0),
+    cone(0.045, 0.004, 0.20, segs=5, at=(0, -0.14, 2.39)) | rot(18, 0, 0),
+    cone(0.040, 0.004, 0.18, segs=5, at=(0, -0.40, 2.33)) | rot(18, 0, 0),
+    cone(0.040, 0.004, 0.16, segs=5, at=(0, -0.66, 2.22)) | rot(18, 0, 0)
+  ]) | mat("rime_jade", color=(0.82, 0.90, 0.94), roughness=0.2)
+def _mist_puff(a, r, z) = icosphere(1.0, subdiv=1) | scale(0.26, 0.20, 0.13) | move(r * cos(a), -0.05 + r * 0.70 * sin(a), z) | mat("mist_silk", color=(0.70, 0.79, 0.81, 0.38), roughness=0.5)
+_mist_ring = union([_mist_puff(0, 0.62, 0.98), _mist_puff(pi / 3, 0.60, 0.92), _mist_puff(2 * pi / 3, 0.62, 1.00), _mist_puff(pi, 0.60, 0.94), _mist_puff(4 * pi / 3, 0.62, 1.00), _mist_puff(5 * pi / 3, 0.60, 0.92)])
+torso = union([_barrel, _rump, _withers, _belly, _dewlap, _spine_rime, _mist_ring]) | pivot((0, 0, 1.85))
+
+# ---- neck: rises forward from the withers, long jagged mane along its back edge ----
+def _nring(rx, rz) = [(rx * cos(i * 2 * pi / 10), rz * sin(i * 2 * pi / 10)) for i in range(10)]
+_neck_loft = loft([(t, _nring(rx, rz)) for (t, rx, rz) in [(0.0, 0.30, 0.27), (0.28, 0.285, 0.25), (0.55, 0.25, 0.215), (0.82, 0.215, 0.18)]]) | mat("hide", color=(0.56, 0.61, 0.70), roughness=0.9)
+_crest = ([(-0.32, 0.00), (-0.28, 0.18), (-0.35, 0.38), (-0.25, 0.56), (-0.33, 0.74), (-0.22, 0.90), (-0.26, 0.96), (-0.13, 0.86), (-0.17, 0.66), (-0.12, 0.46), (-0.16, 0.26), (-0.19, 0.06)] | fillet2d(0.02, segs=3) | extrude2d(-0.035, 0.035, plane="yz")) | mat("mane", color=(0.38, 0.42, 0.52), roughness=0.95)
+neck = union([_neck_loft, _crest]) | rot(-52, 0, 0) | move(0, 0.55, 2.30) | pivot((0, 0.55, 2.30))
+
+# ---- head: elk skull with drooping muzzle, glowing amber eyes, and the antlers ----
+def _hring(rx, rz) = [(rx * cos(i * 2 * pi / 10), rz * sin(i * 2 * pi / 10)) for i in range(10)]
+_skull = loft([(t, _hring(rx, rz)) for (t, rx, rz) in [(0.0, 0.20, 0.21), (0.24, 0.21, 0.195), (0.46, 0.165, 0.15), (0.66, 0.098, 0.10), (0.80, 0.062, 0.062)]]) | rot(-90, 0, 0) | move(0, 1.06, 2.96) | mat("hide", color=(0.56, 0.61, 0.70), roughness=0.9)
+_nose = icosphere(1.0, subdiv=1) | scale(0.062, 0.09, 0.072) | move(0, 1.86, 2.90) | mat("hide_belly", color=(0.74, 0.77, 0.79), roughness=0.95)
+_jaw = icosphere(1.0, subdiv=1) | scale(0.115, 0.23, 0.085) | move(0, 1.42, 2.80) | mat("hide", color=(0.52, 0.57, 0.66), roughness=0.9)
+_eyes = union([icosphere(0.052, subdiv=0, at=(sx * 0.175, 1.38, 3.00)) for sx in (-1, 1)]) | mat("eyes", color=(0.98, 0.72, 0.30), emissive=(0.95, 0.62, 0.18), roughness=0.3)
+_nostrils = union([icosphere(0.030, subdiv=0, at=(sx * 0.055, 1.90, 2.87)) for sx in (-1, 1)]) | mat("emit_ice", color=(0.55, 0.90, 1.00), emissive=(0.45, 0.85, 1.00), roughness=0.3)
+_ears = union([cone(0.055, 0.005, 0.26, segs=5) | rot(28, sx * 35, 0) | move(sx * 0.20, 1.06, 3.12) for sx in (-1, 1)]) | mat("mane", color=(0.38, 0.42, 0.52), roughness=0.95)
+
+# ---- antlers: enormous branching crowns of pale glacier ice (right antler built at ----
+# ---- absolute coordinates, left mirrored). Thick main beam sweeping up, out and back, ----
+# ---- six tapering curved tines, span 3.1 m tip to tip. No discs, no cogs. ----
+_beam_r = union([
+    tube([(0.16, 1.14, 3.18), (0.42, 1.06, 3.52)], r=0.105, segs=8),
+    icosphere(0.10, subdiv=0, at=(0.42, 1.06, 3.52)),
+    tube([(0.42, 1.06, 3.52), (0.72, 0.94, 3.74)], r=0.085, segs=8),
+    icosphere(0.082, subdiv=0, at=(0.72, 0.94, 3.74)),
+    tube([(0.72, 0.94, 3.74), (1.02, 0.82, 3.70)], r=0.068, segs=8),
+    icosphere(0.065, subdiv=0, at=(1.02, 0.82, 3.70)),
+    tube([(1.02, 0.82, 3.70), (1.28, 0.72, 3.52)], r=0.052, segs=8),
+    icosphere(0.05, subdiv=0, at=(1.28, 0.72, 3.52)),
+    tube([(1.28, 0.72, 3.52), (1.55, 0.66, 3.40)], r=0.04, segs=8),
+    icosphere(0.03, subdiv=0, at=(1.55, 0.66, 3.40))]) | mat("ice_jade", color=(0.74, 0.84, 0.90), roughness=0.2)
+def _tine(bx, by, bz, mx, my, mz, tx, ty, tz, r0, r1) = union([
+    tube([(bx, by, bz), (mx, my, mz)], r=r0, segs=7),
+    icosphere(r0 * 0.92, subdiv=0, at=(mx, my, mz)),
+    tube([(mx, my, mz), (tx, ty, tz)], r=r1, segs=6),
+    icosphere(r1 * 0.55, subdiv=0, at=(tx, ty, tz))]) | mat("ice_jade", color=(0.74, 0.84, 0.90), roughness=0.2)
+_tines_r = union([
+    # brow tine: up and forward over the face
+    _tine(0.22, 1.18, 3.28, 0.32, 1.40, 3.50, 0.36, 1.54, 3.62, 0.052, 0.034),
+    # bez tine: up-out from the first beam stretch
+    _tine(0.55, 1.00, 3.62, 0.64, 1.14, 3.82, 0.68, 1.22, 3.92, 0.045, 0.028),
+    # royal tine: tallest, rising from the crown bend
+    _tine(0.72, 0.94, 3.74, 0.84, 1.08, 3.96, 0.90, 1.16, 4.06, 0.044, 0.026),
+    # fork tine: up-back from the second stretch
+    _tine(0.88, 0.88, 3.72, 1.02, 1.00, 3.90, 1.10, 1.06, 3.99, 0.040, 0.024),
+    # inner tine: from the third knot
+    _tine(1.02, 0.82, 3.70, 1.14, 0.92, 3.86, 1.22, 0.98, 3.94, 0.036, 0.022),
+    # tip fork: last branch before the beam tip
+    _tine(1.28, 0.72, 3.52, 1.40, 0.80, 3.64, 1.47, 0.84, 3.70, 0.030, 0.019)
+])
+# emissive cyan edges and hollows: a seam riding the beam's top edge, one on the royal
+# tine, and two glowing hollows where the big tines root into the beam
+_seams_r = union([
+    tube([(0.20, 1.16, 3.29), (0.45, 1.09, 3.62), (0.75, 0.98, 3.83), (1.05, 0.87, 3.79), (1.31, 0.77, 3.60)], r=0.015, segs=6),
+    tube([(0.75, 0.98, 3.88), (0.87, 1.12, 4.04)], r=0.011, segs=6),
+    icosphere(0.035, subdiv=0, at=(0.76, 0.99, 3.80)),
+    icosphere(0.032, subdiv=0, at=(0.91, 0.92, 3.76))]) | mat("emit_ice", color=(0.55, 0.90, 1.00), emissive=(0.45, 0.85, 1.00), roughness=0.3)
+_antler_r = union([_beam_r, _tines_r, _seams_r])
+_antler_l = _antler_r | mirror(x)
+head = union([_skull, _nose, _jaw, _eyes, _nostrils, _ears, _antler_r, _antler_l]) | pivot((0, 1.06, 2.96))
+
+# ---- weak point: the Hollow Moon, an ice pearl in a bronze crown-collar on the crown ----
+_mound = icosphere(1.0, subdiv=1) | scale(0.16, 0.13, 0.07) | move(0, 1.20, 3.22) | mat("rime_jade", color=(0.82, 0.90, 0.94), roughness=0.2)
+_collar = torus(0.15, 0.026, segs=12, rings=6) | rot(90, 0, 0) | move(0, 1.24, 3.36) | mat("bronze", color=(0.48, 0.38, 0.20), metallic=0.8, roughness=0.45)
+_pearl = icosphere(0.10, subdiv=2, at=(0, 1.24, 3.36)) | mat("emit_ice", color=(0.55, 0.90, 1.00), emissive=(0.45, 0.85, 1.00), roughness=0.3)
+_prongs = union([
+    cone(0.016, 0.004, 0.12, segs=4) | rot(0, 0, 42) | move(-0.17, 1.24, 3.42),
+    cone(0.016, 0.004, 0.12, segs=4) | rot(0, 0, -42) | move(0.17, 1.24, 3.42),
+    cone(0.016, 0.004, 0.11, segs=4) | rot(-48, 0, 0) | move(0, 1.37, 3.40),
+    cone(0.016, 0.004, 0.11, segs=4) | rot(50, 0, 0) | move(0, 1.10, 3.40)
+  ]) | mat("bronze", color=(0.48, 0.38, 0.20), metallic=0.8, roughness=0.45)
+weak_point = union([_mound, _collar, _pearl, _prongs]) | pivot((0, 1.24, 3.36))
+
+# ---- four thick tapering legs with frost-banded fetlocks and cloven hooves, never ----
+# ---- landing: each hoof floats above a small rounded mist puff ----
+def _leg(sx, y, hip_z, lean) = union([
+    icosphere(1.0, subdiv=1) | scale(0.20, 0.30, 0.28) | move(sx * 0.36, y, hip_z + 0.02) | mat("hide", color=(0.56, 0.61, 0.70), roughness=0.9),
+    cyl(0.10, 0.42, segs=6, at=(sx * 0.37, y + lean * 0.3, hip_z - 0.26)) | mat("hide", color=(0.54, 0.59, 0.68), roughness=0.9),
+    icosphere(0.072, subdiv=0, at=(sx * 0.375, y + lean * 0.5, hip_z - 0.50)) | mat("hide", color=(0.54, 0.59, 0.68), roughness=0.9),
+    cyl(0.055, 0.44, segs=6, at=(sx * 0.38, y + lean, hip_z - 0.76)) | mat("hide", color=(0.52, 0.57, 0.66), roughness=0.9),
+    icosphere(0.048, subdiv=0, at=(sx * 0.385, y + lean * 1.4, hip_z - 1.04)) | mat("mane", color=(0.38, 0.42, 0.52), roughness=0.95),
+    box(0.06, 0.13, 0.10, at=(sx * 0.385 - 0.036, y + lean * 1.5, hip_z - 1.12)) | bevel(all, 0.012) | mat("hoof", color=(0.10, 0.10, 0.12), metallic=0.2, roughness=0.55),
+    box(0.06, 0.13, 0.10, at=(sx * 0.385 + 0.036, y + lean * 1.5, hip_z - 1.12)) | bevel(all, 0.012) | mat("hoof", color=(0.10, 0.10, 0.12), metallic=0.2, roughness=0.55),
+    torus(0.062, 0.011, segs=8, rings=4) | rot(90, 0, 0) | move(sx * 0.385, y + lean * 1.2, hip_z - 1.00) | mat("rime_jade", color=(0.82, 0.90, 0.94), roughness=0.2),
+    icosphere(1.0, subdiv=1) | scale(0.15, 0.13, 0.085) | move(sx * 0.385, y + lean * 1.5, hip_z - 1.30) | mat("mist_silk", color=(0.70, 0.79, 0.81, 0.40), roughness=0.5)
+  ])
+thigh_l = _leg(-1, -0.66, 1.62, -0.10) | pivot((-0.36, -0.66, 1.62))
+thigh_r = _leg(1, -0.66, 1.62, -0.10) | pivot((0.36, -0.66, 1.62))
+shin_l = _leg(-1, 0.62, 1.68, 0.06) | pivot((-0.36, 0.62, 1.68))
+shin_r = _leg(1, 0.62, 1.68, 0.06) | pivot((0.36, 0.62, 1.68))
+
+# ---- tail: short elk nub with two long streamers of drifting mist-ice ----
+_tail_nub = icosphere(1.0, subdiv=1) | scale(0.08, 0.13, 0.10) | move(0, -1.02, 2.02) | mat("hide", color=(0.56, 0.61, 0.70), roughness=0.9)
+def _streamer(sx) = union([
+    tube([(sx * 0.04, -1.10, 2.00), (sx * 0.08, -1.22, 1.78)], r=0.06, segs=8),
+    icosphere(0.058, subdiv=0, at=(sx * 0.08, -1.22, 1.78)),
+    tube([(sx * 0.08, -1.22, 1.78), (sx * 0.12, -1.34, 1.56)], r=0.045, segs=8),
+    icosphere(0.044, subdiv=0, at=(sx * 0.12, -1.34, 1.56)),
+    tube([(sx * 0.12, -1.34, 1.56), (sx * 0.15, -1.44, 1.34)], r=0.032, segs=7),
+    icosphere(0.031, subdiv=0, at=(sx * 0.15, -1.44, 1.34)),
+    tube([(sx * 0.15, -1.44, 1.34), (sx * 0.17, -1.50, 1.18)], r=0.022, segs=6),
+    icosphere(0.028, subdiv=0, at=(sx * 0.172, -1.51, 1.15)) | mat("emit_ice", color=(0.55, 0.90, 1.00), emissive=(0.45, 0.85, 1.00), roughness=0.3)
+  ]) | mat("mist_silk", color=(0.70, 0.79, 0.81, 0.42), roughness=0.5)
+tail = union([_tail_nub, _streamer(-1), _streamer(1)]) | pivot((0, -1.02, 2.02))

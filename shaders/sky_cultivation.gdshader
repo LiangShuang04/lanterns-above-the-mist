@@ -10,6 +10,7 @@ uniform vec3 sun_color : source_color = vec3(1.0, 0.88, 0.66);
 uniform float sun_energy = 1.0;
 uniform float night = 0.0;
 uniform float storm = 0.0;
+uniform float lightning = 0.0;
 uniform float belt_glow = 1.0;
 uniform float glare_strength = 1.0;
 uniform float curtain_strength = 1.0;
@@ -243,15 +244,12 @@ void sky() {
 	tbase *= 0.65 + 0.35 * smoothstep(-0.25, 0.35, h);
 	col = mix(col, tbase, st * 0.90);
 
-	// distant branching lightning: one soft flash every few seconds, never strobing
+	// distant branching lightning: one soft flash every few seconds, never strobing;
+	// weather drives the lightning uniform (0..1 flash envelope) and only lights it
+	// for a tribulation storm
 	float storm_flash = 0.0;
 	if (st > 0.05) {
-		float period = 6.5;
-		float ft = TIME / period;
-		float fevi = floor(ft);
-		float fp = fract(ft);
-		float fl = smoothstep(0.10, 0.17, fp) * (1.0 - smoothstep(0.17, 0.34, fp));
-		storm_flash = fl * fl * smoothstep(0.35, 0.85, st);
+		storm_flash = clamp(lightning, 0.0, 1.0) * smoothstep(0.35, 0.85, st);
 	}
 	if (storm_flash > 0.0005) {
 		col += vec3(0.48, 0.40, 0.74) * storm_flash * (0.10 + 0.30 * smoothstep(0.0, 0.8, h));
