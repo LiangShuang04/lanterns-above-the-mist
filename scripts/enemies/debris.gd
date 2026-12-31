@@ -39,13 +39,12 @@ func _physics_process(delta: float) -> void:
 		query.exclude = [(attacker as CollisionObject3D).get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if not hit.is_empty():
-		var victim: Node3D = target if target != null and is_instance_valid(target) else player
-		if hit.collider == victim:
-			if victim == player:
-				if CombatDamage.hurt_player(player, damage, before):
-					EliteAffixes.on_hit(player, elite, before)
-			elif victim is WastelandEnemy and attacker is WastelandEnemy:
-				(victim as WastelandEnemy).take_hit_from_enemy(attacker as WastelandEnemy, damage, before)
+		var victim: Object = hit.get("collider")
+		if victim == player and is_instance_valid(player):
+			if CombatDamage.hurt_player(player, damage, before):
+				EliteAffixes.on_hit(player, elite, before)
+		elif target != null and is_instance_valid(target) and victim == target and victim is WastelandEnemy and attacker is WastelandEnemy:
+			(victim as WastelandEnemy).take_hit_from_enemy(attacker as WastelandEnemy, damage, before)
 		queue_free()
 		return
 	global_position = after

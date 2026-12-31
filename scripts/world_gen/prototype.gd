@@ -266,6 +266,14 @@ func _reject_locked_edit() -> bool:
 	_update_status()
 	return true
 
+## Sound event for an edit: timber/wood blocks get hit_wood, stone/earth gets hit_block.
+func _edit_sound_for_block(id: int) -> String:
+	if id > 0:
+		var tag: String = String(ground.block_name(id)).to_lower()
+		if tag.contains("timber") or tag.contains("wood") or tag.contains("plank"):
+			return "hit_wood"
+	return "hit_block"
+
 func _do_dig() -> void:
 	if _reject_locked_edit():
 		return
@@ -276,7 +284,8 @@ func _do_dig() -> void:
 	var pos: Vector3 = hit.position - hit.normal * 0.4
 	var ok: bool = ground.dig(pos, DIG_RADIUS)
 	_last_action = "dug %.1f m sphere" % DIG_RADIUS if ok else "dig failed: area not loaded for editing"
-	Game.sfx("hit_block", player.global_position)
+	if ok:
+		Game.sfx("hit_block", player.global_position)
 
 func _do_raise() -> void:
 	if _reject_locked_edit():
@@ -288,7 +297,8 @@ func _do_raise() -> void:
 	var pos: Vector3 = hit.position + hit.normal * 0.4
 	var ok: bool = ground.raise(pos, RAISE_RADIUS)
 	_last_action = "raised %.1f m sphere" % RAISE_RADIUS if ok else "raise failed: area not loaded for editing"
-	Game.sfx("hit_block", player.global_position)
+	if ok:
+		Game.sfx("hit_block", player.global_position)
 
 func _do_place() -> void:
 	if _reject_locked_edit():
@@ -301,7 +311,8 @@ func _do_place() -> void:
 	var cell: Vector3i = ground.logical_to_cell(p)
 	var ok: bool = ground.place_block(cell, selected_block)
 	_last_action = "placed %s at %s" % [ground.block_name(selected_block), str(cell)] if ok else "place failed at %s" % str(cell)
-	Game.sfx("hit_metal", player.global_position)
+	if ok:
+		Game.sfx(_edit_sound_for_block(selected_block), player.global_position)
 
 func _do_remove() -> void:
 	if _reject_locked_edit():
@@ -315,11 +326,11 @@ func _do_remove() -> void:
 	var removed: int = ground.remove_block(cell)
 	if removed > 0:
 		_last_action = "removed %s at %s" % [ground.block_name(removed), str(cell)]
+		Game.sfx(_edit_sound_for_block(removed), player.global_position)
 	elif removed == 0:
 		_last_action = "no block at %s" % str(cell)
 	else:
 		_last_action = "remove failed at %s (not loaded)" % str(cell)
-	Game.sfx("hit_block", player.global_position)
 
 ## Saves both layers until no newer edits remain: an edit made while a save is running
 ## is caught by the next round, so F9 reload and close-save never drop it. Returns true
