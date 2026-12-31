@@ -100,15 +100,15 @@ static func bake_contact_shade(terrain: Terrain3D, rects: Array[Rect2], blockers
 static func ruin_material() -> Material:
 	var scan_alb := ScanLibrary.texture("trim_ruin", "albedo")
 	if scan_alb != null:
-		var s := ShaderMaterial.new()
-		s.shader = load("res://shaders/ruin.gdshader")
-		s.set_shader_parameter("albedo_tex", scan_alb)
+		var sm := ShaderMaterial.new()
+		sm.shader = load("res://shaders/ruin.gdshader")
+		sm.set_shader_parameter("albedo_tex", scan_alb)
 		var nor := ScanLibrary.texture("trim_ruin", "normal")
 		if nor != null:
-			s.set_shader_parameter("normal_tex", nor)
-		s.set_shader_parameter("metres", ScanLibrary.size_m("trim_ruin"))
-		s.set_shader_parameter("tint", Color(0.80, 0.77, 0.72))
-		return s
+			sm.set_shader_parameter("normal_tex", nor)
+		sm.set_shader_parameter("metres", ScanLibrary.size_m("trim_ruin"))
+		sm.set_shader_parameter("tint", Color(0.80, 0.77, 0.72))
+		return sm
 	var path := "res://assets/polyhaven/textures/trim_ruin/trim_ruin_%s.png"
 	if not ResourceLoader.exists(path % "diff"):
 		var m := StandardMaterial3D.new()
@@ -653,6 +653,39 @@ static func scatter(world: Node3D, terrain: Terrain3D, rects: Array[Rect2]) -> A
 			box.size = Vector3(1.55, 0.83, 0.64)
 			var fallen := k == 4
 			_place(props, B, "concrete_road_barrier", P.lie(p, -atan(slope) + rng.randf_range(-0.12, 0.12), 0.06, 1.0, PI * 0.5 if fallen else rng.randf_range(-0.05, 0.05)), box, Vector3(0, 0.42, 0))
+	# CC0 scan props (only when fetched; with no CC0 files these loops add nothing and the
+	# random draws above stay exactly as they were): roots, moss, herbs, jars, pots, bucket, fire pit
+	for i in (12 if _has_model("tree_roots") else 0):
+		var p := P.by_ruin(1.6)
+		if p.length() < 5.0:
+			continue
+		_place(props, B, "tree_roots", P.lie(p, rng.randf() * TAU, 0.05, rng.randf_range(0.7, 1.1)), null, Vector3.ZERO, Color(1, 1, 1), {"range": 60.0})
+	for i in (16 if _has_model("moss_patch") else 0):
+		var p := P.by_ruin(1.0)
+		if p.length() < 3.0:
+			continue
+		_place(props, B, "moss_patch", P.lie(p, rng.randf() * TAU, 0.03, rng.randf_range(0.8, 1.6)), null, Vector3.ZERO, Color(0.85, 0.95, 0.82), {"shadow": false, "range": 50.0})
+	_plants(world, B, P, "herbs", 48, 0.3, 0.6, Color(0.85, 0.95, 0.75), 0.35, false)
+	for i in (12 if _has_model("pottery") else 0):
+		var p := P.by_ruin(0.9)
+		if p.length() < 3.0:
+			continue
+		_place(props, B, "pottery", P.lie(p, rng.randf() * TAU, 0.02, rng.randf_range(0.8, 1.2)), null, Vector3.ZERO, Color(1, 1, 1), {"range": 45.0})
+	for i in (7 if _has_model("brass_pot") else 0):
+		var p := P.by_ruin(0.9)
+		if p.length() < 3.0:
+			continue
+		_place(props, B, "brass_pot", P.lie(p, rng.randf() * TAU, 0.02, rng.randf_range(0.8, 1.2)), null, Vector3.ZERO, Color(0.95, 0.88, 0.72), {"range": 45.0})
+	for i in (7 if _has_model("bucket") else 0):
+		var p := P.by_ruin(1.1)
+		if p.length() < 3.0:
+			continue
+		_place(props, B, "bucket", P.lie(p, rng.randf() * TAU, 0.02, rng.randf_range(0.8, 1.1)), null, Vector3.ZERO, Color(1, 1, 1), {"range": 45.0})
+	for i in (4 if _has_model("fire_pit") else 0):
+		var p := P.by_ruin(2.0)
+		if p.length() < 5.0:
+			continue
+		_place(props, B, "fire_pit", P.lie(p, rng.randf() * TAU, 0.02, rng.randf_range(0.9, 1.2)), null, Vector3.ZERO, Color(1, 1, 1), {"range": 60.0})
 	B.build(props)
 	return P.shade
 
