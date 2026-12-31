@@ -29,7 +29,7 @@
     "title": "Mistgaunt Cull"
   },
   {
-    "complete_text": "The husks stop clawing at the cold braziers. The keeper's lamp token is at rest, and the locker is yours.",
+    "complete_text": "The husks stop clawing at the cold braziers. The keeper's lamp token is at rest, and the strongbox is yours.",
     "giver": "note",
     "id": "q_ghouls_on_the_line",
     "reward": {
@@ -58,7 +58,7 @@
     "title": "Husks on the Stair"
   },
   {
-    "complete_text": "The scarecrow lies in pieces. The crows return, and so do the caravans, cautiously.",
+    "complete_text": "The pass is quiet and the Crag Reavers have scattered. The bowl's keeper pays up without argument.",
     "giver": "radio",
     "id": "q_scarecrow_season",
     "reward": {
@@ -77,14 +77,14 @@
     "start_note": null,
     "steps": [
       {
-        "count": 1,
-        "target": "rail_scarecrow",
-        "text": "Tear down the Cliff Scarecrow (1)",
+        "count": 3,
+        "target": "dust_reaver",
+        "text": "Drive the Crag Reavers off the high pass (3)",
         "type": "kill"
       }
     ],
-    "summary": "The Cliff Scarecrow has started flinging stone spines at anything that moves. The voice on the bowl wants it cleared before the next herb caravan climbs.",
-    "title": "Scarecrow Season"
+    "summary": "Crag Reavers have been waylaying herb gatherers on the high pass. The voice on the resonance bowl offers spirit shards to anyone who drives three of them off before the next gathering party climbs.",
+    "title": "Reavers on the Pass"
   },
   {
     "complete_text": "With the slingers gone, the crossing fees stop. You collect the whole owed amount, plus interest.",
@@ -112,7 +112,7 @@
         "type": "kill"
       }
     ],
-    "summary": "A weir-wayfarer's ledger lists Shard Slingers extorting every crossing. The ledger's last line is a bounty written by someone who never collected it.",
+    "summary": "A weir-wayfarer's ledger lists Shard Slingers extorting every crossing. The ledger's last line is a reward written by someone who never collected it.",
     "title": "Slinger Silence"
   },
   {
@@ -170,7 +170,7 @@
         "type": "collect"
       }
     ],
-    "summary": "Purifier instructions are scribbled over with a plea for copper wire. Without it, the whole terrace goes back to drinking fog.",
+    "summary": "The spring-water instructions are scribbled over with a plea for copper wire. Without it, the whole terrace goes back to drinking fog.",
     "title": "Copper for the Chimes"
   },
   {
@@ -199,7 +199,7 @@
         "type": "collect"
       }
     ],
-    "summary": "The closure notice has a newer note on the back: bring boiled resin strips and the market's south wall might hold another season.",
+    "summary": "The Hall's closure notice has a newer line on the back: bring boiled resin strips and the market's south wall might hold another season.",
     "title": "Resin for the Wall"
   },
   {
@@ -267,7 +267,7 @@
     "title": "Shardgate Tour"
   },
   {
-    "complete_text": "The landing is empty, as always. You leave a mark on the timetable so the family knows someone waited.",
+    "complete_text": "The landing is empty, as always. You leave a mark on the landing slate so the family knows someone waited.",
     "giver": "note",
     "id": "q_last_train_vigil",
     "reward": {
@@ -302,7 +302,7 @@
     "title": "Last Ferry Vigil"
   },
   {
-    "complete_text": "The terrace's alleys still smell of lamp-oil and rain. The cache holds gear someone meant to come back for.",
+    "complete_text": "The terrace's alleys still smell of lamp-oil and rain. The cache holds supplies someone meant to come back for.",
     "giver": "note",
     "id": "q_dispatch_errands",
     "reward": {
@@ -384,7 +384,7 @@
     "title": "Weir Clearance"
   },
   {
-    "complete_text": "The shelter shelves are stocked. It is not a home, but it might be a winter, and that is enough.",
+    "complete_text": "The storehouse shelves are stocked. It is not a home, but it might be a winter, and that is enough.",
     "giver": "note",
     "id": "q_shelter_stockpile",
     "reward": {
@@ -405,7 +405,7 @@
       {
         "count": 1,
         "target": "The Lantern Stair",
-        "text": "Locate the shelter on the Lantern Stair",
+        "text": "Locate the storehouse on the Lantern Stair",
         "type": "visit"
       },
       {
@@ -421,8 +421,8 @@
         "type": "collect"
       }
     ],
-    "summary": "A shelter diary page begs whoever finds it to stock the hideout with food and water before winter. The door is still unlocked.",
-    "title": "Shelter Stockpile"
+    "summary": "A diary page begs whoever finds it to stock the wayhouse with food and water before winter. The latch is still unfastened.",
+    "title": "The Stair Storehouse"
   },
   {
     "complete_text": "The sump is quiet and the ledger balances. You pour one spirit shard out for the gatherer who kept the books.",
