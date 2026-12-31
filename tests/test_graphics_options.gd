@@ -114,6 +114,7 @@ func _run() -> void:
 	var o_dust_amount: int = dust.amount
 	var o_rain_amount: int = rain.amount
 	check(o_ssao and o_ssil and o_sdfgi and o_vfog and o_taa, "original environment toggles are on")
+	check(env.sdfgi_read_sky_light and env.sdfgi_use_occlusion and env.sdfgi_min_cell_size > 0.05 and env.sdfgi_min_cell_size <= 0.5, "SDFGI is tuned for daylight balance and cost (cell %.2f)" % env.sdfgi_min_cell_size)
 	check(o_sky_rad == Sky.RADIANCE_SIZE_256, "original sky radiance is 256")
 	check(o_sky_proc == Sky.PROCESS_MODE_INCREMENTAL, "original sky process mode is incremental")
 
