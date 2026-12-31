@@ -6,6 +6,11 @@
   "offset": [-2.0, -5.0],
   "look": {"tint": [0.78, 0.64, 0.44], "robe": [0.58, 0.36, 0.16], "accent": [0.16, 0.50, 0.46], "hat": "none", "hair": "headband", "hair_color": [0.12, 0.09, 0.07], "prop": "crossbow", "prop_color": [0.42, 0.28, 0.15]},
   "start": [
+    {"if": {"flag": "outcome_weir_beasts"}, "node": "weir_after_beasts"},
+    {"if": {"flag": "outcome_weir_cleared"}, "node": "weir_after_cleared"},
+    {"if": {"quest_active": "q_side_weir_brawl", "step": ["q_side_weir_brawl", 2]}, "node": "weir_choice"},
+    {"if": {"quest_active": "q_side_weir_brawl"}, "node": "weir_watch"},
+    {"if": {"quest_done": "q_side_shrine_letter", "quest_not_started": "q_side_weir_brawl"}, "node": "offer_weir_brawl"},
     {"if": {"quest_active": "q_side_trader_lamps"}, "node": "lamps_watch"},
     {"if": {"quest_active": "q_side_shrine_letter"}, "node": "shrine_watch"},
     {"if": {"quest_done": "q_side_trader_lamps", "quest_not_started": "q_side_shrine_letter"}, "node": "lamps_done"},
@@ -60,7 +65,7 @@
     "offer_shrine": {
       "lines": [
         {"speaker": "npc", "text": "A letter got nailed to the door of Eastwind Shrine out on the east terrace. Not by me! I deliver letters; I do not nail them to shrines."},
-        {"speaker": "npc", "text": "Somebody wants it read, and they asked me to pass the word up the mountain. Go and read it, and visit the shrine before the fog takes the ink. I will tell my aunt; she is on the hill above the shrine, or she was."}
+        {"speaker": "npc", "text": "Somebody wants it read, and they asked me to pass the word up the mountain. Go and read it before the fog takes the ink. I will tell my aunt; she is on the hill above the shrine, or she was."}
       ],
       "choices": [
         {"text": "I'll read it and go.", "do": [{"start_quest": "q_side_shrine_letter"}], "next": "shrine_accept"},
@@ -94,6 +99,95 @@
       "choices": [
         {"text": "Trade with the Shardscale Guild.", "do": [{"shop": "trader_an"}], "next": null},
         {"text": "I'll keep quiet.", "next": null}
+      ]
+    },
+    "offer_weir_brawl": {
+      "do": [{"start_quest": "q_side_weir_brawl"}, {"flag": "talk_trader_an_weir_brawl"}],
+      "lines": [
+        {"speaker": "npc", "text": "A brawl, a proper one, down at the Old Weirs! Crag Reavers have been hacking at a pack of Oil-mire Crawlers, and the Crawlers have been biting back. Neither side is doing my road any favours."},
+        {"speaker": "npc", "text": "Here is the thing about Reavers, though: a Reaver dropped by claw or fang leaves no mark on my ledger. If the weir road is to be safe, three of them need to fall to your own hand. Three, and I will open the question of the sump."}
+      ],
+      "choices": [
+        {"text": "I'll put three Reavers down myself.", "next": "weir_brawl_accept"},
+        {"text": "Why do the beasts and Reavers fight at all?", "next": "weir_brawl_why"},
+        {"text": "Trade with the Shardscale Guild.", "do": [{"shop": "trader_an"}], "next": null},
+        {"text": "Not my errand today.", "next": null}
+      ]
+    },
+    "weir_brawl_why": {
+      "lines": [
+        {"speaker": "npc", "text": "The sump by the weir gatehouse is the only wet ground for miles, and the Reavers want it for a camp. The Crawlers were there first, and they bite like a bad account. The beasts and the Reavers have been thinning each other since the fog rose."},
+        {"speaker": "npc", "text": "If you wait long enough they will finish each other, and the road will be quiet, and my ledger will still be empty. Your own blow is the only thing I can weigh."}
+      ],
+      "choices": [
+        {"text": "Then I'll do the weighing myself.", "next": "weir_brawl_accept"},
+        {"text": "I'll look at the weirs first.", "next": null},
+        {"text": "Trade with the Shardscale Guild.", "do": [{"shop": "trader_an"}], "next": null}
+      ]
+    },
+    "weir_brawl_accept": {
+      "lines": [
+        {"speaker": "npc", "text": "Three Crag Reavers, your own hand on the blade. When they are down, come back and tell me what you saw at the weirs, and we will settle the rest."}
+      ],
+      "choices": [
+        {"text": "I'll return when the Reavers are down.", "next": null},
+        {"text": "Trade with the Shardscale Guild.", "do": [{"shop": "trader_an"}], "next": null}
+      ]
+    },
+    "weir_watch": {
+      "lines": [
+        {"speaker": "npc", "text": "The Old Weirs, down where the weir gatehouse stands. Three Reavers to your own hand; after that, we talk about the sump."}
+      ],
+      "choices": [
+        {"text": "I'm on the way to the weirs.", "next": null},
+        {"text": "Trade with the Shardscale Guild.", "do": [{"shop": "trader_an"}], "next": null}
+      ]
+    },
+    "weir_choice": {
+      "lines": [
+        {"speaker": "npc", "text": "Three Reavers down, and the Crawlers still snapping in the sump. You have seen how they live. So tell me, carrier: what should the weirs be tonight?"},
+        {"speaker": "npc", "text": "The beasts were there first, and they keep to the sump rather than spilling onto the road. Or we clear the sump for the weir-folk who want to work the sluices again. One or the other, and I will square it in my books."}
+      ],
+      "choices": [
+        {"text": "Let the beasts keep the weir.", "do": [{"flag": "outcome_weir_beasts"}, {"flag": "talk_trader_an_weir_choice"}, {"caps": 25}, {"give": ["canned_mystery_meat", 2]}], "next": "weir_beasts_done"},
+        {"text": "Clear the sump for the weir-folk.", "do": [{"flag": "outcome_weir_cleared"}, {"flag": "talk_trader_an_weir_choice"}, {"caps": 30}, {"give": ["box_of_screws", 2]}], "next": "weir_cleared_done"},
+        {"text": "Trade with the Shardscale Guild.", "do": [{"shop": "trader_an"}], "next": null}
+      ]
+    },
+    "weir_beasts_done": {
+      "lines": [
+        {"speaker": "npc", "text": "Then the beasts keep their wet ground, and the Reavers learn to walk around it. I will note the road as open, with a side of teeth. Here, two pickled beast-jars for your trouble, and a few shards on top."}
+      ],
+      "choices": [
+        {"text": "A fair settlement, An Xiao.", "next": null},
+        {"text": "Trade with the Shardscale Guild.", "do": [{"shop": "trader_an"}], "next": null}
+      ]
+    },
+    "weir_cleared_done": {
+      "lines": [
+        {"speaker": "npc", "text": "Cleared sump, open sluices, and the weir-folk will have work again by the next mist. They will not thank me, but they will pay me, which is nearly the same. Take these pins and shards for the road."}
+      ],
+      "choices": [
+        {"text": "Spend my shards wisely, An Xiao.", "next": null},
+        {"text": "Trade with the Shardscale Guild.", "do": [{"shop": "trader_an"}], "next": null}
+      ]
+    },
+    "weir_after_beasts": {
+      "lines": [
+        {"speaker": "npc", "text": "The weir road is quiet and the beasts still own the sump. A weir-folk trader came through and called me soft for it, then bought two jars of pickled beast meat on the way out. People are like that."}
+      ],
+      "choices": [
+        {"text": "Let them argue over the weirs.", "next": null},
+        {"text": "Trade with the Shardscale Guild.", "do": [{"shop": "trader_an"}], "next": null}
+      ]
+    },
+    "weir_after_cleared": {
+      "lines": [
+        {"speaker": "npc", "text": "The weir-folk are back at the sluices, grumbling about the mud and paying on time. The beasts have moved up the road, so mind your boots after dusk. My books are balanced and my road is clear."}
+      ],
+      "choices": [
+        {"text": "Keep the road open, An Xiao.", "next": null},
+        {"text": "Trade with the Shardscale Guild.", "do": [{"shop": "trader_an"}], "next": null}
       ]
     },
     "idle": {

@@ -24,6 +24,7 @@ var rumor_line: Label
 var selected := ""
 var _quest_buttons := {}
 var _mouse_before := Input.MOUSE_MODE_VISIBLE
+var _map_data: Node
 
 func _ready() -> void:
 	layer = 7
@@ -67,6 +68,9 @@ func _ready() -> void:
 		bestiary.lore.get_parent().move_child(rumor_line, bestiary.lore.get_index() + 1)
 	tabs.tab_changed.connect(_on_tab_changed)
 	_setup_tab_bar()
+	if bestiary.list != null:
+		bestiary.list.child_entered_tree.connect(_on_bestiary_list_changed)
+	_bind_map()
 	var scroll := ScrollContainer.new()
 	scroll.custom_minimum_size = Vector2(250, 0)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -139,21 +143,36 @@ func _on_tab_changed(index: int) -> void:
 	if visible:
 		focus_current()
 
-## The bestiary's rumour line follows the chosen entry (a click only refreshes the Bestiary).
-func _process(_delta: float) -> void:
-	if visible and tabs != null and tabs.current_tab == 1:
-		_update_rumor_line()
+## The bestiary list is rebuilt whenever its selection changes (a click, a refresh), so the
+## rumour line follows the chosen entry through that signal, and hears new rumours through
+## MapData.rumor_heard.
+func _on_bestiary_list_changed(_node: Node) -> void:
+	_update_rumor_line()
+
+func _on_rumor_heard(_beast_id: String, _line: String) -> void:
+	_update_rumor_line()
+
+func _bind_map() -> Node:
+	if is_instance_valid(_map_data) and _map_data.is_inside_tree():
+		return _map_data
+	var md: Node = null
+	if get_parent() != null:
+		md = get_parent().get_node_or_null("MapData")
+	if md == null and is_inside_tree():
+		md = get_tree().get_first_node_in_group("map_data")
+	if md == null:
+		return null
+	_map_data = md
+	if md.has_signal("rumor_heard") and not md.is_connected("rumor_heard", _on_rumor_heard):
+		md.connect("rumor_heard", _on_rumor_heard)
+	return _map_data
 
 func _update_rumor_line() -> void:
 	if rumor_line == null or bestiary == null:
 		return
 	var text := ""
 	if bestiary.selected != "":
-		var md: Node = null
-		if get_parent() != null:
-			md = get_parent().get_node_or_null("MapData")
-		if md == null and is_inside_tree():
-			md = get_tree().get_first_node_in_group("map_data")
+		var md := _bind_map()
 		if md != null and md.has_method("rumor_line"):
 			text = str(md.call("rumor_line", bestiary.selected))
 	rumor_line.visible = text != ""

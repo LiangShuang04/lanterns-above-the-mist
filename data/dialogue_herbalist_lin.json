@@ -6,6 +6,11 @@
   "offset": [5.0, 4.0],
   "look": {"tint": [0.60, 0.70, 0.52], "robe": [0.22, 0.42, 0.26], "accent": [0.86, 0.76, 0.38], "hat": "cap", "hat_color": [0.72, 0.62, 0.36], "hair": "bun", "prop": "satchel", "prop_color": [0.46, 0.32, 0.16]},
   "start": [
+    {"if": {"flag": "outcome_mint_harvest"}, "node": "mint_after_harvest"},
+    {"if": {"flag": "outcome_mint_spare"}, "node": "mint_after_spare"},
+    {"if": {"quest_active": "q_side_mint_trail", "step": ["q_side_mint_trail", 2]}, "node": "mint_choice"},
+    {"if": {"quest_active": "q_side_mint_trail"}, "node": "mint_watch"},
+    {"if": {"quest_done": "q_side_lin_gloomcaps", "quest_not_started": "q_side_mint_trail"}, "node": "offer_mint_trail"},
     {"if": {"quest_active": "q_main_oil_round"}, "node": "oil_watch"},
     {"if": {"quest_done": "q_main_oil_round", "quest_not_started": "q_main_quiet_tide"}, "node": "oil_done"},
     {"if": {"quest_done": "q_main_cold_wick", "quest_not_started": "q_main_oil_round"}, "node": "offer_oil"},
@@ -50,7 +55,7 @@
     },
     "oil_watch": {
       "lines": [
-        {"speaker": "npc", "text": "Three flasks of springwater and a visit to Pilgrim's Stele. Roots grow best when you are patient, and so does oil."}
+        {"speaker": "npc", "text": "Three flasks of springwater and a visit to the stele at Pilgrim's Rest. Roots grow best when you are patient, and so does oil."}
       ],
       "choices": [
         {"text": "Is there anything else you need?", "if": {"quest_not_started": "q_side_lin_gloomcaps"}, "next": "offer_gloomcaps"},
@@ -106,6 +111,95 @@
       "choices": [
         {"text": "Trade with the Shardscale Guild.", "do": [{"shop": "herbalist_lin"}], "next": null},
         {"text": "Glad to help.", "next": null}
+      ]
+    },
+    "offer_mint_trail": {
+      "do": [{"start_quest": "q_side_mint_trail"}, {"flag": "talk_herbalist_lin_mint_trail"}],
+      "lines": [
+        {"speaker": "npc", "text": "Good, you have mud on your boots and time in your hands. I left my field jotting at the shrine on the eastern terrace, under the eaves where the wind comes in. Walk east from Shardgate and let the wind be your guide; I will not draw you a map today."},
+        {"speaker": "npc", "text": "The jotting names where the clean rill-mint grows. Bring back what it says, and we will decide together how much of the patch the kettle may take. A plant is a lesson in patience, and patience is a lesson in taking only what grows back."}
+      ],
+      "choices": [
+        {"text": "I'll follow the wind and find your jotting.", "next": "mint_accept"},
+        {"text": "Why so secret about a patch of mint?", "next": "mint_why"},
+        {"text": "Trade with the Shardscale Guild.", "do": [{"shop": "herbalist_lin"}], "next": null},
+        {"text": "Another day, Lin.", "next": null}
+      ]
+    },
+    "mint_why": {
+      "lines": [
+        {"speaker": "npc", "text": "Because a place told too plainly is a place stripped too soon. If you can find my jotting by the wind alone, you will remember the way back, and the mint will still be there for the next pressing."},
+        {"speaker": "npc", "text": "The east terrace is open to the Mistsea. Walk toward the sunrise side of the market until the paving runs out and the shrine roof sags into view."}
+      ],
+      "choices": [
+        {"text": "East it is. I'll bring you word of your jotting.", "next": "mint_accept"},
+        {"text": "I'll go when the kettle is quieter.", "next": null},
+        {"text": "Trade with the Shardscale Guild.", "do": [{"shop": "herbalist_lin"}], "next": null}
+      ]
+    },
+    "mint_accept": {
+      "lines": [
+        {"speaker": "npc", "text": "The jotting is folded small and pinned where the rain cannot reach it. Read it where you find it, then go where it points. Come back with the truth of the patch, not a fistful of leaves."}
+      ],
+      "choices": [
+        {"text": "Trade with the Shardscale Guild.", "do": [{"shop": "herbalist_lin"}], "next": null},
+        {"text": "I'll return with the truth of the patch.", "next": null}
+      ]
+    },
+    "mint_watch": {
+      "lines": [
+        {"speaker": "npc", "text": "The shrine on the eastern terrace, where the first east wind meets the peak. Find my field jotting there; its words will point you on to the mint itself."}
+      ],
+      "choices": [
+        {"text": "Trade with the Shardscale Guild.", "do": [{"shop": "herbalist_lin"}], "next": null},
+        {"text": "I'll find the jotting on the east terrace.", "next": null}
+      ]
+    },
+    "mint_choice": {
+      "lines": [
+        {"speaker": "npc", "text": "So you found the wet ground and the patch that keeps it sweet. Now tell me, did you cut half and leave half standing, or did you leave every leaf untouched?"},
+        {"speaker": "npc", "text": "Do not answer what you think I want to hear. Answer what you did, and what the patch will look like next spring."}
+      ],
+      "choices": [
+        {"text": "I cut half and left half to seed.", "do": [{"flag": "outcome_mint_harvest"}, {"flag": "talk_herbalist_lin_mint_choice"}, {"caps": 20}, {"give": ["murky_tincture", 2]}], "next": "mint_harvest_done"},
+        {"text": "I left every leaf standing.", "do": [{"flag": "outcome_mint_spare"}, {"flag": "talk_herbalist_lin_mint_choice"}, {"caps": 10}, {"give": ["amber_glow_tea", 1]}], "next": "mint_spare_done"},
+        {"text": "Trade with the Shardscale Guild.", "do": [{"shop": "herbalist_lin"}], "next": null}
+      ]
+    },
+    "mint_harvest_done": {
+      "lines": [
+        {"speaker": "npc", "text": "Half is a good teacher's answer. The patch will thicken, and the kettle will have mint that tastes of rain instead of hurry. Here is your share of tincture and shards."}
+      ],
+      "choices": [
+        {"text": "Trade with the Shardscale Guild.", "do": [{"shop": "herbalist_lin"}], "next": null},
+        {"text": "I'll take the mint's lesson to heart.", "next": null}
+      ]
+    },
+    "mint_spare_done": {
+      "lines": [
+        {"speaker": "npc", "text": "All standing, and you came back with clean hands. Hm. The patch will drink the fog and seed twice over, and I will have to wait. Take this tea for your patience; the next pressing is yours."}
+      ],
+      "choices": [
+        {"text": "Trade with the Shardscale Guild.", "do": [{"shop": "herbalist_lin"}], "next": null},
+        {"text": "The next pressing will be worth the wait.", "next": null}
+      ]
+    },
+    "mint_after_harvest": {
+      "lines": [
+        {"speaker": "npc", "text": "The rill-mint you found by the weir gatehouse has thickened already, I hear. When the next pressing comes, the oil will smell of east wind and mint. You did the patch a kindness by taking only half."}
+      ],
+      "choices": [
+        {"text": "Trade with the Shardscale Guild.", "do": [{"shop": "herbalist_lin"}], "next": null},
+        {"text": "Save me a flask of that pressing.", "next": null}
+      ]
+    },
+    "mint_after_spare": {
+      "lines": [
+        {"speaker": "npc", "text": "The whole patch by the weir gatehouse still stands in bloom, untouched by blade. I walked out to look at it this morning. Slow work, but the roots will reward us both in a season or two."}
+      ],
+      "choices": [
+        {"text": "Trade with the Shardscale Guild.", "do": [{"shop": "herbalist_lin"}], "next": null},
+        {"text": "I'll wait for that season with you.", "next": null}
       ]
     },
     "idle": {

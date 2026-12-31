@@ -159,6 +159,7 @@
     },
     "cobblestone": {
       "cc0": "mossy_cobblestone",
+      "cc0_size_m": 2.0,
       "kind": "terrain",
       "match": [
         "mossy cobblestone",
@@ -276,7 +277,7 @@
       "url": "https://www.fab.com/listings/5848d16a-f6ab-45a7-b69f-fe21dcbe4669"
     },
     "ground_forest": {
-      "cc0": "forest_floor",
+      "cc0": "",
       "kind": "terrain",
       "match": [
         "mossy forest floor",
@@ -287,6 +288,21 @@
       "size_m": 1.8,
       "title": "Mossy Forest Floor",
       "url": "https://www.fab.com/listings/31b154e8-dea5-49c8-9b29-6362fe1a4a8d"
+    },
+    "ground_forest_high": {
+      "cc0": "forest_floor",
+      "cc0_size_m": 4.0,
+      "kind": "terrain",
+      "match": [
+        "high forest floor",
+        "mountain forest floor",
+        "hillside forest floor"
+      ],
+      "priority": "B",
+      "replaces": "",
+      "size_m": 1.8,
+      "title": "",
+      "url": ""
     },
     "ground_grass": {
       "cc0": "",
@@ -303,6 +319,7 @@
     },
     "ground_moss": {
       "cc0": "forest_leaves_02",
+      "cc0_size_m": 3.0,
       "kind": "terrain",
       "match": [
         "mossy grass",
@@ -316,6 +333,7 @@
     },
     "ground_mud": {
       "cc0": "mud_forest",
+      "cc0_size_m": 3.0,
       "kind": "terrain",
       "match": [
         "mud",
@@ -357,6 +375,7 @@
     },
     "ground_soil_rocky": {
       "cc0": "rock_face_04",
+      "cc0_size_m": 4.0,
       "kind": "terrain",
       "match": [
         "rocky soil ground",
@@ -584,6 +603,7 @@
     },
     "red_leaf_ground": {
       "cc0": "dry_decay_leaves",
+      "cc0_size_m": 3.0,
       "kind": "terrain",
       "match": [
         "red leaf ground",
@@ -659,6 +679,7 @@
     },
     "rock_surface": {
       "cc0": "cliff_side",
+      "cc0_size_m": 4.0,
       "kind": "surface",
       "match": [
         "mossy rock cliff",
@@ -672,6 +693,7 @@
     },
     "roof_tile": {
       "cc0": "grey_roof_tiles_02",
+      "cc0_size_m": 2.0,
       "kind": "model",
       "match": [
         "roof tile",
@@ -698,6 +720,7 @@
     },
     "snow": {
       "cc0": "snow_02",
+      "cc0_size_m": 3.0,
       "kind": "surface",
       "match": [
         "snow",
@@ -725,6 +748,7 @@
     },
     "stone_mossy": {
       "cc0": "mossy_stone_wall",
+      "cc0_size_m": 2.0,
       "kind": "surface",
       "match": [
         "mossy rock surface",
@@ -778,6 +802,7 @@
     },
     "wall_concrete": {
       "cc0": "worn_mossy_plasterwall",
+      "cc0_size_m": 2.0,
       "kind": "surface",
       "match": [
         "concrete wall",
@@ -791,6 +816,7 @@
     },
     "wall_stone": {
       "cc0": "japanese_stone_wall",
+      "cc0_size_m": 2.7,
       "kind": "surface",
       "match": [
         "temple mossy stone wall",
