@@ -2,6 +2,11 @@ extends "res://tests/run_tests.gd"
 ## Sword flight: mount, rise/hover, camera-relative move, bank and flare, ceiling, walls,
 ## ruins, qi drain and glide, dismounts, and the plunge strike.
 
+class FakeGround extends Node3D:
+	var base := 12.0
+	func height_at(x: float, z: float) -> float:
+		return base + x * 0.5 + z * 0.25
+
 class DummyEnemy extends Node3D:
 	var health := 100.0
 	var hits := 0
@@ -105,6 +110,8 @@ func _run() -> void:
 	await qi_glide_checks()
 	await dismount_checks()
 	await plunge_checks(main)
+	await bounds_checks()
+	await provider_checks()
 	main.queue_free()
 	await frames(3)
 	print("Result: %d failure(s)" % failures)
@@ -437,3 +444,118 @@ func plunge_checks(main: Node3D) -> void:
 	far.queue_free()
 	if flight.plunge_landed.is_connected(on_land):
 		flight.plunge_landed.disconnect(on_land)
+
+func bounds_checks() -> void:
+	var consts: Dictionary = flight.get_script().get_script_constant_map()
+	check(flight.wall_limit == 59.5 and flight.ceiling == 25.0, "Default flight bounds are unchanged (%.1f m wall, %.1f m ceiling)" % [flight.wall_limit, flight.ceiling])
+	check(consts.get("WALL_LIMIT", 0.0) == 59.5 and consts.get("CEILING", 0.0) == 25.0 and consts.get("DEFAULT_WALL_LIMIT", 0.0) == 59.5 and consts.get("DEFAULT_CEILING", 0.0) == 25.0, "Bound constants keep their default values")
+	check(consts.get("BOUND_NONE", 0.0) == INF, "BOUND_NONE disables a bound")
+
+	await mount_at(0.0, 0.0)
+	var g := ground_at(0.0, 0.0)
+	flight.set_bounds(10.0, 5.0)
+	check(flight.wall_limit == 10.0 and flight.ceiling == 5.0, "set_bounds overrides wall and ceiling")
+	player.global_position = Vector3(15.0, g + 8.0, -15.0)
+	player.velocity = Vector3(3.0, 2.0, -3.0)
+	flight._clamp_bounds(g)
+	var p := player.global_position
+	check(is_equal_approx(p.x, 10.0) and is_equal_approx(p.z, -10.0) and is_equal_approx(p.y, g + 5.0), "Overridden bounds clamp position (%.1f, %.1f, %.1f)" % [p.x, p.y - g, p.z])
+	check(player.velocity.x == 0.0 and player.velocity.z == 0.0 and player.velocity.y == 0.0, "Overridden bounds zero outgoing velocity")
+	player.global_position = Vector3(-15.0, g + 1.0, 15.0)
+	player.velocity = Vector3(-3.0, 0.0, 3.0)
+	flight._clamp_bounds(g)
+	p = player.global_position
+	check(is_equal_approx(p.x, -10.0) and is_equal_approx(p.z, 10.0) and is_equal_approx(p.y, g + 1.0), "Negative wall side clamps too")
+
+	flight.set_bounds(INF, INF)
+	player.global_position = Vector3(300.0, g + 200.0, -300.0)
+	player.velocity = Vector3(1.0, 1.0, 1.0)
+	flight._clamp_bounds(g)
+	p = player.global_position
+	check(p.is_equal_approx(Vector3(300.0, g + 200.0, -300.0)) and player.velocity.is_equal_approx(Vector3(1.0, 1.0, 1.0)), "No bounds (INF) leaves position and velocity untouched")
+	flight.set_bounds(0.0, -1.0)
+	flight._clamp_bounds(g)
+	check(player.global_position.is_equal_approx(Vector3(300.0, g + 200.0, -300.0)), "Non-positive bounds also mean no limit")
+
+	# Live flight obeys the overridden ceiling and wall.
+	flight.set_bounds(INF, 5.0)
+	player.global_position = Vector3(0.0, g + 4.0, 0.0)
+	player.velocity = Vector3.ZERO
+	Input.action_press("jump")
+	var max_h := -INF
+	for i in 50:
+		await frames(1)
+		max_h = maxf(max_h, player.global_position.y - g)
+	Input.action_release("jump")
+	check(max_h <= 5.05 and max_h >= 4.3, "Overridden ceiling holds while rising (max %.2f m)" % max_h)
+	flight.set_bounds(10.0, INF)
+	player.global_position = Vector3(8.0, g + 3.0, 0.0)
+	player.velocity = Vector3.ZERO
+	rig.yaw = -PI * 0.5
+	Input.action_press("move_forward")
+	var max_x := -INF
+	for i in 90:
+		await frames(1)
+		max_x = maxf(max_x, player.global_position.x)
+	Input.action_release("move_forward")
+	check(max_x <= 10.05 and player.global_position.x >= 9.0, "Overridden wall holds while flying (max x %.2f)" % max_x)
+	flight.reset_bounds()
+	check(flight.wall_limit == 59.5 and flight.ceiling == 25.0, "reset_bounds restores defaults")
+	dismount("test")
+
+func provider_checks() -> void:
+	await mount_at(0.0, 0.0)
+	var world: Node = player.get_parent()
+	var g_terrain := ground_at(3.0, 4.0)
+	var expected := 12.0 + 3.0 * 0.5 + 4.0 * 0.25
+	check(absf(flight._ground_height(3.0, 4.0) - g_terrain) < 0.001, "Without a provider ground height comes from Terrain3D")
+
+	# Provider appearing at runtime in the group.
+	var fake := FakeGround.new()
+	fake.name = "FakeGround"
+	world.add_child(fake)
+	fake.add_to_group("ground_provider")
+	check(absf(flight._ground_height(3.0, 4.0) - expected) < 0.001, "Group ground_provider with height_at supplies ground height (%.2f)" % flight._ground_height(3.0, 4.0))
+	player.global_position = Vector3(3.0, expected + 1.5, 4.0)
+	player.velocity = Vector3.ZERO
+	Input.action_press("fly_down")
+	var landed := false
+	for i in 120:
+		await frames(1)
+		if not flight.active:
+			landed = true
+			break
+	Input.action_release("fly_down")
+	check(landed and absf(player.global_position.y - expected) < 0.15, "Flight lands on the provider's surface (y %.2f vs %.2f)" % [player.global_position.y, expected])
+
+	# Freed provider falls back to Terrain3D.
+	fake.queue_free()
+	await frames(3)
+	check(absf(flight._ground_height(3.0, 4.0) - g_terrain) < 0.001, "After the provider is freed ground height falls back to Terrain3D")
+
+	# Provider added back, then a second provider takes over; explicit sets override group.
+	var fake2 := FakeGround.new()
+	fake2.name = "FakeGround2"
+	fake2.base = 20.0
+	world.add_child(fake2)
+	fake2.add_to_group("ground_provider")
+	check(absf(flight._ground_height(3.0, 4.0) - (20.0 + 1.5 + 1.0)) < 0.001, "A new ground_provider is picked up at runtime")
+	flight.ground_provider = fake2
+	check(absf(flight._ground_height(3.0, 4.0) - (20.0 + 1.5 + 1.0)) < 0.001, "Explicit ground_provider is used")
+	fake2.remove_from_group("ground_provider")
+	flight.ground_provider = null
+	fake2.queue_free()
+	await frames(3)
+	check(absf(flight._ground_height(3.0, 4.0) - g_terrain) < 0.001, "Removed provider falls back to Terrain3D")
+
+	# An explicit provider freed while assigned falls back cleanly.
+	var fake3 := FakeGround.new()
+	fake3.name = "FakeGround3"
+	fake3.base = 30.0
+	world.add_child(fake3)
+	flight.ground_provider = fake3
+	check(absf(flight._ground_height(3.0, 4.0) - (30.0 + 1.5 + 1.0)) < 0.001, "Explicit provider supplies ground height")
+	fake3.queue_free()
+	await frames(3)
+	check(absf(flight._ground_height(3.0, 4.0) - g_terrain) < 0.001, "Freed explicit provider falls back to Terrain3D")
+	dismount("test")

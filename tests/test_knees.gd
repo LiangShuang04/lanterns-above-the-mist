@@ -7,6 +7,8 @@ extends "res://tests/run_tests.gd"
 
 const PLATFORM_Y := 30.0
 const REQUIRED := ["jump", "fall", "land", "air_dash", "wallrun", "kickoff", "mantle", "fly", "plunge"]
+const Poses = preload("res://scripts/character/clip_pose.gd")
+const CLIP_PARTS := ["torso", "arm_l", "fore_l", "thigh_l", "shin_l", "foot_l", "arm_r", "fore_r", "thigh_r", "shin_r", "foot_r"]
 
 var main: Node3D
 var player: CharacterBody3D
@@ -157,6 +159,8 @@ func _run() -> void:
 	await frames(5)
 	await takeoff_checks()
 	await jump_checks()
+	await clip_checks()
+	await landing_checks()
 	await air_dash_checks()
 	await wallrun_kickoff_checks()
 	await mantle_checks()
@@ -227,6 +231,131 @@ func jump_checks() -> void:
 	check(not first_tick_pending, "jump: no anticipation pause (jump_pending %s on the press tick)" % str(first_tick_pending))
 	check(second_checked, "jump: reached an airborne fall frame for the second press check")
 	check(not second_raised, "jump: a second press in mid-air does not raise velocity.y")
+
+func _local_q(n: String) -> Quaternion:
+	var rest_q: Quaternion = (player.rests[n] as Transform3D).basis.get_rotation_quaternion()
+	return rest_q.inverse() * (player.parts[n] as Node3D).quaternion
+
+func clip_checks() -> void:
+	place(Vector3(100, PLATFORM_Y + 0.05, 100))
+	await frames(24)
+	Input.action_press("jump")
+	await step()
+	Input.action_release("jump")
+	var start_len: float = Poses.length("Jump_Start")
+	var loop_len: float = Poses.length("Jump_Loop")
+	var jump_ok := false
+	var fall_ok := false
+	var jump_best := INF
+	var fall_best := INF
+	var jump_change := 0.0
+	var fall_change := 0.0
+	var rest_dev := 0.0
+	var jump_count := 0
+	var fall_count := 0
+	var first := {}
+	for i in 90:
+		await step()
+		if i > 2 and player.is_on_floor():
+			break
+		var state_name: String = str(player.state)
+		var weight: float = float(player.get("jump_clip_weight"))
+		var clock: float = float(player.get("jump_clip_clock"))
+		var takeoff := state_name == "jump" and player.velocity.y > 1.0 and weight > 0.9
+		var loop := state_name == "fall" and player.velocity.y < -0.5 and weight > 0.9
+		if not takeoff and not loop:
+			continue
+		if takeoff:
+			jump_ok = true
+			jump_count += 1
+		else:
+			fall_ok = true
+			fall_count += 1
+		var clip_name := "Jump_Start" if takeoff else "Jump_Loop"
+		var clip_t: float
+		if takeoff:
+			clip_t = clampf(clock * (start_len / float(player.CLIP_TAKEOFF_TIME)), 0.0, start_len)
+		else:
+			clip_t = fposmod(clock * float(player.CLIP_LOOP_RATE), loop_len)
+		var pose: Dictionary = Poses.sample(clip_name, clip_t)
+		var worst := 0.0
+		for n in CLIP_PARTS:
+			if not pose.has(n):
+				continue
+			var actual := _local_q(n)
+			rest_dev = maxf(rest_dev, actual.angle_to(Quaternion.IDENTITY))
+			var expected := Quaternion.from_euler(pose[n])
+			worst = maxf(worst, actual.angle_to(expected))
+			var key: String = clip_name + ":" + str(n)
+			if first.has(key):
+				var change: float = (first[key] as Quaternion).angle_to(actual)
+				if takeoff:
+					jump_change = maxf(jump_change, change)
+				else:
+					fall_change = maxf(fall_change, change)
+			else:
+				first[key] = actual
+		if takeoff:
+			jump_best = minf(jump_best, worst)
+		else:
+			fall_best = minf(fall_best, worst)
+	release_all()
+	check(jump_ok and jump_count >= 2, "air clips: takeoff uses Jump_Start clip (%d frames, weight > 0.9)" % jump_count)
+	check(jump_best < 0.15, "air clips: takeoff pose matches ClipPose Jump_Start (best max-part error %.3f rad)" % jump_best)
+	check(jump_change > 0.15, "air clips: takeoff pose changes over time (max part change %.2f rad)" % jump_change)
+	check(fall_ok and fall_count >= 2, "air clips: airborne fall uses Jump_Loop clip (%d frames, weight > 0.9)" % fall_count)
+	check(fall_best < 0.15, "air clips: airborne pose matches ClipPose Jump_Loop (best max-part error %.3f rad)" % fall_best)
+	check(fall_change > 0.05, "air clips: airborne pose changes over time (max part change %.2f rad)" % fall_change)
+	check(rest_dev > 0.4, "air clips: limbs are visibly posed, not near rest (max %.2f rad)" % rest_dev)
+
+func _torso_bend_deg() -> float:
+	var axis: Vector3 = player.model.global_basis.inverse() * (player.parts["head"].global_position - player.parts["torso"].global_position).normalized()
+	return rad_to_deg(atan2(-axis.z, axis.y))
+
+func _jump_land_bend() -> float:
+	place(Vector3(100, PLATFORM_Y + 0.05, 100))
+	await frames(12)
+	Input.action_press("jump")
+	await step()
+	Input.action_release("jump")
+	var airborne := false
+	var landed := false
+	var peak := 0.0
+	for i in 180:
+		await step()
+		_sample()
+		if player.state in ["jump", "fall"]:
+			airborne = true
+		if airborne and player.state == "land":
+			landed = true
+		if landed:
+			peak = maxf(peak, _torso_bend_deg())
+			if player.jump_clip_weight <= 0.001:
+				break
+	release_all()
+	return peak
+
+func _fall_land_bend() -> float:
+	place(Vector3(100, PLATFORM_Y + 3.8, 100))
+	var landed := false
+	var peak := 0.0
+	for i in 220:
+		await step()
+		_sample()
+		if player.state == "land":
+			landed = true
+		if landed:
+			peak = maxf(peak, _torso_bend_deg())
+			if player.jump_clip_weight <= 0.001:
+				break
+	release_all()
+	return peak
+
+func landing_checks() -> void:
+	var normal_bend: float = await _jump_land_bend()
+	var high_bend: float = await _fall_land_bend()
+	check(normal_bend >= 0.0 and normal_bend < 12.0, "Landing clip: normal jump torso forward bend is small (peak %.1f deg)" % normal_bend)
+	check(high_bend > normal_bend + 8.0, "Landing clip: high fall torso forward bend clearly exceeds normal jump (%.1f vs %.1f deg)" % [high_bend, normal_bend])
 
 func air_dash_checks() -> void:
 	place(Vector3(100, PLATFORM_Y + 2.6, 100))
