@@ -19,17 +19,24 @@ uniform sampler2D rock_albedo : source_color, filter_linear_mipmap_anisotropic, 
 uniform sampler2D rock_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D mud_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D mud_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D snow_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D snow_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 
 uniform vec3 ground_tint : source_color = vec3(0.82, 0.92, 0.80);
 uniform vec3 grass_tint : source_color = vec3(0.74, 0.92, 0.68);
 uniform vec3 rock_tint : source_color = vec3(0.82, 0.84, 0.90);
 uniform vec3 mud_tint : source_color = vec3(0.95, 0.92, 0.84);
+uniform vec3 snow_tint : source_color = vec3(0.92, 0.95, 1.0);
 
 uniform float ground_scale = 0.22;
 uniform float grass_scale = 0.35;
 uniform float rock_scale = 0.20;
 uniform float mud_scale = 0.18;
+uniform float snow_scale = 0.25;
 uniform float normal_strength = 1.0;
+// Snow cover band (metres): no snow below snow_height_low, full cover above snow_height_high.
+uniform float snow_height_low = 78.0;
+uniform float snow_height_high = 98.0;
 
 varying vec3 wpos;
 varying vec3 wnrm;
@@ -115,11 +122,15 @@ void fragment() {
 	float mud_w = (1.0 - rock_w) * smoothstep(0.30, 0.56, macro_l) * smoothstep(0.12, 0.52, detail) * 0.7;
 	float patch = detail * 0.62 + macro_l * 0.38;
 	float grass_w = (1.0 - rock_w) * (1.0 - mud_w) * smoothstep(0.38, 0.62, patch);
+	// Snow lies above the snow line on gentle high ground; steep cliffs keep the rock layer.
+	float snow_band = smoothstep(snow_height_low, snow_height_high, h);
+	float snow_w = snow_band * smoothstep(0.42, 0.78, n.y);
 
 	vec3 c_ground = tri_albedo_two_scale(ground_albedo, wpos * ground_scale, w, 0.37, 0.40) * ground_tint;
 	vec3 c_grass = tri_albedo_two_scale(grass_albedo, wpos * grass_scale, w, 0.43, 0.40) * grass_tint;
 	vec3 c_mud = tri_albedo_two_scale(mud_albedo, wpos * mud_scale, w, 0.37, 0.35) * mud_tint;
 	vec3 c_rock = tri_albedo_two_scale(rock_albedo, wpos * rock_scale, w, 0.31, 0.45) * rock_tint;
+	vec3 c_snow = tri_albedo_two_scale(snow_albedo, wpos * snow_scale, w, 0.37, 0.35) * snow_tint;
 	// horizontal rock strata and dark water streaks add visible cliff detail
 	float strata = 0.5 + 0.5 * sin(wpos.y * 1.35 + macro_l * 5.0 + dot(wpos.xz, vec2(0.05, 0.07)));
 	c_rock *= 0.74 + 0.40 * strata;
@@ -129,6 +140,7 @@ void fragment() {
 	col = mix(col, c_mud, mud_w);
 	col = mix(col, c_grass, grass_w);
 	col = mix(col, c_rock, rock_w);
+	col = mix(col, c_snow, snow_w);
 	// broad tonal variation breaks up any remaining repetition
 	col *= 0.80 + 0.40 * macro_l;
 
@@ -136,13 +148,15 @@ void fragment() {
 	vec3 n_grass = tri_normal(grass_normal, wpos * grass_scale, n, nw, normal_strength);
 	vec3 n_mud = tri_normal(mud_normal, wpos * mud_scale, n, nw, normal_strength);
 	vec3 n_rock = tri_normal(rock_normal, wpos * rock_scale, n, nw, normal_strength);
+	vec3 n_snow = tri_normal(snow_normal, wpos * snow_scale, n, nw, normal_strength * 0.6);
 	vec3 nn = n_ground;
 	nn = mix(nn, n_mud, mud_w);
 	nn = mix(nn, n_grass, grass_w);
 	nn = mix(nn, n_rock, rock_w);
+	nn = mix(nn, n_snow, snow_w);
 
 	ALBEDO = col;
-	ROUGHNESS = mix(0.92, 0.86, rock_w);
-	SPECULAR = 0.12;
+	ROUGHNESS = mix(mix(0.92, 0.86, rock_w), 0.72, snow_w);
+	SPECULAR = mix(0.12, 0.22, snow_w);
 	NORMAL = normalize((VIEW_MATRIX * vec4(nn, 0.0)).xyz);
 }
