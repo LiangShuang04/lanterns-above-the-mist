@@ -3,6 +3,7 @@ extends CharacterBody3D
 signal reached
 signal attack_landed(kind: String)
 signal cast_released(kind: String)
+signal dodge_started(air: bool, direction: Vector3)
 var invulnerable := false
 var move_hold := 0.0
 var run_weight := 0.0
@@ -193,6 +194,9 @@ func _ready() -> void:
 	add_child(flight)
 	if flight and is_instance_valid(flight):
 		_dress_graphics(flight.get("blade"), BLADE_MATERIALS)
+	var seal := preload("res://scripts/character/seal.gd").new()
+	seal.name = "Seal"
+	add_child(seal)
 	fall_peak = global_position.y
 
 ## Shared PBR materials (graphics team), loaded duck-typed at runtime: the branch may
@@ -1277,6 +1281,7 @@ func dodge(direction: Vector3) -> void:
 		_spend_qi(MoveKit.QI_AIR_DASH)
 		Game.sfx("swing_light", global_position)
 		_set_state("dodge")
+		dodge_started.emit(true, dir)
 		return
 	if state == "dodge":
 		dodge_buffer = dir
@@ -1291,6 +1296,7 @@ func dodge(direction: Vector3) -> void:
 	dodge_clock = 0.0
 	invulnerable = false
 	_set_state("dodge")
+	dodge_started.emit(false, dir)
 
 func hit_react(from: Vector3, strength: float) -> void:
 	if flight and flight.active:
