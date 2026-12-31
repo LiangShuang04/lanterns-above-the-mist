@@ -126,6 +126,7 @@ static func spawn(world: Node3D, terrain: Terrain3D, rects: Array[Rect2]) -> Nod
 	else:
 		_spawn_random(world, terrain, rects, player)
 	_install_quest_spawner(root, world, terrain, rects, player)
+	Infighting.install(root, world)
 	return root
 
 static func _spawn_planned(world: Node3D, terrain: Terrain3D, rects: Array[Rect2], player: CharacterBody3D) -> void:
