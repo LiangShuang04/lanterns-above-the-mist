@@ -7,6 +7,14 @@ const HOLD_MOVE_IDS := ["rusty_machete", "improvised_hammer", "scrap_knife", "ra
 const HOLD_CLEARANCE := 0.25
 const HOLD_GROUND_MARGIN := 0.02
 const HOLD_MIN_SAMPLES := 20
+const MoveKit = preload("res://scripts/character/move_kit.gd")
+## Story 010: one-handed weapons return to the upright main grip over ~0.08 s.
+const HOLD_RETURN_MIN := 0.05
+const HOLD_RETURN_MAX := 0.11
+const MAIN_GRIP_EPS := 0.002
+const STATE_TIME_SLACK := 0.04
+const ATTACK_RECOVER := 0.36
+const GRIP_RETURN_HOLD_FRAMES := 45
 
 class TestCombat extends PlayerCombat:
 	var captured := true
@@ -402,6 +410,7 @@ func _gameplay_checks(main: Node3D) -> void:
 		check(kicked and peak > 0.0 and peak <= deg_to_rad(0.5) + 0.0005, "Heavy hit camera kick %.3f degrees (<= 0.5)" % rad_to_deg(peak))
 		await frames(25)
 		check(absf(camera.rotation.x - base_x) < 0.0005 and light_kind != "heavy", "Camera kick decays back to the base view")
+	await _grip_return_checks(player, visuals, combat, dummy)
 	# weapon pickups use the model
 	var pickup := Pickup.create("rusty_machete", 1)
 	main.add_child(pickup)
@@ -629,3 +638,119 @@ func _hold_axes_check(player: CharacterBody3D, visuals: WeaponVisuals) -> void:
 	else:
 		visuals.design.erase("hold_rot")
 	await frames(2)
+
+# ---- story 010: attacks and casts return to the main upright grip -----------
+
+func _main_grip() -> Transform3D:
+	var grip := WeaponVisuals._grip_transform(false)
+	return Transform3D(grip.basis.scaled(Vector3.ONE * WeaponVisuals.HELD_SCALE), grip.origin)
+
+func _grip_distance(a: Transform3D, b: Transform3D) -> float:
+	var basis_diff := maxf((a.basis.x - b.basis.x).length(), maxf((a.basis.y - b.basis.y).length(), (a.basis.z - b.basis.z).length()))
+	return maxf(a.origin.distance_to(b.origin), basis_diff)
+
+func _grip_return_checks(player: CharacterBody3D, visuals: WeaponVisuals, combat: Node, dummy: Node3D) -> void:
+	combat.call("_release_hitstop")
+	combat.pending = ""
+	combat.active_kind = ""
+	combat.recovery = 0.0
+	combat.combo_step = 0
+	combat.combo_weapon = ""
+	player.set_physics_process(true)
+	var main_grip := _main_grip()
+	check(not ("attack" in WeaponVisuals.HOLD_STATES) and not ("cast" in WeaponVisuals.HOLD_STATES), "Attack and cast are not idle/walk/run hold states")
+	var cases: Array[Array] = [["light", "attack"], ["heavy", "attack"], ["cast", "cast"]]
+	for raw in cases:
+		await _grip_return_one(player, visuals, combat, dummy, str(raw[0]), str(raw[1]), main_grip)
+
+func _grip_return_one(player: CharacterBody3D, visuals: WeaponVisuals, combat: Node, dummy: Node3D, action: String, want_state: String, main_grip: Transform3D) -> void:
+	combat.call("_release_hitstop")
+	combat.pending = ""
+	combat.active_kind = ""
+	combat.recovery = 0.0
+	player.set_physics_process(true)
+	player.velocity = Vector3.ZERO
+	Input.action_release("move_forward")
+	# Out of reach: hit-stop pauses the player and would skew the state clock.
+	dummy.global_position = player.global_position + Vector3(0, 0.1, -40)
+	for i in 120:
+		await frames(1)
+		if str(player.get("state")) == "idle" and visuals.hold_active and visuals.hold_blend >= 0.999:
+			break
+	check(visuals.weapon != null and str(player.get("state")) == "idle" and visuals.hold_active and visuals.hold_blend >= 0.999, "%s: settles in the idle hang before the action" % action)
+	if visuals.weapon == null:
+		return
+	var hang := visuals.weapon.transform
+	var tip_local := Vector3(0, float(visuals.design.get("length", 0.5)) - float(visuals.design.get("grip_length", 0.14)) * 0.5, 0)
+	check(_grip_distance(hang, main_grip) > 0.2, "%s: idle hang differs from the upright main grip (%.2f)" % [action, _grip_distance(hang, main_grip)])
+	var started := false
+	var expected_time := 0.0
+	if action == "cast":
+		var r: Variant = player.call("play_cast", "bolt")
+		var release := 0.0
+		if r is float or r is int:
+			release = float(r)
+		started = release > 0.0 and str(player.get("state")) == "cast"
+		expected_time = float(player.get("cast_release")) + MoveKit.CAST_RECOVER
+		check(started and is_equal_approx(release, MoveKit.cast_time("bolt")), "cast starts with the authored release time (%.2f s)" % release)
+	else:
+		started = bool(combat.call("begin_attack", action))
+		expected_time = float(player.get("attack_contact")) + ATTACK_RECOVER
+		check(started and str(player.get("state")) == "attack", "%s attack starts" % action)
+	if not started:
+		return
+	var first_transform := Transform3D.IDENTITY
+	var have_first := false
+	var hold_off_first := false
+	var settled_frame := -1
+	var frames_in_state := 0
+	var stayed_main := true
+	var trail_on_blade := true
+	var saw_trail := false
+	var scale_ok := true
+	var trail: Trail3D = visuals.trail
+	for i in 150:
+		await frames(1)
+		var st := str(player.get("state"))
+		if st != want_state:
+			if frames_in_state > 0:
+				break
+			continue
+		frames_in_state += 1
+		var xf: Transform3D = visuals.weapon.transform
+		if not have_first:
+			have_first = true
+			first_transform = xf
+			hold_off_first = not visuals.hold_active
+		if settled_frame < 0:
+			if _grip_distance(xf, main_grip) <= MAIN_GRIP_EPS:
+				settled_frame = frames_in_state
+		elif _grip_distance(xf, main_grip) > MAIN_GRIP_EPS:
+			stayed_main = false
+		if not visuals.weapon.scale.is_equal_approx(Vector3.ONE * WeaponVisuals.HELD_SCALE):
+			scale_ok = false
+		if trail == null or trail.get_parent() != visuals.weapon or trail.position.distance_to(tip_local) > 0.002:
+			trail_on_blade = false
+		elif trail.global_position.distance_to(visuals.weapon.global_transform * tip_local) > 0.002:
+			trail_on_blade = false
+		if trail != null and trail.emitting:
+			saw_trail = true
+	var start_near_hang := have_first and _grip_distance(first_transform, hang) < _grip_distance(first_transform, main_grip)
+	check(have_first and start_near_hang and hold_off_first, "%s: leaves the hang and blends toward the main grip (to_hang %.3f < to_main %.3f, hold off=%s)" % [action, _grip_distance(first_transform, hang), _grip_distance(first_transform, main_grip), str(hold_off_first)])
+	var settle_seconds := settled_frame / 60.0 if settled_frame > 0 else -1.0
+	check(settled_frame > 0 and settle_seconds >= HOLD_RETURN_MIN and settle_seconds <= HOLD_RETURN_MAX, "%s: reaches the upright main grip in %.3f s (about 0.08 s)" % [action, settle_seconds])
+	check(stayed_main and scale_ok, "%s: stays on WeaponVisuals._grip_transform(false) at HELD_SCALE through the whole %s" % [action, want_state])
+	check(trail_on_blade and (action == "cast" or saw_trail), "%s: swing trail sits on the blade while %s (saw trail=%s)" % [action, want_state, saw_trail])
+	var state_seconds := frames_in_state / 60.0
+	check(absf(state_seconds - expected_time) <= STATE_TIME_SLACK, "%s: %s state lasts %.3f s as before 008 (expected %.3f s)" % [action, want_state, state_seconds, expected_time])
+	# AC-2: back in idle it blends to the hang again.
+	var back := false
+	for i in GRIP_RETURN_HOLD_FRAMES:
+		await frames(1)
+		if str(player.get("state")) in WeaponVisuals.HOLD_STATES and visuals.hold_active and visuals.hold_blend >= 0.999:
+			back = true
+			break
+	var model := player.get_node("Model") as Node3D
+	var axis := model.global_basis.inverse() * (visuals.weapon.global_transform.basis * Vector3.UP).normalized()
+	var expected_hang := Vector3(WeaponVisuals.HOLD_OUT, -WeaponVisuals.HOLD_DOWN, -WeaponVisuals.HOLD_FWD).normalized()
+	check(back and axis.distance_to(expected_hang) < 0.02, "%s: back in idle the weapon blends to the hang again (error %.3f)" % [action, axis.distance_to(expected_hang)])
