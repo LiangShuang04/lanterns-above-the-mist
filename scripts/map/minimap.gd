@@ -158,10 +158,11 @@ func set_expanded(on: bool) -> void:
 		_expand_tween.tween_property(t, "offset_top", MARGIN.y + SIZE * rim_scale + 26.0, EXPAND_TIME)
 
 func _input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo and event.is_action_pressed("map_expand"):
-		if not UiScreen.any_open(get_tree(), self) and not Game.vitals().dead:
-			set_expanded(not expanded)
-		get_viewport().set_input_as_handled()
+	if event.is_echo() or not event.is_action_pressed("map_expand"):
+		return
+	if not UiScreen.any_open(get_tree(), self) and not Game.vitals().dead:
+		set_expanded(not expanded)
+	get_viewport().set_input_as_handled()
 
 func _process(delta: float) -> void:
 	_follow()
