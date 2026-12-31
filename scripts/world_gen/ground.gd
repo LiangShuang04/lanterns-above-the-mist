@@ -445,6 +445,9 @@ func _ensure_stream_dir() -> void:
 	if not DirAccess.dir_exists_absolute(abs_dir):
 		DirAccess.make_dir_recursive_absolute(abs_dir)
 
+## Injective slot -> safe file stem. Valid identifier-like slot names map to themselves
+## (existing saves stay reachable); names that need sanitising (or an empty name) get a
+## SHA-256 suffix of the ORIGINAL slot, so two different slot names never share one file.
 func _safe_slot() -> String:
 	var out := ""
 	for ch in slot:
@@ -452,7 +455,11 @@ func _safe_slot() -> String:
 			out += ch
 		else:
 			out += "_"
-	return out if out != "" else "default"
+	if out == "":
+		out = "default"
+	if out != slot:
+		out += "_" + slot.sha256_text().substr(0, 12)
+	return out
 
 func smooth_db_path() -> String:
 	return "%s/%s_smooth.sqlite" % [STREAM_DIR, _safe_slot()]
@@ -472,6 +479,8 @@ func _refuse(reason: String) -> void:
 func _load_or_create_metadata() -> void:
 	var path := meta_path()
 	var abs_path := ProjectSettings.globalize_path(path)
+	var smooth_exists := FileAccess.file_exists(smooth_db_path())
+	var blocks_exists := FileAccess.file_exists(blocks_db_path())
 	if FileAccess.file_exists(path):
 		var parsed = JSON.parse_string(FileAccess.get_file_as_string(path))
 		if not (parsed is Dictionary):
@@ -489,6 +498,21 @@ func _load_or_create_metadata() -> void:
 		if saved_seed != world_seed:
 			_refuse("slot '%s' was created with seed %d, current seed is %d; use a matching seed or another slot" % [_safe_slot(), saved_seed, world_seed])
 			return
+		# Metadata promises a saved world; silently regenerating would lose edits, and
+		# mixing a fresh layer with the other layer's database would corrupt the save.
+		if not smooth_exists or not blocks_exists:
+			var missing := "smooth and block"
+			if smooth_exists:
+				missing = "block"
+			elif blocks_exists:
+				missing = "smooth"
+			_refuse("slot '%s' has metadata but its %s database is missing; refusing to load (nothing is regenerated or mixed)" % [_safe_slot(), missing])
+			return
+		return
+	# No metadata: database files without metadata are an orphaned/partial save. Adopting
+	# them would load old edits into this seed's world; refuse instead of regenerating.
+	if smooth_exists or blocks_exists:
+		_refuse("slot '%s' has database files but no metadata; refusing to load or regenerate (delete the databases to start a fresh save)" % _safe_slot())
 		return
 	var meta := {
 		"schema": SCHEMA_VERSION,
@@ -1965,7 +1989,9 @@ func _smooth_evidence(entry: Dictionary) -> bool:
 func _replay_smooth_edit(entry: Dictionary) -> void:
 	if smooth_terrain == null:
 		return
-	var tool := smooth_terrain.get_voxel_tool()
+	var tool := smooth_tool()
+	if tool == null:
+		return
 	tool.mode = int(entry.mode)
 	tool.do_sphere(entry.pos, entry.radius)
 
@@ -2033,7 +2059,9 @@ func dig(pos: Vector3, radius: float = 2.0) -> bool:
 		return false
 	if smooth_terrain == null or radius <= 0.0:
 		return false
-	var tool := smooth_terrain.get_voxel_tool()
+	var tool := smooth_tool()
+	if tool == null:
+		return false
 	if not tool.is_area_editable(_sphere_box(pos, radius)):
 		return false
 	tool.mode = VoxelTool.MODE_REMOVE
@@ -2048,7 +2076,9 @@ func raise(pos: Vector3, radius: float = 2.0) -> bool:
 		return false
 	if smooth_terrain == null or radius <= 0.0:
 		return false
-	var tool := smooth_terrain.get_voxel_tool()
+	var tool := smooth_tool()
+	if tool == null:
+		return false
 	if not tool.is_area_editable(_sphere_box(pos, radius)):
 		return false
 	tool.mode = VoxelTool.MODE_ADD

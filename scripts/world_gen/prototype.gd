@@ -11,6 +11,8 @@ const RAISE_RADIUS := 2.0
 const REACH := 16.0
 const SPAWN_CELL := Vector2(0, 0)
 const STATUS_INTERVAL := 0.25
+const EDIT_KEYS := [KEY_Q, KEY_Z, KEY_B, KEY_N]
+const SAVE_RESAVE_MAX_ROUNDS := 8
 
 const CLOUD_INNER := 150.0
 const CLOUD_OUTER := 980.0
@@ -36,6 +38,7 @@ var _loaded := false
 var _usable := true
 var _save_busy := false
 var _closing := false
+var _save_fail_reason := ""
 var _status_clock := 0.0
 var _cloud_mat: ShaderMaterial
 var _day_night: Node
@@ -211,6 +214,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		var key: int = (event as InputEventKey).physical_keycode
+		if _edits_locked() and key in EDIT_KEYS:
+			_last_action = "edits locked while %s" % ("closing" if _closing else "saving")
+			get_viewport().set_input_as_handled()
+			_update_status()
+			return
 		var handled := true
 		if key == KEY_Q:
 			_do_dig()
@@ -248,7 +256,19 @@ func _aim() -> Dictionary:
 	var dir := -camera.global_transform.basis.z
 	return ground.raycast(origin, dir, REACH)
 
+func _edits_locked() -> bool:
+	return _save_busy or _closing
+
+func _reject_locked_edit() -> bool:
+	if not _edits_locked():
+		return false
+	_last_action = "edits locked while %s" % ("closing" if _closing else "saving")
+	_update_status()
+	return true
+
 func _do_dig() -> void:
+	if _reject_locked_edit():
+		return
 	var hit := _aim()
 	if not hit.get("hit", false):
 		_last_action = "dig: no terrain within %.0f m" % REACH
@@ -259,6 +279,8 @@ func _do_dig() -> void:
 	Game.sfx("hit_block", player.global_position)
 
 func _do_raise() -> void:
+	if _reject_locked_edit():
+		return
 	var hit := _aim()
 	if not hit.get("hit", false):
 		_last_action = "raise: no terrain within %.0f m" % REACH
@@ -269,6 +291,8 @@ func _do_raise() -> void:
 	Game.sfx("hit_block", player.global_position)
 
 func _do_place() -> void:
+	if _reject_locked_edit():
+		return
 	var hit := _aim()
 	if not hit.get("hit", false):
 		_last_action = "place: no target within %.0f m" % REACH
@@ -280,6 +304,8 @@ func _do_place() -> void:
 	Game.sfx("hit_metal", player.global_position)
 
 func _do_remove() -> void:
+	if _reject_locked_edit():
+		return
 	var hit := _aim()
 	if not hit.get("hit", false):
 		_last_action = "remove: no target within %.0f m" % REACH
@@ -295,14 +321,33 @@ func _do_remove() -> void:
 		_last_action = "remove failed at %s (not loaded)" % str(cell)
 	Game.sfx("hit_block", player.global_position)
 
+## Saves both layers until no newer edits remain: an edit made while a save is running
+## is caught by the next round, so F9 reload and close-save never drop it. Returns true
+## only when save_edits() succeeded and has_unsaved_edits() is false.
+func _save_until_clean(max_rounds: int = SAVE_RESAVE_MAX_ROUNDS) -> bool:
+	_save_fail_reason = ""
+	var rounds := maxi(1, max_rounds)
+	for round_index in rounds:
+		var ok: bool = await ground.save_edits()
+		if not ok:
+			_save_fail_reason = ground.last_save_error()
+			if _save_fail_reason == "":
+				_save_fail_reason = "save failed"
+			return false
+		if not ground.has_unsaved_edits():
+			return true
+		_last_action = "saving edits... (newer edits found, round %d)" % (round_index + 2)
+		_update_status()
+	_save_fail_reason = "newer edits kept arriving after %d save round(s)" % rounds
+	return false
+
 func _save_ui(reload: bool) -> void:
 	if _save_busy or _closing:
 		return
 	_save_busy = true
 	_last_action = "saving edits..."
 	_update_status()
-	var ok: bool = await ground.save_edits()
-	_save_busy = false
+	var ok: bool = await _save_until_clean()
 	if reload:
 		if ok:
 			_last_action = "saved (ok), reloading..."
@@ -310,13 +355,15 @@ func _save_ui(reload: bool) -> void:
 			await get_tree().process_frame
 			get_tree().reload_current_scene()
 		else:
-			_last_action = "save failed (%s); not reloading" % ground.last_save_error()
+			_save_busy = false
+			_last_action = "save failed (%s); not reloading" % _save_fail_reason
 			_update_status()
 	else:
+		_save_busy = false
 		if ok:
 			_last_action = "saved edits (ok)"
 		else:
-			_last_action = "save failed (%s); edits still unsaved" % ground.last_save_error()
+			_last_action = "save failed (%s); edits still unsaved" % _save_fail_reason
 		_update_status()
 
 func _notification(what: int) -> void:
@@ -330,8 +377,8 @@ func _close_with_save() -> void:
 	if _usable and ground.is_usable():
 		_last_action = "saving before close..."
 		_update_status()
-		var ok: bool = await ground.save_edits()
-		_last_action = "close save %s" % ("ok" if ok else "failed: " + ground.last_save_error())
+		var ok: bool = await _save_until_clean()
+		_last_action = "close save %s" % ("ok" if ok else "failed: " + _save_fail_reason)
 		_update_status()
 		if get_tree():
 			get_tree().auto_accept_quit = true

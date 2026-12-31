@@ -9,7 +9,8 @@ extends SceneTree
 ##     >= 1 km of new terrain (the player node is driven along a straight line so the
 ##     ground's follow viewers stream fresh terrain; headless frame timing is labelled)
 ##   - engine static memory and VRAM before and after that travel
-##   - dig latency (dig() call to collision changed) and block place latency
+##   - dig latency (dig() call to the first physics frame whose collision ray sees the
+##     changed surface; no await_surface_settled grace period) and block place latency
 ##     (place_block() call to collision present): 30 samples each, sequential
 ##   - SQLite save size in bytes after 100 digs and 200 blocks, and save_edits duration
 ## Every metric is measured; a metric that could not be measured fails (exit 1), never
@@ -262,7 +263,7 @@ func _measure_edits(ground: Node, center_logical: Vector3, block_id: int) -> Dic
 	for xz in dig_spots:
 		dig_before.append(float(ground.call("query_height", xz.x, xz.y)))
 
-	## -- dig latency: call -> collision changed (30 sequential samples) ---------------
+	## -- dig latency: call -> first physics frame whose ray sees changed collision -----
 	var dig_samples: Array = []
 	var dig_errors: Array = []
 	var dig_calls_ok := 0
@@ -276,13 +277,12 @@ func _measure_edits(ground: Node, center_logical: Vector3, block_id: int) -> Dic
 			dig_errors.append("dig #%d returned false at %s" % [i, str(pos)])
 			continue
 		dig_calls_ok += 1
-		var settled := bool(await ground.call("await_surface_settled", xz.x, xz.y, SETTLE_TIMEOUT_MS))
-		var ms := float(Time.get_ticks_usec() - t0) / 1000.0
+		var ms := await _await_dig_collision(ground, xz, before, t0, SETTLE_TIMEOUT_MS)
 		var drop := _collision_drop(ground, xz, before)
-		if settled and drop >= MIN_DIG_DROP_M:
+		if ms >= 0.0 and drop >= MIN_DIG_DROP_M:
 			dig_samples.append(ms)
 		else:
-			dig_errors.append("dig #%d not evidenced: settled=%s drop=%.2f" % [i, settled, drop])
+			dig_errors.append("dig #%d not evidenced: seen_ms=%.1f drop=%.2f" % [i, ms, drop])
 
 	## -- remaining digs to reach 100 total, batched then verified ----------------------
 	for i in range(SAMPLE_COUNT, dig_spots.size()):
@@ -444,6 +444,17 @@ func _await_bulk_blocks(ground: Node, cells: Array[Vector3i], block_id: int, fro
 			return ready
 		await process_frame
 	return 0
+
+## Awaits the first physics frame after the dig call whose collision ray (terrain layer)
+## sees the lowered surface. Returns milliseconds since t0_usec (the dig() call), or -1
+## when SETTLE_TIMEOUT_MS elapses. No fixed grace wait is included.
+func _await_dig_collision(ground: Node, xz: Vector2, before: float, t0_usec: int, timeout_ms: int) -> float:
+	var started := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - started < timeout_ms:
+		await physics_frame
+		if _collision_drop(ground, xz, before) >= MIN_DIG_DROP_M:
+			return float(Time.get_ticks_usec() - t0_usec) / 1000.0
+	return -1.0
 
 func _collision_drop(ground: Node, xz: Vector2, before: float) -> float:
 	var hit: Dictionary = ground.call("raycast", Vector3(xz.x, before + 4.0, xz.y), Vector3.DOWN, 16.0)
