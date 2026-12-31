@@ -1,0 +1,15 @@
+# note_letter - original sealed letter: folded paper sheet, folded flap and a red wax seal.
+# Z-up, metres, ground at z=0.
+smooth(35)
+def paper(mesh) = mesh | mat("letter_paper", color=(0.78, 0.73, 0.59), metallic=0.0, roughness=0.93)
+def flap(mesh) = mesh | mat("letter_flap", color=(0.69, 0.64, 0.50), metallic=0.0, roughness=0.94)
+def edge(mesh) = mesh | mat("letter_fold_edge", color=(0.58, 0.53, 0.40), metallic=0.0, roughness=0.95)
+def wax(mesh) = mesh | mat("wax_seal", color=(0.58, 0.14, 0.10), metallic=0.0, roughness=0.55)
+def stamp(mesh) = mesh | mat("seal_stamp", color=(0.32, 0.07, 0.05), metallic=0.0, roughness=0.62)
+_sheet = paper(box(0.150, 0.190, 0.010, at=(0, 0.012, 0.005)))
+_flap = flap(box(0.146, 0.088, 0.008, at=(0, -0.040, 0.0135)))
+_fold = edge(box(0.156, 0.007, 0.004, at=(0, 0.008, 0.0145)))
+_seal = wax(cyl(0.036, 0.014, segs=22, at=(0, -0.096, 0.023)))
+_boss = wax(sphere(0.022, segs=14, rings=7) | scale(1, 1, 0.45) | move(0, -0.096, 0.031))
+_mark = stamp(box(0.018, 0.018, 0.003, at=(0, -0.096, 0.0385), rot=(0, 0, 45)))
+letter = union([_sheet, _flap, _fold, _seal, _boss, _mark])

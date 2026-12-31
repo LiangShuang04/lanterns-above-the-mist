@@ -1,0 +1,15 @@
+# note_torn_page - original page torn from a journal: ragged teeth along one edge and a curled corner.
+# Z-up, metres, ground at z=0.
+smooth(35)
+def paper(mesh) = mesh | mat("page_paper", color=(0.80, 0.75, 0.61), metallic=0.0, roughness=0.94)
+def ink(mesh) = mesh | mat("page_ink", color=(0.22, 0.20, 0.17), metallic=0.0, roughness=0.88)
+_sheet = paper(box(0.120, 0.136, 0.005, at=(0, 0.022, 0.0025)))
+_teeth = union([paper(box(0.019, l, 0.005, at=(x, -0.046 - l * 0.5, 0.0025))) for (x, l) in [(-0.0495, 0.042), (-0.0248, 0.014), (0.000, 0.036), (0.0248, 0.010), (0.0495, 0.030)]])
+_torn = _sheet | cut(box(0.042, 0.038, 0.02, at=(-0.050, 0.088, 0.0), rot=(0, 0, 30)))
+_curl = paper(box(0.062, 0.056, 0.004, at=(0.030, 0.092, 0.0250), rot=(44, 0, 0)))
+_lines = union([
+  ink(box(0.080, 0.004, 0.002, at=(-0.008, 0.046, 0.0065))),
+  ink(box(0.070, 0.004, 0.002, at=(-0.013, 0.030, 0.0065))),
+  ink(box(0.046, 0.004, 0.002, at=(-0.025, 0.014, 0.0065)))
+])
+page = union([_torn, _teeth, _curl, _lines])
