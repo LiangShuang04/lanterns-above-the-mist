@@ -16,6 +16,11 @@ const RobeDyes = preload("res://scripts/character/robe_dyes.gd")
 ## uses it, so the world stays untouched.
 const PLAYER_VISUAL_LAYER := 1 << 4
 const FILL_NAME := "PlayerFillLight"
+const LANTERN_NAME := "PlayerLanternLight"
+const LANTERN_COLOR := Color(1.0, 0.80, 0.55)
+const LANTERN_RANGE := 5.5
+const LANTERN_NIGHT_ENERGY := 1.7
+const LANTERN_DAY_ENERGY := 0.08
 ## Surfaces the player script weaves with its own normal-map overlay (keeps the raw
 ## albedo tint, so the dye is applied on top of that exact tint).
 const PLAYER_WEAVE := ["coat", "trousers", "scarf", "wrap", "canvas", "bedroll"]
@@ -292,6 +297,7 @@ func _prep_player_visual(root: Node) -> void:
 		if mi != null:
 			mi.layers |= PLAYER_VISUAL_LAYER
 	_ensure_fill_light(root)
+	_ensure_lantern_light(root)
 
 func _ensure_fill_light(root: Node) -> void:
 	if root == null or not is_instance_valid(root):
@@ -313,6 +319,47 @@ func _ensure_fill_light(root: Node) -> void:
 	light.light_cull_mask = PLAYER_VISUAL_LAYER
 	light.position = Vector3(0.0, 0.3, 3.2) if rig != null else Vector3(0.0, 1.4, -1.5)
 	host.add_child(light)
+
+func _ensure_lantern_light(root: Node) -> void:
+	if root == null or not is_instance_valid(root):
+		return
+	if root.find_child(LANTERN_NAME, true, false) != null:
+		return
+	var light := OmniLight3D.new()
+	light.name = LANTERN_NAME
+	light.light_color = LANTERN_COLOR
+	light.light_energy = LANTERN_DAY_ENERGY
+	light.light_specular = 0.2
+	light.omni_range = LANTERN_RANGE
+	light.omni_attenuation = 1.35
+	light.shadow_enabled = false
+	light.position = Vector3(0.45, 1.15, 0.2)
+	root.add_child(light)
+	var dn := _day_night()
+	if dn != null and dn.has_signal("hour_changed"):
+		var cb := Callable(self, "_on_hour_changed")
+		if not dn.is_connected("hour_changed", cb):
+			dn.connect("hour_changed", cb)
+	_sync_night_lights()
+
+func _on_hour_changed(_hour: float) -> void:
+	_sync_night_lights()
+
+func _day_night() -> Node:
+	if _world == null or not is_instance_valid(_world):
+		return null
+	return _world.get_node_or_null("DayNight")
+
+func _sync_night_lights() -> void:
+	if _player == null or not is_instance_valid(_player):
+		return
+	var dn := _day_night()
+	var night := 0.0
+	if dn != null and dn.has_method("_night_factor"):
+		night = clampf(float(dn.call("_night_factor")), 0.0, 1.0)
+	var lantern := _player.find_child(LANTERN_NAME, true, false) as OmniLight3D
+	if lantern != null:
+		lantern.light_energy = lerpf(LANTERN_DAY_ENERGY, LANTERN_NIGHT_ENERGY, night)
 
 func _is_protected(base_mat: Material, ov: Material, src: Material) -> bool:
 	if ov != null:
