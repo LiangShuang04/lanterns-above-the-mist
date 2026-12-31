@@ -619,9 +619,11 @@ func _hook_enemy(enemy: Node) -> void:
 	if not (enemy.is_in_group("enemy") or enemy.get(&"spawn_uid") != null):
 		return
 	var id := enemy.get_instance_id()
-	if _hooked_enemies.has(id):
+	if _hooked_enemies.has(id) or enemy.has_meta(&"_prog_hooked"):
+		_hooked_enemies[id] = true
 		return
 	_hooked_enemies[id] = true
+	enemy.set_meta(&"_prog_hooked", true)
 	var argc := 0
 	for s in enemy.get_signal_list():
 		if s.name == "died":
@@ -876,6 +878,7 @@ func check_discoveries() -> void:
 	if ruins == null:
 		return
 	var p := _player.global_position
+	var radius := float(data.get("discover_radius", 9.0))
 	for r in ruins.get_children():
 		if not (r is Node3D):
 			continue
@@ -883,6 +886,6 @@ func check_discoveries() -> void:
 		if rname in found:
 			continue
 		var rp: Vector3 = (r as Node3D).global_position
-		if Vector2(p.x - rp.x, p.z - rp.z).length() <= 9.0:
+		if Vector2(p.x - rp.x, p.z - rp.z).length() <= radius:
 			found.append(rname)
 			add_xp(int(data.get("xp", {}).get("discover_site", 40)), "discover", rp)

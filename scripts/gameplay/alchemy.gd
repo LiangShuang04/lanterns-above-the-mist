@@ -45,6 +45,7 @@ var _gust_left := 0.0
 var _mouse_before := Input.MOUSE_MODE_VISIBLE
 var _t := 0.0
 var _prompt: Label
+var _prompt_layer: CanvasLayer
 var _list_box: VBoxContainer
 var _game_box: VBoxContainer
 var _heat_bar: HeatBar
@@ -95,7 +96,9 @@ func _build() -> void:
 	# the kiln prompt shows while this screen is closed, so it lives on its own layer
 	var pl := CanvasLayer.new()
 	pl.layer = 5
+	pl.visible = false
 	add_child(pl)
+	_prompt_layer = pl
 	_prompt = Label.new()
 	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_prompt.anchor_left = 0.0
@@ -190,7 +193,7 @@ func _refresh() -> void:
 		l.text = "The kiln is cold and you know no foldings."
 
 func open() -> void:
-	if visible or UiScreen.any_open(get_tree(), self):
+	if visible or Gameplay.cinematic_active(self) or UiScreen.any_open(get_tree(), self):
 		return
 	visible = true
 	_mouse_before = Input.mouse_mode
@@ -289,6 +292,8 @@ static func grade_for(frac: float) -> String:
 	return "crude"
 
 func _process(delta: float) -> void:
+	if Gameplay.cinematic_active(self):
+		return
 	_t += delta
 	if buff_mult > 0.0 and Time.get_ticks_msec() >= buff_until:
 		buff_mult = 0.0
@@ -353,7 +358,7 @@ func _kiln() -> Node:
 
 func _prompt_tick() -> void:
 	var show := false
-	if not UiScreen.any_open(get_tree(), self):
+	if not Gameplay.cinematic_active(self) and not UiScreen.any_open(get_tree(), self):
 		var f := _kiln() as Node3D
 		var player := world.get_node_or_null("Player") as Node3D if world else null
 		if f and player and player.global_position.distance_to(f.global_position) < 2.7:
@@ -366,8 +371,12 @@ func _prompt_tick() -> void:
 					open()
 					show = false
 	_prompt.visible = show
+	if _prompt_layer != null and is_instance_valid(_prompt_layer):
+		_prompt_layer.visible = show
 
 func _unhandled_input(event: InputEvent) -> void:
+	if Gameplay.cinematic_active(self):
+		return
 	if visible and event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		close()
 		get_viewport().set_input_as_handled()
