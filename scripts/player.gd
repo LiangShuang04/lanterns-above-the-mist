@@ -255,14 +255,24 @@ func _track_ui_block() -> void:
 		for action in pressed_now:
 			ui_blocked_actions[action] = true
 		_ui_was_open = true
-		return
-	if _ui_was_open:
-		for action in pressed_now:
-			ui_blocked_actions[action] = true
-		_ui_was_open = false
-	for action in ui_blocked_actions.keys():
-		if not pressed_now.has(action):
-			ui_blocked_actions.erase(action)
+	else:
+		if _ui_was_open:
+			for action in pressed_now:
+				ui_blocked_actions[action] = true
+			_ui_was_open = false
+		for action in ui_blocked_actions.keys():
+			if not pressed_now.has(action):
+				ui_blocked_actions.erase(action)
+	# Drop input-buffered moves from before/while a screen was open; direct API calls
+	# (play_attack, dodge, ...) stay available to code (e.g. map travel, breakthrough).
+	if open or ui_blocked_actions.has("jump"):
+		jump_buffer = 0.0
+	if open or ui_blocked_actions.has("attack"):
+		attack_buffer = ""
+		attack_buffer_clock = 0.0
+	if open or ui_blocked_actions.has("dodge"):
+		dodge_buffer = Vector3.ZERO
+		dodge_buffer_clock = 0.0
 
 func action_blocked(action: String) -> bool:
 	return _ui_open() or ui_blocked_actions.has(action)
@@ -1247,7 +1257,7 @@ func _dress(root: Node) -> void:
 ## Returns zero when busy; accepted attacks emit exactly once at the contact time.
 ## A request made while busy is buffered for INPUT_BUFFER seconds.
 func play_attack(kind: String) -> float:
-	if kind not in ["light", "heavy"] or action_blocked("attack"):
+	if kind not in ["light", "heavy"]:
 		return 0.0
 	if state == "emote":
 		stop_emote()
@@ -1268,7 +1278,7 @@ func play_attack(kind: String) -> float:
 
 ## Casting: returns seconds until the release, emits cast_released once at that time.
 func play_cast(kind: String) -> float:
-	if action_blocked("cast") or not MoveKit.CAST_TIMES.has(kind) or state in ["attack", "dodge", "climb", "ragdoll", "cast", "meditate", "fly", "plunge", "wallrun"]:
+	if not MoveKit.CAST_TIMES.has(kind) or state in ["attack", "dodge", "climb", "ragdoll", "cast", "meditate", "fly", "plunge", "wallrun"]:
 		return 0.0
 	jump_pending = false
 	jump_buffer = 0.0
@@ -1287,8 +1297,6 @@ func play_cast(kind: String) -> float:
 ## Seated cross-legged cultivation pose with a slight hover and breathing.
 func set_meditating(on: bool) -> void:
 	if on:
-		if action_blocked("meditate"):
-			return
 		if state in ["ragdoll", "climb", "fly", "plunge", "wallrun"]:
 			return
 		meditating = true
@@ -1313,8 +1321,6 @@ func set_meditating(on: bool) -> void:
 			_set_state("idle")
 
 func dodge(direction: Vector3) -> void:
-	if action_blocked("dodge"):
-		return
 	if state in ["climb", "ragdoll", "fly", "plunge", "wallrun"]:
 		return
 	var dir := Vector3(direction.x, 0.0, direction.z)
@@ -1566,8 +1572,6 @@ func robe_list() -> Array:
 	return RobeDyes.ids()
 
 func cycle_robe() -> String:
-	if action_blocked("cycle_robe"):
-		return _robe_id
 	var next_robe := RobeDyes.next_id(_robe_id)
 	set_robe(next_robe)
 	_toast("Robe: %s" % RobeDyes.display_name(next_robe))
@@ -1584,7 +1588,7 @@ func emote_list() -> Array:
 	return Emotes.ids()
 
 func play_emote(id: String) -> float:
-	if action_blocked("emote") or not Emotes.has_id(id):
+	if not Emotes.has_id(id):
 		return 0.0
 	if state in ["ragdoll", "climb", "fly", "plunge", "attack", "dodge", "cast", "wallrun"]:
 		return 0.0
@@ -1607,8 +1611,6 @@ func stop_emote() -> void:
 	emote_duration = 0.0
 
 func cycle_emote() -> String:
-	if action_blocked("cycle_emote"):
-		return emote_id
 	var next_emote := Emotes.next_id(emote_id if state == "emote" else "")
 	if play_emote(next_emote) > 0.0:
 		_toast("Emote: %s" % Emotes.display_name(next_emote))

@@ -62,24 +62,29 @@ func _run() -> void:
 	await frames(20)
 	check(player.is_on_floor() and player.state == "idle", "Player settles on the test floor before the UI checks")
 
-	# --- open a UI screen: every gameplay action is ignored
+	# --- open a UI screen: every input-driven gameplay action is ignored
 	pack.visible = true
 	await frames(2)
 	check(UiScreen.any_open(self), "Test UI screen is registered open")
-	var robe_before: String = player.call("cycle_robe")
-	var emote_id := str(player.call("emote_list")[0])
-	check(player.call("play_attack", "light") == 0.0 and player.call("play_cast", "bolt") == 0.0, "Attack and cast are ignored while a UI screen is open")
-	check(player.call("play_emote", emote_id) == 0.0 and player.state != "emote", "Emote is ignored while a UI screen is open")
-	check(player.call("cycle_robe") == robe_before, "Robe dye is ignored while a UI screen is open")
-	player.call("set_meditating", true)
-	check(player.state != "meditate", "Meditate is ignored while a UI screen is open")
-	player.call("dodge", Vector3.RIGHT)
-	await frames(1)
-	check(player.state != "dodge" and float(player.dodge_clock) < 0.0 and not bool(player.air_dashing), "Direct dodge is ignored while a UI screen is open")
 	var flight: Variant = player.get("flight")
-	if flight != null:
-		flight.call("mount")
-	check(flight == null or not bool(flight.get("active")), "Fly mount is ignored while a UI screen is open")
+	# fly key (G) input is blocked while a screen is open
+	Input.action_press("fly")
+	await frames(2)
+	Input.action_release("fly")
+	await frames(1)
+	check(flight == null or not bool(flight.get("active")), "Fly key input is ignored while a UI screen is open")
+	# emote key (Z) and robe dye key input are blocked
+	Input.action_press("cycle_emote")
+	await frames(2)
+	Input.action_release("cycle_emote")
+	await frames(1)
+	check(player.state != "emote", "Emote key input is ignored while a UI screen is open")
+	var robe_before: String = str(player.call("robe_id"))
+	Input.action_press("cycle_robe")
+	await frames(2)
+	Input.action_release("cycle_robe")
+	await frames(1)
+	check(str(player.call("robe_id")) == robe_before, "Robe dye key input is ignored while a UI screen is open")
 
 	# --- LB (ragdoll) while the screen is open does not ragdoll
 	_joy(JOY_BUTTON_LEFT_SHOULDER, true)
@@ -94,6 +99,26 @@ func _run() -> void:
 	check(player.state != "jump" and player.state != "fall" and not bool(player.jump_pending), "Pad A does not jump while a UI screen is open")
 	_joy(JOY_BUTTON_A, false)
 	await frames(2)
+
+	# --- programmatic code paths keep working while the screen is open
+	if flight != null:
+		flight.call("mount")
+		await frames(2)
+		var blade_node: Variant = flight.get("blade")
+		var trail_node: Variant = flight.get("trail")
+		check(bool(flight.get("active")) and player.state == "fly" and pack.visible, "Code flight.mount() succeeds while a UI screen is open")
+		check(blade_node != null and is_instance_valid(blade_node) and bool(blade_node.get("visible")), "Flight blade stays visible during screen-open travel")
+		check(trail_node != null and is_instance_valid(trail_node) and bool(trail_node.get("emitting")), "Flight trail stays emitting during screen-open travel")
+		flight.call("dismount", "test")
+		await frames(2)
+		check(not bool(flight.get("active")) and pack.visible, "Code flight.dismount() succeeds while a UI screen is open")
+	player.call("set_meditating", true)
+	await frames(1)
+	check(player.state == "meditate", "Code set_meditating(true) succeeds while a UI screen is open")
+	player.call("set_meditating", false)
+	await frames(2)
+	check(player.state != "meditate", "Code set_meditating(false) succeeds while a UI screen is open")
+	await frames(4)
 
 	# --- B closes the screen and must not dodge for as long as it stays held
 	_joy(JOY_BUTTON_B, true)
