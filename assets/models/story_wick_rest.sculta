@@ -1,0 +1,50 @@
+# story_wick_rest - cold wicks left at rest on the Lantern Stair (outcome wicks_rest):
+# three stacked blue-grey stone slabs, a folded slate-blue cloth runner, five cold cloth
+# wicks laid across it (charred tips, no flame), a brass ash dish and one wick on the ground.
+# Sculta Z-up, metres; origin at base; ~0.44 m tall, ~0.9 m wide.
+# Exported with --scene: slabs, cloth, wicks, dish and loose wick are separate shells.
+# Material note: no bronze_/iron_ names (tread-plate scan warning); jade_* carries the dish.
+smooth(40)
+
+def _slab(base) = base | mat("stone_wick_slab", color=(0.40, 0.42, 0.45), roughness=0.92)
+def _slab_dark(base) = base | mat("stone_wick_slab_dark", color=(0.32, 0.34, 0.37), roughness=0.94)
+def _cloth(base) = base | mat("cloth_wick_runner", color=(0.30, 0.42, 0.54), roughness=0.93)
+def _cloth_fold(base) = base | mat("cloth_wick_runner_fold", color=(0.24, 0.35, 0.46), roughness=0.94)
+def _wick(base) = base | mat("cloth_wick_cold", color=(0.44, 0.55, 0.66), roughness=0.88)
+def _wick_shade(base) = base | mat("cloth_wick_cold_shade", color=(0.32, 0.42, 0.53), roughness=0.90)
+def _char(base) = base | mat("stone_wick_cold_char", color=(0.12, 0.11, 0.10), roughness=0.92)
+def _dish(base) = base | mat("jade_brass_ash_dish", color=(0.62, 0.47, 0.23), roughness=0.40)
+def _ash(base) = base | mat("stone_ash_grey", color=(0.44, 0.44, 0.43), roughness=0.96)
+
+# Three rounded stone slabs stacked a little off-square
+story_wick_rest_slabs = union([
+	_slab_dark(box(0.70, 0.52, 0.12) | bevel(all, 0.032, segs=2) | deform("noise", amount=0.010, scale=0.22, seed=3) | move(0.0, 0.0, 0.060)),
+	_slab(box(0.58, 0.44, 0.11) | bevel(all, 0.028, segs=2) | deform("noise", amount=0.009, scale=0.20, seed=7) | rot(0, 0, 6) | move(0.015, -0.01, 0.172)),
+	_slab(box(0.46, 0.35, 0.10) | bevel(all, 0.024, segs=2) | deform("noise", amount=0.008, scale=0.18, seed=11) | rot(0, 0, -8) | move(-0.01, 0.015, 0.268))
+]) | align_z0(0)
+
+# Folded slate-blue cloth runner on the right half of the top slab
+story_wick_rest_cloth = union([
+	_cloth(box(0.28, 0.26, 0.026) | bevel(all, 0.010, segs=1) | rot(0, 0, 4) | move(0.085, -0.01, 0.322)),
+	_cloth_fold(box(0.25, 0.24, 0.024) | bevel(all, 0.010, segs=1) | rot(0, 0, -2) | move(0.070, 0.0, 0.341))
+])
+
+# Five cold wicks fanned across the top: soft cloth cords (revolved rounded profile) with
+# charred tips, lying along +x from a hinge near the left side of the slab
+def _cold_wick(length=0.40, ang=0.0) = union([
+	_wick(revolve([(0.0, 0.0), (0.018, 0.004), (0.026, 0.016), (0.026, length - 0.02), (0.021, length - 0.008), (0.010, length), (0.0, length + 0.006)], segs=12) | rot(0, 90, 0) | rot(0, 0, ang)),
+	_char(cone(0.025, 0.009, 0.050, segs=12) | rot(0, 90, 0) | move(length - 0.020, 0.0, 0.0) | rot(0, 0, ang))
+])
+
+story_wick_rest_wick_1 = _cold_wick(0.41, -16) | move(-0.215, -0.075, 0.392)
+story_wick_rest_wick_2 = _cold_wick(0.44, -8) | move(-0.225, -0.038, 0.386)
+story_wick_rest_wick_3 = _cold_wick(0.46, 0) | move(-0.235, 0.0, 0.380)
+story_wick_rest_wick_4 = _cold_wick(0.42, 9) | move(-0.215, 0.040, 0.388)
+story_wick_rest_wick_5 = _cold_wick(0.38, 18) | move(-0.190, 0.082, 0.396)
+
+# Small brass ash dish on the ground in front-left with a ring of grey ash
+story_wick_rest_dish = _dish(revolve([(0.0, 0.0), (0.075, 0.0), (0.100, 0.020), (0.108, 0.050), (0.100, 0.058), (0.088, 0.042), (0.070, 0.024), (0.0, 0.020)], segs=20) | move(-0.32, -0.36, 0.0))
+story_wick_rest_ash = _ash(cyl(0.082, 0.014, segs=16) | move(-0.32, -0.36, 0.046))
+
+# One cold wick dropped on the ground at the right, leaning on the slab edge
+story_wick_rest_wick_loose = _cold_wick(0.36, 0) | rot(0, -4, 38) | move(0.24, -0.34, 0.040)

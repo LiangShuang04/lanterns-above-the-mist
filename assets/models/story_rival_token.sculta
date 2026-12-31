@@ -1,0 +1,42 @@
+# story_rival_token - the rival's forfeit token: a smooth river-worn standing stone on a low
+# pebble base, an incised jade yield sigil on the front, a teal cord bound twice around its
+# waist with a knot and two hanging tails, and a brass ring threaded on the cord.
+# Sculta Z-up, metres; origin at base; ~0.54 m tall, ~0.6 m wide.
+# Exported with --scene: each shell separate (no boolean between stone, cords and ring).
+# Material note: no bronze_/iron_ names (tread-plate scan warning); jade_* carries the brass.
+smooth(40)
+
+def _stone(base) = base | mat("stone_forfeit_river", color=(0.44, 0.46, 0.45), roughness=0.88)
+def _stone_base(base) = base | mat("stone_forfeit_base", color=(0.34, 0.36, 0.36), roughness=0.94)
+def _stone_peb(base) = base | mat("stone_forfeit_pebble", color=(0.40, 0.42, 0.41), roughness=0.90)
+def _cord(base) = base | mat("cloth_cord_teal", color=(0.08, 0.48, 0.46), roughness=0.86)
+def _cord_dark(base) = base | mat("cloth_cord_teal_shade", color=(0.06, 0.36, 0.35), roughness=0.88)
+def _brass(base) = base | mat("jade_brass_token_band", color=(0.74, 0.57, 0.26), roughness=0.34)
+def _sigil(base) = base | mat("jade_token_sigil", color=(0.34, 0.74, 0.62), roughness=0.22)
+
+# Low river-stone base and a small side pebble; the standing forfeit stone rises from it
+story_token_base = _stone_base(sphere(1, segs=20, rings=10) | scale(0.285, 0.225, 0.080) | deform("noise", amount=0.016, scale=0.20, seed=5) | move(0.0, 0.0, 0.070)) | align_z0(0)
+story_token_side_pebble = _stone_peb(sphere(1, segs=14, rings=7) | scale(0.070, 0.058, 0.038) | deform("noise", amount=0.008, scale=0.10, seed=13) | move(0.315, 0.095, 0.042))
+story_token_stone = _stone(sphere(1, segs=24, rings=12) | scale(0.166, 0.096, 0.236) | deform("noise", amount=0.016, scale=0.24, seed=9) | deform("taper", axis=z, factor=0.18) | move(0.0, 0.0, 0.300))
+
+# Incised jade yield sigil on the front (-y) face: a ring with a bar beneath
+story_token_sigil = union([
+	_sigil(torus(0.040, 0.007, segs=16, rings=4) | rot(90, 0, 0) | move(0.0, -0.088, 0.335)),
+	_sigil(box(0.058, 0.014, 0.011) | bevel(all, 0.003, segs=1) | move(0.0, -0.092, 0.267))
+])
+
+# Teal cord bound twice around the stone waist (elliptical wraps to match the stone section)
+story_token_cords = union([
+	_cord(torus(0.172, 0.0135, segs=20, rings=5) | scale(1.0, 0.60, 1.0) | move(0.0, 0.0, 0.258)),
+	_cord_dark(torus(0.170, 0.0125, segs=20, rings=5) | scale(1.0, 0.60, 1.0) | move(0.0, 0.0, 0.284))
+])
+
+# Knot at the front, two hanging cord tails with end knots
+story_token_knot = _cord(sphere(1, segs=12, rings=6) | scale(0.030, 0.024, 0.026) | move(0.0, -0.112, 0.272))
+story_token_tail_a = _cord(sweep(circle2d(0.008, segs=10), bezier([(0.004, -0.114, 0.266), (0.022, -0.132, 0.205), (0.034, -0.148, 0.140), (0.040, -0.155, 0.100)], segs=10), scale_end=0.85))
+story_token_tail_b = _cord(sweep(circle2d(0.008, segs=10), bezier([(-0.004, -0.114, 0.264), (-0.026, -0.134, 0.200), (-0.038, -0.150, 0.150), (-0.030, -0.158, 0.118)], segs=10), scale_end=0.85))
+story_token_bead_a = _cord_dark(sphere(1, segs=10, rings=5) | scale(0.016, 0.014, 0.018) | move(0.040, -0.155, 0.094))
+story_token_bead_b = _cord_dark(sphere(1, segs=10, rings=5) | scale(0.016, 0.014, 0.018) | move(-0.030, -0.158, 0.112))
+
+# Brass ring threaded on the cord at the front, hanging flat against the stone
+story_token_ring = _brass(torus(0.048, 0.011, segs=20, rings=5) | rot(82, 0, 8) | move(-0.030, -0.138, 0.205))
