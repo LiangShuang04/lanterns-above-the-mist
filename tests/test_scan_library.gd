@@ -175,13 +175,106 @@ func _schema() -> void:
 			wants_ok = false
 			print("  want %s missing or has a replaces" % id)
 	check(wants_ok, "the wanted content (moss, bamboo, pine, ... cave rock) is listed with empty replaces")
+	var kept := needs.get("ground_stone_paving", {}) as Dictionary
+	check(String(kept.get("replaces", "")) == "monastery_stone_floor" and String(kept.get("cc0", "x")) == "", "monastery_stone_floor paving is kept (no cc0 swap)")
+	_pins_and_cc0(needs)
+
+func _pins_and_cc0(needs: Dictionary) -> void:
+	var pins_parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://tools/cc0_pins.json"))
+	check(typeof(pins_parsed) == TYPE_DICTIONARY, "tools/cc0_pins.json parses as JSON")
+	var pfiles: Dictionary = {}
+	var budget := 0.0
+	if typeof(pins_parsed) == TYPE_DICTIONARY:
+		var pd: Dictionary = pins_parsed
+		check(int(pd.get("version", -1)) == 1, "tools/cc0_pins.json version is 1")
+		var fv: Variant = pd.get("files", {})
+		if typeof(fv) == TYPE_DICTIONARY:
+			pfiles = fv
+		budget = float(pd.get("budget_bytes", 0.0))
+		check(budget > 0.0 and budget <= 1073741824.0, "budget_bytes is at most 1 GiB")
+	check(not pfiles.is_empty(), "tools/cc0_pins.json lists pinned files (%d)" % pfiles.size())
+	var pins_ok := true
+	var total := 0
+	var forbidden := ["pine_tree_01", "fir_tree_01", "pine_sapling_medium", "tree_small_02"]
+	var forbidden_hit := false
+	for rel in pfiles:
+		var e: Dictionary = pfiles[rel]
+		var url := String(e.get("url", ""))
+		var md5 := String(e.get("md5", ""))
+		var rs := String(rel)
+		var safe := not rs.begins_with("/") and not rs.contains("..") and not rs.contains("\\")
+		if not (url.begins_with("https://dl.polyhaven.org/") and md5.length() == 32 and md5 == md5.to_lower() and safe):
+			pins_ok = false
+			print("  bad pin: %s" % rs)
+		var sz := int(e.get("size", -1))
+		if sz < 0:
+			pins_ok = false
+		else:
+			total += sz
+		for bad in forbidden:
+			if rs.contains(String(bad)):
+				forbidden_hit = true
+	check(pins_ok, "every pin has a Poly Haven URL, a lowercase md5, a size and a safe relative path")
+	check(total > 0 and float(total) <= budget, "pinned total %.1f MB is within the %.0f MB budget" % [total / 1e6, budget / 1e6])
+	check(not forbidden_hit, "the too-big tree slugs (pine_tree_01, fir_tree_01, pine_sapling_medium, tree_small_02) are not fetched")
+	var want_assets := ["forest_floor", "forest_leaves_02", "japanese_stone_wall", "mossy_stone_wall",
+		"worn_mossy_plasterwall", "grey_roof_tiles_02", "mossy_cobblestone", "cliff_side",
+		"rock_face_04", "mud_forest", "snow_02", "dry_decay_leaves", "boulder_01", "rock_face_01",
+		"mountainside", "rock_moss_set_02", "tree_stump_01", "root_cluster_01", "moss_01",
+		"shrub_03", "grass_medium_02", "nettle_plant", "periwinkle_plant", "pine_sapling_small",
+		"wooden_lantern_01", "ceramic_vase_02", "brass_pot_01", "wooden_bucket_01", "stone_fire_pit"]
+	var missing_assets: Array = []
+	for a in want_assets:
+		var found := false
+		for rel in pfiles:
+			if String(rel).begins_with("textures/%s/" % a) or String(rel).begins_with("models/%s/" % a):
+				found = true
+				break
+		if not found:
+			missing_assets.append(a)
+	check(missing_assets.is_empty(), "all 29 new CC0 assets are pinned%s" % ["" if missing_assets.is_empty() else ": " + ", ".join(missing_assets)])
+	var cc0_ok := true
+	var cc0_pins_ok := true
+	var seen_cc0 := {}
+	for id in needs:
+		var n: Dictionary = needs[id]
+		var cv: Variant = n.get("cc0", null)
+		if typeof(cv) != TYPE_STRING:
+			cc0_ok = false
+			print("  need %s has no cc0 string" % id)
+			continue
+		var cs := String(cv)
+		if cs == "":
+			continue
+		if seen_cc0.has(cs):
+			cc0_ok = false
+			print("  cc0 slug %s shared by %s and %s" % [cs, seen_cc0[cs], id])
+		seen_cc0[cs] = String(id)
+		var found2 := false
+		for rel in pfiles:
+			if String(rel).begins_with("textures/%s/" % cs) or String(rel).begins_with("models/%s/" % cs):
+				found2 = true
+				break
+		if not found2:
+			cc0_pins_ok = false
+			print("  cc0 slug %s (need %s) has no pin" % [cs, id])
+	check(cc0_ok, "every need has a cc0 string and no cc0 slug is shared")
+	check(cc0_pins_ok, "every cc0 slug is pinned in tools/cc0_pins.json")
+	var unattached: Array = []
+	for a in want_assets:
+		if not seen_cc0.has(a):
+			unattached.append(a)
+	check(unattached.is_empty(), "every new CC0 asset is attached to a need%s" % ["" if unattached.is_empty() else ": " + ", ".join(unattached)])
 
 func _no_scans() -> void:
 	_rm_dir(FIX_ROOT)
 	_mk(FIX_ROOT + "/empty")
+	_mk(FIX_ROOT + "/empty_cc0")
 	ScanLibrary.set_root(FIX_ROOT + "/empty")
-	check(not ScanLibrary.has_scan("ground_forest"), "no manifest: has_scan(need id) is false")
-	check(not ScanLibrary.has_scan("forrest_ground_01"), "no manifest: has_scan(slug) is false")
+	ScanLibrary.set_cc0_root(FIX_ROOT + "/empty_cc0")
+	check(not ScanLibrary.has_scan("ground_forest"), "no manifest, no cc0: has_scan(need id) is false")
+	check(not ScanLibrary.has_scan("forrest_ground_01"), "no manifest, no cc0: has_scan(slug) is false")
+	check(not ScanLibrary.has_scan("trim_ruin"), "no cc0 files: has_scan(wall need) is false")
 	check(ScanLibrary.texture("ground_forest", "albedo") == null, "no manifest: texture is null")
 	check(ScanLibrary.size_m("ground_forest") == 4.0, "no manifest: size_m falls back to the needs table (4.0)")
 	check(ScanLibrary.size_m("nonexistent_xyz") == 2.0, "no manifest: unknown need size_m is 2.0")
@@ -244,6 +337,7 @@ func _fixtures() -> void:
 	}
 	_write(fx + "/manifest.json", JSON.stringify(manifest))
 	ScanLibrary.set_root(fx)
+	ScanLibrary.set_cc0_root(FIX_ROOT + "/empty_cc0")
 
 	check(ScanLibrary.has_scan("ground_forest") and ScanLibrary.has_scan("forrest_ground_01"), "has_scan answers for the need id and the replaced slug")
 	check(ScanLibrary.has_scan("fern") and not ScanLibrary.has_scan("nonexistent_xyz"), "has_scan is true for a listed need, false for an unknown one")
@@ -329,12 +423,98 @@ func _broken() -> void:
 	check(ScanLibrary.multimesh("gltf_need", [Transform3D.IDENTITY], 0.0) == null, "a broken gltf gives no multimesh")
 	check(ScanLibrary.texture("png_need", "albedo") == null, "a zero-byte png falls back to null")
 
+func _cc0() -> void:
+	var cc := FIX_ROOT + "/cc0"
+	var empty := FIX_ROOT + "/empty_cc0"
+	_rm_dir(cc)
+	_mk(cc)
+	# CC0 Poly Haven layout: textures/<slug>/<slug>_<file>_1k.<ext> + read-only packed terrain maps.
+	_mk(cc + "/textures/forest_floor")
+	_png(cc + "/textures/forest_floor/forest_floor_alb_h.png", Color(0.9, 0.2, 0.2))
+	_png(cc + "/textures/forest_floor/forest_floor_nrm_r.png", Color(0.5, 0.5, 1.0))
+	_png(cc + "/textures/forest_floor/forest_floor_diff_1k.png", Color(0.9, 0.2, 0.2))
+	_png(cc + "/textures/forest_floor/forest_floor_nor_gl_1k.png", Color(0.5, 0.5, 1.0))
+	_png(cc + "/textures/forest_floor/forest_floor_arm_1k.png", Color(1.0, 0.8, 0.0))
+	_mk(cc + "/textures/japanese_stone_wall")
+	_png(cc + "/textures/japanese_stone_wall/japanese_stone_wall_diff_1k.png", Color(0.6, 0.6, 0.5))
+	_png(cc + "/textures/japanese_stone_wall/japanese_stone_wall_nor_gl_1k.png", Color(0.5, 0.5, 1.0))
+	_png(cc + "/textures/japanese_stone_wall/japanese_stone_wall_arm_1k.png", Color(1.0, 0.8, 0.0))
+	_mk(cc + "/textures/worn_mossy_plasterwall")
+	var zero := FileAccess.open(cc + "/textures/worn_mossy_plasterwall/worn_mossy_plasterwall_diff_1k.png", FileAccess.WRITE)
+	zero.flush()
+	zero = null
+	_mk(cc + "/models/boulder_01")
+	_write(cc + "/models/boulder_01/boulder_01_lite.gltf", _gltf_triangle(2.0))
+
+	ScanLibrary.set_root(empty)
+	ScanLibrary.set_cc0_root(cc)
+	check(ScanLibrary.has_scan("ground_forest") and ScanLibrary.has_scan("forrest_ground_01"), "cc0: has_scan answers for need id and replaced slug")
+	check(ScanLibrary.has_scan("trim_ruin"), "cc0: a need with a replaces slug resolves its cc0 asset (trim_ruin -> wall_stone)")
+	check(not ScanLibrary.has_scan("shrub"), "cc0: a need whose cc0 files were not fetched is false")
+	check(ScanLibrary.size_m("ground_forest") == 4.0, "cc0: size_m still comes from the needs table")
+	var alb_h: Texture2D = ScanLibrary.texture("ground_forest", "alb_h")
+	check(alb_h != null and alb_h.get_image().get_size() == Vector2i(64, 64), "cc0: texture(alb_h) loads the packed terrain map")
+	check(ScanLibrary.texture("ground_forest", "nrm_r") != null, "cc0: texture(nrm_r) loads")
+	var alb: Texture2D = ScanLibrary.texture("forrest_ground_01", "albedo")
+	check(alb != null and alb.get_image().get_pixel(0, 0).r > 0.8, "cc0: albedo loads the diff map for the need's replaced slug")
+	check(ScanLibrary.texture("ground_forest", "normal") != null, "cc0: normal loads the nor_gl map")
+	check(ScanLibrary.texture("ground_forest", "roughness") == null, "cc0: no separate roughness map (null, arm is used by material())")
+	check(ScanLibrary.texture("shrub", "albedo") == null, "cc0: unfetched need texture is null")
+	var wall: Material = ScanLibrary.material("trim_ruin")
+	check(wall is ORMMaterial3D and (wall as BaseMaterial3D).albedo_texture != null and (wall as BaseMaterial3D).normal_enabled and String(wall.resource_name) == "cc0_japanese_stone_wall", "cc0: material() uses the cc0 asset before the old replaces asset")
+	var ground: Material = ScanLibrary.material("ground_forest")
+	check(ground is ORMMaterial3D and (ground as BaseMaterial3D).albedo_texture != null, "cc0: material() builds an ORM material from diff/nor/arm")
+	var unfetched: Material = ScanLibrary.material("shrub")
+	check(unfetched is StandardMaterial3D and String(unfetched.resource_name).begins_with("plain_"), "cc0: material() of an unfetched need with no replaces is plain")
+	check(ScanLibrary.texture("wall_concrete", "albedo") == null, "cc0: a zero-byte cc0 texture answers null")
+	check(ScanLibrary.material("wall_concrete") is BaseMaterial3D, "cc0: material() of a broken cc0 texture still answers")
+	check(ScanLibrary.model_path("rock_boulder").ends_with("models/boulder_01/boulder_01_lite.gltf"), "cc0: model_path(0) finds the _lite gltf")
+	check(ScanLibrary.model_path("rock_boulder", 1) == "", "cc0: no lod1 for a single-lite Poly Haven model")
+	check(ScanLibrary.model_path("namaqualand_boulder_02").ends_with("boulder_01_lite.gltf"), "cc0: model_path resolves through the replaces slug")
+	check(ScanLibrary.model_path("shrub") == "", "cc0: model_path of an unfetched model is empty")
+	var ms: Array = ScanLibrary.meshes("rock_boulder")
+	check(ms.size() == 1 and (ms[0] as Dictionary).has("mesh"), "cc0: meshes() returns the cc0 gltf mesh")
+	check(ScanLibrary.meshes("shrub").is_empty(), "cc0: meshes() of an unfetched model is empty")
+	var tfs: Array[Transform3D] = [Transform3D.IDENTITY]
+	var mm: Node3D = ScanLibrary.multimesh("rock_boulder", tfs, 30.0)
+	check(mm != null and mm.get_child_count() == 1, "cc0: multimesh() uses the cc0 model even with a visibility end")
+	if mm != null:
+		mm.free()
+	# Resolution order: Megascans manifest beats cc0, even when both are fetched.
+	var order := FIX_ROOT + "/order"
+	_rm_dir(order)
+	_mk(order)
+	_png(order + "/green.png", Color(0.1, 0.9, 0.1))
+	_mk(order + "/models")
+	_write(order + "/rock.gltf", _gltf_triangle(1.0))
+	_write(order + "/manifest.json", JSON.stringify({
+		"ground_forest": {"kind": "terrain", "size_m": 4.0, "files": {"albedo": "green.png"}},
+		"rock_boulder": {"kind": "model", "size_m": 2.0, "files": {"lod0": "rock.gltf"}},
+	}))
+	ScanLibrary.set_root(order)
+	var ordered: Texture2D = ScanLibrary.texture("ground_forest", "albedo")
+	check(ordered != null and ordered.get_image().get_pixel(0, 0).g > 0.8, "order: the Megascans manifest wins over cc0 for texture()")
+	var om: Material = ScanLibrary.material("ground_forest")
+	check(om is StandardMaterial3D and String(om.resource_name) == "scan_ground_forest" and (om as BaseMaterial3D).albedo_texture.get_image().get_pixel(0, 0).g > 0.8, "order: the Megascans manifest wins over cc0 for material()")
+	check(ScanLibrary.model_path("rock_boulder").ends_with("order/rock.gltf"), "order: the Megascans manifest wins over cc0 for model_path()")
+	var oms: Array = ScanLibrary.meshes("rock_boulder")
+	check(oms.size() == 1 and absf(((oms[0] as Dictionary)["mesh"] as Mesh).get_aabb().size.x - 1.0) < 0.001, "order: the Megascans manifest wins over cc0 for meshes()")
+	# Without the new files, the library answers exactly as before.
+	ScanLibrary.set_root(empty)
+	ScanLibrary.set_cc0_root(empty)
+	check(not ScanLibrary.has_scan("ground_forest") and ScanLibrary.texture("forrest_ground_01", "alb_h") == null and ScanLibrary.meshes("rock_boulder").is_empty(), "no cc0 files: library answers false/null/empty as before")
+	check(ScanLibrary.material("trim_ruin") != null and Dressing.ruin_material() != null, "no cc0 files: Dressing.ruin_material still answers")
+	ScanLibrary.set_root(empty)
+	ScanLibrary.set_cc0_root(cc)
+
 func _run() -> void:
 	_schema()
 	_no_scans()
 	_fixtures()
 	_broken()
+	_cc0()
 	ScanLibrary.set_root(ScanLibrary.DEFAULT_ROOT)
+	ScanLibrary.set_cc0_root(ScanLibrary.CC0_DEFAULT_ROOT)
 	_rm_dir(FIX_ROOT)
 	print("Result: %d failure(s)" % failures)
 	quit(0 if failures == 0 else 1)

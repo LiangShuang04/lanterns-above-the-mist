@@ -436,34 +436,71 @@ func _build_lanterns() -> void:
 		placed += 1
 	lantern_count = placed
 
+## A fetched CC0 lantern scan replaces the procedural stone lantern; scaled to the same
+## 2 m height, bottom on the ground, with the original collision and halo kept.
+func _add_scan_lantern(holder: Node3D, index: int, base: Vector3, scan_meshes: Array) -> void:
+	var aabb := AABB()
+	var first := true
+	for e in scan_meshes:
+		var m: Mesh = e["mesh"]
+		if m == null:
+			continue
+		var a: AABB = (e["local"] as Transform3D) * m.get_aabb()
+		if first:
+			aabb = a
+			first = false
+		else:
+			aabb = aabb.merge(a)
+	if first:
+		return
+	var sc := clampf(2.0 / maxf(aabb.size.y, 0.05), 0.25, 4.0)
+	var centre := Vector3(-aabb.get_center().x, -aabb.position.y, -aabb.get_center().z)
+	var node := Node3D.new()
+	node.name = "ScanLantern%d" % index
+	node.position = base
+	holder.add_child(node)
+	for e in scan_meshes:
+		var m: Mesh = e["mesh"]
+		if m == null:
+			continue
+		var mi := MeshInstance3D.new()
+		mi.mesh = m
+		mi.transform = Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * sc), centre * sc) * (e["local"] as Transform3D)
+		mi.visibility_range_end = 110.0
+		node.add_child(mi)
+
 func _place_lantern(holder: Node3D, index: int, spot: Vector2) -> void:
 	var gy := _ground(spot.x, spot.y)
 	var bx := spot.x
 	var bz := spot.y
-	# weathered stone base, mossy foot and subtly tapered post
-	_cyl("stone_dark", Vector3(bx, gy - 0.12, bz), Vector3(bx, gy + 0.16, bz), 0.4, 0.34, 10, true)
-	_box("stone", Vector3(bx, gy + 0.16, bz), Vector3(0.62, 0.14, 0.62))
-	_moss_clumps(bx, bz, gy, 0.42, 7, 0.13)
-	_cyl("stone", Vector3(bx, gy + 0.22, bz), Vector3(bx, gy + 1.08, bz), 0.15, 0.115, 10, true)
-	for m in 2:
-		var ma := 0.8 + float(index) * 1.7 + float(m) * 2.6
-		var my := gy + 0.4 + float(m) * 0.26
-		_box("stone_moss", Vector3(bx + cos(ma) * 0.125, my, bz + sin(ma) * 0.125), Vector3(0.06, 0.28, 0.11), ma)
-	# shelf
-	_cyl("stone_dark", Vector3(bx, gy + 1.06, bz), Vector3(bx, gy + 1.16, bz), 0.34, 0.3, 10, true)
-	_box("stone_dark", Vector3(bx, gy + 1.16, bz), Vector3(0.66, 0.1, 0.66))
-	# glowing chamber with wooden corner posts
 	var cy := gy + 1.42
-	_box("spirit_glow", Vector3(bx, cy, bz), Vector3(0.34, 0.38, 0.34))
-	for sx in [-1.0, 1.0]:
-		for sz in [-1.0, 1.0]:
-			_box("wood", Vector3(bx + sx * 0.2, cy, bz + sz * 0.2), Vector3(0.07, 0.46, 0.07))
-	_box("wood", Vector3(bx, cy + 0.24, bz), Vector3(0.5, 0.08, 0.5))
-	_box("wood", Vector3(bx, cy - 0.24, bz), Vector3(0.5, 0.08, 0.5))
-	# little tiled cap and stone finial
-	var xf := Transform3D(Basis.IDENTITY, Vector3(bx, gy + 1.56, bz))
-	_roof("roof_tile", xf, 0.5, 0.5, 0.06, 0.06, 0.36, 0.12, 4, 2, "roof_tile", "roof_tile")
-	_cyl("stone_dark", Vector3(bx, gy + 1.92, bz), Vector3(bx, gy + 2.08, bz), 0.08, 0.02, 8, true)
+	var scan_meshes := ScanLibrary.meshes("lantern")
+	if not scan_meshes.is_empty():
+		_add_scan_lantern(holder, index, Vector3(bx, gy, bz), scan_meshes)
+	else:
+		# weathered stone base, mossy foot and subtly tapered post
+		_cyl("stone_dark", Vector3(bx, gy - 0.12, bz), Vector3(bx, gy + 0.16, bz), 0.4, 0.34, 10, true)
+		_box("stone", Vector3(bx, gy + 0.16, bz), Vector3(0.62, 0.14, 0.62))
+		_moss_clumps(bx, bz, gy, 0.42, 7, 0.13)
+		_cyl("stone", Vector3(bx, gy + 0.22, bz), Vector3(bx, gy + 1.08, bz), 0.15, 0.115, 10, true)
+		for m in 2:
+			var ma := 0.8 + float(index) * 1.7 + float(m) * 2.6
+			var my := gy + 0.4 + float(m) * 0.26
+			_box("stone_moss", Vector3(bx + cos(ma) * 0.125, my, bz + sin(ma) * 0.125), Vector3(0.06, 0.28, 0.11), ma)
+		# shelf
+		_cyl("stone_dark", Vector3(bx, gy + 1.06, bz), Vector3(bx, gy + 1.16, bz), 0.34, 0.3, 10, true)
+		_box("stone_dark", Vector3(bx, gy + 1.16, bz), Vector3(0.66, 0.1, 0.66))
+		# glowing chamber with wooden corner posts
+		_box("spirit_glow", Vector3(bx, cy, bz), Vector3(0.34, 0.38, 0.34))
+		for sx in [-1.0, 1.0]:
+			for sz in [-1.0, 1.0]:
+				_box("wood", Vector3(bx + sx * 0.2, cy, bz + sz * 0.2), Vector3(0.07, 0.46, 0.07))
+		_box("wood", Vector3(bx, cy + 0.24, bz), Vector3(0.5, 0.08, 0.5))
+		_box("wood", Vector3(bx, cy - 0.24, bz), Vector3(0.5, 0.08, 0.5))
+		# little tiled cap and stone finial
+		var xf := Transform3D(Basis.IDENTITY, Vector3(bx, gy + 1.56, bz))
+		_roof("roof_tile", xf, 0.5, 0.5, 0.06, 0.06, 0.36, 0.12, 4, 2, "roof_tile", "roof_tile")
+		_cyl("stone_dark", Vector3(bx, gy + 1.92, bz), Vector3(bx, gy + 2.08, bz), 0.08, 0.02, 8, true)
 
 	# collision: thin cylinder around the post
 	var cs := CollisionShape3D.new()

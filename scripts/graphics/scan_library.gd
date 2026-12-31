@@ -21,10 +21,23 @@ extends RefCounted
 
 const NEEDS_PATH := "res://data/scan_library.json"
 const DEFAULT_ROOT := "res://assets/megascans"
+const CC0_DEFAULT_ROOT := "res://assets/polyhaven"
 const DEFAULT_SIZE := 2.0
+const CC0_MODEL_PATHS := ["models/%s/%s_lite.gltf", "models/%s/%s_1k.gltf"]
 const _ALIASES := {"alb_h": "albedo", "nrm_r": "normal", "albedo": "alb_h", "normal": "nrm_r"}
+const _CC0_TEX_NAMES := {
+	"alb_h": ["alb_h.png"],
+	"nrm_r": ["nrm_r.png"],
+	"albedo": ["diff_1k.jpg", "diff_1k.png", "alb_h.png"],
+	"normal": ["nor_gl_1k.jpg", "nor_gl_1k.png", "nrm_r.png"],
+	"arm": ["arm_1k.jpg", "arm_1k.png"],
+	"roughness": [],
+	"ao": [],
+	"opacity": [],
+}
 
 static var root := DEFAULT_ROOT
+static var cc0_root := CC0_DEFAULT_ROOT
 static var _loaded := false
 static var _needs: Dictionary = {}
 static var _manifest: Dictionary = {}
@@ -33,19 +46,29 @@ static var _tex_cache: Dictionary = {}
 static var _gltf_cache: Dictionary = {}
 static var _meshes_cache: Dictionary = {}
 static var _mat_cache: Dictionary = {}
+static var _cc0_cache: Dictionary = {}
 
-## Points the manifest at another directory (tests). The needs table stays the repo's one.
-static func set_root(dir: String) -> void:
+static func _reset_caches() -> void:
 	for n: Variant in _gltf_cache.values():
 		if n is Node and is_instance_valid(n):
 			(n as Node).free()
-	root = dir
 	_loaded = false
 	_manifest = {}
 	_tex_cache = {}
 	_gltf_cache = {}
 	_meshes_cache = {}
 	_mat_cache = {}
+	_cc0_cache = {}
+
+## Points the manifest at another directory (tests). The needs table stays the repo's one.
+static func set_root(dir: String) -> void:
+	root = dir
+	_reset_caches()
+
+## Points the Poly Haven CC0 fallback root at another directory (tests).
+static func set_cc0_root(dir: String) -> void:
+	cc0_root = dir
+	_reset_caches()
 
 static func _warn_once(message: String) -> void:
 	if not _warned:
@@ -98,28 +121,85 @@ static func _entry(key: String) -> Dictionary:
 
 static func has_scan(need_or_slug: String) -> bool:
 	_load()
-	return not _entry(need_or_slug).is_empty()
+	if not _entry(need_or_slug).is_empty():
+		return true
+	return _cc0_slug(need_or_slug) != ""
+
+## The need entry for a key (need id or replaced slug); {} when unknown.
+static func _need(key: String) -> Dictionary:
+	var id := _need_id(key)
+	if id == "" or not _needs.has(id):
+		return {}
+	var nd: Variant = _needs[id]
+	if typeof(nd) == TYPE_DICTIONARY:
+		return nd as Dictionary
+	return {}
+
+## The need's "cc0" Poly Haven slug when that asset has been fetched, else "".
+static func _cc0_slug(key: String) -> String:
+	var need := _need(key)
+	var slug := String(need.get("cc0", ""))
+	if slug == "":
+		return ""
+	return slug if _cc0_fetched(slug) else ""
+
+static func _cc0_fetched(slug: String) -> bool:
+	var ck := cc0_root + "|" + slug
+	if _cc0_cache.has(ck):
+		return bool(_cc0_cache[ck])
+	var ok := _cc0_model_file(slug) != "" or _cc0_tex_file(slug, "albedo") != "" \
+		or _cc0_tex_file(slug, "alb_h") != ""
+	_cc0_cache[ck] = ok
+	return ok
+
+static func _cc0_model_file(slug: String) -> String:
+	for pat in CC0_MODEL_PATHS:
+		var p := cc0_root.path_join(String(pat) % [slug, slug])
+		if FileAccess.file_exists(p) or ResourceLoader.exists(p):
+			return p
+	return ""
+
+static func _cc0_tex_file(slug: String, kind: String) -> String:
+	if not _CC0_TEX_NAMES.has(kind):
+		return ""
+	var names: Array = _CC0_TEX_NAMES[kind]
+	for n in names:
+		var p := cc0_root.path_join("textures/%s/%s_%s" % [slug, slug, String(n)])
+		if FileAccess.file_exists(p) or ResourceLoader.exists(p):
+			return p
+	return ""
 
 static func texture(need_or_slug: String, kind: String) -> Texture2D:
 	_load()
 	var entry := _entry(need_or_slug)
-	if entry.is_empty():
+	if not entry.is_empty():
+		var files: Variant = entry.get("files", {})
+		if typeof(files) != TYPE_DICTIONARY:
+			return null
+		var cands: Array = [kind]
+		var alias := String(_ALIASES.get(kind, ""))
+		if alias != "":
+			cands.append(alias)
+		for cand in cands:
+			var rel := String(files.get(cand, ""))
+			if rel == "":
+				continue
+			var t := _load_texture(root.path_join(rel))
+			if t != null:
+				return t
 		return null
-	var files: Variant = entry.get("files", {})
-	if typeof(files) != TYPE_DICTIONARY:
+	var slug := _cc0_slug(need_or_slug)
+	if slug == "":
 		return null
-	var cands: Array = [kind]
-	var alias := String(_ALIASES.get(kind, ""))
-	if alias != "":
-		cands.append(alias)
-	for cand in cands:
-		var rel := String(files.get(cand, ""))
-		if rel == "":
-			continue
-		var t := _load_texture(root.path_join(rel))
-		if t != null:
-			return t
-	return null
+	var ck := kind
+	if ck == "diff":
+		ck = "albedo"
+	elif ck == "nor_gl":
+		ck = "normal"
+	var f := _cc0_tex_file(slug, ck)
+	if f == "":
+		return null
+	return _load_texture(f)
 
 static func _load_texture(path: String) -> Texture2D:
 	if _tex_cache.has(path):
@@ -158,25 +238,28 @@ static func size_m(need_or_slug: String) -> float:
 static func model_path(need_or_slug: String, lod := 0) -> String:
 	_load()
 	var entry := _entry(need_or_slug)
-	if entry.is_empty():
+	if not entry.is_empty():
+		var files: Variant = entry.get("files", {})
+		if typeof(files) != TYPE_DICTIONARY:
+			return ""
+		var rel := String(files.get("lod%d" % lod, ""))
+		if rel == "":
+			return ""
+		var path := root.path_join(rel)
+		if not FileAccess.file_exists(path) and not ResourceLoader.exists(path):
+			return ""
+		return path
+	var slug := _cc0_slug(need_or_slug)
+	if slug == "" or lod != 0:
 		return ""
-	var files: Variant = entry.get("files", {})
-	if typeof(files) != TYPE_DICTIONARY:
-		return ""
-	var rel := String(files.get("lod%d" % lod, ""))
-	if rel == "":
-		return ""
-	var path := root.path_join(rel)
-	if not FileAccess.file_exists(path) and not ResourceLoader.exists(path):
-		return ""
-	return path
+	return _cc0_model_file(slug)
 
 ## Scan material (albedo, normal, roughness, ao; an opacity map is folded into the albedo
 ## alpha), else today's Poly Haven textures for the replaced slug, else the fallback, else a
 ## plain material. Never null.
 static func material(need_or_slug: String, fallback: Material = null) -> Material:
 	_load()
-	var ck := root + "|" + need_or_slug
+	var ck := root + "|" + cc0_root + "|" + need_or_slug
 	if _mat_cache.has(ck):
 		return _mat_cache[ck]
 	var entry := _entry(need_or_slug)
@@ -205,6 +288,30 @@ static func material(need_or_slug: String, fallback: Material = null) -> Materia
 			m.resource_name = "scan_%s" % need_or_slug
 			_mat_cache[ck] = m
 			return m
+	var cc0 := _cc0_slug(need_or_slug)
+	if cc0 != "":
+		var alb_path := _cc0_tex_file(cc0, "albedo")
+		if alb_path != "":
+			var alb := _load_texture(alb_path)
+			if alb != null:
+				var nor_path := _cc0_tex_file(cc0, "normal")
+				var arm_path := _cc0_tex_file(cc0, "arm")
+				var cm: BaseMaterial3D
+				if arm_path != "":
+					var om := ORMMaterial3D.new()
+					om.orm_texture = _load_texture(arm_path)
+					cm = om
+				else:
+					cm = StandardMaterial3D.new()
+				cm.albedo_texture = alb
+				if nor_path != "":
+					var nor := _load_texture(nor_path)
+					if nor != null:
+						cm.normal_enabled = true
+						cm.normal_texture = nor
+				cm.resource_name = "cc0_%s" % cc0
+				_mat_cache[ck] = cm
+				return cm
 	var id := _need_id(need_or_slug)
 	if id != "" and _needs.has(id):
 		var slug := String((_needs[id] as Dictionary).get("replaces", ""))
@@ -261,7 +368,7 @@ static func _fold_opacity(alb: Texture2D, op: Texture2D) -> Texture2D:
 ## cached per root+need+lod. Empty when the need has no loadable model.
 static func meshes(need_or_slug: String, lod := 0) -> Array:
 	_load()
-	var key := "%s|%s|lod%d" % [root, need_or_slug, lod]
+	var key := "%s|%s|%s|lod%d" % [root, cc0_root, need_or_slug, lod]
 	if _meshes_cache.has(key):
 		return _meshes_cache[key]
 	var out: Array = []
