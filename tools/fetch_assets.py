@@ -266,18 +266,25 @@ def download(rel: str, entry: dict) -> int:
     return len(data)
 
 
+def _pack_source(slug: str, suffix: str, ext: str) -> Path:
+    p = ROOT / "textures" / slug / ("%s_%s_1k.%s" % (slug, suffix, ext))
+    if not p.is_file():
+        raise PinError("missing file %s (needed to pack %s)" % (p, slug))
+    return p
+
+
 def pack_terrain(slug):
     from PIL import Image
     d = ROOT / "textures" / slug
     out_a, out_n = d / f"{slug}_alb_h.png", d / f"{slug}_nrm_r.png"
     if out_a.exists() and out_n.exists():
         return
-    disp = next(d.glob(f"{slug}_disp_1k.png"))
-    alb = Image.open(next(d.glob(f"{slug}_diff_1k.jpg"))).convert("RGB")
+    disp = _pack_source(slug, "disp", "png")
+    alb = Image.open(_pack_source(slug, "diff", "jpg")).convert("RGB")
     h = Image.open(disp).convert("L").resize(alb.size)
     Image.merge("RGBA", (*alb.split(), h)).save(out_a)
-    nrm = Image.open(next(d.glob(f"{slug}_nor_gl_1k.jpg"))).convert("RGB")
-    rough = Image.open(next(d.glob(f"{slug}_arm_1k.jpg"))).convert("RGB").split()[1].resize(nrm.size)
+    nrm = Image.open(_pack_source(slug, "nor_gl", "jpg")).convert("RGB")
+    rough = Image.open(_pack_source(slug, "arm", "jpg")).convert("RGB").split()[1].resize(nrm.size)
     Image.merge("RGBA", (*nrm.split(), rough)).save(out_n)
     print("   packed", slug)
 
@@ -293,7 +300,7 @@ def trim_sheet():
     for kind in ("diff", "nor_gl", "arm"):
         sheet = Image.new("RGB", (2048, 1024))
         for i, slug in enumerate(("concrete_wall_008", "rusty_metal_02")):
-            img = Image.open(next((ROOT / "textures" / slug).glob(f"{slug}_{kind}_1k.jpg"))).convert("RGB").resize((1024, 1024))
+            img = Image.open(_pack_source(slug, kind, "jpg")).convert("RGB").resize((1024, 1024))
             sheet.paste(img, (i * 1024, 0))
         sheet.save(out / f"trim_ruin_{kind}.png")
     print("   trim sheet")
@@ -305,7 +312,10 @@ def lite(slug, ratio):
     out = base / f"{slug}_lite.gltf"
     if out.exists():
         return
-    subprocess.run(["gltfpack", "-i", str(base / f"{slug}_1k.gltf"), "-o", str(out), "-si", str(ratio),
+    src = base / f"{slug}_1k.gltf"
+    if not src.is_file():
+        raise PinError("missing file %s (needed by the lite step)" % src)
+    subprocess.run(["gltfpack", "-i", str(src), "-o", str(out), "-si", str(ratio),
                     "-noq", "-tr", "-kn", "-km"], check=True, stdout=subprocess.DEVNULL)
     print("   lite", slug, ratio)
 

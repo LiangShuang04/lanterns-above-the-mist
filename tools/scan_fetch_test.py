@@ -235,8 +235,50 @@ def test_member_rules():
     print("ok member rules")
 
 
+def test_pack_names_missing_file():
+    """F10: a missing source in the pack step must name the file, not raise an
+    empty StopIteration. The sky pin is kept untouched by this fix."""
+    reset()
+    from PIL import Image
+    slug = "packtest"
+    d = fa.ROOT / "textures" / slug
+    d.mkdir(parents=True)
+    for suffix, ext in (("diff", "jpg"), ("nor_gl", "jpg"), ("arm", "jpg")):
+        Image.new("RGB", (4, 4), (10, 20, 30)).save(
+            d / ("%s_%s_1k.%s" % (slug, suffix, ext)), format="JPEG")
+    raised = False
+    msg = ""
+    try:
+        fa.pack_terrain(slug)
+    except fa.PinError as exc:
+        raised = True
+        msg = str(exc)
+    assert raised, "missing disp must fail the pack step"
+    assert "packtest_disp_1k.png" in msg, "error must name the missing file: %r" % msg
+    assert not (d / (slug + "_alb_h.png")).exists(), "failed pack writes nothing"
+    Image.new("L", (4, 4), 200).save(d / (slug + "_disp_1k.png"))
+    fa.pack_terrain(slug)
+    assert (d / (slug + "_alb_h.png")).is_file() and (d / (slug + "_nrm_r.png")).is_file()
+    print("ok pack names missing file")
+
+
+def test_lite_names_missing_file():
+    reset()
+    raised = False
+    msg = ""
+    try:
+        fa.lite("nosuchmodel", 0.05)
+    except fa.PinError as exc:
+        raised = True
+        msg = str(exc)
+    assert raised, "missing model gltf must fail the lite step"
+    assert "nosuchmodel_1k.gltf" in msg, "error must name the missing file: %r" % msg
+    print("ok lite names missing file")
+
+
 def main():
-    tests = [test_real_pins, test_host_validation, test_extract_and_skip, test_mismatch_and_bad_zip, test_member_rules]
+    tests = [test_real_pins, test_host_validation, test_extract_and_skip, test_mismatch_and_bad_zip,
+             test_member_rules, test_pack_names_missing_file, test_lite_names_missing_file]
     failures = 0
     for t in tests:
         try:
