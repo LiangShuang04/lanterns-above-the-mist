@@ -37,6 +37,9 @@ const SIDE_CARERS := {
 	"q_side_trader_lamps": "trader_an",
 	"q_side_rival_spar": "rival_shu",
 	"q_side_shrine_letter": "elder_mu",
+	"q_side_weir_brawl": "trader_an",
+	"q_side_mint_trail": "herbalist_lin",
+	"q_side_quenched_wicks": "elder_mu",
 }
 const STORY_FILES := [
 	"res://data/npc_barks.json",
@@ -56,6 +59,7 @@ const MAIN_ORDER := [
 const KING_NAMES := {
 	"mistsea_ray": "Mistsea Ray Sovereign",
 	"hollow_antler_king": "Hollow-Antler King",
+	"stormknot_elder": "Stormknot Elder",
 }
 
 class EnemyStub extends Node3D:
@@ -198,7 +202,7 @@ func _data_tests() -> void:
 				seen_lines[s] = true
 		var rumors_v: Variant = e.get("rumors", {})
 		if id in ["trader_an", "herbalist_lin"]:
-			check(rumors_v is Dictionary and (rumors_v as Dictionary).has("mistsea_ray") and (rumors_v as Dictionary).has("hollow_antler_king"), "%s has rumours for both beast kings" % id)
+			check(rumors_v is Dictionary and (rumors_v as Dictionary).has("mistsea_ray") and (rumors_v as Dictionary).has("hollow_antler_king") and (rumors_v as Dictionary).has("stormknot_elder"), "%s has rumours for all three beast kings" % id)
 		if rumors_v is Dictionary:
 			for king in (rumors_v as Dictionary).keys():
 				var rarr: Variant = (rumors_v as Dictionary)[king]
@@ -240,7 +244,7 @@ func _data_tests() -> void:
 		for q in (quests_v as Array):
 			if q is Dictionary and str(q.get("id", "")).begins_with("q_side_"):
 				side_ids.append(str(q.id))
-	check(side_ids.size() == 4, "quests.json defines 4 side quests (%d)" % side_ids.size())
+	check(side_ids.size() == 7, "quests.json defines 7 side quests (%d)" % side_ids.size())
 	for qid in side_ids:
 		var found := false
 		var giver_line := false
@@ -577,8 +581,8 @@ func _behaviour_tests() -> void:
 	check(pools_seen.size() >= 5, "random picks draw from several pools (%d distinct lines in 120 picks)" % pools_seen.size())
 
 	check("rumor" in barks.categories_for("trader_an") and "rumor" in barks.categories_for("herbalist_lin"), "the rumour pools of trader_an and herbalist_lin are in the rotation")
-	check(barks.rumor_ids("trader_an") == ["hollow_antler_king", "mistsea_ray"], "trader_an has rumours for both beast kings")
-	check(barks.rumor_ids("herbalist_lin") == ["hollow_antler_king", "mistsea_ray"], "herbalist_lin has rumours for both beast kings")
+	check(barks.rumor_ids("trader_an") == ["hollow_antler_king", "mistsea_ray", "stormknot_elder"], "trader_an has rumours for all three beast kings")
+	check(barks.rumor_ids("herbalist_lin") == ["hollow_antler_king", "mistsea_ray", "stormknot_elder"], "herbalist_lin has rumours for all three beast kings")
 	var trader := npc_by_id["trader_an"] as Npc
 	var stub_map := MapStub.new()
 	stub_map.name = "BarkMapStub"

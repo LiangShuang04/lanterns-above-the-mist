@@ -1,0 +1,124 @@
+{
+  "npc": "pei_hanlu",
+  "name": "Pei Hanlu",
+  "title": "Disciple of Cranecliff Pavilion",
+  "start": [
+    {"if": {"flag": "pei_hanlu_spared"}, "node": "after_spare"},
+    {"if": {"flag": "pei_hanlu_token_taken"}, "node": "after_token"},
+    {"if": {"flag": "pei_hanlu_lost_once"}, "node": "hail_return"},
+    {"node": "hail"}
+  ],
+  "notes": [
+    {
+      "id": "pei_hanlu_slip_terrace",
+      "title": "Cranecliff Challenge Slip",
+      "site": "Tidewatch Terrace",
+      "text": "Tacked to the tidewatch wall in a narrow, careful hand: 'To the last of the Lantern Hall: Pei Hanlu of Cranecliff Pavilion waits on the outer path beyond the old watch-fires. I ask one measured bout, steel to steel, with no rank and no ledger between us. I do not ask for your lantern fire, and I will not take it. Follow the teal ribbon marks beyond the outer cull if you wish to be weighed.' Beneath, in a market porter's scrawl: 'Saw the tall one carrying their own dry rations up that path three dawns running. Asked after the Hall's oil-carrier and would not take a free meal.'"
+    },
+    {
+      "id": "pei_hanlu_slip_shrine",
+      "title": "Feather-left Challenge at the Shrine",
+      "site": "Eastwind Shrine",
+      "text": "A single crane feather, teal-banded, is tied with waxed thread to the little lamp niche of Eastwind Shrine. Beside it a chalk line runs along the stone: 'Pei Hanlu of Cranecliff Pavilion will wait on the outer path until the next mistfall. Bring your blade, Hall keeper, or bring your answer; either will be heard with courtesy.' A shrine sweeper's note is folded under the feather: 'The tall ivory-robed one swept our steps without being asked and asked only whether a lamp-oil carrier still climbs this mountain.'"
+    },
+    {
+      "id": "pei_hanlu_note_spared",
+      "title": "A Crane's Farewell",
+      "text": "Left on a plant of the training blade beside the outer path, weighted with a paper crane: 'You held the right to take my lamp-token and chose not to. I will carry the whole of that courtesy back to Cranecliff and write that the Hall's last keeper still measures a person by the hand that spares. My blade stays here, planting its point in your path as a parting salute. If Cranecliff sends another to weigh you, I will ask to walk at their side as the one who was weighed first. Walk well, fellow cultivator.'"
+    },
+    {
+      "id": "pei_hanlu_note_token",
+      "title": "Pavilion Forfeit Slip",
+      "text": "Pinned under a stone beside the outer path, in a colder, still tidy hand: 'I yielded the bout and surrendered the brass crane-crest lamp-token that let a Pavilion disciple demand a hearing on these peaks. Let the slip stand as my forfeit: the token goes with you, and with it goes my voice in Cranecliff's counting. I will tell my masters that the Hall's keeper pressed the advantage cleanly, and I will not soften the wording. Our next meeting will be a plain one, without a vow of courtesy.'"
+    }
+  ],
+  "nodes": {
+    "hail": {
+      "lines": [
+        {"speaker": "npc", "text": "Hold there, beyond the circle. I am Pei Hanlu of Cranecliff Pavilion, and I keep this stretch of the outer path until one of the Hall's own consents to be measured."},
+        {"speaker": "npc", "text": "You carry a lamp-oil carrier's walk. On the Long Night a carrier of your Hall pulled me out of the climbing fog at the foot of the Lantern Stair, and I never learned that keeper's name. I ask one clean bout, and then I will hear whether the Hall still stands."},
+        {"speaker": "npc", "text": "Step inside my circle if you accept. Or walk on, and I will not follow."}
+      ],
+      "choices": [
+        {"text": "I accept your bout. Set your feet.", "do": [{"flag": "pei_hanlu_duel_accept"}], "next": "accept"},
+        {"text": "Not today, Pei Hanlu. Keep your circle.", "next": null},
+        {"text": "Why wait only for the Hall's own?", "next": "why_wait"}
+      ]
+    },
+    "hail_return": {
+      "lines": [
+        {"speaker": "npc", "text": "You came back to the edge of my circle. Last time you broke off, and I counted no shame in it; a duel is not a debt that grows while you sleep."},
+        {"speaker": "npc", "text": "I still keep the same condition: one measured bout, no rank and no ledger between us. Step inside the circle, or walk on with my courtesy."}
+      ],
+      "choices": [
+        {"text": "I am ready now. Set your feet.", "do": [{"flag": "pei_hanlu_duel_accept"}], "next": "accept"},
+        {"text": "Still not today.", "next": null},
+        {"text": "Tell me why you wait for the Hall's own.", "next": "why_wait"}
+      ]
+    },
+    "why_wait": {
+      "lines": [
+        {"speaker": "npc", "text": "Because Cranecliff taught me to measure a sect by its keepers, not its walls. The Hall is broken; you are what remains. One bout tells me more than a stack of ledgers."},
+        {"speaker": "npc", "text": "I will not strike a keeper who has not been offered the bout. That is the whole of my patience, and it has outlasted three mistfalls out here."}
+      ],
+      "choices": [
+        {"text": "Back to the circle's edge.", "next": null}
+      ]
+    },
+    "accept": {
+      "lines": [
+        {"speaker": "npc", "text": "Then set your feet as the Hall taught you. I will not begin until you are inside the circle, and I will stop when the bout is decided."},
+        {"speaker": "npc", "text": "If I am the one who yields, you will have the right to my lamp-token or my mercy. Choose it cleanly when the time comes."}
+      ],
+      "choices": [
+        {"text": "Stand ready.", "next": null}
+      ]
+    },
+    "yield_choice": {
+      "lines": [
+        {"speaker": "npc", "text": "The bout is decided; my blade is lowered and my hands are open. By Cranecliff's custom the one who yields puts their lamp-token and their pride in the victor's keeping."},
+        {"speaker": "npc", "text": "You could take the brass crane-crest token that gives me a voice among Cranecliff's disciples, or you could let me rise and carry my own story home. I will abide by whichever you choose."}
+      ],
+      "choices": [
+        {"text": "Rise, Pei Hanlu. Keep your token and your pride.", "do": [{"flag": "pei_hanlu_spared"}], "next": "spared"},
+        {"text": "I will take the Pavilion's token.", "do": [{"flag": "pei_hanlu_token_taken"}, {"give": ["tarnished_brass_candlestick", 1]}], "next": "token_taken"}
+      ]
+    },
+    "spared": {
+      "lines": [
+        {"speaker": "npc", "text": "You are kinder than Cranecliff's ledgers predicted. I will speak of the Hall's keeper with both hands open."},
+        {"speaker": "npc", "text": "My training blade will stay planted at this spot, a paper crane tied to its guard, so anyone passing knows the bout ended without a forfeit."}
+      ],
+      "choices": [
+        {"text": "Walk the outer path in peace.", "next": null}
+      ]
+    },
+    "token_taken": {
+      "lines": [
+        {"speaker": "npc", "text": "Then the token is yours, and I am lighter for it. A disciple without a token speaks only for themselves, and I will speak plainly."},
+        {"speaker": "npc", "text": "I will leave a slip by the path so that Cranecliff's searchers find the record of a clean forfeit and no broken promise."}
+      ],
+      "choices": [
+        {"text": "Keep your word, Pei Hanlu.", "next": null}
+      ]
+    },
+    "after_spare": {
+      "lines": [
+        {"speaker": "npc", "text": "I told Cranecliff that the Hall's last keeper measured me and spared me. They did not know what to write in the margin."},
+        {"speaker": "npc", "text": "The blade at the path's edge keeps its paper crane. If you pass this way again, it is yours to lean on."}
+      ],
+      "choices": [
+        {"text": "Until the next path, Pei Hanlu.", "next": null}
+      ]
+    },
+    "after_token": {
+      "lines": [
+        {"speaker": "npc", "text": "The brass token is in your pack now, and my name sits lower in Cranecliff's roll. I have not stopped bowing to the fact of it."},
+        {"speaker": "npc", "text": "The forfeit slip by the path keeps the record straight. We meet next without rank between us, and I will keep a closer guard."}
+      ],
+      "choices": [
+        {"text": "Then keep your guard sharp, Pei Hanlu.", "next": null}
+      ]
+    }
+  }
+}
