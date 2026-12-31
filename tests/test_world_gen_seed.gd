@@ -73,7 +73,10 @@ func _run() -> void:
 	print("Result: %d failure(s)" % failures)
 	quit(0 if failures == 0 else 1)
 
-const COORDS := [Vector2(0, 0), Vector2(6, -4), Vector2(-8, 10), Vector2(14, 7), Vector2(-16, -12), Vector2(3, 18), Vector2(-5, -19), Vector2(11, -15), Vector2(19, 2), Vector2(-13, 16), Vector2(8, 8), Vector2(-2, -9)]
+## Fixed sample sites include the flat spawn basin (must be seed-independent by design)
+## and mid-distance slopes outside SPAWN_FLAT_OUTER (where the seeded terrain shapes
+## the world), so a seed that changed nothing visibly fails this check.
+const COORDS := [Vector2(0, 0), Vector2(6, -4), Vector2(-8, 10), Vector2(14, 7), Vector2(-16, -12), Vector2(3, 18), Vector2(-5, -19), Vector2(11, -15), Vector2(19, 2), Vector2(-13, 16), Vector2(8, 8), Vector2(-2, -9), Vector2(70, 40), Vector2(-85, 55), Vector2(110, -95), Vector2(-140, -120), Vector2(160, 80), Vector2(-190, 150)]
 
 ## One fresh instance: configure before the tree, viewer at spawn, ready, sampled.
 func _sample_instance(seed_value: int, slot: String) -> Dictionary:
@@ -89,7 +92,9 @@ func _sample_instance(seed_value: int, slot: String) -> Dictionary:
 	ground.call("set_viewer_position", spawn + Vector3(0, 2, 0))
 	out.ready = await WorldGenNavigationProbe.await_ready(self, ground, spawn, 1800)
 	for co in COORDS:
-		await WorldGenNavigationProbe.await_ready(self, ground, Vector3(co.x, float(ground.call("height_at", co.x, co.y)), co.y), 240)
+		var probe := Vector3(co.x, float(ground.call("base_height_at", co.x, co.y)) + 1.0, co.y)
+		ground.call("set_viewer_position", probe + Vector3(0, 2, 0))
+		await WorldGenNavigationProbe.await_ready(self, ground, probe, 600)
 		var surf = ground.call("query_surface", co.x, co.y)
 		out.samples.append({
 			"co": co,
@@ -99,6 +104,9 @@ func _sample_instance(seed_value: int, slot: String) -> Dictionary:
 			"normal": ground.call("normal_at", co.x, co.y),
 			"query_height": float(ground.call("query_height", co.x, co.y)),
 		})
+	# Return the viewer to the spawn basin so the edit checks run where LOD 0 is editable.
+	ground.call("set_viewer_position", spawn + Vector3(0, 2, 0))
+	await WorldGenNavigationProbe.await_ready(self, ground, spawn, 600)
 	return out
 
 func _free_instance(info: Dictionary) -> void:
@@ -130,7 +138,7 @@ func _inproc_mode() -> bool:
 		if float(sa.surf_y) != float(sb.surf_y) or sa.normal != sb.normal or float(sa.height) != float(sb.height):
 			mismatches += 1
 			worst = maxf(worst, absf(float(sa.surf_y) - float(sb.surf_y)))
-	check(sdf_samples >= 8, "at least 8/12 fixed coordinates measured on the generated SDF surface (source smooth/block, %d found)" % sdf_samples)
+	check(sdf_samples >= 8, "at least 8/%d fixed coordinates measured on the generated SDF surface (source smooth/block, %d found)" % [COORDS.size(), sdf_samples])
 	check(mismatches == 0, "same seed %d: %d/%d coordinates bit-exact on query_surface height, normal_at and height_at (worst mismatch %.6f m)" % [SEED_A, COORDS.size() - mismatches, COORDS.size(), worst])
 
 	print("== determinism: different seed ==")
@@ -157,7 +165,7 @@ func _inproc_mode() -> bool:
 	check(bool(raised_ok), "raise succeeds nearby")
 
 	var ids: Array = ground.call("block_ids")
-	check(not ids.is_empty(), "block_ids() lists non-air ids: %s" % ids)
+	check(not ids.is_empty(), "block_ids() lists non-air ids: %s" % str(ids))
 	var block_id := int(ids[0]) if not ids.is_empty() else 1
 	## The block goes in a NEIGHBOURING column: query_height returns the block-layer top
 	## when one covers the column (measured: it masked the smooth dig at 14.00 vs 9.70),

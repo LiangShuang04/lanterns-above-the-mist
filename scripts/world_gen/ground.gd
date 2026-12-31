@@ -51,19 +51,30 @@ const FOLIAGE := {
 }
 ## Dense near-spawn meadow cover (MultiMesh chunks around the spawn basin).
 ## key -> [count within radius, min scale, max scale, casts shadows]
+## Grass dominates as a short, dense cover; ferns and weeds are scattered in noise patches.
+## rock_07/boulder are placed by _build_rock_clusters() in clusters on slopes and ledges
+## (never on the flat spawn meadow); rock_moss pebbles are the only small rocks near spawn.
 const NEAR_FOLIAGE := {
-	"grass": [2300, 2.4, 4.4, false],
-	"fern": [280, 0.85, 1.55, false],
-	"weed": [240, 1.8, 3.4, false],
-	"shrub_02": [64, 0.35, 0.78, true],
-	"shrub_04": [60, 1.0, 2.1, true],
-	"rock_07": [95, 0.9, 3.2, true],
-	"rock_moss": [24, 0.35, 0.9, true],
-	"boulder": [12, 0.35, 0.85, true],
+	"grass": [5600, 2.2, 3.6, false],
+	"fern": [360, 0.85, 1.5, false],
+	"weed": [140, 1.8, 3.0, false],
+	"shrub_02": [56, 0.35, 0.78, true],
+	"shrub_04": [48, 1.0, 2.1, true],
+	"rock_07": [46, 0.9, 3.2, true],
+	"rock_moss": [60, 0.35, 0.9, true],
+	"boulder": [10, 0.35, 0.85, true],
 	"dead_tree": [8, 0.7, 1.2, true],
 }
-const NEAR_FOLIAGE_RADIUS := 46.0
+const NEAR_FOLIAGE_RADIUS := 40.0
 const NEAR_FOLIAGE_CELL := 16.0
+## Large rock clusters (slopes/ledges around the spawn meadow) and tree/peak ranges.
+const ROCK_CLUSTER_RING_MIN := 42.0
+const ROCK_CLUSTER_RING_MAX := 120.0
+const ROCK_CLUSTER_COUNT := 8
+const GROVE_RING_MAX := 140.0
+const PINE_RING_MIN := 48.0
+const PINE_RING_MAX := 210.0
+const KARST_MIN_HEIGHT := 100.0
 ## Wide coordinates (INT64 X19_Y19_Z19_L7): 19 signed bits per axis -> about ±262144
 ## logical voxels/block cells, LOD index 7 bits. Deliberately not the X16/L16 format.
 const COORD_FORMAT := VoxelStreamSQLite.COORDINATE_FORMAT_INT64_X19_Y19_Z19_L7
@@ -140,7 +151,15 @@ var _data_error := ""
 var _last_save_error := ""
 var _foliage_assets := {}
 var _near_positions := {}
+var _near_meta := {}
 var _near_root: Node3D
+var _features_root: Node3D
+var _fern_patch_noise := FastNoiseLite.new()
+var _rock_clusters: Array = []
+var _groves: Array = []
+var _pines: Array = []
+var _peak_pines := 0
+var _peaks: Array = []
 
 func configure(p_seed: int, p_slot: String = "default", p_origin: Vector3i = Vector3i.ZERO) -> void:
 	world_seed = p_seed
@@ -170,6 +189,7 @@ func _ready() -> void:
 	_build_block_terrain()
 	_build_instancer()
 	_build_near_foliage()
+	_build_features()
 
 func _build_noises() -> void:
 	_macro_noise.seed = world_seed + 7
@@ -211,6 +231,13 @@ func _build_noises() -> void:
 	_range_noise.fractal_octaves = 2
 	_range_noise.fractal_gain = 0.5
 	_range_noise.fractal_lacunarity = 2.0
+	_fern_patch_noise.seed = world_seed + 211
+	_fern_patch_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	_fern_patch_noise.frequency = 0.045
+	_fern_patch_noise.fractal_type = FastNoiseLite.FRACTAL_FBM
+	_fern_patch_noise.fractal_octaves = 2
+	_fern_patch_noise.fractal_gain = 0.5
+	_fern_patch_noise.fractal_lacunarity = 2.0
 
 ## Analytic base surface height (metres) at logical x, z. Same formula as the generator
 ## graph. Ignores edits, caves and blocks (migration reference only).
@@ -804,6 +831,7 @@ func _solid_material(asset: Dictionary, use_instance_color: bool) -> Material:
 
 func _build_near_foliage() -> void:
 	_near_positions.clear()
+	_near_meta.clear()
 	if not _usable:
 		return
 	var root := Node3D.new()
@@ -818,6 +846,11 @@ func _build_near_foliage() -> void:
 			continue
 		var spec: Array = NEAR_FOLIAGE[key]
 		var asset := _foliage_asset(FOLIAGE[key][0])
+		_near_positions[key] = []
+		_near_meta[key] = []
+		# Large rocks are placed in slope/ledge clusters by _build_rock_clusters().
+		if key == "rock_07" or key == "boulder":
+			continue
 		if asset.is_empty():
 			continue
 		var count := int(spec[0])
@@ -831,9 +864,10 @@ func _build_near_foliage() -> void:
 			continue
 		var buckets := {}
 		var positions: Array = []
+		var meta: Array = []
 		var placed := 0
 		var attempts := 0
-		while placed < count and attempts < count * 8:
+		while placed < count and attempts < count * 10:
 			attempts += 1
 			var a := rng.randf() * TAU
 			var r := sqrt(rng.randf()) * NEAR_FOLIAGE_RADIUS
@@ -841,6 +875,17 @@ func _build_near_foliage() -> void:
 				continue
 			var px := cos(a) * r
 			var pz := sin(a) * r
+			var patch := _fern_patch_noise.get_noise_2d(px, pz)
+			# Grass covers the meadow densely (only tiny bare late-summer patches);
+			# ferns grow in noise patches, not an even grid.
+			if key == "grass" and patch < -0.9:
+				continue
+			if key == "fern" and patch < 0.0:
+				continue
+			if key == "weed" and patch < 0.15:
+				continue
+			if (key == "shrub_02" or key == "shrub_04") and patch < 0.05:
+				continue
 			var n := base_normal_at(px, pz)
 			if not solid and n.y < 0.88:
 				continue
@@ -862,8 +907,14 @@ func _build_near_foliage() -> void:
 				buckets[cell] = []
 			buckets[cell].append([xf, tint, custom])
 			positions.append(Vector2(px, pz))
+			meta.append({
+				"pos": Vector2(px, pz), "scale": sc,
+				"width_m": float(asset.get("width", 0.0)) * sc,
+				"height_m": float(asset.get("height", 0.0)) * sc,
+			})
 			placed += 1
 		_near_positions[key] = positions
+		_near_meta[key] = meta
 		for cell in buckets:
 			var items: Array = buckets[cell]
 			var mm := MultiMesh.new()
@@ -885,6 +936,383 @@ func _build_near_foliage() -> void:
 			mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 			root.add_child(mmi)
 
+func _build_features() -> void:
+	if not _usable:
+		return
+	var root := Node3D.new()
+	root.name = "TerrainFeatures"
+	root.position = _terrain_pos()
+	add_child(root)
+	_features_root = root
+	_build_rock_clusters()
+	_build_groves()
+	_build_pines()
+	_build_karst()
+
+## Large rocks clustered on slopes and ledges around the meadow (none on the flat spawn).
+## Uses NEAR_FOLIAGE counts for totals; every cluster sits where base_normal slope is
+## steepest in the ring, with 4-8 rocks gathered around the cluster centre.
+func _build_rock_clusters() -> void:
+	_rock_clusters.clear()
+	if _features_root == null:
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = world_seed + 950
+	var candidates: Array = []
+	for i in 3600:
+		var a := rng.randf() * TAU
+		var r := rng.randf_range(ROCK_CLUSTER_RING_MIN, ROCK_CLUSTER_RING_MAX)
+		var px := cos(a) * r
+		var pz := sin(a) * r
+		var n := base_normal_at(px, pz)
+		var slope_deg := rad_to_deg(acos(clampf(n.y, -1.0, 1.0)))
+		# Slopes and ledges, never vertical cliff faces or flat meadow.
+		if slope_deg < 12.0 or slope_deg > 55.0:
+			continue
+		candidates.append({"pos": Vector2(px, pz), "slope": slope_deg, "normal_y": n.y})
+	candidates.sort_custom(func(a, b): return float(a.slope) > float(b.slope))
+	var centers: Array = []
+	for c in candidates:
+		if centers.size() >= ROCK_CLUSTER_COUNT:
+			break
+		var p: Vector2 = c.pos
+		var crowded := false
+		for other in centers:
+			if p.distance_to(other.pos) < 15.0:
+				crowded = true
+				break
+		if crowded:
+			continue
+		centers.append(c)
+	var rock07_total := int(NEAR_FOLIAGE.get("rock_07", [0])[0])
+	var boulder_total := int(NEAR_FOLIAGE.get("boulder", [0])[0])
+	var per_key_items := {"rock_07": [], "boulder": []}
+	var rock07_spec: Array = NEAR_FOLIAGE["rock_07"]
+	var boulder_spec: Array = NEAR_FOLIAGE["boulder"]
+	var rock07_left := rock07_total
+	var boulder_left := boulder_total
+	for ci in centers.size():
+		var center: Vector2 = centers[ci].pos
+		var slope_deg: float = centers[ci].slope
+		var base_y: float = base_height_at(center.x, center.y)
+		var remaining_clusters := centers.size() - ci
+		var want_rock07 := int(ceil(float(rock07_left) / float(maxi(1, remaining_clusters))))
+		want_rock07 = mini(want_rock07, rock07_left)
+		rock07_left -= want_rock07
+		var want_boulder := 0
+		if ci < 4 and boulder_left > 0:
+			var b_clusters_left := mini(4 - ci, remaining_clusters)
+			want_boulder = int(ceil(float(boulder_left) / float(maxi(1, b_clusters_left))))
+			want_boulder = mini(want_boulder, boulder_left)
+			boulder_left -= want_boulder
+		var placed_here := 0
+		for key in ["rock_07", "boulder"]:
+			var total_key := want_rock07 if key == "rock_07" else want_boulder
+			var spec: Array = rock07_spec if key == "rock_07" else boulder_spec
+			var asset := _foliage_asset(FOLIAGE[key][0])
+			if asset.is_empty():
+				continue
+			for k in total_key:
+				var ra := rng.randf() * TAU
+				var rr := sqrt(rng.randf()) * 3.0
+				var px := center.x + cos(ra) * rr
+				var pz := center.y + sin(ra) * rr
+				var sc := rng.randf_range(float(spec[1]), float(spec[2]))
+				var py := base_height_at(px, pz) - 0.05 * sc
+				var yaw := rng.randf() * TAU
+				var tilt := Vector3(rng.randf_range(-0.12, 0.12), yaw, rng.randf_range(-0.12, 0.12))
+				var basis := Basis.from_euler(tilt).scaled(Vector3(sc, sc, sc))
+				var xf := Transform3D(basis, Vector3(px, py, pz))
+				var tint := Color(rng.randf_range(0.82, 1.0), rng.randf_range(0.82, 1.0), rng.randf_range(0.82, 1.0))
+				var custom := Color(px, py, pz, float(asset.get("height", 0.4)) * sc)
+				per_key_items[key].append([xf, tint, custom])
+				_near_positions[key].append(Vector2(px, pz))
+				_near_meta[key].append({
+					"pos": Vector2(px, pz), "scale": sc,
+					"width_m": float(asset.get("width", 0.0)) * sc,
+					"height_m": float(asset.get("height", 0.0)) * sc,
+					"cluster": ci,
+				})
+				placed_here += 1
+		_rock_clusters.append({
+			"center": center, "radius_m": 3.0, "rocks": placed_here,
+			"rock_07": want_rock07, "boulder": want_boulder,
+			"slope_deg": slope_deg, "normal_y": float(centers[ci].normal_y),
+			"base_height_m": base_y,
+		})
+	for key in ["rock_07", "boulder"]:
+		var items: Array = per_key_items[key]
+		if items.is_empty():
+			continue
+		var spec: Array = NEAR_FOLIAGE[key]
+		var asset := _foliage_asset(FOLIAGE[key][0])
+		if asset.is_empty():
+			continue
+		var mat := _solid_material(asset, true)
+		var mesh := _mesh_with_material(asset, mat)
+		if mesh == null:
+			continue
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.use_custom_data = true
+		mm.mesh = mesh
+		mm.instance_count = items.size()
+		for k in items.size():
+			mm.set_instance_transform(k, items[k][0])
+			mm.set_instance_color(k, items[k][1])
+			mm.set_instance_custom_data(k, items[k][2])
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = "RockClusters_%s" % key
+		mmi.multimesh = mm
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if bool(spec[3]) else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mmi.visibility_range_end = 160.0
+		mmi.visibility_range_end_margin = 16.0
+		mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		_features_root.add_child(mmi)
+
+## Bamboo groves visible from the meadow, built with Scenery._bamboo_mesh (existing project
+## generator, never edited). Three or more groves sit within 150 m of the spawn.
+func _build_groves() -> void:
+	_groves.clear()
+	if _features_root == null:
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = world_seed + 960
+	var heights := [8.2, 10.0, 11.6]
+	var leans := [Vector2(0.5, 0.2), Vector2(-0.4, 0.5), Vector2(0.7, -0.3)]
+	var meshes: Array = []
+	for v in 3:
+		meshes.append(Scenery._bamboo_mesh(world_seed + 20 + v, float(heights[v]), leans[v]))
+	var mat := Scenery._foliage_material(0.55, 0.035, Color(0.45, 0.62, 0.22), 0.65)
+	var per_variant: Array = [[], [], []]
+	# Fixed sectors around the meadow (one straight ahead of the start view down -Z),
+	# jittered by the world seed so each seed places its groves differently.
+	var sectors := [-PI * 0.5, -PI * 0.5 + 0.86, PI * 0.5, -PI * 0.35, PI * 0.9]
+	var radii := [48.0, 92.0, 63.0, 112.0, 128.0]
+	for gi in sectors.size():
+		var ang: float = float(sectors[gi]) + rng.randf_range(-0.18, 0.18)
+		var rad: float = minf(GROVE_RING_MAX - 4.0, float(radii[gi]) + rng.randf_range(-5.0, 5.0))
+		var cx := cos(ang) * rad
+		var cz := sin(ang) * rad
+		var count := rng.randi_range(14, 22)
+		var min_top := INF
+		var max_top := 0.0
+		for k in count:
+			var a := rng.randf() * TAU
+			var rr := sqrt(rng.randf()) * 2.4
+			var sx := cx + cos(a) * rr
+			var sz := cz + sin(a) * rr
+			var sy := base_height_at(sx, sz) - 0.05
+			var v := rng.randi() % 3
+			var sc := rng.randf_range(0.82, 1.08)
+			var yaw := rng.randf() * TAU
+			var tilt_x := rng.randf_range(-0.055, 0.055)
+			var tilt_z := rng.randf_range(-0.055, 0.055)
+			var basis := Basis.from_euler(Vector3(tilt_x, yaw, tilt_z)).scaled(Vector3.ONE * sc)
+			var xf := Transform3D(basis, Vector3(sx, sy, sz))
+			var tint := Color(rng.randf_range(0.86, 1.08), rng.randf_range(0.9, 1.06), rng.randf_range(0.82, 1.04))
+			var hlen := float(heights[v]) * sc
+			min_top = minf(min_top, hlen)
+			max_top = maxf(max_top, hlen)
+			per_variant[v].append([xf, tint, Color(sx, sy, sz, hlen)])
+		_groves.append({
+			"center": Vector2(cx, cz), "distance_m": rad, "radius_m": 2.4,
+			"stalks": count, "height_min_m": min_top, "height_max_m": max_top,
+			"base_height_m": base_height_at(cx, cz),
+		})
+	for v in 3:
+		var items: Array = per_variant[v]
+		if items.is_empty():
+			continue
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.use_custom_data = true
+		mm.mesh = meshes[v]
+		mm.instance_count = items.size()
+		for k in items.size():
+			mm.set_instance_transform(k, items[k][0])
+			mm.set_instance_color(k, items[k][1])
+			mm.set_instance_custom_data(k, items[k][2])
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = "BambooGrove_%d" % v
+		mmi.multimesh = mm
+		mmi.material_override = mat
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		mmi.visibility_range_end = 190.0
+		mmi.visibility_range_end_margin = 20.0
+		mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		_features_root.add_child(mmi)
+
+## Pines on the mid-distance slopes (Scenery._pine_mesh, ~70 tris each, one MultiMesh).
+func _build_pines() -> void:
+	_pines.clear()
+	if _features_root == null:
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = world_seed + 965
+	var variants: Array = []
+	for v in 3:
+		variants.append(Scenery._pine_mesh(world_seed + 91 + v))
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 0.95
+	mat.metallic_specular = 0.2
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var per_variant: Array = [[], [], []]
+	var placed := 0
+	var attempts := 0
+	while placed < 72 and attempts < 2400:
+		attempts += 1
+		var a := rng.randf() * TAU
+		var r := rng.randf_range(PINE_RING_MIN, PINE_RING_MAX)
+		var px := cos(a) * r
+		var pz := sin(a) * r
+		var n := base_normal_at(px, pz)
+		var slope_deg := rad_to_deg(acos(clampf(n.y, -1.0, 1.0)))
+		if slope_deg < 6.0:
+			continue
+		var sc := rng.randf_range(1.05, 2.1)
+		var yaw := rng.randf() * TAU
+		var basis := Basis(Vector3.UP, yaw).scaled(Vector3(sc, sc * rng.randf_range(0.95, 1.3), sc))
+		var py := base_height_at(px, pz) - 0.12
+		var xf := Transform3D(basis, Vector3(px, py, pz))
+		var v := rng.randi() % 3
+		per_variant[v].append(xf)
+		_pines.append({
+			"pos": Vector2(px, pz), "radius_m": r,
+			"slope_deg": slope_deg, "height_m": 3.0 * sc,
+		})
+		placed += 1
+	for v in 3:
+		var xfs: Array = per_variant[v]
+		if xfs.is_empty():
+			continue
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = variants[v]
+		mm.instance_count = xfs.size()
+		for k in xfs.size():
+			mm.set_instance_transform(k, xfs[k])
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = "MidSlopePines_%d" % v
+		mmi.multimesh = mm
+		mmi.material_override = mat
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		mmi.visibility_range_end = 270.0
+		mmi.visibility_range_end_margin = 30.0
+		mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		_features_root.add_child(mmi)
+
+## Tall, narrow, steep karst towers (80+ m) around the meadow using Scenery._add_karst and
+## Scenery._peak_material (the existing rock-textured karst stone shader). Several stand in
+## the start view through the mist; pine clumps sit on their crowns and ledges.
+func _build_karst() -> void:
+	_peaks.clear()
+	_peak_pines = 0
+	if _features_root == null:
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = world_seed + 970
+	var specs := [
+		{"az": -PI * 0.5 - 0.55, "r": 118.0, "h": 132.0, "br": 0.16, "kind": 4},
+		{"az": -PI * 0.5 + 0.26, "r": 162.0, "h": 156.0, "br": 0.15, "kind": 5},
+		{"az": -PI * 0.5 + 0.82, "r": 104.0, "h": 112.0, "br": 0.19, "kind": 2},
+		{"az": -PI * 0.5 - 1.12, "r": 188.0, "h": 148.0, "br": 0.17, "kind": 0},
+		{"az": -0.35, "r": 138.0, "h": 124.0, "br": 0.18, "kind": 1},
+		{"az": 0.55, "r": 172.0, "h": 140.0, "br": 0.16, "kind": 3},
+		{"az": 1.25, "r": 126.0, "h": 108.0, "br": 0.20, "kind": 4},
+		{"az": 2.25, "r": 160.0, "h": 144.0, "br": 0.16, "kind": 5},
+		{"az": 2.95, "r": 116.0, "h": 102.0, "br": 0.21, "kind": 0},
+		{"az": 3.75, "r": 196.0, "h": 164.0, "br": 0.15, "kind": 4},
+	]
+	var mat := Scenery._peak_material(0.08)
+	var peak_holder := Node3D.new()
+	peak_holder.name = "KarstPeaks"
+	_features_root.add_child(peak_holder)
+	var pine_spots: Array = []
+	for i in specs.size():
+		var spec: Dictionary = specs[i]
+		var az: float = float(spec["az"]) + rng.randf_range(-0.08, 0.08)
+		var rad: float = float(spec["r"]) + rng.randf_range(-6.0, 6.0)
+		var cx := cos(az) * rad
+		var cz := sin(az) * rad
+		var h: float = maxf(KARST_MIN_HEIGHT, float(spec["h"]) + rng.randf_range(-6.0, 8.0))
+		var br := h * clampf(float(spec["br"]) + rng.randf_range(-0.015, 0.015), 0.12, 0.22)
+		var ground_y := base_height_at(cx, cz)
+		var base_y := maxf(ground_y - 6.0, 0.0)
+		var noise := FastNoiseLite.new()
+		noise.seed = world_seed + 970 + i
+		noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+		noise.frequency = 1.0
+		noise.fractal_octaves = 3
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var tone := rng.randf_range(0.88, 1.02)
+		var col := Color(tone, tone * rng.randf_range(0.96, 1.03), tone * rng.randf_range(0.92, 1.0))
+		var phase := rng.randf() * 60.0
+		var kind := int(spec["kind"])
+		var spots_for_tower: Array = []
+		Scenery._add_karst(st, noise, cx, cz, br, h, 18, 9, col, phase,
+			rng.randf_range(-br * 0.18, br * 0.18), rng.randf_range(-br * 0.18, br * 0.18),
+			kind, spots_for_tower)
+		st.index()
+		var mi := MeshInstance3D.new()
+		mi.name = "KarstPeak%02d" % i
+		mi.mesh = st.commit()
+		mi.material_override = mat
+		mi.position = Vector3(0.0, base_y, 0.0)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		peak_holder.add_child(mi)
+		for ts in spots_for_tower:
+			pine_spots.append([Vector3(ts[0].x, base_y + ts[0].y, ts[0].z), float(ts[1])])
+		_peaks.append({
+			"position": Vector2(cx, cz), "distance_m": rad,
+			"height_m": h, "base_radius_m": br, "narrow_ratio": br / h,
+			"base_y": base_y, "top_y": base_y + h,
+			"kind": kind, "sides": 18, "segments": 9,
+			"rock_textured": mat is ShaderMaterial and ResourceLoader.exists("res://shaders/karst_stone.gdshader"),
+		})
+	if not pine_spots.is_empty():
+		var pine_rng := RandomNumberGenerator.new()
+		pine_rng.seed = world_seed + 975
+		var pine_variants: Array = []
+		for v in 3:
+			pine_variants.append(Scenery._pine_mesh(world_seed + 96 + v))
+		var mat_pine := StandardMaterial3D.new()
+		mat_pine.vertex_color_use_as_albedo = true
+		mat_pine.roughness = 0.95
+		mat_pine.metallic_specular = 0.2
+		mat_pine.cull_mode = BaseMaterial3D.CULL_DISABLED
+		var per_variant: Array = [[], [], []]
+		for sp in pine_spots:
+			var base: Vector3 = sp[0]
+			var sc: float = float(sp[1]) * pine_rng.randf_range(1.5, 2.1)
+			var basis := Basis(Vector3.UP, pine_rng.randf() * TAU).scaled(Vector3(sc, sc * pine_rng.randf_range(0.95, 1.25), sc))
+			var xf := Transform3D(basis, base + Vector3(0.0, -0.15, 0.0))
+			per_variant[pine_rng.randi() % 3].append(xf)
+			_peak_pines += 1
+		for v in 3:
+			var xfs: Array = per_variant[v]
+			if xfs.is_empty():
+				continue
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.mesh = pine_variants[v]
+			mm.instance_count = xfs.size()
+			for k in xfs.size():
+				mm.set_instance_transform(k, xfs[k])
+			var mmi := MultiMeshInstance3D.new()
+			mmi.name = "KarstPines_%d" % v
+			mmi.multimesh = mm
+			mmi.material_override = mat_pine
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mmi.visibility_range_end = 300.0
+			mmi.visibility_range_end_margin = 30.0
+			mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+			peak_holder.add_child(mmi)
+
 ## Count of near-meadow foliage instances within radius of a logical xz centre.
 func near_foliage_counts(center: Vector2 = Vector2.ZERO, radius: float = 30.0) -> Dictionary:
 	var out := {}
@@ -896,6 +1324,104 @@ func near_foliage_counts(center: Vector2 = Vector2.ZERO, radius: float = 30.0) -
 				n += 1
 		out[key] = n
 	return out
+
+## Composition evidence for the meadow pass: large-rock budget near spawn, rock clusters
+## on slopes/ledges, grass cover continuity, fern patches, groves, slope pines and karst
+## peaks. Pure read-only summary of the built nodes (no rendering needed).
+func composition_summary() -> Dictionary:
+	var near30 := near_foliage_counts(Vector2.ZERO, 30.0)
+	var large_rocks_30 := 0
+	for key in ["rock_07", "boulder"]:
+		for entry in _near_meta.get(key, []):
+			if (entry.pos as Vector2).length() <= 30.0:
+				large_rocks_30 += 1
+	var grass_max_h := 0.0
+	for entry in _near_meta.get("grass", []):
+		grass_max_h = maxf(grass_max_h, float(entry.height_m))
+	var grass_min_h := INF
+	for entry in _near_meta.get("grass", []):
+		grass_min_h = minf(grass_min_h, float(entry.height_m))
+	if grass_min_h == INF:
+		grass_min_h = 0.0
+	var grass_cells := {}
+	for p in _near_positions.get("grass", []):
+		var pv: Vector2 = p
+		if pv.length() <= 24.0:
+			var key := Vector2i(floori(pv.x / 2.0), floori(pv.y / 2.0))
+			var c := Vector2(float(key.x) * 2.0 + 1.0, float(key.y) * 2.0 + 1.0)
+			if c.length() <= 24.0:
+				grass_cells[key] = true
+	var grass_total_cells := 0
+	for gx in range(-12, 13):
+		for gz in range(-12, 13):
+			if Vector2(float(gx) * 2.0 + 1.0, float(gz) * 2.0 + 1.0).length() <= 24.0:
+				grass_total_cells += 1
+	var fern_cells := {}
+	var fern_max := 0
+	var fern_total := 0
+	for p in _near_positions.get("fern", []):
+		var pv: Vector2 = p
+		if pv.length() <= 30.0:
+			fern_total += 1
+			var c := Vector2i(floori(pv.x / 5.0), floori(pv.y / 5.0))
+			fern_cells[c] = int(fern_cells.get(c, 0)) + 1
+			fern_max = maxi(fern_max, int(fern_cells[c]))
+	var fern_total_cells := 0
+	for fx in range(-6, 7):
+		for fz in range(-6, 7):
+			if Vector2(float(fx) * 5.0 + 2.5, float(fz) * 5.0 + 2.5).length() <= 30.0:
+				fern_total_cells += 1
+	var groves_150 := 0
+	for g in _groves:
+		if float(g.distance_m) <= 150.0 and int(g.stalks) >= 10:
+			groves_150 += 1
+	var pines_mid := 0
+	for p in _pines:
+		if float(p.radius_m) >= 45.0 and float(p.radius_m) <= 230.0 and float(p.slope_deg) >= 5.0:
+			pines_mid += 1
+	var tall_peaks := 0
+	var narrow_peaks := 0
+	for pk in _peaks:
+		if float(pk.height_m) >= 80.0:
+			tall_peaks += 1
+		if float(pk.narrow_ratio) <= 0.30:
+			narrow_peaks += 1
+	var grove_stalk_total := 0
+	for g in _groves:
+		grove_stalk_total += int(g.stalks)
+	return {
+		"near_30": near30,
+		"large_rocks_30": large_rocks_30,
+		"small_rocks_30": int(near30.get("rock_moss", 0)),
+		"rock_clusters": _rock_clusters.duplicate(true),
+		"rock_cluster_count": _rock_clusters.size(),
+		"rocks_in_clusters": int(_near_positions.get("rock_07", []).size()) + int(_near_positions.get("boulder", []).size()),
+		"grass_30": int(near30.get("grass", 0)),
+		"grass_min_height_m": grass_min_h,
+		"grass_max_height_m": grass_max_h,
+		"grass_cover_fraction_24": float(grass_cells.size()) / float(maxi(1, grass_total_cells)),
+		"grass_density_30": float(int(near30.get("grass", 0))) / (PI * 900.0),
+		"fern_30": fern_total,
+		"fern_patch_cells": fern_cells.size(),
+		"fern_total_cells": fern_total_cells,
+		"fern_cell_fraction": float(fern_cells.size()) / float(maxi(1, fern_total_cells)),
+		"fern_max_per_5m_cell": fern_max,
+		"groves": _groves.duplicate(true),
+		"grove_count_150": groves_150,
+		"grove_stalk_total": grove_stalk_total,
+		"pines": _pines.duplicate(true),
+		"pine_count": _pines.size(),
+		"pines_mid_slope": pines_mid,
+		"peak_pines": _peak_pines,
+		"peaks": _peaks.duplicate(true),
+		"peak_count": _peaks.size(),
+		"tall_peaks_80": tall_peaks,
+		"narrow_peaks": narrow_peaks,
+		"peak_node_present": _features_root != null and _features_root.get_node_or_null("KarstPeaks") != null,
+		"bamboo_node_present": _features_root != null and _features_root.get_node_or_null("BambooGrove_0") != null,
+		"pine_node_present": _features_root != null and _features_root.get_node_or_null("MidSlopePines_0") != null,
+		"rock_cluster_node_present": _features_root != null and _features_root.get_node_or_null("RockClusters_rock_07") != null,
+	}
 
 ## Summary used by tests: near instance counts, real metre heights/scales and
 ## material/texture presence for every foliage/rock asset, plus VoxelInstancer counts.
@@ -979,6 +1505,8 @@ func shift_origin(new_origin: Vector3i) -> bool:
 	block_terrain.position = _terrain_pos()
 	if _near_root != null and is_instance_valid(_near_root):
 		_near_root.position = _terrain_pos()
+	if _features_root != null and is_instance_valid(_features_root):
+		_features_root.position = _terrain_pos()
 	if has_follow:
 		_follow.global_position = logical_to_world(follow_logical)
 	_sync_viewers()
