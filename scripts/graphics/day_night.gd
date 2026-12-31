@@ -13,6 +13,7 @@ signal period_changed(period: String)     # "dawn", "day", "dusk", "night"
 
 var hour: float = 16.5                    # 0..24
 var paused := false
+var rain_factor := 0.0                    # 0..1, dims the sun while weather rains
 
 ## Public hook for the ending cinematic: blends a warm mist/ambient over every computed
 ## sky refresh, so the warmth persists after the ending while day/night and weather run.
@@ -35,6 +36,7 @@ const NIGHT_EXPOSURE := 1.55
 const GOLDEN_BOOST := 2.9                 # warm low sun keeps the 18.3 golden mood lit
 const GOLDEN_EXPOSURE := 1.46
 const GOLDEN_EL_MAX := 27.0
+const RAIN_SUN_DIM := 0.80                # rain leaves the sun at 20 % of its dry energy
 const DAY_AMBIENT_COL := Color(0.60, 0.72, 0.88)
 const NIGHT_AMBIENT_COL := Color(0.12, 0.38, 1.0)
 ## Volumetric mist: soft cool blue pooling low, far ridges fade, the 25 m play area
@@ -145,6 +147,14 @@ func _on_storm(amount: float) -> void:
 	_storm = clampf(amount, 0.0, 1.0)
 	_refresh()
 
+func set_rain(amount: float) -> void:
+	## Rain dimming factor (0..1): 1 leaves the sun at 20 % of dry energy.
+	var v := clampf(amount, 0.0, 1.0)
+	if absf(v - rain_factor) < 0.001:
+		return
+	rain_factor = v
+	_refresh()
+
 func _elevation_deg() -> float:
 	return PEAK_ELEV_DEG * (1.0 - absf(hour - 12.0) / NOON_HALF_SPAN)
 
@@ -162,7 +172,7 @@ func _refresh() -> void:
 	var dir := sun_direction()
 	var sun_fade := smoothstep(0.0, 3.0, el)
 	var low_sun := (1.0 - smoothstep(0.0, GOLDEN_EL_MAX, el)) * (1.0 - night)
-	var sun_energy := SUN_ENERGY * sun_fade * lerpf(1.0, GOLDEN_BOOST, low_sun) * (1.0 - 0.65 * _storm)
+	var sun_energy := SUN_ENERGY * sun_fade * lerpf(1.0, GOLDEN_BOOST, low_sun) * (1.0 - 0.65 * _storm) * (1.0 - RAIN_SUN_DIM * rain_factor)
 	_sun.light_energy = sun_energy
 	_sun.light_color = SUN_HORIZON_COL.lerp(SUN_DAY_COL, smoothstep(0.0, 25.0, el))
 	_sun.visible = sun_energy > 0.001
