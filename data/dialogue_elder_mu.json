@@ -6,6 +6,7 @@
   "offset": [-5.0, 4.0],
   "look": {"tint": [0.72, 0.64, 0.52], "robe": [0.46, 0.30, 0.16], "accent": [0.62, 0.16, 0.10], "hat": "hood", "hat_color": [0.31, 0.22, 0.15], "hair": "none", "hair_color": [0.78, 0.76, 0.72], "beard": [0.80, 0.78, 0.74], "prop": "lantern"},
   "start": [
+    {"if": {"quest_done": "q_main_unstruck_bell", "flag": "lantern_choice_rest"}, "node": "ending_rest"},
     {"if": {"quest_done": "q_main_unstruck_bell"}, "node": "ending"},
     {"if": {"quest_active": "q_main_unstruck_bell", "not_flag": "talk_elder_mu_warden_oath"}, "node": "warden_oath"},
     {"if": {"quest_active": "q_main_unstruck_bell"}, "node": "warden_watch"},
@@ -157,7 +158,8 @@
       ],
       "choices": [
         {"text": "How do I pass it?", "next": "bell_ask"},
-        {"text": "I'll climb.", "next": null}
+        {"text": "I'll climb.", "next": null},
+        {"text": "What will relighting cost the sea?", "next": "bell_cost"}
       ]
     },
     "bell_ask": {
@@ -165,7 +167,30 @@
         {"speaker": "npc", "text": "Climb first to the Lantern Stair at the north edge of the mountain. When your lungs burn and the fog thins, come back and let me speak the old oath with you. Then go up to the ninth lantern and face what keeps it."}
       ],
       "choices": [
-        {"text": "I'll return.", "next": null}
+        {"text": "I'll return.", "next": null},
+        {"text": "What will relighting cost the sea?", "next": "bell_cost"}
+      ]
+    },
+    "bell_cost": {
+      "lines": [
+        {"speaker": "npc", "text": "The Quiet Tide asked me that once, before the Long Night. Every ordinary flame pulls at the Mistsea's heart; that much of their ledger is true. I have never denied it."},
+        {"speaker": "npc", "text": "But their answer was to let the fog climb. Ask the shepherds below Shardgate whether they were answered kindly. Lin's living oil asks the sea instead of taking, and I have staked my last years on the hope that a small flame is enough."},
+        {"speaker": "player", "text": "And if the sea would heal faster with no flame at all?"},
+        {"speaker": "npc", "text": "Then I have kept a dead promise thirteen years too long. I do not know. The sea has not spoken a word I can read. Light it or leave it, child, but do not pretend either choice is clean."}
+      ],
+      "choices": [
+        {"text": "I'll remember that.", "next": null},
+        {"text": "Is the Quiet Tide wrong, then?", "next": "bell_quiet"},
+        {"text": "I'll go up.", "next": null}
+      ]
+    },
+    "bell_quiet": {
+      "lines": [
+        {"speaker": "npc", "text": "Not wrong to listen to the sea. Wrong to stop listening to the people who live below it. They heard one cry and put wax in their ears for the other."},
+        {"speaker": "npc", "text": "The bell keeps its silence. It only asks whether the lamp is fed. It will not ask what the feeding costs. That question is yours."}
+      ],
+      "choices": [
+        {"text": "I'll carry it.", "next": null}
       ]
     },
     "warden_oath": {
@@ -199,13 +224,25 @@
     "ending": {
       "lines": [
         {"speaker": "npc", "text": "The bell was silent at the end. I thought I would hear it in my sleep for the rest of my days, and now there is nothing to hear. Only fog, breathing out."},
-        {"speaker": "npc", "text": "Nine lanterns, and a keeper who was thought worth no blade. The valleys will wake to a lower sea. You gave them back their breath, and you gave the lanterns back their rest."},
+        {"speaker": "npc", "text": "Nine lanterns, and a keeper who was thought worth no blade. The valleys will wake to a lower sea. You gave them back their breath, and you gave the lanterns back their watch."},
         {"speaker": "player", "text": "What happens now?"},
         {"speaker": "npc", "text": "Now we keep them lit. Not with some dead keeper's oil, but with Lin's living oil, and hands that know when to let a flame rest. Sit with me a while. Then go down and tell the market the fog is falling."}
       ],
       "choices": [
         {"text": "I'll tell them.", "next": null},
         {"text": "I'll sit a while.", "next": null}
+      ]
+    },
+    "ending_rest": {
+      "lines": [
+        {"speaker": "npc", "text": "The bell is silent, and the ninth lamp is dark. I thought that would feel like a failure. It feels like setting down a weight I carried thirteen years too long."},
+        {"speaker": "npc", "text": "The Quiet Tide would have called this mercy. Perhaps it was. The sea is breathing on its own tonight, cool and slow, and the valleys have not drowned yet. We will have to watch, and wait, and learn what it means to live without a leash on the fog."},
+        {"speaker": "player", "text": "And the lanterns?"},
+        {"speaker": "npc", "text": "We leave the ninth cold. The other eight stay as they were until we know the sea can carry us without them. Lin's oil keeps; so does an old keeper's patience. Sit with me and watch the mist shine with its own light."}
+      ],
+      "choices": [
+        {"text": "I'll tell the market.", "next": null},
+        {"text": "I'll sit with you.", "next": null}
       ]
     },
     "idle": {
