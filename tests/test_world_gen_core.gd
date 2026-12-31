@@ -29,6 +29,9 @@ func _new_ground(host: Node, p_seed: int, p_slot: String, origin: Vector3i = Vec
 func _start_save(g: Node3D, out: Array) -> void:
 	out[0] = await g.save_edits(900)
 
+func _start_clean_save(scene: Node, out: Array) -> void:
+	out[0] = await scene.call("_save_until_clean")
+
 func _test_structure(host: Node3D) -> void:
 	var slot := _slot("wc_struct")
 	var g := _new_ground(host, 4242, slot)
@@ -262,6 +265,109 @@ func _test_surface_and_edits(host: Node3D) -> void:
 	g3.free()
 	await physics_frame
 
+func _test_persistent_smooth_tool(host: Node3D) -> void:
+	var slot := _slot("wc_tool")
+	var g := _new_ground(host, 4242, slot)
+	var spawn := Vector3(0, g.base_height_at(0, 0) + 1.0, 0)
+	g.set_viewer_position(spawn + Vector3(0, 2, 0))
+	check(await g.wait_until_ready(spawn, 20000), "persistent-tool ground ready")
+	var tool: VoxelTool = g.smooth_tool()
+	check(tool != null, "smooth_tool() returns a persistent tool")
+	var tool_id := tool.get_instance_id() if tool != null else 0
+	var top: float = g.query_height(3, 3)
+	check(g.dig(Vector3(3.0, top, 3.0), 2.0), "persistent-tool dig succeeds")
+	check(g.smooth_tool() == tool and is_instance_valid(tool) and tool.get_instance_id() == tool_id, "dig reuses the persistent smooth tool (same object)")
+	check(await g.await_surface_settled(3, 3, 10000), "dig collision settles with the persistent smooth tool")
+	var after: float = g.query_height(3, 3)
+	check(g.raise(Vector3(3.0, after, 3.0), 1.5), "persistent-tool raise succeeds")
+	check(g.smooth_tool() == tool and is_instance_valid(tool) and tool.get_instance_id() == tool_id, "raise reuses the persistent smooth tool (same object)")
+	check(await g.await_surface_settled(3, 3, 10000), "raise collision settles with the persistent smooth tool")
+	g.call("_replay_smooth_edit", {"pos": Vector3(3.0, after, 3.0), "radius": 0.5, "mode": VoxelTool.MODE_REMOVE})
+	check(g.smooth_tool() == tool and is_instance_valid(tool) and tool.get_instance_id() == tool_id, "replay reuses the persistent smooth tool (same object)")
+	host.remove_child(g)
+	g.free()
+	await physics_frame
+
+func _test_slot_integrity(host: Node3D) -> void:
+	var stamp := Time.get_ticks_usec()
+	var spawn := Vector3(0, 14.0, 0)
+	# (a) databases without metadata are refused (never regenerated or mixed)
+	var slot_a := "wc_orphan_%d" % stamp
+	var g := _new_ground(host, 4242, slot_a)
+	spawn = Vector3(0, g.base_height_at(0, 0) + 1.0, 0)
+	g.set_viewer_position(spawn + Vector3(0, 2, 0))
+	check(await g.wait_until_ready(spawn, 20000), "orphan-db ground ready")
+	var cell := Vector3i(4, int(floor(g.query_height(4.5, 4.5))) + 3, 4)
+	check(g.place_block(cell, 1), "orphan-db setup block placed")
+	check(await g.save_edits(1800), "orphan-db setup saved")
+	var meta_a: String = g.meta_path()
+	host.remove_child(g)
+	g.free()
+	await physics_frame
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(meta_a))
+	check(not FileAccess.file_exists(meta_a), "metadata deleted while databases remain")
+	var orphan := _new_ground(host, 4242, slot_a)
+	check(not orphan.is_usable() and orphan.error_text().to_lower().contains("meta") and orphan.error_text().to_lower().contains("database"), "databases without metadata are refused with a reason (%s)" % orphan.error_text())
+	check(orphan.smooth_terrain == null and orphan.block_terrain == null, "refused orphan slot builds no terrain")
+	host.remove_child(orphan)
+	orphan.free()
+	var orphan2 := _new_ground(host, 1337, slot_a)
+	check(not orphan2.is_usable() and orphan2.error_text().to_lower().contains("meta"), "orphaned databases with a different seed are refused, not mixed (%s)" % orphan2.error_text())
+	host.remove_child(orphan2)
+	orphan2.free()
+	await physics_frame
+	# (b) metadata with missing databases is refused
+	for missing_layer in ["blocks", "smooth"]:
+		var slot_b := "wc_missing_%s_%d" % [missing_layer, stamp]
+		var gb := _new_ground(host, 4242, slot_b)
+		gb.set_viewer_position(spawn + Vector3(0, 2, 0))
+		check(await gb.wait_until_ready(spawn, 20000), "missing-db (%s) ground ready" % missing_layer)
+		check(gb.place_block(cell, 1), "missing-db (%s) setup block placed" % missing_layer)
+		check(await gb.save_edits(1800), "missing-db (%s) setup saved" % missing_layer)
+		var meta_b: String = gb.meta_path()
+		var smooth_b: String = gb.smooth_db_path()
+		var blocks_b: String = gb.blocks_db_path()
+		host.remove_child(gb)
+		gb.free()
+		await physics_frame
+		var victim := blocks_b if missing_layer == "blocks" else smooth_b
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(victim))
+		check(FileAccess.file_exists(meta_b) and not FileAccess.file_exists(victim), "metadata kept, %s database deleted" % missing_layer)
+		var broken := _new_ground(host, 4242, slot_b)
+		check(not broken.is_usable() and broken.error_text().to_lower().contains("database") and broken.error_text().to_lower().contains("missing"), "metadata with missing %s database is refused with a reason (%s)" % [missing_layer, broken.error_text()])
+		check(broken.smooth_terrain == null and broken.block_terrain == null, "refused missing-%s slot builds no terrain" % missing_layer)
+		check(not FileAccess.file_exists(victim), "refused slot did not silently recreate the missing %s database" % missing_layer)
+		host.remove_child(broken)
+		broken.free()
+		await physics_frame
+	# (c) distinct slot names never map to one file
+	var slot_c1 := "wc dup %d" % stamp
+	var slot_c2 := "wc_dup_%d" % stamp
+	var p1: Node3D = load("res://scripts/world_gen/ground.gd").new()
+	p1.configure(4242, slot_c1)
+	var p2: Node3D = load("res://scripts/world_gen/ground.gd").new()
+	p2.configure(4242, slot_c2)
+	check(p1.meta_path() != p2.meta_path() and p1.smooth_db_path() != p2.smooth_db_path() and p1.blocks_db_path() != p2.blocks_db_path(), "slot names '%s' and '%s' map to different files (%s vs %s)" % [slot_c1, slot_c2, p1.meta_path(), p2.meta_path()])
+	p1.free()
+	p2.free()
+	var gc1 := _new_ground(host, 4242, slot_c1)
+	gc1.set_viewer_position(spawn + Vector3(0, 2, 0))
+	check(await gc1.wait_until_ready(spawn, 20000), "slot-collision slot 1 ready")
+	check(gc1.place_block(cell, 1), "slot-collision block placed in slot 1")
+	check(await gc1.save_edits(1800), "slot-collision slot 1 saved")
+	host.remove_child(gc1)
+	gc1.free()
+	await physics_frame
+	var gc2 := _new_ground(host, 1337, slot_c2)
+	gc2.set_viewer_position(spawn + Vector3(0, 2, 0))
+	check(gc2.is_usable(), "slot '%s' (same old sanitised stem) is a separate usable slot (%s)" % [slot_c2, gc2.error_text()])
+	if gc2.is_usable():
+		check(await gc2.wait_until_ready(spawn, 20000), "slot-collision slot 2 ready")
+		check(int(gc2.block_at(cell)) == 0, "slot 1's block does not appear in slot 2 (separate files)")
+	host.remove_child(gc2)
+	gc2.free()
+	await physics_frame
+
 func _test_origin_shift(host: Node3D) -> void:
 	var slot := _slot("wc_origin")
 	var g := _new_ground(host, 555, slot)
@@ -426,6 +532,79 @@ func _test_prototype() -> void:
 	scene.queue_free()
 	await process_frame
 
+func _test_save_safety() -> void:
+	var stamp := Time.get_ticks_usec()
+	var slot := "wc_savesafe_%d" % stamp
+	var packed: PackedScene = load("res://scenes/world_gen/prototype.tscn")
+	var scene: Node3D = packed.instantiate()
+	var ground = scene.get_node("Ground")
+	ground.call("configure", 1337, slot)
+	root.add_child(scene)
+	var spawn := Vector3(0, float(ground.call("base_height_at", 0, 0)) + 1.0, 0)
+	var ready := false
+	for i in 1800:
+		await physics_frame
+		if ground.call("is_ready_at", spawn):
+			ready = true
+			break
+	check(ready, "save-safety prototype ready")
+	if not ready:
+		scene.queue_free()
+		await process_frame
+		return
+	var ids: Array = ground.call("block_ids")
+	var block_id := int(ids[0]) if not ids.is_empty() else 1
+	var top := float(ground.call("query_height", 3.5, 3.5))
+	var cell_a := Vector3i(4, int(floor(top)) + 3, 4)
+	var cell_b := Vector3i(7, int(floor(top)) + 3, 4)
+	var cell_c := Vector3i(10, int(floor(top)) + 3, 4)
+	check(bool(ground.call("place_block", cell_a, block_id)), "save-safety: edit placed before save")
+	# edit actions are locked out while a save is running
+	scene.set("_save_busy", true)
+	var serial_before := int(ground.get("_edit_serial"))
+	scene.call("_do_place")
+	check(int(ground.get("_edit_serial")) == serial_before and String(scene.get("_last_action")).to_lower().contains("locked"), "an edit action while saving is locked out (%s)" % String(scene.get("_last_action")))
+	scene.set("_save_busy", false)
+	# F8/F9 save path: an edit arriving during the save is survived (re-save loop)
+	scene.call("_save_ui", false)
+	check(bool(ground.call("is_saving")), "save gate active right after the F8/F9 handler starts")
+	check(bool(scene.call("_edits_locked")), "prototype locks edits while the save runs")
+	check(bool(ground.call("place_block", cell_b, block_id)), "edit placed while the save is running")
+	check(bool(ground.call("has_unsaved_edits")), "in-save edit stays dirty after the first save snapshot")
+	var finished := false
+	for i in 1800:
+		await process_frame
+		if not bool(scene.get("_save_busy")) and not bool(ground.call("is_saving")):
+			finished = true
+			break
+	check(finished, "F8/F9 save-until-clean loop finished")
+	check(not bool(ground.call("has_unsaved_edits")), "F8/F9 save loop re-saved until no unsaved edits remain")
+	# close-save path (same _save_until_clean helper): locked edits + in-save edit
+	scene.set("_closing", true)
+	var serial_closing := int(ground.get("_edit_serial"))
+	scene.call("_do_place")
+	check(int(ground.get("_edit_serial")) == serial_closing and String(scene.get("_last_action")).to_lower().contains("locked"), "an edit action while a close-save runs is locked out (%s)" % String(scene.get("_last_action")))
+	var clean_out := [null]
+	_start_clean_save(scene, clean_out)
+	check(bool(ground.call("is_saving")), "close-save save gate active")
+	check(bool(ground.call("place_block", cell_c, block_id)), "edit placed while the close-save runs")
+	for i in 1800:
+		if clean_out[0] != null:
+			break
+		await process_frame
+	check(clean_out[0] == true and not bool(ground.call("has_unsaved_edits")), "close-save path re-saves an edit made while it runs (ok=%s dirty=%s)" % [str(clean_out[0]), str(ground.call("has_unsaved_edits"))])
+	scene.set("_closing", false)
+	scene.queue_free()
+	await process_frame
+	await physics_frame
+	var g2 := _new_ground(root, 1337, slot)
+	g2.set_viewer_position(spawn + Vector3(0, 2, 0))
+	check(await g2.wait_until_ready(spawn, 20000), "reloaded save-safety ground ready")
+	check(int(g2.block_at(cell_a)) == block_id and int(g2.block_at(cell_b)) == block_id and int(g2.block_at(cell_c)) == block_id, "pre-save, in-save and close-save edits survived reload (A=%s B=%s C=%s, want %d)" % [str(g2.block_at(cell_a)), str(g2.block_at(cell_b)), str(g2.block_at(cell_c)), block_id])
+	root.remove_child(g2)
+	g2.free()
+	await physics_frame
+
 func _initialize() -> void:
 	call_deferred("_run")
 
@@ -434,12 +613,15 @@ func _run() -> void:
 	root.add_child(host)
 	await _test_structure(host)
 	await _test_surface_and_edits(host)
+	await _test_persistent_smooth_tool(host)
+	await _test_slot_integrity(host)
 	await _test_origin_shift(host)
 	await _test_far_coordinate_smoke(host)
 	await _test_spawn_meadow(host)
 	host.queue_free()
 	await process_frame
 	await _test_prototype()
+	await _test_save_safety()
 	if checks < 100:
 		failures += 1
 		print("FAIL: only %d checks ran (expected >= 100); a script/parse error aborted a section" % checks)
