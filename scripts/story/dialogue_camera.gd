@@ -16,6 +16,13 @@ const ENABLED := true
 const GROUP := "dialogue_camera"
 const DURATION := 0.6
 const SHOT_FOV := 50.0
+## Soft far-background blur on the dialogue camera only (built-in CameraAttributesPractical).
+## Off: its GPU cost could not be measured under 0.3 ms per frame (headless cannot time the
+## GPU, and the shared machine cannot). Flip to true once measured on the target hardware.
+const DOF_ENABLED := false
+const DOF_FAR_DISTANCE := 5.0
+const DOF_FAR_TRANSITION := 6.0
+const DOF_AMOUNT := 0.07
 
 const WORLD_MASK := 1
 const PLAYER_EYE_HEIGHT := 1.5
@@ -45,6 +52,7 @@ var duration := DURATION
 var phase: int = Phase.IDLE
 
 var _cam: Camera3D
+var _dof: CameraAttributesPractical
 var _prev_camera: Camera3D
 var _player: Node3D
 var _speaker: Node3D
@@ -52,14 +60,14 @@ var _rig: Node3D
 var _rig_prev_mode := Node.PROCESS_MODE_INHERIT
 var _from_transform := Transform3D.IDENTITY
 var _to_transform := Transform3D.IDENTITY
-var _saved_return_transform := Transform3D.IDENTITY
 var _out_from := Transform3D.IDENTITY
 var _from_fov := SHOT_FOV
 var _out_fov := SHOT_FOV
-var _return_fov := SHOT_FOV
 var _elapsed := 0.0
 var _prev_animated := false
-var _rig_frozen := false
+var _yielding := false
+var _yield_prev: Camera3D
+var _yield_over: Camera3D
 
 ## Creates (once) and starts the dialogue camera for a DialogueUI host. Returns null
 ## when there is no speaker node (notes, narration) or when disabled.
@@ -145,41 +153,41 @@ func start(speaker: Node3D, player: Node3D = null) -> void:
 		player = _find_player()
 	if player == null or not is_instance_valid(player):
 		return
+	if _yielding:
+		if _yield_prev != null and is_instance_valid(_yield_prev) and _cam != null and is_instance_valid(_cam) and is_inside_tree() and get_viewport().get_camera_3d() == _cam:
+			_yield_prev.current = true
+			_cam.current = false
+		_stop_yield()
 	if phase != Phase.IDLE:
 		_restore_now()
 	_player = player
 	_speaker = speaker
 	_prev_camera = get_viewport().get_camera_3d() if is_inside_tree() else null
-	_return_fov = _prev_camera.fov if _prev_camera != null else SHOT_FOV
 	_rig = player.get_node_or_null("CameraRig") as Node3D
 	if _rig != null:
 		_rig_prev_mode = _rig.process_mode
 		_rig.process_mode = Node.PROCESS_MODE_DISABLED
 	_ensure_camera()
+	_apply_dof()
 	if _prev_camera != null:
 		_from_transform = _prev_camera.global_transform
 		_from_fov = _prev_camera.fov
-		_saved_return_transform = _from_transform
-		_return_fov = _from_fov
 	else:
 		_from_transform = _plan_shot(speaker, player)
 		_from_fov = SHOT_FOV
-		_saved_return_transform = _from_transform
-		_return_fov = SHOT_FOV
 	_cam.global_transform = _from_transform
 	_cam.fov = _from_fov
 	_cam.current = true
 	_to_transform = _plan_shot(speaker, player)
 	_out_from = _to_transform
 	_prev_animated = false
-	_rig_frozen = false
 	_elapsed = 0.0
 	phase = Phase.MOVING_IN
 
-## Glides back to the gameplay camera. The gameplay camera itself becomes current
-## again at once (at the shot's pose, so there is no jump) and glides home, unless
-## the previous camera is not the player's rig camera (e.g. a cinematic camera), in
-## which case it is simply restored.
+## Glides back to the live gameplay camera. The gameplay camera is never written to:
+## the dialogue camera keeps the view and eases toward the gameplay camera's current
+## pose (re-read every frame, so walking, turning a view or being teleported during the
+## glide stays seamless), then the gameplay camera is simply made current again.
 func stop() -> void:
 	if phase == Phase.IDLE:
 		return
@@ -188,17 +196,9 @@ func stop() -> void:
 			_out_from = _cam.global_transform
 			_out_fov = _cam.fov
 		else:
-			_out_from = _saved_return_transform
-			_out_fov = _return_fov
+			_out_from = _prev_camera.global_transform
+			_out_fov = _prev_camera.fov
 		_rig.process_mode = _rig_prev_mode
-		if _rig.is_processing():
-			_rig.set_process(false)
-			_rig_frozen = true
-		_prev_camera.global_transform = _out_from
-		_prev_camera.fov = _out_fov
-		_prev_camera.current = true
-		if _cam != null and is_instance_valid(_cam):
-			_cam.current = false
 		_prev_animated = true
 		_elapsed = 0.0
 		phase = Phase.MOVING_OUT
@@ -206,6 +206,10 @@ func stop() -> void:
 		_finish_return()
 
 func _physics_process(delta: float) -> void:
+	if _yielding:
+		_track_yield()
+		if phase == Phase.IDLE:
+			return
 	match phase:
 		Phase.MOVING_IN:
 			_elapsed += delta
@@ -221,24 +225,23 @@ func _physics_process(delta: float) -> void:
 				phase = Phase.HOLD
 				shot_ready.emit()
 		Phase.MOVING_OUT:
-			if _prev_camera == null or not is_instance_valid(_prev_camera) or get_viewport().get_camera_3d() != _prev_camera:
+			if _cam == null or not is_instance_valid(_cam) or _prev_camera == null or not is_instance_valid(_prev_camera) or get_viewport().get_camera_3d() != _cam:
 				# Another system (e.g. Cinematics) took the camera; yield without stealing it back.
 				_abort_return()
 				return
+			var live := _prev_camera.global_transform
+			var live_fov := _prev_camera.fov
 			_elapsed += delta
 			var k := clampf(_elapsed / maxf(0.01, duration), 0.0, 1.0)
 			var e := _ease(k)
-			_prev_camera.global_transform = _blend(_out_from, _saved_return_transform, e)
-			_prev_camera.fov = lerpf(_out_fov, _return_fov, e)
+			_cam.global_transform = _blend(_out_from, live, e)
+			_cam.fov = lerpf(_out_fov, live_fov, e)
 			if k >= 1.0:
-				_prev_camera.global_transform = _saved_return_transform
-				_prev_camera.fov = _return_fov
+				_cam.global_transform = _prev_camera.global_transform
+				_cam.fov = _prev_camera.fov
 				_finish_return()
 
 func _finish_return() -> void:
-	if _prev_animated and _prev_camera != null and is_instance_valid(_prev_camera):
-		_prev_camera.global_transform = _saved_return_transform
-		_prev_camera.fov = _return_fov
 	if _prev_camera != null and is_instance_valid(_prev_camera):
 		_prev_camera.current = true
 	if _cam != null and is_instance_valid(_cam):
@@ -246,26 +249,50 @@ func _finish_return() -> void:
 	_cleanup()
 
 func _abort_return() -> void:
-	if _prev_animated and _prev_camera != null and is_instance_valid(_prev_camera):
-		_prev_camera.global_transform = _saved_return_transform
-		_prev_camera.fov = _return_fov
 	if _cam != null and is_instance_valid(_cam):
 		_cam.current = false
+	# Another camera may have captured our dialogue camera as its "previous" camera
+	# (e.g. an ending cinematic started while we were gliding back). Track the live
+	# gameplay pose so if that camera is handed back to us, we hand it on to gameplay.
+	_yield_prev = _prev_camera
+	_yield_over = get_viewport().get_camera_3d() if is_inside_tree() else null
+	_yielding = _yield_prev != null and is_instance_valid(_yield_prev)
 	_cleanup()
 
+func _track_yield() -> void:
+	if not _yielding:
+		return
+	if _yield_prev == null or not is_instance_valid(_yield_prev) or _cam == null or not is_instance_valid(_cam) or not is_inside_tree():
+		_stop_yield()
+		return
+	_cam.global_transform = _yield_prev.global_transform
+	_cam.fov = _yield_prev.fov
+	var cur := get_viewport().get_camera_3d()
+	if cur == _cam:
+		_yield_prev.current = true
+		_cam.current = false
+		_stop_yield()
+	elif cur == _yield_prev or cur == null:
+		_stop_yield()
+	elif _yield_over == null or not is_instance_valid(_yield_over) or cur != _yield_over:
+		_stop_yield()
+
+func _stop_yield() -> void:
+	_yielding = false
+	_yield_prev = null
+	_yield_over = null
+
 func _restore_now() -> void:
-	if _prev_animated and _prev_camera != null and is_instance_valid(_prev_camera):
-		_prev_camera.global_transform = _saved_return_transform
-		_prev_camera.fov = _return_fov
-	if phase == Phase.MOVING_IN or phase == Phase.HOLD:
-		if _prev_camera != null and is_instance_valid(_prev_camera):
-			_prev_camera.current = true
+	if _prev_camera != null and is_instance_valid(_prev_camera):
+		_prev_camera.current = true
 	if _cam != null and is_instance_valid(_cam):
 		_cam.current = false
 	_cleanup()
 
 func _cleanup() -> void:
 	_restore_rig()
+	if _cam != null and is_instance_valid(_cam):
+		_cam.attributes = null
 	_prev_animated = false
 	phase = Phase.IDLE
 	_elapsed = 0.0
@@ -275,9 +302,6 @@ func _cleanup() -> void:
 	restored.emit()
 
 func _restore_rig() -> void:
-	if _rig_frozen and _rig != null and is_instance_valid(_rig):
-		_rig.set_process(true)
-	_rig_frozen = false
 	if _rig != null and is_instance_valid(_rig):
 		_rig.process_mode = _rig_prev_mode
 	_rig = null
@@ -301,6 +325,27 @@ func _ensure_camera() -> void:
 	_cam.far = 400.0
 	_cam.fov = SHOT_FOV
 	add_child(_cam)
+
+## Soft far-background focus, built on Godot's CameraAttributesPractical. Only the
+## dialogue camera ever gets these attributes; the gameplay camera is left untouched.
+static func dof_attributes() -> CameraAttributesPractical:
+	var a := CameraAttributesPractical.new()
+	a.dof_blur_near_enabled = false
+	a.dof_blur_far_enabled = true
+	a.dof_blur_far_distance = DOF_FAR_DISTANCE
+	a.dof_blur_far_transition = DOF_FAR_TRANSITION
+	a.dof_blur_amount = DOF_AMOUNT
+	return a
+
+func _apply_dof() -> void:
+	if _cam == null or not is_instance_valid(_cam):
+		return
+	if not DOF_ENABLED:
+		_cam.attributes = null
+		return
+	if _dof == null:
+		_dof = dof_attributes()
+	_cam.attributes = _dof
 
 func _find_player() -> Node3D:
 	if not is_inside_tree():

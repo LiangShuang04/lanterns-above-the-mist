@@ -59,10 +59,74 @@ func _node(src: String, node_name: String) -> Node:
 
 func _initialize() -> void:
 	call_deferred("_run")
-	create_timer(60.0).timeout.connect(func():
+	create_timer(120.0).timeout.connect(func():
 		push_error("Story dialogue test suite timed out")
 		quit(1)
 	)
+
+func _key(code: int) -> void:
+	var e := InputEventKey.new()
+	e.keycode = code as Key
+	e.physical_keycode = code as Key
+	e.pressed = true
+	Input.parse_input_event(e)
+	Input.flush_buffered_events()
+	var up := e.duplicate()
+	up.pressed = false
+	Input.parse_input_event(up)
+	Input.flush_buffered_events()
+
+func _action(action: String) -> void:
+	var e := InputEventAction.new()
+	e.action = action
+	e.pressed = true
+	Input.parse_input_event(e)
+	Input.flush_buffered_events()
+	var up := InputEventAction.new()
+	up.action = action
+	up.pressed = false
+	Input.parse_input_event(up)
+	Input.flush_buffered_events()
+
+func _pad(button: JoyButton) -> void:
+	var e := InputEventJoypadButton.new()
+	e.button_index = button
+	e.pressed = true
+	Input.parse_input_event(e)
+	Input.flush_buffered_events()
+	var up := InputEventJoypadButton.new()
+	up.button_index = button
+	up.pressed = false
+	Input.parse_input_event(up)
+	Input.flush_buffered_events()
+
+func _norm_words(s: String) -> Array:
+	var out: Array = []
+	for w in s.split(" ", false):
+		var t := w.strip_edges()
+		if t != "":
+			out.append(t)
+	return out
+
+func _choice_buttons(ui: DialogueUI) -> Array[Button]:
+	var out: Array[Button] = []
+	var box := ui.get("_choices_box") as VBoxContainer
+	if box != null:
+		for ch in box.get_children():
+			if ch is Button and not ch.is_queued_for_deletion():
+				out.append(ch as Button)
+	return out
+
+func _choice_data(n: int) -> Dictionary:
+	var choices: Array = []
+	for i in range(n):
+		choices.append({"text": "Choice %d" % (i + 1), "do": [{"flag": "pick_%d" % (i + 1)}], "next": null})
+	return {
+		"npc": "test_keeper",
+		"name": "Test Keeper",
+		"start": [{"node": "greet"}],
+		"nodes": {"greet": {"lines": [], "choices": choices}},
+	}
 
 func _choice_index(cs: Array, prefix: String) -> int:
 	for i in cs.size():
@@ -470,5 +534,238 @@ func _world_tests() -> void:
 	check(not ui.is_open() and closed_seen == 1, "choosing the ending choice closes the dialogue and emits closed")
 	check(player.process_mode == mode_before if not had_input_locked else true, "player unlocked after dialogue ended")
 
+	await _conversation_guard_test(main, ui, player, npc, fixture)
+	await _panel_layout_test(main, ui, player, npc, fixture)
+	await _choice_reach_test(main, ui, player, npc, fixture)
 	main.queue_free()
 	await frames(3)
+
+func _conversation_guard_test(main: Node3D, ui: DialogueUI, player: CharacterBody3D, npc: Npc, fixture: Dictionary) -> void:
+	var interactor := player.get_node_or_null("Interactor") as Interactor
+	check(interactor != null, "player has an Interactor for the conversation guard")
+	if interactor == null:
+		return
+	var inv := Game.inventory()
+	var item_id := "twisted_scrap_metal"
+	if Game.items().get_item(item_id).is_empty():
+		for it in Game.items().all_items():
+			if it is Dictionary and str(it.get("id", "")) != "":
+				item_id = str(it.id)
+				break
+	if Game.items().get_item(item_id).is_empty():
+		check(false, "an item exists for the pickup guard test")
+		return
+	var had := inv.count_of(item_id)
+	var model := player.get_node_or_null("Model") as Node3D
+	var forward := -model.global_basis.z if model != null else Vector3.FORWARD
+	forward.y = 0.0
+	forward = forward.normalized() if forward.length() > 0.01 else Vector3.FORWARD
+	var pickup := Pickup.create(item_id, 1)
+	main.add_child(pickup)
+	await frames(1)
+	pickup.global_position = player.global_position + forward * 0.35
+	await frames(3)
+	check(interactor.target == pickup, "pickup in front of the player is the interactor target")
+	var prompt_before: String = interactor.prompt.text if interactor.prompt != null else ""
+	check(prompt_before.begins_with("[E]") and prompt_before.contains("Take"), "pickup prompt offers E before the dialogue (%s)" % prompt_before)
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	ui.open(npc, fixture)
+	await frames(4)
+	check(ui.is_open(), "dialogue opens next to the item")
+	check(interactor.target == null, "dialogue open clears the pickup target")
+	check(interactor.prompt == null or interactor.prompt.text == "", "dialogue open hides the pickup prompt ('%s')" % (interactor.prompt.text if interactor.prompt != null else ""))
+	var before := inv.count_of(item_id)
+	_key(KEY_E)
+	await frames(4)
+	check(ui.is_open(), "E advances the dialogue, not a pickup")
+	check(inv.count_of(item_id) == before and is_instance_valid(pickup) and not pickup.is_queued_for_deletion(), "E while talking takes nothing (pack %d -> %d)" % [before, inv.count_of(item_id)])
+	check(interactor.target == null and (interactor.prompt == null or interactor.prompt.text == ""), "pickup stays hidden after E in dialogue")
+	ui.close()
+	await frames(4)
+	check(not ui.is_open(), "dialogue closes again")
+	check(interactor.target == pickup, "pickup target returns after closing the dialogue")
+	var prompt_after: String = interactor.prompt.text if interactor.prompt != null else ""
+	check(prompt_after.contains("Take") and prompt_after.begins_with("[E]"), "pickup prompt returns after closing the dialogue (%s)" % prompt_after)
+	_key(KEY_E)
+	var taken := false
+	for i in range(90):
+		await physics_frame
+		if inv.count_of(item_id) > before or not is_instance_valid(pickup) or pickup.is_queued_for_deletion():
+			taken = true
+			break
+	await process_frame
+	check(taken and inv.count_of(item_id) == before + 1, "E takes the item again after the dialogue closes (pack %d -> %d)" % [before, inv.count_of(item_id)])
+	if is_instance_valid(pickup) and not pickup.is_queued_for_deletion():
+		pickup.queue_free()
+	await frames(2)
+	var left := inv.count_of(item_id) - had
+	if left > 0:
+		inv.remove(item_id, left)
+
+func _panel_layout_test(main: Node3D, ui: DialogueUI, player: CharacterBody3D, npc: Npc, fixture: Dictionary) -> void:
+	var root_c := ui.get_node_or_null("Root") as UiRoot
+	if root_c != null:
+		root_c.fit_to(Vector2(1280, 720))
+	ui.open(npc, fixture)
+	var panel := ui.get_node_or_null("Root/DialoguePanel") as Control
+	var text := ui.get("_text") as RichTextLabel
+	check(panel != null and text != null, "dialogue panel and text label exist")
+	if panel == null or text == null:
+		ui.close()
+		return
+	ui.advance()
+	await frames(4)
+	var design_h := root_c.size.y if root_c != null else 720.0
+	var prect := panel.get_rect()
+	check(prect.position.y >= design_h * 0.75, "dialogue panel is lower: top at %.0f of %.0f px (was 484)" % [prect.position.y, design_h])
+	check(prect.size.y <= 160.0 and prect.size.y >= 90.0, "dialogue panel is shorter: %.0f px tall (was 208)" % prect.size.y)
+	check(prect.end.y <= design_h - 8.0 and prect.end.y >= design_h - 30.0, "dialogue panel sits near the bottom edge (bottom %.0f / %.0f)" % [prect.end.y, design_h])
+	check(text.custom_minimum_size.y <= 52.0, "text box holds at most two lines (%.0f px tall)" % text.custom_minimum_size.y)
+	check(int(ui.get("_pages").size()) == 1 and text.get_line_count() <= DialogueUI.TEXT_LINES, "a short line stays one page and at most two wrapped lines (%d)" % text.get_line_count())
+	var speaker := ui.get("_speaker") as Label
+	check(speaker != null and speaker.visible and speaker.text != "", "speaker name stays shown above the text")
+	check(is_equal_approx(text.visible_ratio, 1.0), "short line text is fully visible without being cut")
+
+	var long_line := "The lanterns are tired people, and their wicks have been cold for thirteen years. I keep one flask of oil for a keeper worth the carrying, and I ask that you take it down to the market, gather four Gloomcap Mushrooms along the way, and let Lin Zhaoyu press them into oil that does not hurt the sea. Do not spill a drop, do not hurry, and do not speak of this to the gate wardens who watch the mist."
+	var long_data := fixture.duplicate(true)
+	long_data["start"] = [{"node": "greet"}]
+	long_data["nodes"]["greet"]["lines"] = [{"speaker": "npc", "text": long_line}]
+	long_data["nodes"]["greet"]["choices"] = [{"text": "Goodbye", "next": null}]
+	ui.close()
+	await frames(2)
+	ui.open(npc, long_data)
+	await frames(3)
+	var pages_v: Variant = ui.get("_pages")
+	var pages: Array = pages_v if pages_v is Array else []
+	check(pages.size() >= 2, "a long line pages instead of being cut (%d pages)" % pages.size())
+	check(_norm_words(" ".join(pages)) == _norm_words(long_line), "pages keep every word of the long line")
+	var seen_text := ""
+	var guard := 0
+	while ui.is_open() and guard < 40:
+		guard += 1
+		var box := ui.get("_choices_box") as VBoxContainer
+		if box != null and box.get_child_count() > 0:
+			break
+		ui.advance()
+		await frames(1)
+		seen_text += str((ui.get("_text") as RichTextLabel).text) + " "
+		ui.advance()
+		await frames(1)
+	check(_norm_words(seen_text) == _norm_words(long_line), "advancing pages shows the whole long line (%d words seen)" % _norm_words(seen_text).size())
+	var page_max_ok := true
+	for pg in pages:
+		text.text = str(pg)
+		if text.get_line_count() > DialogueUI.TEXT_LINES:
+			page_max_ok = false
+	check(page_max_ok, "every page fits in %d wrapped lines" % DialogueUI.TEXT_LINES)
+	ui.close()
+	await frames(3)
+
+func _choice_reach_test(main: Node3D, ui: DialogueUI, player: CharacterBody3D, npc: Npc, fixture: Dictionary) -> void:
+	if root.size != Vector2i(1280, 720):
+		root.size = Vector2i(1280, 720)
+		await frames(2)
+	var root_c := ui.get_node_or_null("Root") as UiRoot
+	if root_c != null:
+		root_c.fit_to(Vector2(1280, 720))
+	var data := _choice_data(6)
+	# --- keyboard: focus starts on the first choice, arrows move it, Enter/E picks focused
+	ui.open(npc, data)
+	var flags: Array[String] = []
+	if ui.runner != null:
+		ui.runner.flag_set.connect(func(f: String): flags.append(f))
+	await frames(3)
+	var box := ui.get("_choices_box") as VBoxContainer
+	check(box != null and box.get_child_count() == 6, "all 6 choices are shown")
+	if box == null or box.get_child_count() != 6:
+		ui.close()
+		return
+	var buttons := _choice_buttons(ui)
+	var all_focusable := true
+	var all_visible := true
+	var view_size := root_c.size if root_c != null else Vector2(1280, 720)
+	for b in buttons:
+		if b.focus_mode != Control.FOCUS_ALL or not b.has_theme_stylebox_override("focus") or not (b.get_theme_stylebox("focus") is StyleBoxFlat):
+			all_focusable = false
+		var br := b.get_global_rect()
+		if not b.is_visible_in_tree() or br.size.y < 22.0 or not Rect2(Vector2.ZERO, view_size).encloses(br):
+			all_visible = false
+	check(all_focusable, "every choice is focusable with a visible focus style")
+	check(all_visible, "every choice is readable and on screen")
+	var panel := ui.get_node_or_null("Root/DialoguePanel") as Control
+	var design_h := root_c.size.y if root_c != null else 720.0
+	if panel != null:
+		var prect := panel.get_rect()
+		check(prect.position.y >= 0.0 and prect.end.y <= design_h, "choice panel stays on screen with 6 choices (top %.0f, bottom %.0f)" % [prect.position.y, prect.end.y])
+	check(root.gui_get_focus_owner() == buttons[0], "first choice has focus when choices appear")
+	_action("ui_down")
+	await frames(2)
+	check(root.gui_get_focus_owner() == buttons[1], "ui_down moves focus to the second choice")
+	_key(KEY_ENTER)
+	await frames(3)
+	check(flags == ["pick_2"] and not ui.is_open(), "Enter picks the focused choice (%s)" % str(flags))
+
+	# --- keyboard number keys reach every choice (1-9)
+	var num_ok := true
+	for i in range(6):
+		ui.open(npc, data)
+		await frames(3)
+		_key(KEY_1 + i)
+		await frames(3)
+		if ui.is_open():
+			num_ok = false
+			ui.close()
+			break
+	check(num_ok, "number keys 1-6 pick each of the 6 choices")
+
+	# --- gamepad: dpad moves focus, A (ui_accept) picks, X (interact) picks
+	ui.open(npc, data)
+	flags.clear()
+	if ui.runner != null:
+		ui.runner.flag_set.connect(func(f: String): flags.append(f))
+	await frames(3)
+	buttons = _choice_buttons(ui)
+	_pad(JOY_BUTTON_DPAD_DOWN)
+	await frames(2)
+	var pad_focus := root.gui_get_focus_owner()
+	check(buttons.size() == 6 and (pad_focus == buttons[1] or pad_focus == buttons[0]), "gamepad dpad moves focus among the choices")
+	_pad(JOY_BUTTON_A)
+	await frames(3)
+	check(not ui.is_open() and flags.size() == 1, "gamepad A picks the focused choice (%s)" % str(flags))
+	ui.open(npc, data)
+	flags.clear()
+	if ui.runner != null:
+		ui.runner.flag_set.connect(func(f: String): flags.append(f))
+	await frames(3)
+	_pad(JOY_BUTTON_X)
+	await frames(3)
+	check(not ui.is_open() and flags == ["pick_1"], "gamepad X (interact) picks the focused choice (%s)" % str(flags))
+
+	# --- mouse: clicking a choice picks it
+	ui.open(npc, data)
+	flags.clear()
+	if ui.runner != null:
+		ui.runner.flag_set.connect(func(f: String): flags.append(f))
+	await frames(3)
+	buttons = _choice_buttons(ui)
+	var target_btn := buttons[2] if buttons.size() > 2 else null
+	var had_btn := target_btn != null
+	if target_btn != null:
+		var center := target_btn.get_global_rect().get_center()
+		var motion := InputEventMouseMotion.new()
+		motion.position = center
+		motion.global_position = center
+		root.push_input(motion)
+		var press := InputEventMouseButton.new()
+		press.button_index = MOUSE_BUTTON_LEFT
+		press.pressed = true
+		press.position = center
+		press.global_position = center
+		root.push_input(press)
+		var release := press.duplicate()
+		release.pressed = false
+		root.push_input(release)
+		await frames(3)
+	check(had_btn and not ui.is_open() and flags == ["pick_3"], "clicking the third choice picks it (%s, open=%s, clicked=%s)" % [str(flags), str(ui.is_open()), str(had_btn)])
+	ui.close()
+	await frames(2)
