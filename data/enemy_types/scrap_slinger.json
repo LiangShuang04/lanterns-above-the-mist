@@ -46,12 +46,12 @@
     ],
     "height": 1.85
   },
-  "damage": 13,
+  "damage": 13.0,
   "death_fx": "abacus_adept",
   "description": "A bandit who hurls splinters of mistglass from a sling, keeping their distance.",
   "element": "metal",
   "faction": "raider",
-  "health": 95,
+  "health": 95.0,
   "id": "scrap_slinger",
   "loot": [
     {
@@ -91,18 +91,18 @@
   "name": "Shard Slinger",
   "pack_size": [
     1,
-    1
+    2
   ],
   "quirk": "opportunist",
-  "sight_range": 26,
+  "sight_range": 26.0,
   "spawn": {
-    "groups": 0,
+    "groups": 1,
     "where": [
       "ruin",
       "track"
     ]
   },
-  "tier": 2,
+  "tier": 2.0,
   "weak_point": {
     "exposed": "after:bead_volley",
     "multiplier": 2.2,

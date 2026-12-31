@@ -46,12 +46,12 @@
     ],
     "height": 2.4
   },
-  "damage": 12,
+  "damage": 12.0,
   "death_fx": "heron",
   "description": "A tall wicker-and-plate ward-crow stuck on poles, flinging stone spines at passers-by.",
   "element": "wood",
   "faction": "construct",
-  "health": 110,
+  "health": 110.0,
   "id": "rail_scarecrow",
   "loot": [
     {
@@ -94,15 +94,15 @@
     1
   ],
   "quirk": "watcher",
-  "sight_range": 24,
+  "sight_range": 24.0,
   "spawn": {
-    "groups": 1,
+    "groups": 2,
     "where": [
       "ruin",
       "open"
     ]
   },
-  "tier": 3,
+  "tier": 3.0,
   "weak_point": {
     "exposed": "after:spit",
     "multiplier": 2.2,

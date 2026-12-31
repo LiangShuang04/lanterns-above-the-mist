@@ -18,7 +18,7 @@
     "damage": 12.0,
     "description": "A lean grey hound half-drunk on spirit fog; it hunts by scent and lunges out of the mist.",
     "faction": "beast",
-    "health": 40,
+    "health": 40.0,
     "id": "rust_hound",
     "loot": [
       {
@@ -49,12 +49,12 @@
     "move_speed": 4.6,
     "name": "Mistgaunt Hound",
     "pack_size": [
-      2.0,
-      2.0
+      2,
+      2
     ],
     "sight_range": 18.0,
     "spawn": {
-      "groups": 2.0,
+      "groups": 3,
       "where": [
         "track",
         "ruin"
@@ -121,12 +121,12 @@
     "move_speed": 6.3,
     "name": "Oil-mire Crawler",
     "pack_size": [
-      1.0,
-      1.0
+      2,
+      2
     ],
     "sight_range": 16.0,
     "spawn": {
-      "groups": 0.0,
+      "groups": 2,
       "where": [
         "ruin",
         "open"
@@ -201,12 +201,12 @@
     "move_speed": 5.5,
     "name": "Crag Reaver",
     "pack_size": [
-      1.0,
-      1.0
+      2,
+      3
     ],
     "sight_range": 22.0,
     "spawn": {
-      "groups": 0.0,
+      "groups": 2,
       "where": [
         "ruin",
         "track"
@@ -281,12 +281,12 @@
     "move_speed": 4.7,
     "name": "Shard Slinger",
     "pack_size": [
-      1.0,
-      1.0
+      1,
+      2
     ],
     "sight_range": 26.0,
     "spawn": {
-      "groups": 0.0,
+      "groups": 1,
       "where": [
         "ruin",
         "track"
@@ -361,12 +361,12 @@
     "move_speed": 6.0,
     "name": "Ember Husk",
     "pack_size": [
-      1.0,
-      2.0
+      1,
+      1
     ],
     "sight_range": 20.0,
     "spawn": {
-      "groups": 2.0,
+      "groups": 3,
       "where": [
         "ruin",
         "track"
@@ -520,12 +520,12 @@
     "move_speed": 3.2,
     "name": "Pillar Sentinel",
     "pack_size": [
-      1.0,
-      1.0
+      1,
+      1
     ],
     "sight_range": 16.0,
     "spawn": {
-      "groups": 2.0,
+      "groups": 3,
       "where": [
         "ruin"
       ]
@@ -607,12 +607,12 @@
     "move_speed": 4.8,
     "name": "Cliff Scarecrow",
     "pack_size": [
-      1.0,
-      1.0
+      1,
+      1
     ],
     "sight_range": 24.0,
     "spawn": {
-      "groups": 1.0,
+      "groups": 2,
       "where": [
         "ruin",
         "open"

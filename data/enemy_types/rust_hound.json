@@ -31,7 +31,7 @@
   "description": "A lean grey hound half-drunk on spirit fog; it hunts by scent and lunges out of the mist.",
   "element": "wind",
   "faction": "beast",
-  "health": 40,
+  "health": 40.0,
   "id": "rust_hound",
   "loot": [
     {
@@ -62,13 +62,13 @@
   "move_speed": 4.6,
   "name": "Mistgaunt Hound",
   "pack_size": [
-    2.0,
-    2.0
+    2,
+    2
   ],
   "quirk": "pack",
   "sight_range": 18.0,
   "spawn": {
-    "groups": 2.0,
+    "groups": 3,
     "where": [
       "track",
       "ruin"

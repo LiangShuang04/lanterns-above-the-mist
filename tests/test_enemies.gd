@@ -240,6 +240,7 @@ func _run() -> void:
 	await limbo_ai_tests(main, player, nav)
 	await extension_tests(main, player, nav)
 	await spawner_tests(main, player, nav)
+	await quest_spawn_tests(main)
 	await roster_tests(main, player, nav)
 	await beast_tests(main, player, nav)
 	await attack_tests(main, player, nav)
@@ -1034,6 +1035,38 @@ func type_definitions() -> Array:
 			if item is Dictionary:
 				result.append(item)
 	return result
+
+func quest_spawn_tests(main: Node3D) -> void:
+	var quests: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/quests.json"))
+	var need := {}
+	if quests is Array:
+		for quest in quests:
+			if quest is Dictionary:
+				for step in quest.get("steps", []):
+					if step is Dictionary and str(step.get("type", "")) == "kill":
+						var target := str(step.get("target", ""))
+						need[target] = int(need.get(target, 0)) + int(step.get("count", 0))
+	var spawned := {}
+	for node in get_nodes_in_group("enemy"):
+		if node is Node3D and main.is_ancestor_of(node):
+			var id := str(node.get("enemy_id"))
+			spawned[id] = int(spawned.get(id, 0)) + 1
+	var spawner_script := load("res://scripts/enemies/spawner.gd") as Script
+	var has_spawn_boss := false
+	for method in spawner_script.get_script_method_list():
+		if str(method.get("name", "")) == "spawn_boss":
+			has_spawn_boss = true
+	var problems: Array[String] = []
+	for target in need:
+		if str(target) == "bell_warden":
+			if not spawned.has(target) and not has_spawn_boss:
+				problems.append("bell_warden missing")
+			continue
+		var have := int(spawned.get(str(target), 0))
+		var required := int(need[target]) + 1
+		if have < required:
+			problems.append("%s %d<%d" % [str(target), have, required])
+	check(problems.is_empty(), "Spawned enemy counts cover every quest kill target with >=1 spare (%d targets)%s" % [need.size(), (" missing " + str(problems)) if not problems.is_empty() else ""])
 
 func roster_tests(main: Node3D, player: CharacterBody3D, nav: EnemyNavigation) -> void:
 	var type_ids := {}

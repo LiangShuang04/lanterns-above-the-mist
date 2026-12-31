@@ -46,12 +46,12 @@
     ],
     "height": 0.65
   },
-  "damage": 9,
+  "damage": 9.0,
   "death_fx": "sleeve_silk_weaver",
   "description": "A low, many-legged beast that nests in oily sumps and wells, snapping at anything that moves.",
   "element": "water",
   "faction": "beast",
-  "health": 70,
+  "health": 70.0,
   "id": "sump_crawler",
   "loot": [
     {
@@ -83,19 +83,19 @@
   "movement": "silk_drop",
   "name": "Oil-mire Crawler",
   "pack_size": [
-    1,
-    1
+    2,
+    2
   ],
   "quirk": "ambush",
-  "sight_range": 16,
+  "sight_range": 16.0,
   "spawn": {
-    "groups": 0,
+    "groups": 2,
     "where": [
       "ruin",
       "open"
     ]
   },
-  "tier": 1,
+  "tier": 1.0,
   "weak_point": {
     "exposed": "after:veil_snare",
     "multiplier": 2.0,

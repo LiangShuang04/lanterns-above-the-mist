@@ -46,12 +46,12 @@
     ],
     "height": 1.4
   },
-  "damage": 15,
+  "damage": 15.0,
   "death_fx": "cairnback_mimic",
   "description": "A stone construct left by the Lantern Hall to pace the terrace stairs and turn away intruders.",
   "element": "metal",
   "faction": "construct",
-  "health": 120,
+  "health": 120.0,
   "id": "scrap_sentinel",
   "loot": [
     {
@@ -86,14 +86,14 @@
     1
   ],
   "quirk": "guardian",
-  "sight_range": 16,
+  "sight_range": 16.0,
   "spawn": {
-    "groups": 2,
+    "groups": 3,
     "where": [
       "ruin"
     ]
   },
-  "tier": 2,
+  "tier": 2.0,
   "weak_point": {
     "exposed": "always",
     "multiplier": 2.0,

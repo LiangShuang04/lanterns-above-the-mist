@@ -127,15 +127,15 @@ static func weak_point_glow(model: Node3D, exposed: bool) -> void:
 		aura.position = Vector3(0, 0, 0.05)
 		aura.visible = false
 	aura.visible = exposed
-	var aura_mat := aura.material_override as StandardMaterial3D
+	var aura_mat := aura.material_override as ShaderMaterial
 	if aura_mat:
 		if exposed and aura.is_inside_tree():
-			aura_mat.albedo_color = Color(JADE.r, JADE.g, JADE.b, 0.5)
+			aura_mat.set_shader_parameter("tint", Color(JADE.r, JADE.g, JADE.b, 0.5))
 			aura.scale = Vector3(0.7, 0.7, 0.7)
 			var tw := aura.create_tween()
 			tw.tween_property(aura, "scale", Vector3(1.15, 1.15, 1.15), 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		else:
-			aura_mat.albedo_color = Color(JADE.r, JADE.g, JADE.b, 0.5 if exposed else 0.0)
+			aura_mat.set_shader_parameter("tint", Color(JADE.r, JADE.g, JADE.b, 0.5 if exposed else 0.0))
 			aura.scale = Vector3.ONE
 	for mesh_instance in part.find_children("*", "MeshInstance3D", true, false):
 		if mesh_instance == aura:
@@ -460,15 +460,12 @@ static func _make_aura() -> MeshInstance3D:
 	sphere.height = 0.38
 	sphere.radial_segments = 12
 	sphere.rings = 6
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(JADE.r, JADE.g, JADE.b, 0.5)
-	mat.emission_enabled = true
-	mat.emission = JADE
-	mat.emission_energy_multiplier = 1.4
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://scripts/enemies/effect_field.gdshader")
+	mat.set_shader_parameter("tint", Color(JADE.r, JADE.g, JADE.b, 0.5))
 	aura.mesh = sphere
 	aura.material_override = mat
+	aura.set_surface_override_material(0, preload("res://scripts/graphics/materials.gd").get_material("spirit_glow", Color(JADE.r, JADE.g, JADE.b), false, 1.0))
 	aura.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return aura
 

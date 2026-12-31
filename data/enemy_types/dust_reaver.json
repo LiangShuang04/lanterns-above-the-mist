@@ -36,12 +36,12 @@
     ],
     "height": 1.85
   },
-  "damage": 12,
+  "damage": 12.0,
   "death_fx": "abacus_adept",
   "description": "A rogue cultivator who robs travellers on the high passes, blade quick and temper short.",
   "element": "earth",
   "faction": "raider",
-  "health": 85,
+  "health": 85.0,
   "id": "dust_reaver",
   "loot": [
     {
@@ -80,19 +80,19 @@
   "move_speed": 5.5,
   "name": "Crag Reaver",
   "pack_size": [
-    1,
-    1
+    2,
+    3
   ],
   "quirk": "duelist",
-  "sight_range": 22,
+  "sight_range": 22.0,
   "spawn": {
-    "groups": 0,
+    "groups": 2,
     "where": [
       "ruin",
       "track"
     ]
   },
-  "tier": 1,
+  "tier": 1.0,
   "weak_point": {
     "exposed": "after:abacus_sweep",
     "multiplier": 2.2,
