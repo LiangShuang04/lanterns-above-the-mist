@@ -8,9 +8,11 @@ extends Node
 
 const DIALOGUE_DIR := "res://data"
 const DIALOGUE_TEST := "dialogue_test.json"
+const RIVAL_DIALOGUE := "dialogue_pei_hanlu.json"
 const NINTH_DIALOGUE := "dialogue_ninth_lantern.json"
 const LANTERN_DIALOGUE_PATH := "res://data/dialogue_ninth_lantern.json"
 const NOTES_PATH := "res://data/notes_story.json"
+const QUESTS_PATH := "res://data/quests.json"
 const LANTERN_NOTE := "note_ninth_lantern"
 const LANTERN_QUEST := "q_main_unstruck_bell"
 const LANTERN_CHOICE_FLAGS := ["lantern_choice_relight", "lantern_choice_rest"]
@@ -23,11 +25,17 @@ const CLEAR_RADIUS := 1.0
 const CLEAR_FRONT := 3.0
 const FRONT_HEIGHTS := [0.9, 1.3, 1.7]
 const SEARCH_RADII := [0.0, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 8.0]
+const MOTE_COUNT := 3
+const MOTE_PERIOD := 5.0
+const MOTE_RADIUS := 0.24
+const MOTE_VIEW := 15.0
+const MOTE_VIEW_FADE := 3.0
 
 static var _site_cache := {}
-static var _halo_tex: GradientTexture2D
-static var _halo_mat: StandardMaterial3D
-static var _halo_mesh: QuadMesh
+static var _mote_tex: ImageTexture
+static var _mote_mesh: QuadMesh
+static var _mote_mat: StandardMaterial3D
+static var _mote_process: ParticleProcessMaterial
 
 var world: Node3D
 var terrain: Terrain3D
@@ -46,6 +54,8 @@ var _map_marks := {}
 var _map_t := 0.0
 var _pending_lantern_choice := false
 var _lantern_data: Dictionary = {}
+var _note_quests: Dictionary = {}
+var _outcomes: QuestOutcomes
 
 ## Adds a Story node to the world and returns it. Heavy work is deferred so spawn is cheap.
 static func spawn(w: Node3D, t: Terrain3D, r: Array[Rect2]) -> Node:
@@ -70,12 +80,16 @@ func _populate() -> void:
 	ui.closed.connect(_on_ui_closed)
 	_lantern_data = Dialogue.load_file(LANTERN_DIALOGUE_PATH)
 	_load_sites()
+	_load_note_quests()
 	_spawn_dialogues()
 	_spawn_notes()
+	_spawn_outcomes()
 	_build_prompt()
 	_sync_map_markers()
 	Cinematics.install(self)
 	NpcBarks.install(self)
+	Rival.install(self)
+	NpcRoutine.install(self)
 
 static func _sites() -> Dictionary:
 	if not _site_cache.is_empty():
@@ -90,6 +104,45 @@ static func _sites() -> Dictionary:
 
 func _load_sites() -> void:
 	_sites()
+
+## Quests whose data entry carries "start_story_note" begin when that world note is read.
+func _load_note_quests() -> void:
+	_note_quests.clear()
+	if not FileAccess.file_exists(QUESTS_PATH):
+		return
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(QUESTS_PATH))
+	if not parsed is Array:
+		return
+	for q in (parsed as Array):
+		if not q is Dictionary:
+			continue
+		var note_id: Variant = (q as Dictionary).get("start_story_note", null)
+		if not note_id is String or str(note_id) == "":
+			continue
+		var qid := str((q as Dictionary).get("id", ""))
+		if qid == "":
+			continue
+		var key := str(note_id)
+		if not _note_quests.has(key):
+			_note_quests[key] = []
+		(_note_quests[key] as Array).append(qid)
+
+func _start_quests_for_note(st: Node, note_id: String) -> void:
+	if st == null or not _note_quests.has(note_id):
+		return
+	var q: Variant = st.get("quests")
+	if q == null or not q.has_method("start"):
+		return
+	for qid in (_note_quests[note_id] as Array):
+		q.call("start", str(qid))
+
+func _spawn_outcomes() -> void:
+	if _outcomes != null and is_instance_valid(_outcomes):
+		return
+	_outcomes = QuestOutcomes.new()
+	_outcomes.name = "QuestOutcomes"
+	add_child(_outcomes)
+	_outcomes.setup(world, terrain, rects)
 
 static func site_base(w: Node3D, site: String) -> Vector2:
 	if w == null or site == "":
@@ -225,7 +278,7 @@ func _spawn_dialogues() -> void:
 		return
 	var files: Array = []
 	for f in dir.get_files():
-		if f.begins_with("dialogue_") and f.ends_with(".json") and f != DIALOGUE_TEST and f != NINTH_DIALOGUE:
+		if f.begins_with("dialogue_") and f.ends_with(".json") and f != DIALOGUE_TEST and f != NINTH_DIALOGUE and f != RIVAL_DIALOGUE:
 			files.append(f)
 	files.sort()
 	for f in files:
@@ -319,58 +372,101 @@ func _make_note_prop(id: String, is_read: bool) -> Dictionary:
 		mi.material_override = mat
 		prop.add_child(mi)
 		mats.append(mat)
-	var halo: MeshInstance3D = null
+	var motes: GPUParticles3D = null
 	if not is_read:
-		if _halo_mat == null:
-			var grad := Gradient.new()
-			grad.offsets = PackedFloat32Array([0.0, 0.46, 0.64, 0.84, 1.0])
-			grad.colors = PackedColorArray([
-				Color(1.0, 0.82, 0.40, 0.0), Color(1.0, 0.82, 0.40, 0.0),
-				Color(1.0, 0.80, 0.36, 0.45), Color(1.0, 0.76, 0.30, 0.21),
-				Color(1.0, 0.72, 0.28, 0.0)])
-			_halo_tex = GradientTexture2D.new()
-			_halo_tex.gradient = grad
-			_halo_tex.width = 64
-			_halo_tex.height = 64
-			_halo_tex.fill = GradientTexture2D.FILL_RADIAL
-			_halo_tex.fill_from = Vector2(0.5, 0.5)
-			_halo_tex.fill_to = Vector2(1.0, 0.5)
-			_halo_mat = StandardMaterial3D.new()
-			_halo_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			_halo_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			_halo_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-			_halo_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-			_halo_mat.billboard_keep_scale = true
-			_halo_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-			_halo_mat.disable_receive_shadows = true
-			_halo_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-			_halo_mat.albedo_texture = _halo_tex
-			_halo_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
-		if _halo_mesh == null:
-			_halo_mesh = QuadMesh.new()
-			_halo_mesh.size = Vector2(0.6, 0.6)
-		halo = MeshInstance3D.new()
-		halo.name = "NoteHalo"
-		halo.mesh = _halo_mesh
-		halo.material_override = _halo_mat
-		halo.position = Vector3(0.0, 0.12, 0.0)
-		halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		halo.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-		halo.visibility_range_end = 55.0
-		halo.visibility_range_end_margin = 10.0
-		halo.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
-		prop.add_child(halo)
+		motes = _make_note_motes()
+		prop.add_child(motes)
 	for mat in mats:
 		mat.set_meta("base_albedo", mat.albedo_color)
-		if halo != null:
-			mat.set_meta("note_halo", halo)
+		if motes != null:
+			mat.set_meta("note_motes", motes)
 		_paint_note(mat, is_read)
 	return {"node": prop, "mats": mats}
 
+static func _mote_dot() -> ImageTexture:
+	var img := Image.create(16, 16, false, Image.FORMAT_RGBA8)
+	for y in 16:
+		for x in 16:
+			var d := Vector2(x - 7.5, y - 7.5).length() / 8.0
+			img.set_pixel(x, y, Color(1.0, 1.0, 1.0, clampf(1.0 - d, 0.0, 1.0) ** 2))
+	return ImageTexture.create_from_image(img)
+
+## Shared mote resources: one soft quad, one additive unshaded material and one process
+## material (slow orbit, period MOTE_PERIOD) reused by every unread story note.
+static func _ensure_mote_resources() -> void:
+	if _mote_process == null:
+		var orbit := TAU / MOTE_PERIOD
+		_mote_process = ParticleProcessMaterial.new()
+		_mote_process.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+		_mote_process.emission_sphere_radius = MOTE_RADIUS
+		_mote_process.direction = Vector3(0.0, 1.0, 0.0)
+		_mote_process.spread = 70.0
+		_mote_process.initial_velocity_min = 0.0
+		_mote_process.initial_velocity_max = 0.02
+		_mote_process.gravity = Vector3(0.0, 0.03, 0.0)
+		_mote_process.orbit_velocity_min = orbit
+		_mote_process.orbit_velocity_max = orbit
+		_mote_process.scale_min = 0.8
+		_mote_process.scale_max = 1.2
+		_mote_process.color = Color(1.0, 0.86, 0.55, 1.0)
+		var fade := Curve.new()
+		fade.add_point(Vector2(0.0, 0.0))
+		fade.add_point(Vector2(0.25, 1.0))
+		fade.add_point(Vector2(0.7, 1.0))
+		fade.add_point(Vector2(1.0, 0.0))
+		var alpha := CurveTexture.new()
+		alpha.curve = fade
+		_mote_process.alpha_curve = alpha
+	if _mote_mesh == null:
+		_mote_mesh = QuadMesh.new()
+		_mote_mesh.size = Vector2(0.05, 0.05)
+	if _mote_mat == null:
+		_mote_tex = _mote_dot()
+		_mote_mat = StandardMaterial3D.new()
+		_mote_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_mote_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_mote_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		_mote_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		_mote_mat.billboard_keep_scale = true
+		_mote_mat.vertex_color_use_as_albedo = true
+		_mote_mat.albedo_color = Color(1.0, 0.86, 0.55, 0.9)
+		_mote_mat.albedo_texture = _mote_tex
+		_mote_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+		_mote_mat.disable_receive_shadows = true
+		_mote_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+		_mote_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_mote_mesh.material = _mote_mat
+
+## One emitter per unread note: MOTE_COUNT warm specks in a single draw pass, no shadow,
+## no light, culled beyond MOTE_VIEW.
+static func _make_note_motes() -> GPUParticles3D:
+	_ensure_mote_resources()
+	var motes := GPUParticles3D.new()
+	motes.name = "NoteMotes"
+	motes.amount = MOTE_COUNT
+	motes.lifetime = MOTE_PERIOD
+	motes.preprocess = MOTE_PERIOD
+	motes.explosiveness = 0.0
+	motes.randomness = 0.0
+	motes.local_coords = true
+	motes.draw_passes = 1
+	motes.draw_pass_1 = _mote_mesh
+	motes.process_material = _mote_process
+	motes.position = Vector3(0.0, 0.12, 0.0)
+	motes.visibility_aabb = AABB(Vector3(-0.6, -0.5, -0.6), Vector3(1.2, 1.5, 1.2))
+	motes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	motes.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	motes.visibility_range_end = MOTE_VIEW
+	motes.visibility_range_end_margin = MOTE_VIEW_FADE
+	motes.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+	return motes
+
 func _paint_note(mat: StandardMaterial3D, is_read: bool) -> void:
-	var halo: Variant = mat.get_meta("note_halo") if mat.has_meta("note_halo") else null
-	if halo is Node3D and is_instance_valid(halo):
-		(halo as Node3D).visible = not is_read
+	var motes: Variant = mat.get_meta("note_motes") if mat.has_meta("note_motes") else null
+	if motes is GPUParticles3D and is_instance_valid(motes):
+		var emitter := motes as GPUParticles3D
+		emitter.visible = not is_read
+		emitter.emitting = not is_read
 	if mat.has_meta("flat_paint"):
 		mat.albedo_color = Color(0.42, 0.38, 0.30) if is_read else Color(0.82, 0.72, 0.52)
 		mat.emission_enabled = true
@@ -590,6 +686,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	var id := str(entry.get("id", ""))
 	var st := Game.state()
 	if st != null and st.has_method("read_note"):
+		_start_quests_for_note(st, id)
 		st.call("read_note", id)
 	if id == LANTERN_NOTE and _can_decide():
 		_pending_lantern_choice = true

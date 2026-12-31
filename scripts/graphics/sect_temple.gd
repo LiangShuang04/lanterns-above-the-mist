@@ -906,10 +906,14 @@ func _add_box_collider(name_: String, center: Vector3, size: Vector3, basis := B
 # ---------------------------------------------------------------- commit
 
 func _commit_meshes() -> void:
+	# With the CC0 stone scan (mossy_stone_wall, ~25 stones per tile) the material already
+	# carries the real block scale (Materials scan_tile 7 m), so no extra detail multiplier is
+	# applied; without the scan the old per-mesh detail scales stay exactly as they were.
+	var stone_scan := Materials.active_scan("stone") != ""
 	var defs := {
-		"stone": ["stone", STONE_TINT, "StoneMesh", 1.9],
-		"stone_dark": ["stone", STONE_DARK_TINT, "StoneDarkMesh", 1.7],
-		"stone_moss": ["stone", MOSS_TINT, "StoneMossMesh", 2.3],
+		"stone": ["stone", STONE_TINT, "StoneMesh", 1.0 if stone_scan else 1.9],
+		"stone_dark": ["stone", STONE_DARK_TINT, "StoneDarkMesh", 1.0 if stone_scan else 1.7],
+		"stone_moss": ["stone", MOSS_TINT, "StoneMossMesh", 1.0 if stone_scan else 2.3],
 		"wood": ["wood", WOOD_TINT, "WoodMesh", 1.0],
 		"roof_tile": ["roof_tile", ROOF_TINT, "RoofMesh", 1.0],
 		"bronze": ["bronze", BRONZE_TINT, "BronzeMesh", 1.0],

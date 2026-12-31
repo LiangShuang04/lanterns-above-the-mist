@@ -110,7 +110,14 @@ func _run() -> void:
 	check(data.types.has("rumor"), "map_markers.json defines the rumor marker type")
 	check(MapArt.glyph_of(data, "rumor") != MapArt.glyph_of(data, "enemy") and MapArt.glyph_of(data, "rumor") != MapArt.glyph_of(data, "elite") and MapArt.glyph_of(data, "rumor") != MapArt.glyph_of(data, "quest") and MapArt.glyph_of(data, "rumor") != MapArt.glyph_of(data, "note"), "the rumor glyph is distinct from enemy, elite, quest and note")
 	check(MapArt.color_of(data, "rumor") != MapArt.color_of(data, "enemy") and MapArt.color_of(data, "rumor") != MapArt.color_of(data, "quest"), "the rumor colour is distinct")
+	var rumor_col := MapArt.color_of(data, "rumor")
+	var other_same := false
+	for k in data.types.keys():
+		if str(k) != "rumor" and MapArt.color_of(data, str(k)) == rumor_col:
+			other_same = true
+	check(not other_same and rumor_col != Color("#d96bb0"), "the rumor colour differs from every other marker type and the old pink")
 	check(data.types["rumor"].glyph == "rumor", "the rumor type points at the rumor glyph")
+	check(not journal.has_method("_process"), "the journal updates its rumour line by signals, not in _process")
 
 	var king_a := _live_king(KING_A)
 	var king_b := _live_king(KING_B)
@@ -162,6 +169,7 @@ func _run() -> void:
 	journal.tabs.current_tab = 1
 	bestiary.selected = KING_A
 	bestiary.refresh()
+	check(journal.rumor_line.text == data.rumor_line(KING_A), "the rumour line follows a bestiary selection change at once")
 	await _frames(3)
 	check(journal.rumor_line != null and journal.rumor_line.visible, "the bestiary entry shows a rumour line")
 	var line_a: String = data.rumor_line(KING_A)

@@ -921,7 +921,10 @@ func _run() -> void:
 	check(visit_ok and quest_done("q_ledgers_last_debt"),
 		"q_ledgers_last_debt: Eastwind Shrine visit finishes it -> done=%s %s" % [str(quest_done("q_ledgers_last_debt")), last_error])
 
-	# --- 11) second ending: relight the ninth lantern (fresh world with the boss fallen) ---
+	# --- 11) three new side quests with choices ---
+	await _new_side_quests_tests()
+
+	# --- 11b) second ending: relight the ninth lantern (fresh world with the boss fallen) ---
 	await clear_pack()
 	main.queue_free()
 	await frames(6)
@@ -992,3 +995,151 @@ func _run() -> void:
 	main.queue_free()
 	await frames(2)
 	quit(0 if failures == 0 else 1)
+
+func _quest_marker_count(qid: String) -> int:
+	var md := main.get_node_or_null("MapData")
+	if md == null or not md.has_method("refresh"):
+		return -1
+	md.call("refresh")
+	var dynamic: Variant = md.get("dynamic")
+	if not dynamic is Array:
+		return -1
+	var count := 0
+	for m in (dynamic as Array):
+		if m != null and str(m.get("id")) == qid:
+			count += 1
+	return count
+
+func _new_side_quests_tests() -> void:
+	var outcomes := story.get_node_or_null("QuestOutcomes") as QuestOutcomes
+	check(outcomes != null, "world: Story/QuestOutcomes node exists for the side quest choice consequences")
+	if outcomes == null:
+		return
+
+	# --- A) q_side_mint_trail: compass/map directions, no marker until the jotting is read ---
+	var caps_before := caps()
+	var ok := await talk_to("herbalist_lin", ["I'll follow the wind and find your jotting.", "I'll return with the truth of the patch."])
+	check(ok and quest_active("q_side_mint_trail") and quest_step("q_side_mint_trail") == 0 and flag_set("talk_herbalist_lin_mint_trail"),
+		"q_side_mint_trail: Lin gives directions by the east wind and starts the quest (step %d) %s" % [quest_step("q_side_mint_trail"), last_error])
+	var marks_before := _quest_marker_count("q_side_mint_trail")
+	check(marks_before == 0, "q_side_mint_trail: the giver leaves no quest marker on the map before you learn the place (%d)" % marks_before)
+	var jot_read := await read_note_via_interact("note_mint_field_jotting")
+	check(jot_read and quest_active("q_side_mint_trail") and quest_step("q_side_mint_trail") == 1,
+		"q_side_mint_trail: reading the field jotting east of Shardgate advances to the site it names (step %d) %s" % [quest_step("q_side_mint_trail"), last_error])
+	var marks_after := _quest_marker_count("q_side_mint_trail")
+	check(marks_after == 1, "q_side_mint_trail: once learned from the jotting, the quest marker points at the site on the map (%d)" % marks_after)
+	await visit_site_step("q_side_mint_trail", "The Old Weirs")
+	check(quest_active("q_side_mint_trail") and quest_step("q_side_mint_trail") == 2,
+		"q_side_mint_trail: visiting the weir gatehouse advances to Lin's choice (step %d) %s" % [quest_step("q_side_mint_trail"), last_error])
+	caps_before = caps()
+	var tincture_before: int = inv.count_of("murky_tincture")
+	var tea_before: int = inv.count_of("amber_glow_tea")
+	ok = await talk_to("herbalist_lin", ["I cut half and left half to seed.", "I'll take the mint's lesson to heart."])
+	check(ok and quest_done("q_side_mint_trail") and flag_set("outcome_mint_harvest") and not flag_set("outcome_mint_spare"),
+		"q_side_mint_trail: choosing 'cut half and left half' sets outcome_mint_harvest and finishes the quest %s" % last_error)
+	check(caps() == caps_before + 60 + 20 and inv.count_of("murky_tincture") == tincture_before + 2 and inv.count_of("amber_glow_tea") == tea_before + 1,
+		"q_side_mint_trail (harvest): base reward + 20 shards + 2 tincture paid (+%d shards)" % (caps() - caps_before))
+	await wait_until(func(): return outcomes.has_prop("outcome_mint_harvest"), 120)
+	var mint_prop := outcomes.active_prop("outcome_mint_harvest")
+	check(mint_prop != null and mint_prop.is_in_group("story_outcome") and not outcomes.has_prop("outcome_mint_spare"),
+		"q_side_mint_trail (harvest): a Harvested Rill-mint prop appears at Eastwind Shrine (%s)" % (str(mint_prop.global_position) if mint_prop != null else "missing"))
+	ok = await talk_to("herbalist_lin", ["Save me a flask of that pressing."])
+	check(ok and last_node == "mint_after_harvest", "q_side_mint_trail: Lin's lines change after the harvest choice (node '%s') %s" % [last_node, last_error])
+
+	# --- B) q_side_quenched_wicks: starts from a readable world note, choice at Elder Mu ---
+	check(not quest_active("q_side_quenched_wicks") and not quest_done("q_side_quenched_wicks"), "q_side_quenched_wicks: not started before the wick-tin note is read")
+	var tin_read := await read_note_via_interact("note_quenched_wicks_tin")
+	check(tin_read and quest_active("q_side_quenched_wicks") and quest_step("q_side_quenched_wicks") == 0 and flag_set("note_quenched_wicks_tin"),
+		"q_side_quenched_wicks: reading the readable note at Pilgrim's Rest starts the quest (step %d) %s" % [quest_step("q_side_quenched_wicks"), last_error])
+	ok = await talk_to("elder_mu", ["I'll carry the tin to the Lantern Stair.", "I'll return with the tin's answer."])
+	check(ok and flag_set("talk_elder_mu_quenched_wicks") and quest_step("q_side_quenched_wicks") == 1,
+		"q_side_quenched_wicks: Elder Mu takes the wick-tin and sends you to the Lantern Stair (step %d) %s" % [quest_step("q_side_quenched_wicks"), last_error])
+	await visit_site_step("q_side_quenched_wicks", "The Lantern Stair")
+	check(quest_active("q_side_quenched_wicks") and quest_step("q_side_quenched_wicks") == 2,
+		"q_side_quenched_wicks: carrying the tin to the Lantern Stair opens Elder Mu's choice (step %d) %s" % [quest_step("q_side_quenched_wicks"), last_error])
+	caps_before = caps()
+	var tea_before3: int = inv.count_of("amber_glow_tea")
+	var pouch_before: int = inv.count_of("salvaged_saline_pouch")
+	ok = await talk_to("elder_mu", ["Light one wick at the stair's foot.", "I'll keep that flame in mind."])
+	check(ok and quest_done("q_side_quenched_wicks") and flag_set("outcome_wicks_lit") and not flag_set("outcome_wicks_rest"),
+		"q_side_quenched_wicks: choosing to light one wick sets outcome_wicks_lit and finishes the quest %s" % last_error)
+	check(caps() == caps_before + 65 + 25 and inv.count_of("amber_glow_tea") == tea_before3 + 2 and inv.count_of("salvaged_saline_pouch") == pouch_before + 1,
+		"q_side_quenched_wicks (lit): base reward + 25 shards + 2 tea paid (+%d shards)" % (caps() - caps_before))
+	await wait_until(func(): return outcomes.has_prop("outcome_wicks_lit"), 120)
+	check(outcomes.has_prop("outcome_wicks_lit") and not outcomes.has_prop("outcome_wicks_rest"),
+		"q_side_quenched_wicks (lit): a lit-wick prop appears at the Lantern Stair")
+	ok = await talk_to("elder_mu", ["Let it burn steady, Elder Mu."])
+	check(ok and last_node == "wicks_after_lit", "q_side_quenched_wicks: Elder Mu's lines change after the choice (node '%s') %s" % [last_node, last_error])
+
+	# --- C) q_side_weir_brawl: raiders vs beasts brawl, the player's own kills count, outcome A ---
+	ok = await talk_to("trader_an", ["I'll put three Reavers down myself.", "I'll return when the Reavers are down."])
+	check(ok and quest_active("q_side_weir_brawl") and quest_step("q_side_weir_brawl") == 1 and flag_set("talk_trader_an_weir_brawl"),
+		"q_side_weir_brawl: An Xiao's account starts the raider-vs-beast quest (step %d) %s" % [quest_step("q_side_weir_brawl"), last_error])
+	var killed := await kill_enemies("dust_reaver", 3)
+	check(killed == 3 and quest_step("q_side_weir_brawl") == 2,
+		"q_side_weir_brawl: three Crag Reavers felled by the player's own hand open the choice (killed %d, step %d) %s" % [killed, quest_step("q_side_weir_brawl"), last_error])
+	caps_before = caps()
+	var meat_before: int = inv.count_of("canned_mystery_meat")
+	var tin_before: int = inv.count_of("chalky_antacid_tin")
+	ok = await talk_to("trader_an", ["Let the beasts keep the weir.", "A fair settlement, An Xiao."])
+	check(ok and quest_done("q_side_weir_brawl") and flag_set("outcome_weir_beasts") and not flag_set("outcome_weir_cleared"),
+		"q_side_weir_brawl: leaving the sump to the beasts sets outcome_weir_beasts and finishes the quest %s" % last_error)
+	check(caps() == caps_before + 55 + 25 and inv.count_of("canned_mystery_meat") == meat_before + 2 and inv.count_of("chalky_antacid_tin") == tin_before + 1,
+		"q_side_weir_brawl (beasts): base reward + 25 shards + 2 jars paid (+%d shards)" % (caps() - caps_before))
+	await wait_until(func(): return outcomes.has_prop("outcome_weir_beasts"), 120)
+	check(outcomes.has_prop("outcome_weir_beasts") and not outcomes.has_prop("outcome_weir_cleared"),
+		"q_side_weir_brawl (beasts): a beast-cairn prop appears at the Old Weirs")
+	ok = await talk_to("trader_an", ["Let them argue over the weirs."])
+	check(ok and last_node == "weir_after_beasts", "q_side_weir_brawl: An Xiao's lines change after the beasts choice (node '%s') %s" % [last_node, last_error])
+
+	# --- D) save/load persistence of all three choices, rewards and world props ---
+	var snap: Dictionary = gs.call("snapshot")
+	var saved_quests: Dictionary = snap.get("quests", {}) if snap.get("quests") is Dictionary else {}
+	var saved_flags: Array = saved_quests.get("read_notes", []) if saved_quests.get("read_notes") is Array else []
+	check(str(gs.call("check_save", snap)) == "" and Quests.check_save(saved_quests) == "" and "outcome_mint_harvest" in saved_flags and "outcome_wicks_lit" in saved_flags and "outcome_weir_beasts" in saved_flags,
+		"side quest choices: the save snapshot carries outcome_mint_harvest, outcome_wicks_lit and outcome_weir_beasts and passes check_save")
+	var restored := Quests.new(null)
+	restored.from_save(saved_quests)
+	check("outcome_mint_harvest" in restored.read_notes and "outcome_wicks_lit" in restored.read_notes and "outcome_weir_beasts" in restored.read_notes and "q_side_weir_brawl" in restored.done,
+		"side quest choices: loading the saved quests block restores the choice flags and completed quests")
+	gs.call("reset_progress")
+	await frames(30)
+	outcomes.refresh()
+	check(not outcomes.has_prop("outcome_mint_harvest") and not outcomes.has_prop("outcome_wicks_lit") and not outcomes.has_prop("outcome_weir_beasts") and get_nodes_in_group("story_outcome").is_empty(),
+		"side quest choices: a fresh progress clears the outcome props from the world (%d left)" % get_nodes_in_group("story_outcome").size())
+	qs.from_save(saved_quests)
+	await frames(30)
+	outcomes.refresh()
+	check(flag_set("outcome_mint_harvest") and flag_set("outcome_wicks_lit") and flag_set("outcome_weir_beasts") and outcomes.has_prop("outcome_mint_harvest") and outcomes.has_prop("outcome_wicks_lit") and outcomes.has_prop("outcome_weir_beasts"),
+		"side quest choices: restoring the save brings back the flags and all three world props")
+	ok = await talk_to("trader_an", ["Let them argue over the weirs."])
+	check(ok and last_node == "weir_after_beasts", "side quest choices: after a load, An Xiao still reacts to the saved beasts choice (node '%s') %s" % [last_node, last_error])
+
+	# --- E) second outcome of q_side_weir_brawl (cleared sump) through the same real dialogue path ---
+	var rn: Array = qs.get("read_notes") if qs.get("read_notes") is Array else []
+	for f in ["outcome_weir_beasts", "talk_trader_an_weir_brawl", "talk_trader_an_weir_choice"]:
+		rn.erase(f)
+	var done_list: Array = qs.get("done") if qs.get("done") is Array else []
+	done_list.erase("q_side_weir_brawl")
+	outcomes.refresh()
+	check(not outcomes.has_prop("outcome_weir_beasts"), "q_side_weir_brawl: clearing the beasts outcome removes its prop before the other path")
+	ok = await talk_to("trader_an", ["I'll put three Reavers down myself.", "I'll return when the Reavers are down."])
+	check(ok and quest_active("q_side_weir_brawl") and quest_step("q_side_weir_brawl") == 1,
+		"q_side_weir_brawl (other outcome): An Xiao offers the brawl again (step %d) %s" % [quest_step("q_side_weir_brawl"), last_error])
+	killed = await kill_enemies("dust_reaver", 3)
+	check(killed == 3 and quest_step("q_side_weir_brawl") == 2,
+		"q_side_weir_brawl (other outcome): three more Crag Reavers open the choice again (killed %d, step %d) %s" % [killed, quest_step("q_side_weir_brawl"), last_error])
+	caps_before = caps()
+	var screws_before: int = inv.count_of("box_of_screws")
+	tin_before = inv.count_of("chalky_antacid_tin")
+	ok = await talk_to("trader_an", ["Clear the sump for the weir-folk.", "Spend my shards wisely, An Xiao."])
+	check(ok and quest_done("q_side_weir_brawl") and flag_set("outcome_weir_cleared") and not flag_set("outcome_weir_beasts"),
+		"q_side_weir_brawl (other outcome): clearing the sump sets outcome_weir_cleared and finishes the quest %s" % last_error)
+	check(caps() == caps_before + 55 + 30 and inv.count_of("box_of_screws") == screws_before + 2 and inv.count_of("chalky_antacid_tin") == tin_before + 1,
+		"q_side_weir_brawl (cleared): base reward + 30 shards + 2 pin boxes paid (+%d shards), a different reward" % (caps() - caps_before))
+	await wait_until(func(): return outcomes.has_prop("outcome_weir_cleared"), 120)
+	check(outcomes.has_prop("outcome_weir_cleared") and not outcomes.has_prop("outcome_weir_beasts"),
+		"q_side_weir_brawl (other outcome): the beast cairn is replaced by a Weir-keeper's Lamp prop at the Old Weirs")
+	ok = await talk_to("trader_an", ["Keep the road open, An Xiao."])
+	check(ok and last_node == "weir_after_cleared", "q_side_weir_brawl (other outcome): An Xiao's lines change to the cleared-sump reaction (node '%s') %s" % [last_node, last_error])
+

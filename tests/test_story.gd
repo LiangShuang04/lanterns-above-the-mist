@@ -200,6 +200,7 @@ func _run() -> void:
 	_check_realms()
 	_check_notes()
 	_check_quests()
+	_check_side_quest_choices()
 	_check_quest_spawn_counts()
 	_check_name_map()
 	_check_bestiary()
@@ -429,7 +430,7 @@ func _check_quests() -> void:
 		if q.get("giver") == "npc":
 			npc_quests.append(q)
 	check(npc_ok and all_ids.size() == quests.size(), "quests: %d quests, ids unique across all entries" % quests.size())
-	check(npc_quests.size() == 10, "quests: 6 main + 4 side npc quests present (%d)" % npc_quests.size())
+	check(npc_quests.size() == 13, "quests: 6 main + 7 side npc quests present (%d)" % npc_quests.size())
 
 	var talk_re := RegEx.new()
 	talk_re.compile("^talk_[a-z_]+$")
@@ -534,7 +535,7 @@ func _check_quests() -> void:
 				final_boss = true
 	check(final_boss, "quests: the final main quest ends the chain by killing bell_warden (The Unstruck Bell)")
 	var side_ids: Array = npc_quests.map(func(q): return q.id).filter(func(id): return id.begins_with("q_side_"))
-	check(side_ids.size() == 4, "quests: 4 side quests (q_side_*) %s" % str(side_ids))
+	check(side_ids.size() == 7, "quests: 7 side quests (q_side_*) %s" % str(side_ids))
 	# every read step on a note id resolves in notes_story
 	var bad_reads: Array = []
 	for q in npc_quests:
@@ -621,6 +622,184 @@ func _check_quest_spawn_counts() -> void:
 					bad.append("%s step %d: collect %s x%d > %d guaranteed" % [q.id, qi, target, count, have_i])
 			qi += 1
 	check(bad.is_empty(), "quests: every kill/collect count fits what the world guarantees to spawn (spawner minimum + encounters + spawn_boss; item spawn copies) %s" % str(bad.slice(0, 5)))
+
+const NEW_SIDE_QUESTS := ["q_side_weir_brawl", "q_side_mint_trail", "q_side_quenched_wicks"]
+const NEW_NOTE_IDS := ["note_mint_field_jotting", "note_quenched_wicks_tin"]
+const NEW_DIALOGUE_NODES := {
+	"trader_an": ["offer_weir_brawl", "weir_brawl_why", "weir_brawl_accept", "weir_watch", "weir_choice", "weir_beasts_done", "weir_cleared_done", "weir_after_beasts", "weir_after_cleared"],
+	"herbalist_lin": ["offer_mint_trail", "mint_why", "mint_accept", "mint_watch", "mint_choice", "mint_harvest_done", "mint_spare_done", "mint_after_harvest", "mint_after_spare"],
+	"elder_mu": ["quenched_wicks_take", "wicks_take_why", "wicks_take_accept", "wicks_choice", "wicks_lit_done", "wicks_rest_done", "wicks_after_lit", "wicks_after_rest"],
+}
+const OUTCOME_KINDS := ["beast_cairn", "weir_lamp", "mint_basket", "mint_patch", "wick_lit", "wick_rest"]
+const TRADE_CHOICE := "Trade with the Shardscale Guild."
+
+func _all_data_strings(dir_path := "res://data") -> Array:
+	var out: Array = []
+	var dir := DirAccess.open(dir_path)
+	if dir == null:
+		return out
+	var files: Array = []
+	for f in dir.get_files():
+		if f.ends_with(".json"):
+			files.append(f)
+	files.sort()
+	for f in files:
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string("%s/%s" % [dir_path, str(f)]))
+		_strings_in(parsed, out)
+	return out
+
+func _dialogue_effect_flags(d: Dictionary) -> Dictionary:
+	var flags := {}
+	var nodes: Variant = d.get("nodes", {})
+	if not nodes is Dictionary:
+		return flags
+	for nid in nodes:
+		var node: Variant = nodes[nid]
+		if not node is Dictionary:
+			continue
+		for eff in node.get("do", []):
+			if eff is Dictionary and eff.has("flag"):
+				flags[str(eff.flag)] = true
+		for ch in node.get("choices", []):
+			if not ch is Dictionary:
+				continue
+			for eff in ch.get("do", []):
+				if eff is Dictionary and eff.has("flag"):
+					flags[str(eff.flag)] = true
+	return flags
+
+func _check_side_quest_choices() -> void:
+	var by_id := {}
+	for q in quests:
+		if q is Dictionary and q.get("id") is String:
+			by_id[str(q.id)] = q
+	var dialogue_flags := {}
+	for npc_id in ["trader_an", "herbalist_lin", "elder_mu"]:
+		var d: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/dialogue_%s.json" % npc_id))
+		if d is Dictionary:
+			for f in _dialogue_effect_flags(d).keys():
+				dialogue_flags[str(f)] = true
+	var problems: Array = []
+	for qid in NEW_SIDE_QUESTS:
+		var q: Variant = by_id.get(qid)
+		if not q is Dictionary:
+			problems.append("%s missing" % qid)
+			continue
+		var def: Dictionary = q
+		if def.get("giver") != "npc" or def.get("start_note") != null:
+			problems.append("%s: giver/start_note" % qid)
+		if not (def.get("steps") is Array and (def.steps as Array).size() >= 1 and (def.steps as Array).size() <= 3):
+			problems.append("%s: steps" % qid)
+		var props: Variant = def.get("outcome_props")
+		if not props is Array or (props as Array).size() != 2:
+			problems.append("%s: outcome_props must have two outcomes" % qid)
+			continue
+		var flags := {}
+		for p in (props as Array):
+			if not p is Dictionary:
+				problems.append("%s: outcome prop not an object" % qid)
+				continue
+			var flag := str((p as Dictionary).get("flag", ""))
+			if flag == "" or flags.has(flag):
+				problems.append("%s: outcome flags must be two distinct names" % qid)
+			flags[flag] = true
+			if not dialogue_flags.has(flag):
+				problems.append("%s: outcome flag %s is never set by dialogue" % [qid, flag])
+			if not site_names.has(str((p as Dictionary).get("site", ""))):
+				problems.append("%s: outcome site %s is not a landmarks site" % [qid, str((p as Dictionary).get("site", ""))])
+			if not str((p as Dictionary).get("kind", "")) in OUTCOME_KINDS:
+				problems.append("%s: unknown outcome kind %s" % [qid, str((p as Dictionary).get("kind", ""))])
+			if not _is_str((p as Dictionary).get("label")):
+				problems.append("%s: outcome label missing" % qid)
+	check(problems.is_empty(), "side quest choices: each of the three new side quests has two dialogue-set outcome flags, world props and valid steps (%s)" % ", ".join(problems.slice(0, 6)))
+
+	var weir: Dictionary = by_id.get("q_side_weir_brawl", {}) if by_id.get("q_side_weir_brawl") is Dictionary else {}
+	var mint: Dictionary = by_id.get("q_side_mint_trail", {}) if by_id.get("q_side_mint_trail") is Dictionary else {}
+	var wicks: Dictionary = by_id.get("q_side_quenched_wicks", {}) if by_id.get("q_side_quenched_wicks") is Dictionary else {}
+	var weir_kill := false
+	for st in weir.get("steps", []):
+		if st is Dictionary and st.get("type") == "kill" and st.get("target") == "dust_reaver" and int(st.get("count", 0)) == 3:
+			weir_kill = true
+	check(weir_kill, "q_side_weir_brawl: built around Crag Reavers (raider faction) with a 3-kill step the player must land personally")
+	var mint_read := false
+	var mint_visit := false
+	for st in mint.get("steps", []):
+		if st is Dictionary and st.get("type") == "read" and st.get("target") == "note_mint_field_jotting":
+			mint_read = true
+		if st is Dictionary and st.get("type") == "visit" and st.get("target") == "The Old Weirs":
+			mint_visit = true
+	check(mint_read and mint_visit and note_ids.has("note_mint_field_jotting"), "q_side_mint_trail: first step is a story note found by direction, then the site it names is visited")
+	var mint_steps: Array = mint.get("steps", []) if mint.get("steps") is Array else []
+	var mint_order_ok: bool = mint_steps.size() >= 2 and mint_steps[0] is Dictionary and mint_steps[1] is Dictionary and str(mint_steps[0].get("type", "")) == "read" and str(mint_steps[0].get("target", "")) == "note_mint_field_jotting" and str(mint_steps[1].get("type", "")) == "visit"
+	check(mint_order_ok, "q_side_mint_trail: the map marker step (visit) only comes after the learning step (read note)")
+	check(str(wicks.get("start_story_note", "")) == "note_quenched_wicks_tin" and note_ids.has("note_quenched_wicks_tin"), "q_side_quenched_wicks: starts from the readable story note note_quenched_wicks_tin")
+
+	var notes_by_id := {}
+	for n in notes:
+		if n is Dictionary and n.get("id") is String:
+			notes_by_id[str(n.id)] = n
+	var new_title_seen := {}
+	var new_text_seen := {}
+	for nid in NEW_NOTE_IDS:
+		var n: Variant = notes_by_id.get(nid)
+		if not n is Dictionary:
+			check(false, "note %s exists in notes_story.json" % nid)
+			continue
+		new_title_seen[str(n.title)] = true
+		new_text_seen[str(n.text)] = true
+	check(new_title_seen.size() == NEW_NOTE_IDS.size() and new_text_seen.size() == NEW_NOTE_IDS.size(), "new notes have distinct titles and texts")
+
+	# every line of new content appears once in all of data/
+	var new_strings: Array = []
+	for qid in NEW_SIDE_QUESTS:
+		var def: Variant = by_id.get(qid)
+		if not def is Dictionary:
+			continue
+		for k in ["title", "summary", "complete_text"]:
+			new_strings.append(str((def as Dictionary).get(k, "")))
+		for st in (def as Dictionary).get("steps", []):
+			if st is Dictionary:
+				new_strings.append(str(st.get("text", "")))
+		for p in (def as Dictionary).get("outcome_props", []):
+			if p is Dictionary:
+				new_strings.append(str(p.get("label", "")))
+	for nid in NEW_NOTE_IDS:
+		var n: Variant = notes_by_id.get(nid)
+		if n is Dictionary:
+			new_strings.append(str(n.title))
+			new_strings.append(str(n.text))
+	for npc_id in NEW_DIALOGUE_NODES.keys():
+		var d: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/dialogue_%s.json" % npc_id))
+		if not d is Dictionary:
+			continue
+		var nodes: Dictionary = d.get("nodes", {}) if d.get("nodes") is Dictionary else {}
+		for nid in NEW_DIALOGUE_NODES[npc_id]:
+			var node: Variant = nodes.get(nid)
+			if not node is Dictionary:
+				new_strings.append("")
+				continue
+			for line in (node as Dictionary).get("lines", []):
+				if line is Dictionary:
+					new_strings.append(str(line.get("text", "")))
+			for ch in (node as Dictionary).get("choices", []):
+				if ch is Dictionary:
+					var t := str(ch.get("text", ""))
+					if t != TRADE_CHOICE:
+						new_strings.append(t)
+	var all_strings := _all_data_strings()
+	var counts := {}
+	for s in all_strings:
+		if s is String:
+			counts[s] = int(counts.get(s, 0)) + 1
+	var reused: Array = []
+	var seen_new := {}
+	for s in new_strings:
+		if not s is String or str(s).strip_edges() == "" or seen_new.has(s):
+			continue
+		seen_new[s] = true
+		if int(counts.get(s, 0)) != 1:
+			reused.append("%s (x%d)" % [str(s).substr(0, 32), int(counts.get(s, 0))])
+	check(reused.is_empty(), "no line of the new quest, note or dialogue text is used twice anywhere in data/ (%d new lines checked; reused: %s)" % [seen_new.size(), str(reused.slice(0, 4))])
 
 func _check_name_map() -> void:
 	var nm: Dictionary = name_map

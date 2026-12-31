@@ -183,3 +183,84 @@ static func pick_in(group: String, key: String, fallback := "") -> String:
 	var g = _text.get(group, {})
 	var l = g.get(key, []) if g is Dictionary else []
 	return fallback if not l is Array or l.is_empty() else str(l[_rng.randi() % l.size()])
+
+## Shared ink-and-gold HUD art (recoloured by tools/recolor_hud_textures.gd) and its
+## 9-slice helpers for the newer HUD screens. Existing theme() widgets are unchanged.
+const HUD_DIR := "res://assets/ui/hud/"
+const TITLE_FONT_PATH := "res://assets/ui/fonts/Cinzel-Variable.ttf"
+const HUD_PANEL_MARGIN := 20
+const HUD_SLOT_MARGIN := 16
+const HUD_BAR_FRAME_MARGIN_X := 8
+const HUD_BAR_FRAME_MARGIN_Y := 8
+const HUD_BAR_FILL_MARGIN_X := 8
+const HUD_BAR_FILL_MARGIN_Y := 6
+const HUD_ENTRY_MARGIN_X := 16
+const HUD_ENTRY_MARGIN_Y := 16
+
+static var _hud_textures := {}
+static var _title_font: Font
+
+static func _hud_texture(name: String) -> Texture2D:
+	var cached: Texture2D = _hud_textures.get(name) as Texture2D
+	if cached != null:
+		return cached
+	var path := HUD_DIR + name + ".png"
+	var tex: Texture2D = null
+	if ResourceLoader.exists(path):
+		tex = load(path) as Texture2D
+	if tex == null:
+		push_warning("UiTheme: missing HUD texture " + path)
+	_hud_textures[name] = tex
+	return tex
+
+static func _hud_box(name: String, margin_x: int, margin_y: int, content_x: float, content_y: float) -> StyleBoxTexture:
+	var s := StyleBoxTexture.new()
+	s.texture = _hud_texture(name)
+	s.texture_margin_left = margin_x
+	s.texture_margin_right = margin_x
+	s.texture_margin_top = margin_y
+	s.texture_margin_bottom = margin_y
+	s.content_margin_left = content_x
+	s.content_margin_right = content_x
+	s.content_margin_top = content_y
+	s.content_margin_bottom = content_y
+	return s
+
+## Flat dark ink panel with a thin muted-gold line.
+static func panel_style() -> StyleBoxTexture:
+	return _hud_box("panel", HUD_PANEL_MARGIN, HUD_PANEL_MARGIN, 16.0, 16.0)
+
+## Slot frame: "empty" (quiet), "filled" or "selected" (brighter gold line).
+static func slot_style(state: String) -> StyleBoxTexture:
+	var tex := "slot_empty"
+	match state:
+		"filled":
+			tex = "slot_filled"
+		"selected":
+			tex = "slot_selected"
+	return _hud_box(tex, HUD_SLOT_MARGIN, HUD_SLOT_MARGIN, 6.0, 6.0)
+
+## Trough behind a bar.
+static func bar_frame_style() -> StyleBoxTexture:
+	return _hud_box("bar_frame", HUD_BAR_FRAME_MARGIN_X, HUD_BAR_FRAME_MARGIN_Y, 0.0, 0.0)
+
+## Neutral light bar fill, tinted with color (health red, qi jade, trail orange...).
+static func bar_fill_style(color: Color) -> StyleBoxTexture:
+	var s := _hud_box("bar_fill", HUD_BAR_FILL_MARGIN_X, HUD_BAR_FILL_MARGIN_Y, 0.0, 0.0)
+	s.modulate_color = color
+	return s
+
+## Row background for quest entries.
+static func entry_style() -> StyleBoxTexture:
+	return _hud_box("quest_entry", HUD_ENTRY_MARGIN_X, HUD_ENTRY_MARGIN_Y, 14.0, 6.0)
+
+## Cinzel for headings and titles; body text keeps font().
+static func title_font() -> Font:
+	if _title_font != null:
+		return _title_font
+	if ResourceLoader.exists(TITLE_FONT_PATH):
+		_title_font = load(TITLE_FONT_PATH) as Font
+	if _title_font == null:
+		push_warning("UiTheme: missing title font " + TITLE_FONT_PATH)
+		_title_font = font()
+	return _title_font
