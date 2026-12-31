@@ -5,6 +5,18 @@ const HIP := [[0.0, 18.0], [0.075, 16.0], [0.15, 15.0], [0.225, 8.0], [0.3, -10.
 const KNEE := [[0.0, 20.0], [0.075, 30.0], [0.15, 40.0], [0.225, 36.0], [0.3, 12.0], [0.38, 65.0], [0.45, 100.0], [0.52, 108.0], [0.6, 105.0], [0.68, 95.0], [0.76, 80.0], [0.85, 58.0], [0.93, 34.0], [1.0, 20.0]]
 
 const STANCE := 0.3
+## Story 001b: late stance rises onto the toe. From TOE_START the hip and the
+## ankle path raise smoothly until STANCE, so the heel leaves the ground and
+## the trailing leg stays straight through toe-off instead of folding at the
+## ankle lift. The hip rise is larger than the ankle rise: the leg extends,
+## the rigid boot tilts toe-down, the toe stays the lowest sole point.
+const TOE_START := 0.2
+const TOE_HIP_RISE := 0.05
+const TOE_ANKLE_RISE := 0.03
+
+static func toe_rise(f: float) -> float:
+	return smoothstep(TOE_START, STANCE, f)
+
 const ARM := [[0.0, 0.0], [0.05, 0.0], [0.155, 0.12], [0.305, 1.0], [0.5, 1.0], [0.655, 0.12], [0.8, 0.0], [1.0, 0.0]]
 
 ## Periodic Catmull-Rom lookup over [fraction, value] keys covering 0..1.

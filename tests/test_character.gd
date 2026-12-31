@@ -161,11 +161,10 @@ func gait_checks(main: Node3D, player: CharacterBody3D) -> void:
 	check(flight >= int(samples * 0.15), "Run flight: %.1f%% of frames both feet >= 3 cm off the ground" % (100.0 * flight / samples))
 	check(opposite >= int(samples * 0.96), "Run opposite feet: %.1f%%" % (100.0 * opposite / samples))
 	check(opposed_hands >= int(samples * 0.96), "Run hands opposite feet: %.1f%%" % (100.0 * opposed_hands / samples))
-	# Story 001 made the foot rigid on the shin, so at run toe-off the boot digs
-	# in and the AC-2 ankle lift has to bend the trailing leg; the old straight-leg
-	# (ground-normal foot) threshold no longer applies. This gait is replaced by
-	# clips in story 002.
-	check(toe_knee >= 115.0, "Run trailing leg at toe-off (rigid foot, ankle lift): knee %.1f degrees" % toe_knee)
+	# Story 001b: late stance rises onto the toe (hip and ankle path raise), so the
+	# trailing leg stays straight through toe-off again; the old straight-leg
+	# threshold applies once more.
+	check(toe_knee >= 150.0, "Run trailing leg at toe-off (rise onto the toe): knee %.1f degrees" % toe_knee)
 	check(swing_min_knee <= 90.0, "Run swing heel fold: min knee %.1f degrees" % swing_min_knee)
 	check(hand_peak >= 1.0 and hand_peak <= 1.35, "Run forward hand peak %.3f m above the feet" % hand_peak)
 	var bob: float = hip_max - hip_min
