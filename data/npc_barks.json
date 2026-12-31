@@ -106,6 +106,13 @@
       "done_q_side_shrine_letter": [
         "You answered the shrine's little letter. The Hall was never grand, child; only a lamp kept lit by someone who bothered.",
         "Eastwind's lamp still burns, I hear. The keepers would have called that an honest day's work."
+      ],
+      "done_q_side_weir_brawl": [
+        "The weirs have a new quiet about them, child. I hear you settled it yourself, hands and all. That is how a keeper works."
+      ],
+      "done_q_side_quenched_wicks": [
+        "The Quiet Tide's tin is empty and its wicks have their answer. Whatever the stair keeps tonight, it was chosen aloud.",
+        "You carried the Quencher's tin up the stair and asked before acting. That is more than the Hall managed in its last year."
       ]
     },
     "rival_shu": {
@@ -311,6 +318,13 @@
         "So the Eastwind letter reached someone who acted. The little lamp there burns cleaner for it.",
         "Eastwind Shrine is swept and the letter answered. I shall send a bundle of rill-mint up for the niche."
       ],
+      "done_q_side_mint_trail": [
+        "So the rill-mint has found its answer. The next pressing will tell me the rest, and the kettle will not wait.",
+        "You followed my jotting and made the choice I could not make from the bench. Sit a moment; the tea is hot."
+      ],
+      "done_q_side_quenched_wicks": [
+        "Elder Mu was quiet and steady after you brought the wick-tin. I brewed him a stronger tea; some choices are heavy to carry."
+      ],
       "rumors": {
         "mistsea_ray": [
           "Rill-mint grows thick where the Mistsea Ray Sovereign passes. Do not ask me how I know that; ask how I am still here.",
@@ -319,6 +333,11 @@
         "hollow_antler_king": [
           "The Hollow-Antler King keeps the high groves above the clouds. If you climb that far, carry leave-the-root manners.",
           "A hollow antler from the Hollow-Antler King is said to hold mist like a cup. I would not trade for one; I prefer my hands."
+        ],
+        "stormknot_elder": [
+          "The Stormknot Elder sleeps in the old bamboo beyond the misty slopes. Cut there, and its grove will wake to your name.",
+          "The Stormknot Elder is less a beast than a grove that decided to stand up. Its leaves hum with static before it wakes.",
+          "If you wake the Stormknot Elder, carry a grounded metal rod. Lightning listens to iron far more kindly than to prayer."
         ]
       }
     },
@@ -423,6 +442,13 @@
         "Lin has her mushrooms and the market has its tinctures. Everybody profits, and I knew about it first.",
         "So you are Lin's new favorite picker. Do not let it go to your head; she still charges me full price."
       ],
+      "done_q_side_weir_brawl": [
+        "So the Crag Reavers are thinned and the weirs are settled. I shall sell the tale twice and keep the price high.",
+        "You settled the weirs with your own hands. I would have paid to watch, but I prefer to be paid for telling it."
+      ],
+      "done_q_side_mint_trail": [
+        "Lin's mint trail led somewhere, I hear. She smiles like a closed ledger, which means the pressing went well enough."
+      ],
       "rumors": {
         "mistsea_ray": [
           "A trader swears he saw the Mistsea Ray Sovereign rise out of the fog like a second moon. I priced the story, then doubled it.",
@@ -431,6 +457,11 @@
         "hollow_antler_king": [
           "The Hollow-Antler King above the clouds? My aunt says do not whistle on the high ridges; I say not unless you are selling something.",
           "Someone tried to sell me a hollow antler from the Hollow-Antler King. It was driftwood. I almost bought it anyway."
+        ],
+        "stormknot_elder": [
+          "The Stormknot Elder? A walking grove that crackles like a festival lantern, and not the friendly sort. I do not cut bamboo.",
+          "They say the Stormknot Elder wakes only when its bamboo is cut. I sell charms and keep well clear of the groves.",
+          "A grounded iron rod is worth ten swords against the Stormknot Elder, or so I tell my customers. I also sell iron rods."
         ]
       }
     }

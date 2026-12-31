@@ -8,9 +8,11 @@ extends Node
 
 const DIALOGUE_DIR := "res://data"
 const DIALOGUE_TEST := "dialogue_test.json"
+const RIVAL_DIALOGUE := "dialogue_pei_hanlu.json"
 const NINTH_DIALOGUE := "dialogue_ninth_lantern.json"
 const LANTERN_DIALOGUE_PATH := "res://data/dialogue_ninth_lantern.json"
 const NOTES_PATH := "res://data/notes_story.json"
+const QUESTS_PATH := "res://data/quests.json"
 const LANTERN_NOTE := "note_ninth_lantern"
 const LANTERN_QUEST := "q_main_unstruck_bell"
 const LANTERN_CHOICE_FLAGS := ["lantern_choice_relight", "lantern_choice_rest"]
@@ -52,6 +54,8 @@ var _map_marks := {}
 var _map_t := 0.0
 var _pending_lantern_choice := false
 var _lantern_data: Dictionary = {}
+var _note_quests: Dictionary = {}
+var _outcomes: QuestOutcomes
 
 ## Adds a Story node to the world and returns it. Heavy work is deferred so spawn is cheap.
 static func spawn(w: Node3D, t: Terrain3D, r: Array[Rect2]) -> Node:
@@ -76,12 +80,16 @@ func _populate() -> void:
 	ui.closed.connect(_on_ui_closed)
 	_lantern_data = Dialogue.load_file(LANTERN_DIALOGUE_PATH)
 	_load_sites()
+	_load_note_quests()
 	_spawn_dialogues()
 	_spawn_notes()
+	_spawn_outcomes()
 	_build_prompt()
 	_sync_map_markers()
 	Cinematics.install(self)
 	NpcBarks.install(self)
+	Rival.install(self)
+	NpcRoutine.install(self)
 
 static func _sites() -> Dictionary:
 	if not _site_cache.is_empty():
@@ -96,6 +104,45 @@ static func _sites() -> Dictionary:
 
 func _load_sites() -> void:
 	_sites()
+
+## Quests whose data entry carries "start_story_note" begin when that world note is read.
+func _load_note_quests() -> void:
+	_note_quests.clear()
+	if not FileAccess.file_exists(QUESTS_PATH):
+		return
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(QUESTS_PATH))
+	if not parsed is Array:
+		return
+	for q in (parsed as Array):
+		if not q is Dictionary:
+			continue
+		var note_id: Variant = (q as Dictionary).get("start_story_note", null)
+		if not note_id is String or str(note_id) == "":
+			continue
+		var qid := str((q as Dictionary).get("id", ""))
+		if qid == "":
+			continue
+		var key := str(note_id)
+		if not _note_quests.has(key):
+			_note_quests[key] = []
+		(_note_quests[key] as Array).append(qid)
+
+func _start_quests_for_note(st: Node, note_id: String) -> void:
+	if st == null or not _note_quests.has(note_id):
+		return
+	var q: Variant = st.get("quests")
+	if q == null or not q.has_method("start"):
+		return
+	for qid in (_note_quests[note_id] as Array):
+		q.call("start", str(qid))
+
+func _spawn_outcomes() -> void:
+	if _outcomes != null and is_instance_valid(_outcomes):
+		return
+	_outcomes = QuestOutcomes.new()
+	_outcomes.name = "QuestOutcomes"
+	add_child(_outcomes)
+	_outcomes.setup(world, terrain, rects)
 
 static func site_base(w: Node3D, site: String) -> Vector2:
 	if w == null or site == "":
@@ -231,7 +278,7 @@ func _spawn_dialogues() -> void:
 		return
 	var files: Array = []
 	for f in dir.get_files():
-		if f.begins_with("dialogue_") and f.ends_with(".json") and f != DIALOGUE_TEST and f != NINTH_DIALOGUE:
+		if f.begins_with("dialogue_") and f.ends_with(".json") and f != DIALOGUE_TEST and f != NINTH_DIALOGUE and f != RIVAL_DIALOGUE:
 			files.append(f)
 	files.sort()
 	for f in files:
@@ -639,6 +686,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	var id := str(entry.get("id", ""))
 	var st := Game.state()
 	if st != null and st.has_method("read_note"):
+		_start_quests_for_note(st, id)
 		st.call("read_note", id)
 	if id == LANTERN_NOTE and _can_decide():
 		_pending_lantern_choice = true
