@@ -12,8 +12,8 @@ const QUATERNIUS := "res://assets/items/models/quaternius/%s.gltf"
 const OUTFITS := "res://assets/items/models/outfits/%s.gltf"
 const OWN := "res://assets/items/own/%s.glb"
 const WEAPON := "res://assets/models/weapon_%s.glb"
-const VIEW_RANGE := 20.0
-const VIEW_FADE := 4.0
+const VIEW_RANGE := 50.0
+const VIEW_FADE := 10.0
 
 static var _art: Dictionary = {}
 static var _loaded := false
@@ -24,6 +24,7 @@ static var _spell_icons: Dictionary = {}
 static var _materials: Dictionary = {}
 static var _gray_textures: Dictionary = {}
 static var _pair_meshes: Dictionary = {}
+static var _story_models: Dictionary = {}
 
 static func _load() -> void:
 	if _loaded:
@@ -45,28 +46,128 @@ static func spell_entry(spell_id: String) -> Dictionary:
 	var spells: Variant = _art.get("spells", {})
 	return spells.get(spell_id, {}) if spells is Dictionary else {}
 
-static func _resolve_model(model: String, source: String, item_id: String, item: Dictionary) -> String:
-	if model.begins_with("qk:"):
-		return QUATERNIUS % model.substr(3)
-	if model.begins_with("outfits:"):
-		return OUTFITS % model.substr(8)
-	if model.begins_with("own:"):
-		return OWN % model.substr(4)
-	if model.begins_with("project:"):
-		return WEAPON % model.substr(8)
-	if source == "own":
-		return OWN % (model if model != "" else item_id)
-	if source == "project" or (model == "" and item.get("category", "") == "weapon"):
-		return WEAPON % (model if model != "" else item_id)
-	if model == "":
+## Story-note props (scripts/story/story.gd): data/item_art.json "story_notes" maps a
+## note id to a model spec ("qk:Book_7", "note_tablet", ...) or {model, tint, scale}.
+## An id with no story_notes entry falls back to its item entry (same model spec).
+static func story_note_entry(note_id: String) -> Dictionary:
+	_load()
+	var notes: Variant = _art.get("story_notes", {})
+	if notes is Dictionary:
+		var e: Variant = (notes as Dictionary).get(note_id, null)
+		if e is String:
+			return {"model": e}
+		if e is Dictionary:
+			return e
+	return entry(note_id)
+
+static func story_note_model_path(note_id: String) -> String:
+	var e := story_note_entry(note_id)
+	var spec := str(e.get("model", ""))
+	if spec == "":
 		return ""
-	return POLYHAVEN % [model, model]
+	return _resolve_model(spec, str(e.get("source", "own")), spec, {})
+
+static func story_note_model(note_id: String) -> PackedScene:
+	if _story_models.has(note_id):
+		return _story_models[note_id]
+	var path := story_note_model_path(note_id)
+	var scene: PackedScene = null
+	if path != "" and ResourceLoader.exists(path):
+		scene = load(path) as PackedScene
+	_story_models[note_id] = scene
+	return scene
+
+## Builds a story note prop model scaled so its longest side is `target` metres, with
+## its OWN material copies (never the shared pickup materials) so reading one note
+## recolours only that prop. Returns null when the note has no model.
+static func story_note_node(note_id: String, target := 0.36) -> Node3D:
+	var e := story_note_entry(note_id)
+	var scene := story_note_model(note_id)
+	if e.is_empty() or scene == null:
+		return null
+	var source := scene.instantiate() as Node3D
+	if source == null:
+		return null
+	var holder := Node3D.new()
+	holder.name = "StoryNoteModel"
+	holder.add_child(source)
+	var box := _aabb(source)
+	var longest := maxf(box.size.x, maxf(box.size.y, box.size.z))
+	if longest <= 0.0:
+		holder.free()
+		return null
+	var k := target * float(e.get("scale", 1.0)) / longest
+	source.scale = Vector3.ONE * k
+	box = _aabb(source)
+	source.position = Vector3(-box.get_center().x, -box.position.y, -box.get_center().z)
+	# Story note models lie flat (sculta top = local -z). Stand them up readable toward
+	# the same side as the old box (normal local -z, top up); data "rot" overrides.
+	holder.rotation_degrees = rot_degrees(e.get("rot", [60.0, 180.0, 0.0]))
+	var tint := str(e.get("tint", ""))
+	var meshes: Array[MeshInstance3D] = []
+	_collect_mesh_nodes(source, meshes)
+	for mi in meshes:
+		if mi.mesh == null:
+			continue
+		for i in mi.mesh.get_surface_count():
+			var src_mat := mi.mesh.surface_get_material(i)
+			var mat: StandardMaterial3D
+			if src_mat is StandardMaterial3D:
+				mat = (src_mat as StandardMaterial3D).duplicate() as StandardMaterial3D
+			else:
+				mat = StandardMaterial3D.new()
+			if tint != "":
+				mat.albedo_color = Color.html(tint)
+			if e.has("metal"):
+				mat.metallic = float(e.get("metal"))
+			if e.has("rough"):
+				mat.roughness = float(e.get("rough"))
+			if mi.mesh.get_surface_count() == 1:
+				mi.material_override = mat
+			else:
+				mi.set_surface_override_material(i, mat)
+	return holder
+
+## The unique StandardMaterial3D copies of a node built by story_note_node.
+static func story_note_materials(node: Node3D) -> Array[StandardMaterial3D]:
+	var out: Array[StandardMaterial3D] = []
+	if node == null:
+		return out
+	var meshes: Array[MeshInstance3D] = []
+	_collect_mesh_nodes(node, meshes)
+	for mi in meshes:
+		if mi.mesh == null:
+			continue
+		for i in mi.mesh.get_surface_count():
+			var mat: Material = mi.get_surface_override_material(i)
+			if mat == null:
+				mat = mi.material_override
+			if mat is StandardMaterial3D and not out.has(mat):
+				out.append(mat)
+	return out
+
+static func _resolve_model(model_spec: String, source: String, item_id: String, item: Dictionary) -> String:
+	if model_spec.begins_with("qk:"):
+		return QUATERNIUS % model_spec.substr(3)
+	if model_spec.begins_with("outfits:"):
+		return OUTFITS % model_spec.substr(8)
+	if model_spec.begins_with("own:"):
+		return OWN % model_spec.substr(4)
+	if model_spec.begins_with("project:"):
+		return WEAPON % model_spec.substr(8)
+	if source == "own":
+		return OWN % (model_spec if model_spec != "" else item_id)
+	if source == "project" or (model_spec == "" and item.get("category", "") == "weapon"):
+		return WEAPON % (model_spec if model_spec != "" else item_id)
+	if model_spec == "":
+		return ""
+	return POLYHAVEN % [model_spec, model_spec]
 
 ## All model paths for an item ("model" may be a string, an array of strings, or empty).
 static func model_paths(item_id: String, item: Dictionary = {}) -> Array[String]:
 	var e := entry(item_id)
-	var model: Variant = e.get("model", "")
-	var list: Array = model if model is Array else [model]
+	var model_spec: Variant = e.get("model", "")
+	var list: Array = model_spec if model_spec is Array else [model_spec]
 	var source := str(e.get("source", ""))
 	var out: Array[String] = []
 	for m in list:
@@ -295,30 +396,30 @@ static func _build_half(arrays: Array, ptype: int, left: bool) -> ArrayMesh:
 		idx.resize(nverts)
 		for i in nverts:
 			idx[i] = i
-	var remap := PackedInt32Array()
-	remap.resize(nverts)
-	remap.fill(-1)
+	var old_to_new := PackedInt32Array()
+	old_to_new.resize(nverts)
+	old_to_new.fill(-1)
 	var used := PackedInt32Array()
 	var new_idx := PackedInt32Array()
-	for t in idx.size() / 3:
-		var ia := idx[t * 3]
-		var ib := idx[t * 3 + 1]
-		var ic := idx[t * 3 + 2]
+	for t in range(0, idx.size() - 2, 3):
+		var ia := idx[t]
+		var ib := idx[t + 1]
+		var ic := idx[t + 2]
 		var cx := (verts[ia].x + verts[ib].x + verts[ic].x) / 3.0
 		if (cx < 0.0) != left:
 			continue
 		for old in [ia, ib, ic]:
-			if remap[old] < 0:
-				remap[old] = used.size()
+			if old_to_new[old] < 0:
+				old_to_new[old] = used.size()
 				used.append(old)
 		if left:
-			new_idx.append(remap[ia])
-			new_idx.append(remap[ic])
-			new_idx.append(remap[ib])
+			new_idx.append(old_to_new[ia])
+			new_idx.append(old_to_new[ic])
+			new_idx.append(old_to_new[ib])
 		else:
-			new_idx.append(remap[ia])
-			new_idx.append(remap[ib])
-			new_idx.append(remap[ic])
+			new_idx.append(old_to_new[ia])
+			new_idx.append(old_to_new[ib])
+			new_idx.append(old_to_new[ic])
 	if used.is_empty():
 		return null
 	var out: Array = []
