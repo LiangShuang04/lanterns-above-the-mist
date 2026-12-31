@@ -434,13 +434,9 @@ All downloaded item models, item textures and spell fx glyphs are CC0. The files
 
 ## Our own models
 
-These 11 item models are original works made for this game with Sculta (`assets/items/own/<id>.sculta` + `.glb`), not copied or derived from any existing game, film or book design:
+These 7 item models are original works made for this game with Sculta (`assets/items/own/<id>.sculta` + `.glb`), not copied or derived from any existing game, film or book design:
 
-- `scrap_helmet` — `assets/items/own/scrap_helmet.sculta` (aged dark-bronze helm: flared brim, ridged dome, finial knob, nasal bar and verdigris in the recesses)
-- `scrap_armplates` — `assets/items/own/scrap_armplates.sculta` (pair of open leather-and-bronze forearm guards laid flat, seams and rim bands visible)
-- `pre_war_trauma_kit` — `assets/items/own/pre_war_trauma_kit.sculta` (sagging indigo-grey cloth bundle with pleated folds, a top knot and fabric ears)
-- `salvaged_saline_pouch` — `assets/items/own/salvaged_saline_pouch.sculta` (slumped dark-leather drawstring pouch with a cinched neck and a puckered mouth)
-- `bottle_cap_collection` — `assets/items/own/bottle_cap_collection.sculta` (soft sagging leather sack with a puckered mouth and three muted spirit shards)
+- `scrap_helmet` — `assets/items/own/scrap_helmet.sculta`
 - `blighted_mushroom_cap` — `assets/items/own/blighted_mushroom_cap.sculta`
 - `note_letter` — `assets/items/own/note_letter.sculta` (sealed letter: folded sheet and wax seal)
 - `note_map` — `assets/items/own/note_map.sculta` (partly unrolled map with a rolled end and painted lines)
@@ -448,7 +444,7 @@ These 11 item models are original works made for this game with Sculta (`assets/
 - `note_tablet` — `assets/items/own/note_tablet.sculta` (thick stone tablet with an arched top and incised lines)
 - `pill_flask` — `assets/items/own/pill_flask.sculta` (round-bellied flask with a slim neck, flared lip and cork)
 
-The remaining armour items (scrap_chestplate, scrap_coat, scrap_gauntlets, road_sign_pauldrons, kevlar_rag_coat, furnace_door_cuirass, tire_tread_vest, lead_lined_poncho) use the CC0 Quaternius Modular Character Outfits parts listed above. The 15 weapon ground models and weapon icons come from our own project models (`assets/models/weapon_*.glb`, `assets/models/weapon_*.sculta`).
+The armour items use the CC0 Quaternius Modular Character Outfits parts listed above. The 15 weapon ground models and weapon icons come from our own project models (`assets/models/weapon_*.glb`, `assets/models/weapon_*.sculta`).
 
 Item and spell icons in `assets/items/icons/` were rendered by `tools/item_icons.gd` from the models above and from the Kenney Particle Pack fx glyphs in `assets/items/fx/` (CC0).
 
