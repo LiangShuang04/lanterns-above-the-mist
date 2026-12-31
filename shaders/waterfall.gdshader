@@ -39,8 +39,11 @@ void fragment() {
 	float fall = vnoise(vec2(uu * 4.0 + 3.1, v * 4.0 - t * 1.2));
 	float streak = vnoise(vec2(uu * 8.0, v * 7.0 - t * 3.0));
 	float fine = vnoise(vec2(uu * 24.0, v * 22.0 - t * 4.8));
+	float strands = vnoise(vec2(uu * 14.0, v * 3.0 - t * 2.6));
 	float veil = vnoise(vec2(uu * 2.0, v * 2.0 - t * 0.7));
-	float body = clamp(fall * 0.42 + streak * 0.30 + fine * 0.16 + veil * 0.18, 0.0, 1.0);
+	float body = clamp(fall * 0.32 + streak * 0.26 + fine * 0.12 + strands * 0.18 + veil * 0.12, 0.0, 1.0);
+	// separated falling threads with gaps between them (see-through, not a solid sheet)
+	float thread = smoothstep(0.34, 0.82, streak * 0.5 + strands * 0.5);
 	float edge = smoothstep(0.0, 0.20, u) * smoothstep(1.0, 0.80, u);
 	float top_fade = smoothstep(0.0, 0.04, v);
 	float bottom_fade = 1.0 - smoothstep(foot_fade, 1.0, v);
@@ -49,7 +52,7 @@ void fragment() {
 	float foot_band = smoothstep(foot_fade - 0.16, foot_fade - 0.02, v) * (1.0 - smoothstep(foot_fade, min(1.0, foot_fade + 0.16), v));
 	float froth = clamp(vnoise(vec2(uu * 18.0, v * 30.0 - t * 5.5)) * 0.65 + fine * 0.35, 0.0, 1.0);
 	float foam = clamp((foot_band * 1.15 + lip * 0.9) * foam_amount * (0.55 + 0.45 * froth), 0.0, 1.0);
-	float alpha = opacity * edge * top_fade * bottom_fade * smoothstep(0.12, 0.62, body + 0.16 + foam * 0.4);
+	float alpha = opacity * edge * top_fade * bottom_fade * smoothstep(0.30, 0.74, body + 0.08 + foam * 0.45) * mix(0.5, 1.0, thread);
 	vec3 col = mix(water_color, water_color * 0.52, night);
 	col *= 0.78 + 0.34 * body + 0.10 * fine;
 	vec3 foam_col = mix(foam_color, foam_color * 0.55, night);

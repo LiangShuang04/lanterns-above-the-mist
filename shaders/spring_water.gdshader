@@ -67,7 +67,10 @@ void vertex() {
 void fragment() {
 	vec2 c = UV - vec2(0.5);
 	float dist = length(c) * 2.0;
-	if (dist > 1.0) {
+	float ang = atan(c.y, c.x);
+	// irregular shoreline: perturb the water outline so it is not a perfect circle
+	float edge_r = 0.90 + 0.055 * sin(ang * 3.0 + 0.7) + 0.035 * sin(ang * 5.0 - 1.2) + 0.02 * sin(ang * 8.0 + 2.4);
+	if (dist > edge_r) {
 		discard;
 	}
 	vec2 p = world_pos.xz;
@@ -125,17 +128,20 @@ void fragment() {
 	vec3 scatter = mix(shallow_color, deep_color, absorb);
 	vec3 body = behind * trans * vec3(0.94, 1.0, 0.97) + scatter * (0.12 + 0.55 * absorb);
 
-	// soft animated foam along the shore and around the fall landing
-	float shore_noise = 0.55 + 0.45 * sin(p.x * 6.1 + t * 1.3 + fn * 5.0) * sin(p.y * 5.3 - t * 1.1 + fn * 3.0);
-	float shore = 1.0 - smoothstep(0.0, shore_width * (0.65 + shore_noise * 0.7), thickness);
-	shore *= 0.55 + 0.45 * shore_noise;
-	float rim_foam = smoothstep(0.86, 0.99, dist);
-	float fring = 1.0 - smoothstep(fall_radius * 0.25, fall_radius * (0.85 + 0.25 * shore_noise), fdist + 0.05 * sin(t * 3.5 + fn * 6.0));
-	float fall_foam_v = fring * (0.62 + 0.38 * sin(fdist * 18.0 - t * 6.0 + fn * 4.0));
+	// thin, broken, semi-transparent foam along the shore and around the fall landing
+	float shore_noise = 0.5 + 0.5 * sin(p.x * 6.1 + t * 1.3 + fn * 5.0) * sin(p.y * 5.3 - t * 1.1 + fn * 3.0);
+	float break_n = 0.5 + 0.5 * sin(p.x * 9.3 + p.y * 4.7 + t * 1.5 + fn * 7.0) * sin(p.y * 8.1 - p.x * 5.3 - t * 1.1 + fn * 5.0);
+	float lace = smoothstep(0.50, 0.92, 0.5 + 0.5 * sin(p.x * 16.0 - p.y * 11.0 + t * 2.3 + fn * 9.0));
+	float shore_band = 1.0 - smoothstep(0.0, shore_width * (0.45 + 0.9 * shore_noise), thickness);
+	float shore = shore_band * smoothstep(0.32, 0.82, break_n) * (0.45 + 0.55 * lace);
+	float rim_foam = smoothstep(edge_r - 0.055, edge_r - 0.005, dist) * smoothstep(0.38, 0.86, break_n) * lace;
+	float fring = 1.0 - smoothstep(fall_radius * 0.22, fall_radius * (0.72 + 0.28 * shore_noise), fdist + 0.05 * sin(t * 3.5 + fn * 6.0));
+	float fall_foam_v = fring * (0.55 + 0.45 * sin(fdist * 18.0 - t * 6.0 + fn * 4.0)) * (0.55 + 0.45 * break_n);
 	fall_foam_v *= fall_foam;
-	float foam_amt = clamp((shore + rim_foam + fall_foam_v) * foam, 0.0, 1.0);
-	foam_amt = smoothstep(0.10, 0.72, foam_amt);
-	vec3 col = mix(body, foam_color, foam_amt);
+	float foam_amt = clamp((shore * 0.85 + rim_foam * 0.55 + fall_foam_v) * foam, 0.0, 1.0);
+	foam_amt = smoothstep(0.12, 0.80, foam_amt);
+	// semi-transparent: the water tint / bed shows through the lace
+	vec3 col = mix(body, foam_color, foam_amt * 0.68);
 
 	// soft jade inner glow, bright at dusk and amplified by rain splashes
 	float pulse = 0.62 + 0.38 * sin(t * 1.1 + p.x * 0.7 + p.y * 0.5);
@@ -148,11 +154,11 @@ void fragment() {
 	// sun glints come from the low-roughness specular BRDF on the ripple normals
 	ALBEDO = vec3(0.0);
 	EMISSION = col;
-	ROUGHNESS = mix(roughness, 0.3, foam_amt);
+	ROUGHNESS = mix(roughness, 0.3, foam_amt * 0.65);
 	SPECULAR = 0.55;
 	METALLIC = 0.0;
 	// ripple normals (view space) for sky reflection and highlights
 	vec3 bump = (VIEW_MATRIX * vec4(rip.x * 0.22, 0.0, rip.y * 0.22, 0.0)).xyz;
 	NORMAL = normalize(NORMAL + bump);
-	ALPHA = 1.0 - smoothstep(0.985, 1.0, dist);
+	ALPHA = (1.0 - 0.32 * foam_amt) * (1.0 - smoothstep(edge_r - 0.02, edge_r, dist));
 }

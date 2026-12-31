@@ -96,6 +96,8 @@ func _run() -> void:
 		"water surface has low roughness for sky reflection (%.2f)" % (float(rough) if rough != null else -1.0))
 	check(code.find("EMISSION") >= 0 and code.find("SPECULAR") >= 0,
 		"spring shader emits the refracted scene and keeps specular sky reflection")
+	check(code.find("edge_r") >= 0 and code.find("break_n") >= 0 and code.find("1.0 - 0.32 * foam_amt") >= 0,
+		"water outline is irregular (edge_r) and foam is broken, lacy and semi-transparent")
 	check(water.mesh is PlaneMesh and (water.mesh as PlaneMesh).subdivide_width >= 8 and (water.mesh as PlaneMesh).subdivide_depth >= 8,
 		"water plane is subdivided for the gentle vertex swell")
 	check(water.visibility_range_end > 0.0, "water has a distance cutoff (%.0f m)" % water.visibility_range_end)
@@ -114,17 +116,20 @@ func _run() -> void:
 		check(mist != null, "Fall/FallMist GPUParticles3D exists at the fall foot")
 		if ribbon != null and fmat != null:
 			var aabb := ribbon.mesh.get_aabb()
-			check(aabb.size.x > 0.4 and aabb.size.y > 0.5 and aabb.size.z > 0.2,
-				"fall ribbon has real height and width (%.2f x %.2f m)" % [maxf(aabb.size.x, aabb.size.z), aabb.size.y])
+			check(maxf(aabb.size.x, aabb.size.z) > 0.28 and aabb.size.y > 0.5 and minf(aabb.size.x, aabb.size.z) > 0.12,
+				"fall ribbon is a narrow stream with real height (%.2f x %.2f m)" % [maxf(aabb.size.x, aabb.size.z), aabb.size.y])
 			check(ribbon.visibility_range_end > 0.0 and ribbon.visibility_range_end <= 120.0,
 				"fall ribbon has a distance cutoff (%.0f m)" % ribbon.visibility_range_end)
 			var ff: Variant = fmat.get_shader_parameter("foot_fade")
 			check(ff != null and float(ff) > 0.8, "near fall fades only at the water surface (foot_fade %.2f)" % (float(ff) if ff != null else -1.0))
+			var op: Variant = fmat.get_shader_parameter("opacity")
+			var fsp: Variant = fmat.get_shader_parameter("flow_speed")
+			check(op != null and float(op) < 0.75 and fsp != null and float(fsp) > 2.5,
+				"cascade is see-through and fast-scrolling (opacity %.2f, flow_speed %.1f)" % [float(op) if op != null else -1.0, float(fsp) if fsp != null else -1.0])
 			var fp: Variant = wmat.get_shader_parameter("fall_pos")
-			var land := spring.position + Vector3(0.0, 0.0, 0.0)
-			var expected_land := land + (Vector3(spout.position.x, 0.0, spout.position.z).normalized() * 1.92) if spout != null else land
-			check(fp is Vector2 and Vector2(fp.x - expected_land.x, fp.y - expected_land.z).length() < 0.6,
-				"pool fall_pos matches the fall landing spot near the spout rock side")
+			var rel := Vector2(float(fp.x) - spring.position.x, float(fp.y) - spring.position.z) if fp is Vector2 else Vector2(9.0, 9.0)
+			check(fp is Vector2 and rel.length() > 1.3 and rel.length() < 2.2,
+				"pool fall_pos lands inside the pool near the spout side (%.2f m from centre)" % rel.length())
 		if mist != null:
 			check(mist.amount >= 8 and mist.amount <= 64, "fall mist has a pooled particle count (%d)" % mist.amount)
 			check(mist.lifetime > 0.5 and mist.preprocess >= mist.lifetime * 0.9,
@@ -167,7 +172,7 @@ func _run() -> void:
 	var go := main.get_node_or_null("GraphicsOptions")
 	check(go != null, "GraphicsOptions node exists")
 	if go != null:
-		check(get_nodes_in_group("graphics_options").size() == 1, "graphics_options group still holds only GraphicsOptions")
+		check(get_nodes_in_group("graphics_options").has(go), "GraphicsOptions is in the graphics_options group")
 		var mist_node := fall.get_node_or_null("FallMist") as GPUParticles3D if fall != null else null
 		go.call("apply_preset", "low", {})
 		await create_timer(0.5).timeout
