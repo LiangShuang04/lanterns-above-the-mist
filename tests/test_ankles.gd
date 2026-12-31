@@ -16,6 +16,12 @@ extends "res://tests/run_tests.gd"
 
 const ANGLE_LIMIT_DEG := 3.0
 const SINK_LIMIT := 0.02
+## Story tiptoe fix: standing and walk mid-stance must put the whole sole on
+## the floor by themselves (hip raised, leg straight; the foot is never
+## rotated toward the ground).
+const SOLE_FLAT_IDLE_DEG := 3.0
+const SOLE_FLAT_WALK_DEG := 6.0
+const SOLE_CONTACT_TOL := 0.01
 const SLOPE_DEG := 20.0
 const STEP_RISE := 0.18
 const STEP_RUN := 0.9
@@ -52,6 +58,12 @@ var worst_angle := {}
 var worst_sink := {}
 var worst_drift := {}
 var sample_counts := {}
+var worst_sole_flat_idle := 0.0
+var worst_sole_contact_idle := 0.0
+var worst_sole_flat_walk := 0.0
+var worst_sole_contact_walk := 0.0
+var sole_samples_idle := 0
+var sole_samples_walk := 0
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -73,6 +85,7 @@ func _run() -> void:
 	_collect_soles(player)
 	_diagnostics(player)
 	await _flat_checks(player)
+	await _sole_checks(player)
 	await _slope_checks(player)
 	await _steps_checks(player)
 	_release_inputs()
@@ -324,6 +337,81 @@ func _steps_checks(player: CharacterBody3D) -> void:
 	var on_steps: bool = player.global_position.y > 30.1
 	check(on_steps, "Jump landed on the steps: y=%.2f z=%.2f" % [player.global_position.y, player.global_position.z])
 
+## Story tiptoe fix: sample idle and walk mid-stance; the sole must lie flat
+## on the floor with heel AND toe corners on it (the hip raises, the leg
+## straightens — the foot itself is never rotated toward the ground).
+func _sole_checks(player: CharacterBody3D) -> void:
+	await _place(player, Vector3(100, 30.05, 100), 0.0, 60)
+	for i in 40:
+		await frames(1)
+		for side in ["l", "r"]:
+			var m := _sole_metrics(player, side)
+			worst_sole_flat_idle = maxf(worst_sole_flat_idle, float(m.flat_deg))
+			worst_sole_contact_idle = maxf(worst_sole_contact_idle, float(m.contact))
+			sole_samples_idle += 1
+	Input.action_press("move_forward")
+	# Wait for a steady walk: the first cycle after leaving idle is still
+	# settling (and the heel rises again at toe-off), so sample only mid-stance
+	# once the player is at walking speed.
+	for i in 400:
+		await frames(1)
+		if player.state == "walk" and player.velocity.length() > 3.5:
+			break
+	for i in 400:
+		await frames(1)
+		if player.state != "walk" or player.velocity.length() < 3.5:
+			continue
+		var f_global: float = fposmod(player.phase, TAU) / TAU
+		for side in ["l", "r"]:
+			var f: float = fposmod(f_global + (0.5 if side == "r" else 0.0), 1.0)
+			if f > 0.22 and f < 0.28:
+				var m := _sole_metrics(player, side)
+				worst_sole_flat_walk = maxf(worst_sole_flat_walk, float(m.flat_deg))
+				worst_sole_contact_walk = maxf(worst_sole_contact_walk, float(m.contact))
+				sole_samples_walk += 1
+	Input.action_release("move_forward")
+	await frames(10)
+
+## Worst sole tilt (deg, heel-centre to toe-centre line) and worst corner
+## distance to the floor (m, ray-cast per sole corner) for one foot.
+func _sole_metrics(player: CharacterBody3D, side: String) -> Dictionary:
+	var forward: Vector3 = -player.model.global_basis.z
+	var foot: Node3D = player.parts["foot_" + side]
+	var heel_pts := PackedVector3Array()
+	var toe_pts := PackedVector3Array()
+	var contact := 0.0
+	for entry in soles[side]:
+		var node: MeshInstance3D = entry.node
+		for c in entry.corners:
+			var p: Vector3 = node.global_transform * (c as Vector3)
+			var q := PhysicsRayQueryParameters3D.new()
+			q.collision_mask = 1
+			q.exclude = _exclusions(player)
+			q.from = p + Vector3.UP * 0.45
+			q.to = p - Vector3.UP * 0.45
+			var hit := player.get_world_3d().direct_space_state.intersect_ray(q)
+			var gy: float = (hit.get("position") as Vector3).y if not hit.is_empty() else player.global_position.y
+			contact = maxf(contact, absf(p.y - gy))
+			if (p - foot.global_position).dot(forward) >= 0.0:
+				toe_pts.push_back(p)
+			else:
+				heel_pts.push_back(p)
+	var flat := 0.0
+	if heel_pts.size() > 0 and toe_pts.size() > 0:
+		var hc := Vector3.ZERO
+		for p in heel_pts:
+			hc += p
+		hc /= heel_pts.size()
+		var tc := Vector3.ZERO
+		for p in toe_pts:
+			tc += p
+		tc /= toe_pts.size()
+		var line := tc - hc
+		var horiz := Vector3(line.x, 0.0, line.z)
+		if horiz.length_squared() > 1e-8:
+			flat = rad_to_deg(line.angle_to(horiz))
+	return {"flat_deg": flat, "contact": contact}
+
 func _report() -> void:
 	print("---- ankle sampling summary ----")
 	for key in EXPECTED:
@@ -343,3 +431,10 @@ func _report() -> void:
 	for key in worst_drift:
 		check(worst_drift[key] <= BASE_DRIFT.get(key, 0.0) + 0.005,
 			"AC-3 %s: planted slip %.4f m/frame <= baseline %.4f + 0.005" % [key, worst_drift[key], BASE_DRIFT.get(key, 0.0)])
+	print("sole  idle tilt %.2f deg contact %.4f m (%d samples); walk tilt %.2f deg contact %.4f m (%d samples)" % [worst_sole_flat_idle, worst_sole_contact_idle, sole_samples_idle, worst_sole_flat_walk, worst_sole_contact_walk, sole_samples_walk])
+	check(sole_samples_idle > 20, "SOLE-FLAT idle coverage: %d samples" % sole_samples_idle)
+	check(worst_sole_contact_idle <= SOLE_CONTACT_TOL, "SOLE-FLAT idle: heel+toe corners within %.2f m of the floor (worst %.4f m)" % [SOLE_CONTACT_TOL, worst_sole_contact_idle])
+	check(worst_sole_flat_idle <= SOLE_FLAT_IDLE_DEG, "SOLE-FLAT idle: sole tilt %.2f deg <= %.1f" % [worst_sole_flat_idle, SOLE_FLAT_IDLE_DEG])
+	check(sole_samples_walk > 2, "SOLE-FLAT walk coverage: %d samples" % sole_samples_walk)
+	check(worst_sole_contact_walk <= SOLE_CONTACT_TOL, "SOLE-FLAT walk mid-stance: heel+toe corners within %.2f m of the floor (worst %.4f m)" % [SOLE_CONTACT_TOL, worst_sole_contact_walk])
+	check(worst_sole_flat_walk <= SOLE_FLAT_WALK_DEG, "SOLE-FLAT walk mid-stance: sole tilt %.2f deg <= %.1f" % [worst_sole_flat_walk, SOLE_FLAT_WALK_DEG])
