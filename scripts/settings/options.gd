@@ -57,7 +57,7 @@ const PAD_DEFAULTS := {
 	"pause": [{"type": "joy", "button_index": JOY_BUTTON_START}],
 	"journal": [{"type": "joy", "button_index": JOY_BUTTON_BACK}],
 	"map": [{"type": "joy", "button_index": JOY_BUTTON_RIGHT_STICK}],
-	"perks": [{"type": "joy", "button_index": JOY_BUTTON_MISC3}],
+	"perks": [{"type": "joy", "button_index": JOY_BUTTON_DPAD_DOWN}],
 }
 
 ## Built-in ui_* actions get pad navigation if the engine defaults lack it.

@@ -32,7 +32,10 @@ var signal_bar: ProgressBar
 var signal_text: Label
 var columns: HBoxContainer
 var reroute_button: Button
+var close_button: Button
 var cards: Array[Button] = []
+var _card_ids: Array[String] = []
+var _buyable_ids: Array[String] = []
 var reason_labels: Dictionary = {}
 var _mouse_before := Input.MOUSE_MODE_VISIBLE
 var _pulse: Tween
@@ -41,9 +44,11 @@ var _flash_id := ""
 
 func _ready() -> void:
 	layer = 7
+	process_priority = 100
 	add_to_group("ui_screen")
+	add_to_group(ScreenBackdrop.SCREEN_GROUP)
 	prog = get_node_or_null("/root/Progression")
-	_build_base(Color(0, 0, 0, 0.35))
+	_build_base(Color(0.02, 0.02, 0.015, 0.85))
 	var p := PanelContainer.new()
 	p.set_anchors_preset(Control.PRESET_CENTER)
 	p.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -61,7 +66,9 @@ func _ready() -> void:
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tier_label = UiTheme.label(head, 13)
 	reroute_button = UiTheme.button(head, BTN_REROUTE, _on_reroute, Vector2(132, 28))
-	UiTheme.button(head, BTN_CLOSE, toggle, Vector2(80, 28))
+	close_button = UiTheme.button(head, BTN_CLOSE, toggle, Vector2(80, 28))
+	_make_focusable(reroute_button)
+	_make_focusable(close_button)
 	var srow := HBoxContainer.new()
 	srow.add_theme_constant_override("separation", 10)
 	col.add_child(srow)
@@ -86,9 +93,23 @@ func _unhandled_input(event: InputEvent) -> void:
 		if visible or not UiScreen.any_open(get_tree(), self):
 			toggle()
 		get_viewport().set_input_as_handled()
-	elif visible and event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+	elif visible and (event.is_action_pressed("ui_cancel") or (event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE)):
 		toggle()
 		get_viewport().set_input_as_handled()
+
+## Focus ring shared by the buttons and cards (the theme's focus style is empty).
+static func focus_style(radius := 6.0, margin := 6.0) -> StyleBoxFlat:
+	var s := UiTheme.box(Color(0, 0, 0, 0), UiTheme.WARM, 2, margin, int(radius))
+	s.draw_center = false
+	return s
+
+func _make_focusable(b: BaseButton, radius := 6.0, margin := 6.0) -> void:
+	b.focus_mode = Control.FOCUS_ALL
+	b.add_theme_stylebox_override("focus", focus_style(radius, margin))
+	b.mouse_entered.connect(func():
+		if not b.disabled and b.focus_mode != Control.FOCUS_NONE and b.is_visible_in_tree():
+			b.grab_focus()
+	)
 
 func toggle() -> void:
 	if not visible and Gameplay.cinematic_active(self):
@@ -98,11 +119,31 @@ func toggle() -> void:
 		_mouse_before = Input.mouse_mode
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		refresh()
+		focus_default()
+		ScreenBackdrop.hold(self)
 		Game.sfx("ui_open")
 	else:
+		ScreenBackdrop.release(self)
 		Input.mouse_mode = _mouse_before
+		_release_focus()
 		_stop_pulse()
 		Game.sfx("ui_close")
+
+func _process(_delta: float) -> void:
+	if visible:
+		ScreenBackdrop.watch(self)
+
+func _exit_tree() -> void:
+	if visible:
+		visible = false
+		ScreenBackdrop.release(self)
+
+func _release_focus() -> void:
+	if not is_inside_tree():
+		return
+	var fo := get_viewport().gui_get_focus_owner()
+	if fo != null and (fo == root or root.is_ancestor_of(fo)):
+		get_viewport().gui_release_focus()
 
 func _on_traces_changed() -> void:
 	if visible:
@@ -126,9 +167,12 @@ func _stage_text(t: int) -> String:
 func refresh() -> void:
 	if prog == null:
 		return
+	var keep := _focused_card_id()
 	_stop_pulse()
 	cards.clear()
 	reason_labels.clear()
+	_card_ids.clear()
+	_buyable_ids.clear()
 	for c in columns.get_children():
 		columns.remove_child(c)
 		c.queue_free()
@@ -140,15 +184,56 @@ func refresh() -> void:
 		_build_column(circuit)
 	if _flash_id != "":
 		var bought := find_child("Trace_%s" % _flash_id, true, false) as Button
+		if keep == "" or bought != null:
+			keep = _flash_id
 		_flash_id = ""
 		if bought:
 			var tw := bought.create_tween()
 			tw.tween_property(bought, "modulate", Color(1.7, 1.65, 1.55, 1.0), 0.10)
 			tw.tween_property(bought, "modulate", Color.WHITE, 0.25)
+	if visible:
+		if keep == "" or not focus_card(keep):
+			focus_default()
 	if visible and not _pulse_styles.is_empty():
 		_pulse = create_tween().set_loops()
 		_pulse.tween_method(_set_pulse, 0.0, 1.0, 1.1)
 		_pulse.tween_method(_set_pulse, 1.0, 0.0, 1.1)
+
+func _focused_card_id() -> String:
+	if not is_inside_tree():
+		return ""
+	var fo := get_viewport().gui_get_focus_owner()
+	var card := fo as Button
+	if card == null or not cards.has(card):
+		return ""
+	var n := str(card.name)
+	return n.substr(6) if n.begins_with("Trace_") else ""
+
+## Focuses the card with this trace id; false when it is not on screen.
+func focus_card(id: String) -> bool:
+	var b := find_child("Trace_%s" % id, true, false) as Button
+	if b == null or not b.is_visible_in_tree():
+		return false
+	b.grab_focus()
+	return get_viewport().gui_get_focus_owner() == b
+
+## Initial focus for keyboard / pad: the first insight that can be bought, else the first
+## card, else the reset or close button.
+func focus_default() -> bool:
+	if not visible:
+		return false
+	for id in _buyable_ids:
+		if focus_card(id):
+			return true
+	for id in _card_ids:
+		if focus_card(id):
+			return true
+	for b in [reroute_button, close_button]:
+		if b != null and is_instance_valid(b) and b.is_visible_in_tree():
+			b.grab_focus()
+			if get_viewport().gui_get_focus_owner() == b:
+				return true
+	return false
 
 func _build_column(circuit: Dictionary) -> void:
 	var column := VBoxContainer.new()
@@ -198,7 +283,7 @@ func _make_card(trace: Dictionary, color: Color) -> Button:
 	var b := Button.new()
 	b.name = "Trace_%s" % id
 	b.custom_minimum_size = Vector2(CARD.x, _card_height(trace, reason))
-	b.focus_mode = Control.FOCUS_NONE
+	_make_focusable(b, 10.0, 10.0)
 	b.add_theme_font_size_override("font_size", 12)
 	var style := _card_style(reason, r, max_r, color)
 	b.add_theme_stylebox_override("normal", style)
@@ -209,11 +294,12 @@ func _make_card(trace: Dictionary, color: Color) -> Button:
 	pressed.bg_color = Color(0.05, 0.05, 0.04, 0.95)
 	b.add_theme_stylebox_override("pressed", pressed)
 	b.add_theme_stylebox_override("disabled", style)
-	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	if locked:
 		b.modulate.a = 0.5
 	if reason == "":
 		_pulse_styles.append(style)
+		_buyable_ids.append(id)
+	_card_ids.append(id)
 	var v := VBoxContainer.new()
 	v.set_anchors_preset(Control.PRESET_FULL_RECT)
 	v.offset_left = 10
