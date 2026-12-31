@@ -1,0 +1,19 @@
+# note_map - original partly unrolled mountain map: flat sheet, a rolled end and painted route lines.
+# Z-up, metres, ground at z=0.
+smooth(35)
+def paper(mesh) = mesh | mat("map_paper", color=(0.80, 0.75, 0.60), metallic=0.0, roughness=0.92)
+def roll(mesh) = mesh | mat("map_roll", color=(0.66, 0.61, 0.47), metallic=0.0, roughness=0.93)
+def ink(mesh) = mesh | mat("map_ink", color=(0.17, 0.15, 0.13), metallic=0.0, roughness=0.85)
+def mark(mesh) = mesh | mat("map_mark", color=(0.62, 0.16, 0.12), metallic=0.0, roughness=0.70)
+_sheet = paper(box(0.150, 0.170, 0.006, at=(0, 0.020, 0.003)))
+_roll = roll(cyl(0.030, 0.180, segs=20, axis=x, at=(0, -0.092, 0.030)))
+_strokes = union([
+  ink(box(0.006, 0.070, 0.002, at=(-0.036, 0.034, 0.0065), rot=(0, 0, 22))),
+  ink(box(0.006, 0.055, 0.002, at=(0.008, 0.024, 0.0065), rot=(0, 0, -48))),
+  ink(box(0.030, 0.006, 0.002, at=(0.032, -0.020, 0.0065), rot=(0, 0, 12)))
+])
+_cross = union([
+  mark(box(0.024, 0.005, 0.002, at=(0.040, 0.056, 0.0065), rot=(0, 0, 45))),
+  mark(box(0.024, 0.005, 0.002, at=(0.040, 0.056, 0.0065), rot=(0, 0, -45)))
+])
+map = union([_sheet, _roll, _strokes, _cross])

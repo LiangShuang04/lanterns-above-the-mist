@@ -1,0 +1,12 @@
+# note_tablet - original thick stone tablet with a rounded arch top and incised text lines.
+# Z-up, metres, ground at z=0.
+smooth(35)
+def stone(mesh) = mesh | mat("tablet_stone", color=(0.60, 0.59, 0.55), metallic=0.0, roughness=0.90)
+def groove(mesh) = mesh | mat("tablet_incision", color=(0.15, 0.14, 0.13), metallic=0.0, roughness=0.95)
+_body = box(0.240, 0.230, 0.050, at=(0, -0.035, 0.025))
+_arch = cyl(0.120, 0.050, segs=28, at=(0, 0.080, 0.025))
+_rows = [(0.040, 0.150), (0.000, 0.170), (-0.040, 0.130), (-0.080, 0.160)]
+_cuts = union([box(w, 0.011, 0.012, at=(0, y, 0.052)) for (y, w) in _rows])
+_slab = stone(union([_body, _arch]) | cut(_cuts))
+_lines = union([groove(box(w - 0.006, 0.006, 0.003, at=(0, y, 0.0475))) for (y, w) in _rows])
+tablet = union([_slab, _lines])
