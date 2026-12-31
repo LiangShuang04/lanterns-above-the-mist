@@ -50,12 +50,26 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	_restore_time()
+	for node in _world_strokes:
+		if is_instance_valid(node) and (node as Node).is_inside_tree():
+			(node as Node).queue_free()
+	_world_strokes.clear()
+	for mark in _mark_visuals:
+		if is_instance_valid(mark) and (mark as Node).is_inside_tree():
+			(mark as Node).queue_free()
+	_mark_visuals.clear()
+	if _indicator != null and is_instance_valid(_indicator):
+		if _indicator.is_inside_tree():
+			_indicator.queue_free()
+	_indicator = null
+	_indicator_strokes.clear()
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PAUSED or what == NOTIFICATION_PREDELETE:
 		_restore_time()
 
 func _physics_process(delta: float) -> void:
+	_follow_player()
 	if not is_inside_tree() or get_tree().paused:
 		_restore_time()
 		return
@@ -587,13 +601,21 @@ func _ground_at(at: Vector3) -> float:
 				return h
 	return at.y
 
+func _follow_player() -> void:
+	if _indicator == null or not is_instance_valid(_indicator) or not is_instance_valid(player):
+		return
+	_indicator.global_position = player.global_position + Vector3(0.0, INDICATOR_Y, 0.0)
+
 func _build_indicator() -> void:
 	if _indicator != null and is_instance_valid(_indicator):
 		return
+	var world := _world()
+	if world == null or not world.is_inside_tree():
+		return
 	_indicator = Node3D.new()
 	_indicator.name = "SealIndicator"
-	add_child(_indicator)
-	_indicator.position = Vector3(0.0, INDICATOR_Y, 0.0)
+	world.add_child(_indicator)
+	_follow_player()
 	_indicator_strokes.clear()
 	for i in STROKE_COUNT:
 		var points := PackedVector3Array()
