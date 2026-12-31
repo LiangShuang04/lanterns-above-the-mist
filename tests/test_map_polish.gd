@@ -90,6 +90,23 @@ func _run() -> void:
 	check(full.is_open and full.visible and paused, "M mid-close reopens")
 	await _wait(0.4)
 
+	# --- 1b. a map rolling shut no longer blocks pause or map toggle
+	_key(KEY_M)
+	await _frames(1)
+	check(full.visible and not full.is_open, "the scroll is still rolling shut during the close tween")
+	check(not UiScreen.any_open(self, null), "a closing map is not a blocking ui_screen")
+	_key(KEY_P)
+	await _frames(1)
+	var pmenu := main.get_node_or_null("PauseMenu") as CanvasLayer
+	check(pmenu != null and pmenu.visible and paused, "P pauses right after the map closes (within the close tween)")
+	if pmenu != null and pmenu.visible and pmenu.has_method("resume"):
+		pmenu.call("resume")
+	await _frames(1)
+	_key(KEY_M)
+	await _frames(1)
+	check(full.is_open and full.visible and paused, "M reopens the map during the close tween")
+	await _wait(0.4)
+
 	# --- 2. smooth zoom toward the cursor, eased (not stepped)
 	full.set_zoom(WorldMap.MIN_ZOOM)
 	await _frames(1)
