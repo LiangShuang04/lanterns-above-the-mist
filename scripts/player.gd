@@ -770,8 +770,6 @@ func _animate(delta: float, speed: float) -> void:
 	var s := sin(phase)
 	landing_compression = move_toward(landing_compression, 0.0, delta * 1.6)
 	var crouch := 0.0
-	if state == "jump" and velocity.y > 0.0:
-		crouch = 0.15 * (1.0 - smoothstep(0.0, 0.16, state_age))
 	if state == "climb":
 		crouch = 0.13 * sin(clampf(state_age / 0.24, 0.0, 1.0) * PI) * (1.0 - smoothstep(0.55, 0.95, state_age))
 	if reach_time >= 0.0:

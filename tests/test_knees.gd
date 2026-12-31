@@ -155,6 +155,7 @@ func _run() -> void:
 	main.get_node("Ruins").add_child(box)
 	box.global_position = Vector3(112, PLATFORM_Y + 0.6, 97.0)
 	await frames(5)
+	await takeoff_checks()
 	await jump_checks()
 	await air_dash_checks()
 	await wallrun_kickoff_checks()
@@ -165,6 +166,33 @@ func _run() -> void:
 	await frames(3)
 	print("Result: %d failure(s)" % failures)
 	quit(0 if failures == 0 else 1)
+
+func takeoff_checks() -> void:
+	place(Vector3(100, PLATFORM_Y + 0.05, 100))
+	await frames(12)
+	var before_y: float = player.body.global_position.y
+	var lowest := before_y
+	var rose_each := true
+	var prev := before_y
+	var heights: Array[float] = []
+	Input.action_press("jump")
+	for i in 5:
+		await step()
+		var y: float = player.body.global_position.y
+		heights.append(y)
+		if y < lowest:
+			lowest = y
+		if y <= prev:
+			rose_each = false
+		prev = y
+	Input.action_release("jump")
+	release_all()
+	check(lowest >= before_y - 0.0001, "takeoff: body never drops below its pre-jump height (%.4f -> lowest %.4f)" % [before_y, lowest])
+	check(rose_each, "takeoff: body rises on each of the first 5 ticks after the jump press (before %.4f, ticks %s)" % [before_y, str(heights)])
+	for i in 160:
+		if player.is_on_floor():
+			break
+		await step()
 
 func jump_checks() -> void:
 	place(Vector3(100, PLATFORM_Y + 0.05, 100))
