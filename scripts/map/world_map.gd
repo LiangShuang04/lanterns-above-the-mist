@@ -583,6 +583,7 @@ func open() -> void:
 	data.refresh()
 	update_discoveries_label()
 	visible = true
+	add_to_group("ui_screen")
 	get_tree().paused = true
 	_refresh_fog()
 	_apply_view()
@@ -594,6 +595,7 @@ func close() -> void:
 	if not is_open:
 		return
 	is_open = false
+	remove_from_group("ui_screen")
 	_drag = false
 	_pad_mode = false
 	_pad_move = Vector2.ZERO
