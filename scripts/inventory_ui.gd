@@ -312,10 +312,15 @@ static func tooltip_for(item: Dictionary, count: int) -> String:
 
 static var _swatches := {}
 
-## A small painted icon from the item's look: its colour, shaded, in its rough shape.
+## A small painted icon from the item's look: real rendered art from ItemArt when it
+## exists, otherwise its colour, shaded, in its rough shape.
 static func _swatch(item: Dictionary) -> Texture2D:
 	if _swatches.has(item.id):
 		return _swatches[item.id]
+	var art := ItemArt.icon(item)
+	if art != null:
+		_swatches[item.id] = art
+		return art
 	var look: Dictionary = item.look
 	var c := Color.html(look.get("color", "#6b6258"))
 	var img := Image.create(48, 48, false, Image.FORMAT_RGBA8)

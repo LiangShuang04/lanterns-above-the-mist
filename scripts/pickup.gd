@@ -14,6 +14,7 @@ var count := 1
 var item := {}
 var _meshes: Array[MeshInstance3D] = []
 var _lit := false
+var icon_view := false
 
 static func create(id: String, amount := 1) -> Pickup:
 	var p := Pickup.new()
@@ -35,21 +36,53 @@ func grab_point() -> Vector3:
 	var h: float = item.get("look", {}).get("size", [0, 0.1, 0])[1]
 	return global_position + Vector3.UP * h * 0.6
 
-## A faint warm rim when it is the one the player would pick up.
+## A faint warm rim when it is the one the player would pick up. Each pickup gets its
+## own lit copy so highlighting it never lights another pickup sharing the same material.
 func highlight(on: bool) -> void:
 	if on == _lit:
 		return
 	_lit = on
 	for m in _meshes:
-		var mat := m.material_override as StandardMaterial3D
-		mat.emission_enabled = on
-		mat.emission = Color(1.0, 0.78, 0.45)
-		mat.emission_energy_multiplier = 0.25
-		mat.rim_enabled = on
-		mat.rim = 0.6
+		if not is_instance_valid(m):
+			continue
+		if on:
+			var base := m.material_override as StandardMaterial3D
+			if base == null:
+				continue
+			var lit := base.duplicate() as StandardMaterial3D
+			lit.emission_enabled = true
+			lit.emission = Color(1.0, 0.78, 0.45)
+			lit.emission_energy_multiplier = 0.25
+			lit.rim_enabled = true
+			lit.rim = 0.6
+			m.set_meta("base_mat", base)
+			m.material_override = lit
+		else:
+			if m.has_meta("base_mat"):
+				m.material_override = m.get_meta("base_mat")
+				m.remove_meta("base_mat")
+			else:
+				var mat := m.material_override as StandardMaterial3D
+				if mat:
+					mat.emission_enabled = false
+					mat.rim_enabled = false
 
 func _build(look: Dictionary) -> void:
 	if item.get("category") == "weapon" and WeaponVisuals.build_pickup(self, item_id, _meshes):
+		for m in _meshes:
+			m.visibility_range_end = ItemArt.VIEW_RANGE
+			m.visibility_range_end_margin = ItemArt.VIEW_FADE
+			m.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			m.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		if icon_view:
+			var e := ItemArt.entry(item_id)
+			if e.has("icon_rot"):
+				var holder := get_node_or_null("WeaponModel") as Node3D
+				if holder:
+					holder.rotation_degrees = ItemArt.rot_degrees(e.get("icon_rot"))
+		return
+	if ItemArt.place(self, item, _meshes, icon_view) != null:
 		return
 	var size := Vector3(look.size[0], look.size[1], look.size[2])
 	var shape: String = look.shape
@@ -106,9 +139,11 @@ func _part(mesh: Mesh, pos: Vector3, rot: Vector3, mat: Material, scale_by := Ve
 	mi.rotation = rot
 	mi.scale = scale_by
 	mi.material_override = (mat as StandardMaterial3D).duplicate()
-	mi.visibility_range_end = 60.0
-	mi.visibility_range_end_margin = 6.0
+	mi.visibility_range_end = ItemArt.VIEW_RANGE
+	mi.visibility_range_end_margin = ItemArt.VIEW_FADE
 	mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 	add_child(mi)
 	_meshes.append(mi)
 
