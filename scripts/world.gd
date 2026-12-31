@@ -59,6 +59,7 @@ func _ready() -> void:
 	AmbientLife.build(self)
 	GraphicsOptions.install(self)
 	ModelDresser.install(self)
+	PhotoMode.install(self)
 	Spawner.spawn(self, terrain, ruin_rects)
 	Story.spawn(self, terrain, ruin_rects)
 	WeaponVisuals.attach(player)
