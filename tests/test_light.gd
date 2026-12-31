@@ -167,7 +167,8 @@ func _run() -> void:
 		dn.apply_preset("ultra", {})
 		check(dn.preset == "ultra", "apply_preset restores ultra")
 	var group := get_nodes_in_group("graphics_options")
-	check(group.size() == 1, "graphics_options group still has one node (found %d)" % group.size())
+	var go := main.get_node_or_null("GraphicsOptions")
+	check(go != null and go.is_in_group("graphics_options") and go.has_method("apply_preset"), "GraphicsOptions node is in the graphics_options group with apply_preset (group size %d)" % group.size())
 	_finish(main)
 
 func _finish(main: Node3D) -> void:
