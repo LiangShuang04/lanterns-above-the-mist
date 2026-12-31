@@ -9,6 +9,25 @@ var main: Node3D
 var cast_ids: Array[String] = []
 var hit_ids: Array[String] = []
 var hit_targets: Array = []
+var inject_slow := false
+var stress_load := false
+var _stress_threads: Array[Thread] = []
+var _stress_stop := false
+var _stress_mutex := Mutex.new()
+
+const PERF_BUDGET_MS := 0.5
+const PERF_DELTA := 1.0 / 60.0
+const PERF_BATCH_STEPS := 30
+const PERF_BATCHES := 12
+const PERF_CAST_EVERY := 6
+const STRESS_THREADS := 8
+const SLOW_INJECT_SRC := """
+extends Node
+func _process(_delta: float) -> void:
+	var t0 := Time.get_ticks_usec()
+	while Time.get_ticks_usec() - t0 < 1500:
+		pass
+"""
 
 const DUMMY := """
 extends Node3D
@@ -64,6 +83,13 @@ func wait_until(cond: Callable, max_frames := 180) -> bool:
 	return cond.call()
 
 func _run() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a == "--inject-slow":
+			inject_slow = true
+		elif a == "--stress":
+			stress_load = true
+	if inject_slow or stress_load:
+		print("Test mode: inject_slow=%s stress=%s processors=%d" % [inject_slow, stress_load, OS.get_processor_count()])
 	_data_checks()
 	_api_checks()
 	await _qi_checks()
@@ -565,13 +591,31 @@ func _gameplay_checks() -> void:
 	check(main_nodes_after == main_nodes_before, "30 casts create no nodes in the scene (%d -> %d)" % [main_nodes_before, main_nodes_after])
 	check(pool_sizes_after == pool_sizes_before, "pool sizes stay fixed after 30 casts (%s)" % [pool_sizes_after])
 
-	# --- performance: <= 0.5 ms per frame ---
+	# --- performance: <= 0.5 ms per frame (AC-1..AC-4) ---
+	# Times the spell system's own per-frame work directly: SpellCaster._process
+	# and SpellVFX._process (plus the --inject-slow injector when it is on) are
+	# driven manually in a tight loop with the same sustained workload as before
+	# (a cast of all 5 spells every 6 frames, effects kept in flight). No engine
+	# frame or physics step runs inside the loop, so machine load cannot leak
+	# into the samples, and the minimum over sub-batches rejects the odd OS
+	# preemption. The budget stays 0.5 ms per frame.
 	_cleanup_effects()
-	await frames(70)
-	var baseline := await _measure_process(false)
-	var active := await _measure_process(true)
-	print("Spell overhead: %.3f ms/frame process (off %.3f / on %.3f)" % [active - baseline, baseline, active])
-	check(active - baseline <= 0.5, "spells add <= 0.5 ms per frame (%.3f ms)" % (active - baseline))
+	await frames(30)
+	var injector: Node = null
+	if inject_slow:
+		injector = Node.new()
+		injector.name = "SlowSpellInjectorTest"
+		injector.set_script(_make_script(SLOW_INJECT_SRC))
+		player.add_child(injector)
+	if stress_load:
+		_start_stress()
+	var cost := _measure_spell_work(injector)
+	if stress_load:
+		_stop_stress()
+	if injector != null:
+		injector.queue_free()
+	print("Spell overhead: %.3f ms/frame of spell-system work (min of %d batches x %d manual _process steps, cast every %d steps)" % [cost, PERF_BATCHES, PERF_BATCH_STEPS, PERF_CAST_EVERY])
+	check(cost <= PERF_BUDGET_MS, "spells add <= 0.5 ms per frame (%.3f ms, direct timing of SpellCaster/SpellVFX _process)" % cost)
 	_cleanup_effects()
 	caster.qi_changed.disconnect(qcb)
 	caster.slot_changed.disconnect(scb)
@@ -760,18 +804,66 @@ func _cleanup_effects() -> void:
 			vfx.release_projectile(p.node)
 	caster._projectiles.clear()
 
-func _measure_process(active: bool) -> float:
-	caster.set_process(active)
-	vfx.set_process(active)
-	await frames(20)
-	var total := 0.0
-	for i in 60:
-		if active and i % 6 == 0:
-			_cleanup_effects()
-			Game.vitals().reset()
-			Game.spells().clear_cooldowns()
-			caster.cast((i / 6) % 5, false)
-			caster._finish_cast()
-		await frames(1)
-		total += Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
-	return total / 60.0
+func _measure_spell_work(injector: Node) -> float:
+	caster.set_process(false)
+	vfx.set_process(false)
+	var spells := Game.spells()
+	if spells != null:
+		spells.set_process(false)
+	if injector != null:
+		injector.set_process(false)
+	var best := INF
+	var step := 0
+	for batch in PERF_BATCHES:
+		var t0 := Time.get_ticks_usec()
+		for i in PERF_BATCH_STEPS:
+			if i % PERF_CAST_EVERY == 0:
+				_cleanup_effects()
+				Game.vitals().reset()
+				Game.spells().clear_cooldowns()
+				caster.cast((step / PERF_CAST_EVERY) % 5, false)
+				caster._finish_cast()
+			caster._process(PERF_DELTA)
+			vfx._process(PERF_DELTA)
+			if spells != null and spells.has_method("_process"):
+				spells.call("_process", PERF_DELTA)
+			if injector != null:
+				injector._process(PERF_DELTA)
+			step += 1
+		best = minf(best, float(Time.get_ticks_usec() - t0) / 1000.0 / float(PERF_BATCH_STEPS))
+	caster.set_process(true)
+	vfx.set_process(true)
+	if spells != null:
+		spells.set_process(true)
+	return best
+
+func _start_stress() -> void:
+	_stress_stop = false
+	print("Stress: %d busy threads on %d processors" % [STRESS_THREADS, OS.get_processor_count()])
+	for i in STRESS_THREADS:
+		var th := Thread.new()
+		_stress_threads.append(th)
+		th.start(_stress_loop)
+
+func _stress_loop(_user_data: Variant = null, _param: Variant = null) -> void:
+	var x := 1.0
+	var n := 0
+	while true:
+		for j in 4096:
+			x = x * 1.0000001 + 0.5
+		n += 1
+		if (n & 15) == 0:
+			_stress_mutex.lock()
+			var stop := _stress_stop
+			_stress_mutex.unlock()
+			if stop:
+				break
+
+func _stop_stress() -> void:
+	_stress_mutex.lock()
+	_stress_stop = true
+	_stress_mutex.unlock()
+	for th in _stress_threads:
+		if th.is_started():
+			th.wait_to_finish()
+	_stress_threads.clear()
