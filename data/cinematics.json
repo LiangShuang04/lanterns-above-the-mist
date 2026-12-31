@@ -76,5 +76,52 @@
       "The Unstruck Bell keeps its silence. It has nothing left to guard but a flame tended by living hands.",
       "You were thought worth no blade. Tonight every peak can see the light you carried."
     ]
+  },
+  "ending_rest": {
+    "site": "The Lantern Stair",
+    "lantern_offset": [0.0, 0.0, 0.0],
+    "lantern_height": 8.3,
+    "lantern_color": [0.50, 0.72, 0.86],
+    "lantern_energy": 0.0,
+    "lantern_range": 34.0,
+    "particle_count": 96,
+    "particle_lifetime": 4.2,
+    "sea_light_color": [0.42, 0.74, 0.88],
+    "sea_light_energy": 3.4,
+    "sea_light_range": 46.0,
+    "sea_light_height": 1.6,
+    "mist_color": [0.46, 0.68, 0.84],
+    "mist_energy": 1.45,
+    "ambient_color": [0.52, 0.68, 0.80],
+    "ambient_energy": 0.66,
+    "camera": {
+      "start": [5.0, 2.4, 9.0],
+      "look_start": [0.0, 5.8, 0.0],
+      "end": [13.0, 24.0, 30.0],
+      "look_end": [-8.0, 3.0, -6.0]
+    },
+    "fade_in": 1.0,
+    "light_start": 0.8,
+    "light_time": 2.6,
+    "camera_start": 0.6,
+    "rise_time": 14.0,
+    "lines_start": 3.0,
+    "line_time": 4.2,
+    "line_fade": 0.5,
+    "end_start": 20.6,
+    "end_fade": 0.9,
+    "end_hold": 5.2,
+    "total": 25.8,
+    "outro_fade": 1.1,
+    "fade_out_after": 0.9,
+    "end_title": "THE END",
+    "end_subtitle": "The sea keeps its own light.",
+    "continue_hint": "Space  —  keep walking",
+    "lines": [
+      "You set the flask down at the foot of the ninth lantern and leave the wick cold. For a long breath, nothing happens.",
+      "Then the mist below begins to shine on its own: a slow, cool tide-light rising from the deep valleys, borrowed from no flame.",
+      "The sea does not ebb tonight. It breathes in its own time, and the fog lies lower on the upper paths, as if something beneath it had finally been allowed to rest.",
+      "You were thought worth no blade. Tonight you were worth a choice, and you made it with open eyes."
+    ]
   }
 }

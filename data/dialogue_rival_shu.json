@@ -10,8 +10,12 @@
     {"if": {"quest_done": "q_main_crane_wager", "quest_not_started": "q_main_weirs"}, "node": "wager_done"},
     {"if": {"quest_done": "q_main_quiet_tide", "quest_not_started": "q_main_crane_wager"}, "node": "offer_wager"},
     {"if": {"quest_active": "q_side_rival_spar"}, "node": "spar_watch"},
-    {"if": {"quest_done": "q_side_rival_spar"}, "node": "after_spar"},
     {"if": {"quest_not_started": "q_side_rival_spar"}, "node": "offer_spar"},
+    {"if": {"quest_done": "q_side_rival_spar", "flag": "lantern_choice_rest"}, "node": "ending_rest"},
+    {"if": {"quest_done": "q_side_rival_spar", "flag": "lantern_choice_relight"}, "node": "ending_relight"},
+    {"if": {"quest_done": "q_side_rival_spar"}, "node": "after_spar"},
+    {"if": {"quest_done": "q_main_unstruck_bell", "flag": "lantern_choice_rest"}, "node": "ending_rest"},
+    {"if": {"quest_done": "q_main_unstruck_bell"}, "node": "ending_relight"},
     {"node": "idle"}
   ],
   "nodes": {
@@ -53,7 +57,19 @@
       ],
       "choices": [
         {"text": "About that challenge of yours?", "if": {"quest_not_started": "q_side_rival_spar"}, "next": "offer_spar"},
+        {"text": "What do you think of the Quiet Tide?", "next": "quiet_view"},
         {"text": "I'll go to Elder Mu.", "next": null}
+      ]
+    },
+    "quiet_view": {
+      "lines": [
+        {"speaker": "npc", "text": "That the Hall fed eight valleys for a century, and that the Quiet Tide killed the Hall to stop a wound they could not see. Both are true. That is what makes them dangerous."},
+        {"speaker": "npc", "text": "The Quiet Tide's mercy has cost thirteen years of climbing fog. The Hall's fire cost a living heart its breath every year. I have read Cranecliff's ledger, and even our own numbers do not say which cost is the lesser."},
+        {"speaker": "player", "text": "Then what does Cranecliff think I should do at the ninth?"},
+        {"speaker": "npc", "text": "I think you should go up with both arguments held as carefully as that flask. A keeper who lights the lamp out of habit is no better than a quencher who leaves it dark out of spite. Whatever you choose, choose it awake."}
+      ],
+      "choices": [
+        {"text": "I'll choose with open eyes.", "next": null}
       ]
     },
     "offer_spar": {
@@ -63,7 +79,9 @@
       ],
       "choices": [
         {"text": "I accept the challenge.", "do": [{"start_quest": "q_side_rival_spar"}], "next": "spar_accept"},
-        {"text": "Not now.", "next": null}
+        {"text": "Not now.", "next": null},
+        {"text": "What did you make of my choice at the lantern?", "if": {"flag": "lantern_choice_rest"}, "next": "ending_rest"},
+        {"text": "What did you make of my choice at the lantern?", "if": {"flag": "lantern_choice_relight"}, "next": "ending_relight"}
       ]
     },
     "spar_accept": {
@@ -80,7 +98,9 @@
         {"speaker": "npc", "text": "Four Oil-mire Crawlers in the low sumps. Then back here with your report. The terrace is a good place to be seen returning."}
       ],
       "choices": [
-        {"text": "I'm going.", "next": null}
+        {"text": "I'm going.", "next": null},
+        {"text": "What did you make of my choice at the lantern?", "if": {"flag": "lantern_choice_rest"}, "next": "ending_rest"},
+        {"text": "What did you make of my choice at the lantern?", "if": {"flag": "lantern_choice_relight"}, "next": "ending_relight"}
       ]
     },
     "after_spar": {
@@ -91,12 +111,36 @@
         {"text": "Until next time.", "next": null}
       ]
     },
+    "ending_relight": {
+      "lines": [
+        {"speaker": "npc", "text": "So the ninth burns again, and with living oil, no less. Cranecliff will be disappointed; our ledgers had no column for a keeper who gives instead of takes."},
+        {"speaker": "npc", "text": "I watched the stair from this terrace. The flame is small. The mist is already shifting. I do not know whether you saved the valleys or merely bought them another century, but I know you did not do it for the Pavilion."},
+        {"speaker": "player", "text": "Would you have lit it?"},
+        {"speaker": "npc", "text": "I would have measured the cost twice and let someone else pour. You did better than my ledger, oil-carrier. I will write that down, and I will not enjoy it."}
+      ],
+      "choices": [
+        {"text": "I'll keep watch.", "next": null}
+      ]
+    },
+    "ending_rest": {
+      "lines": [
+        {"speaker": "npc", "text": "The lantern stayed dark, and the sea is answering for itself. I did not expect to see that in my lifetime. I am not sure I am glad of it."},
+        {"speaker": "npc", "text": "Cranecliff would have called your choice waste. The Quiet Tide would have called it wisdom. From this terrace, it looks like something rarer: a keeper who weighed both and chose with open eyes."},
+        {"speaker": "player", "text": "And the fog?"},
+        {"speaker": "npc", "text": "Lower tonight than it has been in thirteen years, and shining with no lantern I can name. Keep your flask closed, oil-carrier. Let us see what the sea does with its freedom."}
+      ],
+      "choices": [
+        {"text": "Watch with me a while.", "next": null}
+      ]
+    },
     "idle": {
       "lines": [
         {"speaker": "npc", "text": "The fog is thick on the terrace tonight. I am counting how long it takes the lower paths to vanish. You may keep me company, if you can stand the arithmetic."}
       ],
       "choices": [
-        {"text": "Another time.", "next": null}
+        {"text": "Another time.", "next": null},
+        {"text": "What did you make of my choice at the lantern?", "if": {"flag": "lantern_choice_rest"}, "next": "ending_rest"},
+        {"text": "What did you make of my choice at the lantern?", "if": {"flag": "lantern_choice_relight"}, "next": "ending_relight"}
       ]
     }
   }
