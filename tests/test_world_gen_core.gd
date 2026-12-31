@@ -628,19 +628,24 @@ func _color_close(a: Color, b: Color, tol := 0.04) -> bool:
 
 ## AC-1: ground.gd layers come from ScanLibrary.texture(need, "albedo"|"normal") first,
 ## current Poly Haven paths as fallback; rock_surface for cliffs, snow above a height.
+## Ground and grass keep the old Poly Haven files (the ground_forest/ground_grass scans
+## read brown/sand in the meadow), while rock, mud and snow still come from scans.
 func _test_ground_material() -> void:
 	var fx := "user://wc_mat_%d" % Time.get_ticks_usec()
 	var layers := {
-		"ground": ["ground_forest", Color(0.18, 0.26, 0.34)],
-		"grass": ["ground_grass", Color(0.28, 0.36, 0.44)],
-		"rock": ["rock_surface", Color(0.38, 0.46, 0.54)],
-		"mud": ["ground_mud", Color(0.48, 0.56, 0.64)],
-		"snow": ["snow", Color(0.58, 0.66, 0.74)],
+		"ground": ["", "forrest_ground_01", Color(0.18, 0.26, 0.34)],
+		"grass": ["", "leafy_grass", Color(0.28, 0.36, 0.44)],
+		"rock": ["rock_surface", "rock_face_03", Color(0.38, 0.46, 0.54)],
+		"mud": ["ground_mud", "brown_mud_leaves_01", Color(0.48, 0.56, 0.64)],
+		"snow": ["snow", "", Color(0.58, 0.66, 0.74)],
 	}
 	var files := {}
+	var needs := {"ground": "ground_forest", "grass": "ground_grass"}
 	for key in layers:
 		var need: String = layers[key][0]
-		var col: Color = layers[key][1]
+		var col: Color = layers[key][2]
+		if need == "":
+			need = needs[key]
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(fx.path_join(need)))
 		_write_fixture_png(fx.path_join(need + "/albedo.png"), col)
 		_write_fixture_png(fx.path_join(need + "/normal.png"), Color(col.r, col.g, 0.9))
@@ -660,14 +665,27 @@ func _test_ground_material() -> void:
 		var sm := mat as ShaderMaterial
 		check(sm.shader != null and sm.shader.resource_path == "res://scripts/world_gen/ground_terrain.gdshader", "ground material uses ground_terrain.gdshader")
 		var code := String(sm.shader.code)
-		check(code.contains("snow_albedo") and code.contains("snow_normal") and code.contains("snow_height_low") and code.contains("smoothstep(snow_height_low, snow_height_high, h)"), "shader blends snow above a height band")
+		check(code.contains("snow_albedo") and code.contains("snow_normal") and code.contains("snow_height_low") and code.contains("snow_height_high") and code.contains("smoothstep(snow_height_low, snow_height_high, h)"), "shader blends snow above a height band")
 		check(code.contains("c_rock") and code.contains("rock_albedo"), "shader keeps the rock layer for cliffs")
 		for key in layers:
-			var want: Color = layers[key][1]
+			var need: String = layers[key][0]
+			var slug: String = layers[key][1]
+			var col: Color = layers[key][2]
 			var alb: Variant = sm.get_shader_parameter("%s_albedo" % key)
 			var nrm: Variant = sm.get_shader_parameter("%s_normal" % key)
-			check(_color_close(_tex_pixel(alb), want), "%s albedo comes from ScanLibrary scan first" % key)
-			check(_color_close(_tex_pixel(nrm), Color(want.r, want.g, 0.9)), "%s normal comes from ScanLibrary scan first" % key)
+			if need != "":
+				check(_color_close(_tex_pixel(alb), col), "%s albedo comes from ScanLibrary scan first" % key)
+				check(_color_close(_tex_pixel(nrm), Color(col.r, col.g, 0.9)), "%s normal comes from ScanLibrary scan first" % key)
+			else:
+				var alb_path := "res://assets/polyhaven/textures/%s/%s_diff_1k.jpg" % [slug, slug]
+				var nrm_path := "res://assets/polyhaven/textures/%s/%s_nor_gl_1k.jpg" % [slug, slug]
+				var tint: Color = Color(0.82, 0.92, 0.80) if key == "ground" else Color(0.74, 0.92, 0.68)
+				if ResourceLoader.exists(alb_path):
+					check(alb is Texture2D and (alb as Texture2D).resource_path == alb_path, "%s keeps the old Poly Haven albedo (%s)" % [key, str((alb as Texture2D).resource_path if alb is Texture2D else "null")])
+					check(nrm is Texture2D and (nrm as Texture2D).resource_path == nrm_path, "%s keeps the old Poly Haven normal" % key)
+				else:
+					check(_color_close(_tex_pixel(alb), tint), "%s falls back to its old procedural albedo when no file exists" % key)
+				check(not _color_close(_tex_pixel(alb), col), "%s ignores the ScanLibrary scan (%s)" % [key, needs[key]])
 		check(float(sm.get_shader_parameter("snow_height_low")) == 78.0 and float(sm.get_shader_parameter("snow_height_high")) == 98.0, "snow height band parameters set (%s..%s m)" % [str(sm.get_shader_parameter("snow_height_low")), str(sm.get_shader_parameter("snow_height_high"))])
 	# No manifest and no CC0 files: current Poly Haven paths (or procedural colour) are used.
 	ScanLibrary.set_root(fx.path_join("missing_root"))
@@ -823,6 +841,13 @@ func _test_edit_sounds() -> void:
 	scene.call("_do_remove")
 	check(String(scene.get("_last_action")).begins_with("removed") and spy.events == ["hit_wood"], "removing a timber block plays hit_wood (%s, %s)" % [String(scene.get("_last_action")), str(spy.events)])
 	var top_empty := float(ground.call("query_height", 10.0, 0.0))
+	var synced := false
+	for i in range(600):
+		if bool(ground.call("is_collision_synced_at", 10.0, 0.0)):
+			synced = true
+			break
+		await process_frame
+	check(synced, "empty-cell remove target collision has settled")
 	_aim_camera(cam, ground, Vector3(10.0, top_empty + 6.0, 0.0), Vector3(10.0, top_empty, 0.0))
 	spy.events.clear()
 	scene.call("_do_remove")
