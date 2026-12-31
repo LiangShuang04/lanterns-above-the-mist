@@ -8,6 +8,7 @@ extends Node
 
 const DIALOGUE_DIR := "res://data"
 const DIALOGUE_TEST := "dialogue_test.json"
+const RIVAL_DIALOGUE := "dialogue_pei_hanlu.json"
 const NINTH_DIALOGUE := "dialogue_ninth_lantern.json"
 const LANTERN_DIALOGUE_PATH := "res://data/dialogue_ninth_lantern.json"
 const NOTES_PATH := "res://data/notes_story.json"
@@ -78,6 +79,7 @@ func _populate() -> void:
 	_sync_map_markers()
 	Cinematics.install(self)
 	NpcBarks.install(self)
+	Rival.install(self)
 
 static func _sites() -> Dictionary:
 	if not _site_cache.is_empty():
@@ -266,7 +268,7 @@ func _spawn_dialogues() -> void:
 		return
 	var files: Array = []
 	for f in dir.get_files():
-		if f.begins_with("dialogue_") and f.ends_with(".json") and f != DIALOGUE_TEST and f != NINTH_DIALOGUE:
+		if f.begins_with("dialogue_") and f.ends_with(".json") and f != DIALOGUE_TEST and f != NINTH_DIALOGUE and f != RIVAL_DIALOGUE:
 			files.append(f)
 	files.sort()
 	for f in files:
