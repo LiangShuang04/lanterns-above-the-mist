@@ -13,6 +13,9 @@ const HOLD_FWD := 0.30
 const HOLD_DOWN := 0.78
 const HOLD_GRIP_OUT := 0.05
 const HOLD_REGRIP_RATE := 8.0
+## Story 010: leaving the hold states blends the weapon back to the upright main
+## grip in this time, so attacks and casts swing as before 008.
+const HOLD_RETURN_TIME := 0.08
 static var designs: Dictionary = {}
 var player: Node3D
 var combat: Node
@@ -29,6 +32,8 @@ var kick_applied := 0.0
 var hold_active := false
 var hold_blend := 1.0
 var frozen_grip := Transform3D.IDENTITY
+var return_from := Transform3D.IDENTITY
+var return_blend := 1.0
 
 static func attach(actor: Node3D) -> Node:
 	var existing := actor.get_node_or_null("WeaponVisuals")
@@ -171,30 +176,50 @@ func refresh() -> void:
 		_begin_hold()
 
 ## Story 008 one-handed hold: start from the clear-hang pose of the current hand
-## pose, so equipping never snaps the weapon and attack/cast can freeze it.
+## pose, so equipping never snaps the weapon. In other states the weapon starts
+## on the upright main grip (Story 010).
 func _begin_hold() -> void:
-	frozen_grip = _hold_grip()
 	hold_active = str(player.get("state")) in HOLD_STATES
-	hold_blend = 1.0 if hold_active else 0.0
-	weapon.transform = frozen_grip
+	if hold_active:
+		frozen_grip = _hold_grip()
+		hold_blend = 1.0
+		weapon.transform = frozen_grip
+	else:
+		frozen_grip = _main_grip()
+		hold_blend = 0.0
+		return_from = frozen_grip
+		return_blend = 1.0
+		weapon.transform = frozen_grip
+
+## The upright one-handed grip on main: _grip_transform(false) at HELD_SCALE.
+func _main_grip() -> Transform3D:
+	var grip := _grip_transform(false)
+	return Transform3D(grip.basis.scaled(Vector3.ONE * HELD_SCALE), grip.origin)
 
 ## Re-aims the one-handed weapon every physics frame while the player idles,
-## walks or runs. Leaving a hold state freezes the current grip (the weapon then
-## follows the hand rigidly through attacks and casts); re-entering blends back
+## walks or runs. Leaving a hold state blends back to the upright main grip over
+## HOLD_RETURN_TIME so attacks and casts swing as before 008; re-entering blends
 ## into the hang pose over ~0.12 s.
 func _update_one_hand_hold(delta: float) -> void:
 	var want_hold: bool = str(player.get("state")) in HOLD_STATES
-	if want_hold and not hold_active:
-		hold_blend = 0.0
-	elif not want_hold and hold_active:
-		frozen_grip = weapon.transform
-		hold_blend = 0.0
-	hold_active = want_hold
 	if want_hold:
+		if not hold_active:
+			hold_blend = 0.0
+		hold_active = true
 		hold_blend = minf(1.0, hold_blend + delta * HOLD_REGRIP_RATE)
 		weapon.transform = _blend_grip(frozen_grip, _hold_grip(), hold_blend)
+		return
+	if hold_active:
+		hold_active = false
+		return_from = weapon.transform
+		return_blend = 0.0
+	hold_blend = 0.0
+	if return_blend < 1.0:
+		return_blend = minf(1.0, return_blend + delta / HOLD_RETURN_TIME)
+	if return_blend >= 1.0:
+		weapon.transform = _main_grip()
 	else:
-		weapon.transform = frozen_grip
+		weapon.transform = _blend_grip(return_from, _main_grip(), smoothstep(0.0, 1.0, return_blend))
 
 ## The local transform that hangs the weapon clear of the body right now: the
 ## grip rests against the palm (a little outward), the shaft points down,
@@ -316,6 +341,8 @@ func _remove_weapon() -> void:
 	hold_active = false
 	hold_blend = 0.0
 	frozen_grip = Transform3D.IDENTITY
+	return_from = Transform3D.IDENTITY
+	return_blend = 1.0
 	if trail:
 		trail.emitting = false
 		trail.clear()
