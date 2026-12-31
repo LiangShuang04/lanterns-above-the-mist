@@ -20,9 +20,11 @@ var reward: Label
 var outcome: Label
 var track_button: Button
 var empty: Label
+var rumor_line: Label
 var selected := ""
 var _quest_buttons := {}
 var _mouse_before := Input.MOUSE_MODE_VISIBLE
+var _map_data: Node
 
 func _ready() -> void:
 	layer = 7
@@ -60,8 +62,15 @@ func _ready() -> void:
 	bestiary = Bestiary.new()
 	bestiary.name = "Bestiary"
 	tabs.add_child(bestiary)
+	if bestiary.lore != null and bestiary.lore.get_parent() != null:
+		rumor_line = _wrap(bestiary.lore.get_parent(), 13, UiTheme.WARM)
+		rumor_line.visible = false
+		bestiary.lore.get_parent().move_child(rumor_line, bestiary.lore.get_index() + 1)
 	tabs.tab_changed.connect(_on_tab_changed)
 	_setup_tab_bar()
+	if bestiary.list != null:
+		bestiary.list.child_entered_tree.connect(_on_bestiary_list_changed)
+	_bind_map()
 	var scroll := ScrollContainer.new()
 	scroll.custom_minimum_size = Vector2(250, 0)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -130,8 +139,45 @@ func _setup_tab_bar() -> void:
 func _on_tab_changed(index: int) -> void:
 	if index == 1 and bestiary:
 		bestiary.refresh()
+		_update_rumor_line()
 	if visible:
 		focus_current()
+
+## The bestiary list is rebuilt whenever its selection changes (a click, a refresh), so the
+## rumour line follows the chosen entry through that signal, and hears new rumours through
+## MapData.rumor_heard.
+func _on_bestiary_list_changed(_node: Node) -> void:
+	_update_rumor_line()
+
+func _on_rumor_heard(_beast_id: String, _line: String) -> void:
+	_update_rumor_line()
+
+func _bind_map() -> Node:
+	if is_instance_valid(_map_data) and _map_data.is_inside_tree():
+		return _map_data
+	var md: Node = null
+	if get_parent() != null:
+		md = get_parent().get_node_or_null("MapData")
+	if md == null and is_inside_tree():
+		md = get_tree().get_first_node_in_group("map_data")
+	if md == null:
+		return null
+	_map_data = md
+	if md.has_signal("rumor_heard") and not md.is_connected("rumor_heard", _on_rumor_heard):
+		md.connect("rumor_heard", _on_rumor_heard)
+	return _map_data
+
+func _update_rumor_line() -> void:
+	if rumor_line == null or bestiary == null:
+		return
+	var text := ""
+	if bestiary.selected != "":
+		var md := _bind_map()
+		if md != null and md.has_method("rumor_line"):
+			text = str(md.call("rumor_line", bestiary.selected))
+	rumor_line.visible = text != ""
+	if rumor_line.text != text:
+		rumor_line.text = text
 
 func _on_quest(_kind: String, _id: String) -> void:
 	if visible:
@@ -217,6 +263,7 @@ func refresh() -> void:
 	show_quest(selected)
 	if bestiary:
 		bestiary.refresh()
+		_update_rumor_line()
 
 func _section(name: String, ids: Array[String]) -> void:
 	if ids.is_empty():

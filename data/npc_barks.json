@@ -39,22 +39,80 @@
         "Perhaps the best keepers are the ones who know when to close their hands."
       ],
       "time_dawn": [
-        "Dawn comes thin through the fog. The lanterns used to look like they were waking."
+        "Dawn comes thin through the fog. The lanterns used to look like they were waking.",
+        "Dawn again. The fog lifts its head slowly, like an old keeper rising from a hard bed.",
+        "At dawn I used to relight the wick myself. My fingers still know the motion, even if the lamps do not.",
+        "Morning mist is thinnest at the eaves. Breathe there, child, before the day thickens it."
       ],
       "time_day": [
-        "The sun is high enough to count the tiles on the old terrace. I still count them."
+        "The sun is high enough to count the tiles on the old terrace. I still count them.",
+        "Noon is when the fog hides from the sun and we see how much of the Hall is truly gone.",
+        "Midday light is honest. It shows the terraces as they are, not as I keep dreaming them.",
+        "The sun climbs and the stairs go quiet. A good hour to mend a wick, or a heart."
       ],
       "time_dusk": [
-        "Dusk is when the Hall used to light the lamps. My hands still turn at this hour."
+        "Dusk is when the Hall used to light the lamps. My hands still turn at this hour.",
+        "Evening now. The keepers would be passing the taper down the line, one flame to the next.",
+        "Dusk was my hour once. I find I still listen for the bell that never rang.",
+        "The fog turns violet at dusk. It has learned to look gentle, which is when it is least so."
       ],
       "time_night": [
-        "Night thickens the mist. Keep close to the path, child; the dark has long fingers."
-      ],
-      "weather_storm": [
-        "The mist surges tonight. Wrap your collar, and do not breathe deep of it."
+        "Night thickens the mist. Keep close to the path, child; the dark has long fingers.",
+        "Late, child. Even the stone wards are quieter now, and they do not sleep.",
+        "I keep one lamp in my room. Not for the stairs. For me. So I do not forget the colour.",
+        "The night mist thickens the lungs. Walk the high stones and keep your collar up."
       ],
       "weather_clear": [
-        "A still morning. The fog is behaving, which means it is resting, not gone."
+        "A still morning. The fog is behaving, which means it is resting, not gone.",
+        "A clear day. I can see the ninth peak without squinting, and that is a small mercy.",
+        "When the fog thins I remember why we built the lanterns. The world is wide up here.",
+        "No wind, no mist. The stairs will be quiet today; tend your breathing and climb slowly."
+      ],
+      "weather_rain": [
+        "Mountain rain. The herb gardens will thank it; my knees will not.",
+        "Rain washes the stones clean. Some stains it does not reach, but it tries.",
+        "Let it fall. The sea likes rain; it is only fog returning home the quick way."
+      ],
+      "weather_storm": [
+        "The mist surges tonight. Wrap your collar, and do not breathe deep of it.",
+        "This surge is the sea stretching. Sit inside, child; even the lanterns feared a storm night.",
+        "Hear the wind? A surge like this drowns the low paths. The stairs are safer than the valley.",
+        "On such nights the old keepers hung wet cloths and said the sea was only breathing. I never knew whether to believe them."
+      ],
+      "weather_tribulation": [
+        "Lightning on the peaks. The old ones called it a testing sky. Do not stand tall in it.",
+        "A tribulation storm. Even the Warden downstairs would lower its head at this.",
+        "Thunder like a struck drum, and no bell anywhere. Sit with me until the sky remembers itself."
+      ],
+      "realm_low": [
+        "You still gather dew a drop at a time. Good. Keepers are built from small steady things.",
+        "Your spirit is young yet, like a lamp before the wick has taken. Guard the flame and feed it slowly.",
+        "Low realms are a gift, child. You can still see the mountain without its mist in your eyes."
+      ],
+      "realm_middle": [
+        "Your breath carries farther than your feet now. That is a rill finding its channel.",
+        "You stand in the middle realms. Do not hurry to the next peak; the wells here run deep.",
+        "I feel the spirit move when you pass. It is not a loud current, but it is yours."
+      ],
+      "realm_high": [
+        "The high realms sit light on you. You move like cloud that has forgotten how to fall.",
+        "Your spirit fills this room like storm-light. Close it gently, child; the old lamps are fragile.",
+        "From up there the sea below must look small. Do not let it become small in your care, too."
+      ],
+      "done_q_side_rival_spar": [
+        "So the Cranecliff pupil tests you and you came back standing. Good. The Hall did teach your feet something.",
+        "Shu Yunqi will measure you again when you are stronger. Let them; each measure is a lesson."
+      ],
+      "done_q_side_shrine_letter": [
+        "You answered the shrine's little letter. The Hall was never grand, child; only a lamp kept lit by someone who bothered.",
+        "Eastwind's lamp still burns, I hear. The keepers would have called that an honest day's work."
+      ],
+      "done_q_side_weir_brawl": [
+        "The weirs have a new quiet about them, child. I hear you settled it yourself, hands and all. That is how a keeper works."
+      ],
+      "done_q_side_quenched_wicks": [
+        "The Quiet Tide's tin is empty and its wicks have their answer. Whatever the stair keeps tonight, it was chosen aloud.",
+        "You carried the Quencher's tin up the stair and asked before acting. That is more than the Hall managed in its last year."
       ]
     },
     "rival_shu": {
@@ -90,22 +148,73 @@
         "Cranecliff would call it waste. I am beginning to think it was something harder than waste."
       ],
       "time_dawn": [
-        "Dawn on the terrace. The fog looks almost apologetic at this hour."
+        "Dawn on the terrace. The fog looks almost apologetic at this hour.",
+        "Dawn again. The Pavilion teaches that early hours belong to those who intend to be seen.",
+        "I rose when the fog was still silver. You look as though you rose when it was already grey.",
+        "Morning is the honest hour for taking stock. Let us take stock, you and I."
       ],
       "time_day": [
-        "The light is honest at midday. It shows every crack in the Hall's stones."
+        "The light is honest at midday. It shows every crack in the Hall's stones.",
+        "Midday. The heat flatters no one and the light hides nothing. I find that refreshing.",
+        "The sun stands overhead. Even the terraces seem to wait for us to do something worthy.",
+        "A clear noon. I have read two ledgers and walked the terrace. What have you done since breakfast?"
       ],
       "time_dusk": [
-        "Dusk paints the ledges gold. A pleasant distraction from our accounting."
+        "Dusk paints the ledges gold. A pleasant distraction from our accounting.",
+        "Evening. The Pavilion keeps its lights low at dusk; it makes conversations more candid.",
+        "The shadows lengthen and the fog takes on colours it has not earned.",
+        "At dusk the mountain looks almost peaceful. Do not be deceived; that is its oldest trick."
       ],
       "time_night": [
-        "Night makes the fog a wall. I keep my lamp lit and my questions sharper."
-      ],
-      "weather_storm": [
-        "This surge is no weather for a fair test. Stay under the eaves, if you have sense."
+        "Night makes the fog a wall. I keep my lamp lit and my questions sharper.",
+        "Night. A sensible cultivator would be meditating. I see you are being sensible in your own fashion.",
+        "The dark makes every stone look like a sentinel. That is likely why the Hall built so many real ones.",
+        "Late. I keep a small flame by my ledger, mostly so I can see what I am writing about you."
       ],
       "weather_clear": [
-        "Clear air. I can see the Weirs from here, which is a small kindness."
+        "Clear air. I can see the Weirs from here, which is a small kindness.",
+        "Clear again. One can see the Pavilion's banner from here, which I choose to take as a good omen.",
+        "Fine weather. The high pass should be walkable; do try not to make me describe your mistakes later.",
+        "No mist today. The wind smells of cold stone and nothing else. I approve."
+      ],
+      "weather_rain": [
+        "Rain. My robes will dry, the parchment will not. What a tiresome argument between them.",
+        "Mountain rain is honest water, I suppose. It falls on the worthy and the rest of us equally.",
+        "Listen to the gutters. The Pavilion would have us believe thunder follows the strong, but rain follows everyone."
+      ],
+      "weather_storm": [
+        "This surge is no weather for a fair test. Stay under the eaves, if you have sense.",
+        "A mist surge. Cranecliff teaches patience, and patience looks a great deal like standing under a roof.",
+        "The wind is tugging at the lantern frames. It is rather impertinent of the weather.",
+        "Storm or no, the ledger must be kept. Stay dry, and tell me what the fog leaves behind."
+      ],
+      "weather_tribulation": [
+        "A tribulation sky. Even Cranecliff advises humility under lightning. I advise standing near a wall.",
+        "Thunder on the peaks. Something up there is being tested; I only hope it is not our plans.",
+        "The lightning is distant, but the air tastes sharp. Stay indoors, oil-carrier, and save your daring for the stair."
+      ],
+      "realm_low": [
+        "You are new to this path. That is not an insult; I was new once, though I did not carry a flask about it.",
+        "Low realms, and already so much purpose. Purpose grows faster than spirit if one is lucky.",
+        "Gather your dew steadily. The Pavilion's first lesson is that haste makes a shallow channel."
+      ],
+      "realm_middle": [
+        "Middle realms suit you. You are neither raw nor finished, which is an interesting place to stand.",
+        "I feel your rill moving now. It is steady; steady is better than brilliant in a long climb.",
+        "A deep well of spirit, and you still look like an oil carrier. I find that rather admirable."
+      ],
+      "realm_high": [
+        "High realms. I will admit it plainly: I did not expect you to climb this far this quickly.",
+        "Your spirit reflects the room like still water. It is unnerving to stand beside, and I mean it kindly.",
+        "Cloud and rain follow your breath now. Try not to let the weather go to your head."
+      ],
+      "done_q_side_rival_spar": [
+        "You finished the little trial I set you. Do not let it go to your head; I set harder ones.",
+        "Clumsy footwork, but the crawlers are gone. I shall record it as a pass, reluctantly."
+      ],
+      "done_q_side_trader_lamps": [
+        "An Xiao's lamps are found. I do not know why the trader cares, but a debt settled is a tidy thing.",
+        "Two brass lamps, and the market is pleased. You have a merchant's patience for other people's errands."
       ]
     },
     "herbalist_lin": {
@@ -141,22 +250,80 @@
         "Not every seed should be forced. Perhaps this was the season to let the sea rest."
       ],
       "time_dawn": [
-        "Dawn mist makes the best dew for the pale-leaved herbs. I am already late."
+        "Dawn mist makes the best dew for the pale-leaved herbs. I am already late.",
+        "Dawn. The leaves are still full of dew and I am already behind. Mind the door, and the kettle.",
+        "Early light is when the pale herbs open. If you want to learn anything from a plant, learn it now.",
+        "You are up with the sparrows. Good; the best dew is gathered before the market wakes."
       ],
       "time_day": [
-        "Midday heat makes the roots drowsy. Good. I will take them drowsy."
+        "Midday heat makes the roots drowsy. Good. I will take them drowsy.",
+        "Midday. The roots go quiet in the heat; I take that as permission to sit and sort seeds.",
+        "Sun high, kettle hot. If you are not bleeding, you can make yourself useful with the drying racks.",
+        "The day is bright and the mist is thin. Pick herbs today; they keep better when the air is clean."
       ],
       "time_dusk": [
-        "Dusk is when the blossoms close. So should your questions, for a moment."
+        "Dusk is when the blossoms close. So should your questions, for a moment.",
+        "Dusk. The blossoms shut like little ledgers. I close mine too, once the last customer leaves.",
+        "Evening light makes the red herbs look purple. Do not confuse them; that is how people get sick.",
+        "At dusk the garden smells sweetest. It is the perfume of plants getting ready to sleep."
       ],
       "time_night": [
-        "Night herbs bruise easily. I gather them by lamplight and very little talking."
-      ],
-      "weather_storm": [
-        "This storm will beat the flowers flat. Bring your cloak and close the shutter, would you?"
+        "Night herbs bruise easily. I gather them by lamplight and very little talking.",
+        "Night already? The midnight herbs are the fussy ones. They bruise if you look at them too long.",
+        "Late for gathering but a fine hour for steeping. Have some tea before you climb.",
+        "The night mist is wet and cold. Wipe your boots; I do not want that damp in my herbs."
       ],
       "weather_clear": [
-        "A clear day dries the herbs in an hour. I have every rack full."
+        "A clear day dries the herbs in an hour. I have every rack full.",
+        "Clear skies and dry air. I have racks full of mint that will dry by evening; do not stand in front of them.",
+        "A still day. The spirit fog lies low in the valley, and my garden breathes easy for once.",
+        "No rain, no surge. Good weather for planting and better weather for selling."
+      ],
+      "weather_rain": [
+        "Rain. The garden drinks and the paths turn to soup. Leave your boots at the door, please.",
+        "Mountain rain smells of wet stone and mint. I have two batches steeping; come back when it slows.",
+        "Let it pour. Rain water is cleaner than anything in the valley, and the roots will thank me by morning."
+      ],
+      "weather_storm": [
+        "This storm will beat the flowers flat. Bring your cloak and close the shutter, would you?",
+        "A surge is coming. Every shutter closed, every drying rack indoors; the wind will take what I forget.",
+        "Hear that wind? My herbs are braced, my kettle is singing, and I would rather you were indoors too.",
+        "A storm night. The fog will press on the windows, so keep the fire low and the conversation quieter."
+      ],
+      "weather_tribulation": [
+        "Lightning over the peaks! Close the shutters and keep away from the kettle; I do not trust the air tonight.",
+        "A tribulation storm. The old growers said such skies test a cultivator, but they test my roof too.",
+        "Thunder like that rattles the jars. Hold the shelf steady, would you? The tinctures are older than you."
+      ],
+      "realm_low": [
+        "Your breath is still learning the fog, I see. Good. Even a seed takes a season to wake.",
+        "Low realms. Do not fret about the slow ones; the roots that grow slowly hold the best flavour.",
+        "A little spirit gathered, a little patience practised. That is the whole of the first medicine."
+      ],
+      "realm_middle": [
+        "Your channels run steady now. You have the patience of a good decoction; keep the heat low.",
+        "Middle realms already! You wear it lightly, like a herb with a strong scent that does not shout.",
+        "I felt the spirit in your pulse the last time you came in. Stronger now. You are brewing well."
+      ],
+      "realm_high": [
+        "High realms, and you still knock before entering my hut. I appreciate that more than the cultivation.",
+        "Your spirit is bright enough to warm the whole hut. Please keep it from scorching my seedlings.",
+        "Lake and cloud and rain in one breath. The old growers would have written a bad poem about you."
+      ],
+      "done_q_side_lin_gloomcaps": [
+        "Five cap-worts, none bruised. I will press them tonight; the market will be glad of the tincture.",
+        "You brought my Gloomcap mushrooms in good order. See how the roots stay whole? Practice works."
+      ],
+      "done_q_side_shrine_letter": [
+        "So the Eastwind letter reached someone who acted. The little lamp there burns cleaner for it.",
+        "Eastwind Shrine is swept and the letter answered. I shall send a bundle of rill-mint up for the niche."
+      ],
+      "done_q_side_mint_trail": [
+        "So the rill-mint has found its answer. The next pressing will tell me the rest, and the kettle will not wait.",
+        "You followed my jotting and made the choice I could not make from the bench. Sit a moment; the tea is hot."
+      ],
+      "done_q_side_quenched_wicks": [
+        "Elder Mu was quiet and steady after you brought the wick-tin. I brewed him a stronger tea; some choices are heavy to carry."
       ],
       "rumors": {
         "mistsea_ray": [
@@ -166,6 +333,11 @@
         "hollow_antler_king": [
           "The Hollow-Antler King keeps the high groves above the clouds. If you climb that far, carry leave-the-root manners.",
           "A hollow antler from the Hollow-Antler King is said to hold mist like a cup. I would not trade for one; I prefer my hands."
+        ],
+        "stormknot_elder": [
+          "The Stormknot Elder sleeps in the old bamboo beyond the misty slopes. Cut there, and its grove will wake to your name.",
+          "The Stormknot Elder is less a beast than a grove that decided to stand up. Its leaves hum with static before it wakes.",
+          "If you wake the Stormknot Elder, carry a grounded metal rod. Lightning listens to iron far more kindly than to prayer."
         ]
       }
     },
@@ -202,22 +374,80 @@
         "Everyone wants to know what happens next. I will sell the answer once I invent it."
       ],
       "time_dawn": [
-        "Dawn stall? Fresh buns, warm tea, and one very persuasive coupon for nothing."
+        "Dawn stall? Fresh buns, warm tea, and one very persuasive coupon for nothing.",
+        "Dawn already? I have not finished pretending I slept. Buns are warm, though, and my first price is a bargain!",
+        "Morning! Best time to trade: everyone is too sleepy to bargain properly, present company excepted.",
+        "Sun's up, stall's up, and my cousin's debt is still up. Can I interest you in something to carry uphill?"
       ],
       "time_day": [
-        "Midday is peak trade! Quick, look like you are buying something."
+        "Midday is peak trade! Quick, look like you are buying something.",
+        "Midday! Half the market is napping and the other half is buying. Which half are you today?",
+        "The sun is high and so are my prices — only a little! You look like someone who walks uphill for fun.",
+        "Noon at the market! I have tea, I have gossip, and I have one lamp that is absolutely not for sale."
       ],
       "time_dusk": [
-        "Dusk prices are the same as day prices, only I am more tired when I say them."
+        "Dusk prices are the same as day prices, only I am more tired when I say them.",
+        "Dusk! The stalls are cheap, the customers are tired, and I am at my most persuasive.",
+        "Evening, friend! Last prices of the day — same as the first prices, only I say them with less patience.",
+        "Sunset already? Time flies when you are arguing over the price of a tarnished spoon."
       ],
       "time_night": [
-        "Night market? No market. But I know a lamp that stays lit, and I know its price."
-      ],
-      "weather_storm": [
-        "Rain, rain, rain! Good for the herbs, terrible for the coin purse. Stay dry, friend."
+        "Night market? No market. But I know a lamp that stays lit, and I know its price.",
+        "Night! Most honest traders are asleep. Lucky for you, I am not most traders.",
+        "Late, late, and here you are spending spirit shards like they were dew. I approve of that.",
+        "The lanterns are lit, the market is shut, and I know a stall that opens for special customers. That's me."
       ],
       "weather_clear": [
-        "Clear sky, clear prices. Well, clear-ish. The fog hides a margin or two."
+        "Clear sky, clear prices. Well, clear-ish. The fog hides a margin or two.",
+        "Clear sky, full stalls, happy customers! I have not had a day this good since the last clear one.",
+        "No fog today. You could see the ninth lantern if you squint, which I hear is very good for property values.",
+        "A beautiful day, and every price is beautiful too. Almost unbelievable, really."
+      ],
+      "weather_rain": [
+        "Rain! My puddles are free, my tea is not, and my awning has a leak with a personality.",
+        "Mountain rain, nice and steady. It keeps the customers close to the stall, which is where I want them.",
+        "Wet boots, dry goods, fair prices. Step under the awning, friend; I will not even charge for the shelter."
+      ],
+      "weather_storm": [
+        "Rain, rain, rain! Good for the herbs, terrible for the coin purse. Stay dry, friend.",
+        "A surge, a surge! Close the awning, hold the jars, and do not ask what the wind just knocked over.",
+        "This storm is terrible for business and wonderful for stories. Buy one before the roof goes.",
+        "Hear that howl? A brave customer still climbs in such weather. A brave customer pays full price, of course."
+      ],
+      "weather_tribulation": [
+        "Lightning! And not the small sort! Come inside, friend; even I close the stall for a tribulation sky.",
+        "A testing storm, they call it. I call it a very loud reason to stay under the roof and haggle in whispers.",
+        "Thunder like that could crack a jar — I should know, I sell them. Keep back from the awning pole."
+      ],
+      "realm_low": [
+        "Low realm, high hopes! That is the best kind of customer, and I mean that both ways.",
+        "Still gathering dew? Everyone starts there. I knew a man who started there and now he sells very good umbrellas.",
+        "Young in cultivation, quick on your feet. I will give you a climbing discount; do not tell the others."
+      ],
+      "realm_middle": [
+        "Middle realms! You have the look of someone whose channels run on time, which is rare in a customer.",
+        "A steady rill and a steady purse. I could sell you something for the climb, or something for the way down.",
+        "You have gone up a realm or two since we first haggled. I should raise my prices, but I like you."
+      ],
+      "realm_high": [
+        "High realm! I should be bowing, or charging more, or both. Which would you prefer?",
+        "Cloud and rain and all that! You walk into my stall and the whole market feels luckier.",
+        "You have climbed higher than my best ladder. Buy something, so I can say I traded with someone like you."
+      ],
+      "done_q_side_trader_lamps": [
+        "My buyer got the brass lamps and I got my cut! You are officially my favorite climber this season.",
+        "Two lamps, no dents, buyer singing badly. I call that a perfect trade; here is to many more."
+      ],
+      "done_q_side_lin_gloomcaps": [
+        "Lin has her mushrooms and the market has its tinctures. Everybody profits, and I knew about it first.",
+        "So you are Lin's new favorite picker. Do not let it go to your head; she still charges me full price."
+      ],
+      "done_q_side_weir_brawl": [
+        "So the Crag Reavers are thinned and the weirs are settled. I shall sell the tale twice and keep the price high.",
+        "You settled the weirs with your own hands. I would have paid to watch, but I prefer to be paid for telling it."
+      ],
+      "done_q_side_mint_trail": [
+        "Lin's mint trail led somewhere, I hear. She smiles like a closed ledger, which means the pressing went well enough."
       ],
       "rumors": {
         "mistsea_ray": [
@@ -227,6 +457,11 @@
         "hollow_antler_king": [
           "The Hollow-Antler King above the clouds? My aunt says do not whistle on the high ridges; I say not unless you are selling something.",
           "Someone tried to sell me a hollow antler from the Hollow-Antler King. It was driftwood. I almost bought it anyway."
+        ],
+        "stormknot_elder": [
+          "The Stormknot Elder? A walking grove that crackles like a festival lantern, and not the friendly sort. I do not cut bamboo.",
+          "They say the Stormknot Elder wakes only when its bamboo is cut. I sell charms and keep well clear of the groves.",
+          "A grounded iron rod is worth ten swords against the Stormknot Elder, or so I tell my customers. I also sell iron rods."
         ]
       }
     }

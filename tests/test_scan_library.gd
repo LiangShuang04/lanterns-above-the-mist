@@ -90,7 +90,66 @@ func _gltf_triangle(s: float) -> String:
 		+ '"min":[0.0,0.0,0.0],"max":[%s,%s,0.0]},'
 		+ '{"bufferView":1,"componentType":5123,"count":3,"type":"SCALAR"}]}') % [b64, data.size(), s, s]
 
+## A two-material glTF: one mesh, two primitives, same triangle, materials mat_a / mat_b.
+func _gltf_two_mats(s: float) -> String:
+	var sp := StreamPeerBuffer.new()
+	for v in [Vector3.ZERO, Vector3(s, 0, 0), Vector3(0, s, 0)]:
+		sp.put_float(v.x)
+		sp.put_float(v.y)
+		sp.put_float(v.z)
+	sp.put_u16(0)
+	sp.put_u16(1)
+	sp.put_u16(2)
+	var data := sp.get_data_array()
+	var b64 := Marshalls.raw_to_base64(data)
+	return ('{"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],'
+		+ '"nodes":[{"mesh":0,"name":"scan"}],'
+		+ '"materials":[{"name":"mat_a","pbrMetallicRoughness":{"baseColorFactor":[1.0,0.0,0.0,1.0]}},'
+		+ '{"name":"mat_b","pbrMetallicRoughness":{"baseColorFactor":[0.0,0.0,1.0,1.0]}}],'
+		+ '"meshes":[{"primitives":['
+		+ '{"attributes":{"POSITION":0},"indices":1,"material":0},'
+		+ '{"attributes":{"POSITION":0},"indices":1,"material":1}]}],'
+		+ '"buffers":[{"uri":"data:application/octet-stream;base64,%s","byteLength":%d}],'
+		+ '"bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":36,"target":34962},'
+		+ '{"buffer":0,"byteOffset":36,"byteLength":6,"target":34963}],'
+		+ '"accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3",'
+		+ '"min":[0.0,0.0,0.0],"max":[%s,%s,0.0]},'
+		+ '{"bufferView":1,"componentType":5123,"count":3,"type":"SCALAR"}]}') % [b64, data.size(), s, s]
+
 # ------------------------------------------------------------------ cases
+
+func _cc0_sizes() -> void:
+	var text := FileAccess.get_file_as_string("res://tools/fetch_assets.py")
+	var start := text.find("TEXTURES = {")
+	var end := text.find("\n}", start)
+	check(start >= 0 and end > start, "F2: fetch_assets.py TEXTURES table is readable")
+	var widths := {}
+	if start >= 0 and end > start:
+		var block := text.substr(start, end - start)
+		var re := RegEx.new()
+		re.compile("\"([A-Za-z0-9_]+)\"\\s*:\\s*([0-9.]+)")
+		for m in re.search_all(block):
+			widths[m.get_string(1)] = float(m.get_string(2))
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/scan_library.json"))
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return
+	var needs: Dictionary = (parsed as Dictionary).get("needs", {}) as Dictionary
+	var ok := not widths.is_empty()
+	var checked := 0
+	for id in needs:
+		var n: Dictionary = needs[id]
+		var cs := String(n.get("cc0", ""))
+		if cs == "" or not widths.has(cs):
+			continue
+		checked += 1
+		var v: Variant = n.get("cc0_size_m", null)
+		if typeof(v) != TYPE_FLOAT and typeof(v) != TYPE_INT:
+			ok = false
+			print("  need %s has cc0 %s but no cc0_size_m" % [id, cs])
+		elif absf(float(v) - float(widths[cs])) > 0.001:
+			ok = false
+			print("  need %s cc0_size_m %s != TEXTURES[%s] %s" % [id, str(v), cs, str(widths[cs])])
+	check(ok and checked > 0, "F2: every need whose cc0 slug is in fetch_assets TEXTURES has cc0_size_m equal to that tile width (%d needs)" % checked)
 
 func _schema() -> void:
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/scan_library.json"))
@@ -177,6 +236,10 @@ func _schema() -> void:
 	check(wants_ok, "the wanted content (moss, bamboo, pine, ... cave rock) is listed with empty replaces")
 	var kept := needs.get("ground_stone_paving", {}) as Dictionary
 	check(String(kept.get("replaces", "")) == "monastery_stone_floor" and String(kept.get("cc0", "x")) == "", "monastery_stone_floor paving is kept (no cc0 swap)")
+	var gf := needs.get("ground_forest", {}) as Dictionary
+	check(String(gf.get("cc0", "x")) == "", "ground_forest cc0 is off: the original forest floor stays in the start area")
+	var gfh := needs.get("ground_forest_high", {}) as Dictionary
+	check(String(gfh.get("cc0", "")) == "forest_floor" and String(gfh.get("kind", "")) == "terrain" and String(gfh.get("replaces", "x")) == "", "forest_floor stays pinned on the ground_forest_high need for higher ground")
 	_pins_and_cc0(needs)
 
 func _pins_and_cc0(needs: Dictionary) -> void:
@@ -284,6 +347,7 @@ func _no_scans() -> void:
 	var fb := StandardMaterial3D.new()
 	fb.resource_name = "my_fallback"
 	check(ScanLibrary.material("nonexistent_xyz", fb) == fb, "no manifest: material returns the fallback")
+	check(ScanLibrary.triplanar_material("rock_surface") == null, "no manifest, no cc0: triplanar_material is null (callers keep today's material)")
 	var plain: Material = ScanLibrary.material("moss_patch")
 	check(plain is StandardMaterial3D and (plain as StandardMaterial3D).albedo_texture == null, "no manifest: material without a scan is a plain material")
 	# The hooks keep their old answers with no manifest.
@@ -299,6 +363,8 @@ func _fixtures() -> void:
 	_mk(fx + "/rock_surface")
 	_mk(fx + "/moss_patch")
 	_mk(fx + "/fern")
+	_mk(fx + "/big_need")
+	_mk(fx + "/two_mats")
 	_png(fx + "/ground_forest/ground_forest_alb_h.png", Color(0.4, 0.55, 0.3))
 	_png(fx + "/ground_forest/ground_forest_nrm_r.png", Color(0.5, 0.5, 0.9))
 	_png(fx + "/ground_forest/ground_forest_albedo.png", Color(0.4, 0.55, 0.3))
@@ -312,8 +378,10 @@ func _fixtures() -> void:
 	_png(fx + "/rock_surface/rock_surface_ao.png", Color(0.7, 0.7, 0.7))
 	_png(fx + "/moss_patch/moss_patch_albedo.png", Color(0.3, 0.5, 0.25))
 	_png(fx + "/moss_patch/moss_patch_opacity.png", Color(0.25, 0.25, 0.25))
+	_png(fx + "/big_need/albedo.png", Color(0.2, 0.8, 0.3), 256)
 	_write(fx + "/fern/lod0.gltf", _gltf_triangle(1.0))
 	_write(fx + "/fern/lod1.gltf", _gltf_triangle(0.5))
+	_write(fx + "/two_mats/two_mats.gltf", _gltf_two_mats(1.0))
 	var manifest := {
 		"ground_forest": {"kind": "terrain", "size_m": 4.0, "files": {
 			"alb_h": "ground_forest/ground_forest_alb_h.png",
@@ -334,6 +402,10 @@ func _fixtures() -> void:
 			"opacity": "moss_patch/moss_patch_opacity.png"}},
 		"fern": {"kind": "model", "size_m": 1.0, "files": {
 			"lod0": "fern/lod0.gltf", "lod1": "fern/lod1.gltf"}},
+		"big_need": {"kind": "surface", "size_m": 2.0, "files": {
+			"albedo": "big_need/albedo.png"}},
+		"two_mats_need": {"kind": "model", "size_m": 1.0, "files": {
+			"lod0": "two_mats/two_mats.gltf"}},
 	}
 	_write(fx + "/manifest.json", JSON.stringify(manifest))
 	ScanLibrary.set_root(fx)
@@ -346,6 +418,10 @@ func _fixtures() -> void:
 	check(ScanLibrary.texture("forrest_ground_01", "albedo") != null, "a terrain scan also answers albedo/normal/roughness")
 	check(ScanLibrary.texture("ground_forest", "roughness") != null, "texture(roughness) loads")
 	check(ScanLibrary.texture("fern", "albedo") == null, "a model need has no albedo texture")
+	var big_path := fx + "/big_need/albedo.png"
+	var t_small: Texture2D = ScanLibrary.texture("big_need", "albedo", 64)
+	check(t_small != null and t_small.get_image() != null and t_small.get_image().get_size() == Vector2i(64, 64), "F7: texture(max_size) downscales a 256 px scan to 64 px for terrain use")
+	check(not ScanLibrary._tex_cache.has(big_path) and ScanLibrary._tex_cache.has(big_path + "@64"), "F7: the resized texture is cached instead of the full-res source")
 	check(ScanLibrary.texture("ground_grass", "albedo") != null, "albedo falls back to alb_h when the manifest lists only the terrain names")
 	check(ScanLibrary.texture("nonexistent_xyz", "albedo") == null, "texture of an unknown need is null")
 	check(ScanLibrary.size_m("ground_forest") == 4.0 and ScanLibrary.size_m("forrest_ground_01") == 4.0, "size_m reads the manifest (4.0) for id and slug")
@@ -358,10 +434,28 @@ func _fixtures() -> void:
 	check(ms.size() == 1 and (ms[0] as Dictionary).has("mesh") and (ms[0] as Dictionary).has("local"), "meshes() returns {mesh, local} for the lod0 gltf")
 	var rm: Material = ScanLibrary.material("rock_surface")
 	check(rm is StandardMaterial3D and (rm as StandardMaterial3D).albedo_texture != null and (rm as StandardMaterial3D).normal_enabled and (rm as StandardMaterial3D).roughness_texture != null and (rm as StandardMaterial3D).ao_enabled, "material() builds a scan material (albedo, normal, roughness, ao)")
+	var tri_manifest: BaseMaterial3D = ScanLibrary.triplanar_material("rock_surface")
+	check(tri_manifest is StandardMaterial3D and tri_manifest.albedo_texture != null and tri_manifest.normal_enabled and tri_manifest.uv1_triplanar and tri_manifest.uv1_world_triplanar and absf(tri_manifest.uv1_scale.x - 0.5) < 0.001, "triplanar_material uses the manifest scan albedo+normal with uv1_scale 1/size_m (0.5 for 2 m)")
 	var dm: Material = ScanLibrary.material("moss_patch")
 	check(dm is StandardMaterial3D and (dm as StandardMaterial3D).transparency == BaseMaterial3D.TRANSPARENCY_ALPHA, "material() of a decal is transparent")
 	var da_img: Image = (dm as StandardMaterial3D).albedo_texture.get_image()
 	check(da_img != null and da_img.get_pixel(0, 0).a < 0.9, "the opacity map is folded into the albedo alpha (a=%.2f)" % da_img.get_pixel(0, 0).a)
+	check(not ScanLibrary._tex_cache.has(fx + "/moss_patch/moss_patch_albedo.png") and not ScanLibrary._tex_cache.has(fx + "/moss_patch/moss_patch_opacity.png"), "F7: the opacity fold drops the separate full-res albedo/opacity textures from the cache")
+	var tm_entries: Array = ScanLibrary.meshes("two_mats_need")
+	var tm_mats: Array = (tm_entries[0] as Dictionary).get("materials", []) if tm_entries.size() == 1 else []
+	check(tm_entries.size() == 1 and tm_mats.size() == 2 and tm_mats[0] != null and tm_mats[1] != null and tm_mats[0] != tm_mats[1], "F3: meshes() carries every surface material of a multi-material glTF")
+	var tmm: Node3D = ScanLibrary.multimesh("two_mats_need", [Transform3D.IDENTITY], 0.0)
+	var tmm_ok := false
+	if tmm != null and tmm.get_child_count() == 1:
+		var tm_mmi := tmm.get_child(0) as MultiMeshInstance3D
+		var tm_mesh := tm_mmi.multimesh.mesh as ArrayMesh if tm_mmi != null and tm_mmi.multimesh != null else null
+		if tm_mesh != null and tm_mesh.get_surface_count() == 2:
+			var ma: Material = tm_mesh.surface_get_material(0)
+			var mb: Material = tm_mesh.surface_get_material(1)
+			tmm_ok = ma != null and mb != null and ma != mb and tm_mmi.material_override == null
+	check(tmm_ok, "F3: multimesh keeps both per-surface materials and sets no material_override")
+	if tmm != null:
+		tmm.free()
 	var fm: Material = ScanLibrary.material("fern")
 	check(fm is StandardMaterial3D and String(fm.resource_name).begins_with("plain_"), "a model without textures falls through to a plain material")
 	fm = null
@@ -388,6 +482,18 @@ func _fixtures() -> void:
 		mm1.free()
 	check(ScanLibrary.multimesh("ground_forest", tfs, 10.0) == null, "multimesh of a texture need is null")
 	check(ScanLibrary.multimesh("fern", [], 10.0) == null, "multimesh with no transforms is null")
+	var mma: Node3D = ScanLibrary.multimesh("fern", [Transform3D.IDENTITY], 0.0)
+	var mmb: Node3D = ScanLibrary.multimesh("fern", [Transform3D.IDENTITY], 0.0)
+	var same_mesh := false
+	if mma != null and mmb != null and mma.get_child_count() == 1 and mmb.get_child_count() == 1:
+		var mesh_a: Mesh = (mma.get_child(0) as MultiMeshInstance3D).multimesh.mesh
+		var mesh_b: Mesh = (mmb.get_child(0) as MultiMeshInstance3D).multimesh.mesh
+		same_mesh = is_same(mesh_a, mesh_b)
+	check(same_mesh, "F7: multimesh() reuses the cached merged mesh instead of duplicating vertex data")
+	if mma != null:
+		mma.free()
+	if mmb != null:
+		mmb.free()
 
 func _no_orphans() -> void:
 	var fx := FIX_ROOT + "/fixtures"
@@ -420,11 +526,18 @@ func _broken() -> void:
 		"half_need": {"kind": "model", "files": "not a dictionary"},
 		"gltf_need": {"kind": "model", "size_m": 1.0, "files": {"lod0": "gltf_need/bad.gltf"}},
 		"png_need": {"kind": "surface", "size_m": 1.0, "files": {"albedo": "png_need/empty.png"}},
+		"zero_need": {"kind": "surface", "size_m": 0.0, "files": {}},
+		"neg_need": {"kind": "surface", "size_m": -2.0, "files": {}},
+		"escape_need": {"kind": "model", "size_m": 1.0, "files": {
+			"albedo": "../escape_albedo.png", "normal": "/abs/normal.png", "lod0": "../escape.gltf"}},
+		"drive_need": {"kind": "surface", "size_m": 1.0, "files": {"albedo": "C:/escape_albedo.png"}},
 	}
 	_write(bx + "/manifest.json", JSON.stringify(manifest))
 	_mk(bx + "/gltf_need")
 	_mk(bx + "/png_need")
 	_write(bx + "/gltf_need/bad.gltf", "this is not a gltf file")
+	_png(FIX_ROOT + "/escape_albedo.png", Color(0.9, 0.9, 0.9), 8)
+	_write(FIX_ROOT + "/escape.gltf", _gltf_triangle(1.0))
 	var f := FileAccess.open(bx + "/png_need/empty.png", FileAccess.WRITE)
 	f.flush()
 	f = null
@@ -439,6 +552,10 @@ func _broken() -> void:
 	check(ScanLibrary.meshes("gltf_need").is_empty(), "a broken gltf loads no meshes")
 	check(ScanLibrary.multimesh("gltf_need", [Transform3D.IDENTITY], 0.0) == null, "a broken gltf gives no multimesh")
 	check(ScanLibrary.texture("png_need", "albedo") == null, "a zero-byte png falls back to null")
+	check(ScanLibrary.size_m("zero_need") == 2.0 and ScanLibrary.size_m("neg_need") == 2.0, "F1: a zero or negative manifest size_m returns the default 2.0")
+	check(ScanLibrary.texture("escape_need", "albedo") == null and ScanLibrary.texture("escape_need", "normal") == null, "F9: manifest paths with .. or a leading / are rejected")
+	check(ScanLibrary.texture("drive_need", "albedo") == null, "F9: a manifest path with a drive letter is rejected")
+	check(ScanLibrary.model_path("escape_need") == "", "F9: a manifest model path escaping the root is rejected")
 
 func _cc0() -> void:
 	var cc := FIX_ROOT + "/cc0"
@@ -462,24 +579,37 @@ func _cc0() -> void:
 	zero = null
 	_mk(cc + "/models/boulder_01")
 	_write(cc + "/models/boulder_01/boulder_01_lite.gltf", _gltf_triangle(2.0))
+	# Model folders can hold the CC0 textures a triplanar material asks for (rock_cliff).
+	_mk(cc + "/models/mountainside")
+	_mk(cc + "/models/mountainside/textures")
+	_write(cc + "/models/mountainside/mountainside_lite.gltf", _gltf_triangle(2.0))
+	_png(cc + "/models/mountainside/textures/mountainside_diff_1k.png", Color(0.55, 0.5, 0.45))
+	_png(cc + "/models/mountainside/textures/mountainside_nor_gl_1k.png", Color(0.5, 0.5, 1.0))
+	_png(cc + "/models/mountainside/textures/mountainside_arm_1k.png", Color(1.0, 0.8, 0.0))
+	_mk(cc + "/textures/cliff_side")
+	_png(cc + "/textures/cliff_side/cliff_side_diff_1k.png", Color(0.5, 0.48, 0.45))
+	_png(cc + "/textures/cliff_side/cliff_side_nor_gl_1k.png", Color(0.5, 0.5, 1.0))
+	_png(cc + "/textures/cliff_side/cliff_side_arm_1k.png", Color(1.0, 0.8, 0.0))
 
 	ScanLibrary.set_root(empty)
 	ScanLibrary.set_cc0_root(cc)
-	check(ScanLibrary.has_scan("ground_forest") and ScanLibrary.has_scan("forrest_ground_01"), "cc0: has_scan answers for need id and replaced slug")
+	check(ScanLibrary.has_scan("ground_forest_high"), "cc0: has_scan(high ground forest need) is true when forest_floor is fetched")
+	check(not ScanLibrary.has_scan("ground_forest") and not ScanLibrary.has_scan("forrest_ground_01"), "cc0: ground_forest has no cc0, so has_scan is false for it and its replaced slug")
 	check(ScanLibrary.has_scan("trim_ruin"), "cc0: a need with a replaces slug resolves its cc0 asset (trim_ruin -> wall_stone)")
 	check(not ScanLibrary.has_scan("shrub"), "cc0: a need whose cc0 files were not fetched is false")
-	check(ScanLibrary.size_m("ground_forest") == 1.8, "cc0: size_m still comes from the needs table")
-	var alb_h: Texture2D = ScanLibrary.texture("ground_forest", "alb_h")
+	check(ScanLibrary.size_m("ground_forest") == 1.8 and ScanLibrary.size_m("ground_forest_high") == 4.0, "F2: size_m uses cc0_size_m (forest_floor 4 m) when the CC0 source is served and the needs size_m (1.8) for ground_forest without cc0")
+	var alb_h: Texture2D = ScanLibrary.texture("ground_forest_high", "alb_h")
 	check(alb_h != null and alb_h.get_image().get_size() == Vector2i(64, 64), "cc0: texture(alb_h) loads the packed terrain map")
-	check(ScanLibrary.texture("ground_forest", "nrm_r") != null, "cc0: texture(nrm_r) loads")
-	var alb: Texture2D = ScanLibrary.texture("forrest_ground_01", "albedo")
-	check(alb != null and alb.get_image().get_pixel(0, 0).r > 0.8, "cc0: albedo loads the diff map for the need's replaced slug")
-	check(ScanLibrary.texture("ground_forest", "normal") != null, "cc0: normal loads the nor_gl map")
-	check(ScanLibrary.texture("ground_forest", "roughness") == null, "cc0: no separate roughness map (null, arm is used by material())")
+	check(ScanLibrary.texture("ground_forest_high", "nrm_r") != null, "cc0: texture(nrm_r) loads")
+	var alb: Texture2D = ScanLibrary.texture("ground_forest_high", "albedo")
+	check(alb != null and alb.get_image().get_pixel(0, 0).r > 0.8, "cc0: albedo loads the diff map for the need's cc0 asset")
+	check(ScanLibrary.texture("ground_forest_high", "normal") != null, "cc0: normal loads the nor_gl map")
+	check(ScanLibrary.texture("ground_forest_high", "roughness") == null, "cc0: no separate roughness map (null, arm is used by material())")
+	check(ScanLibrary.texture("forrest_ground_01", "albedo") == null, "cc0: the old forest floor slug no longer resolves a scan")
 	check(ScanLibrary.texture("shrub", "albedo") == null, "cc0: unfetched need texture is null")
 	var wall: Material = ScanLibrary.material("trim_ruin")
 	check(wall is ORMMaterial3D and (wall as BaseMaterial3D).albedo_texture != null and (wall as BaseMaterial3D).normal_enabled and String(wall.resource_name) == "cc0_japanese_stone_wall", "cc0: material() uses the cc0 asset before the old replaces asset")
-	var ground: Material = ScanLibrary.material("ground_forest")
+	var ground: Material = ScanLibrary.material("ground_forest_high")
 	check(ground is ORMMaterial3D and (ground as BaseMaterial3D).albedo_texture != null, "cc0: material() builds an ORM material from diff/nor/arm")
 	var unfetched: Material = ScanLibrary.material("shrub")
 	check(unfetched is StandardMaterial3D and String(unfetched.resource_name).begins_with("plain_"), "cc0: material() of an unfetched need with no replaces is plain")
@@ -497,6 +627,15 @@ func _cc0() -> void:
 	check(mm != null and mm.get_child_count() == 1, "cc0: multimesh() uses the cc0 model even with a visibility end")
 	if mm != null:
 		mm.free()
+	# triplanar material for procedural meshes: model-folder textures and surface textures
+	check(ScanLibrary.texture("rock_cliff", "albedo") != null and ScanLibrary.texture("rock_cliff", "normal") != null, "cc0: model-folder textures (rock_cliff -> mountainside) answer texture()")
+	var tri_model: BaseMaterial3D = ScanLibrary.triplanar_material("rock_cliff", Color(0.9, 0.88, 0.85), 12.0)
+	check(tri_model != null and tri_model is ORMMaterial3D and tri_model.albedo_texture != null and tri_model.normal_enabled and tri_model.normal_texture != null and tri_model.uv1_triplanar and tri_model.uv1_world_triplanar and absf(tri_model.uv1_scale.x - 1.0 / 12.0) < 0.001 and tri_model.albedo_color.is_equal_approx(Color(0.9, 0.88, 0.85)), "cc0: triplanar_material(rock_cliff) reads the model-folder albedo+normal, tinted, world triplanar at the given tile metres")
+	var tri_surface: BaseMaterial3D = ScanLibrary.triplanar_material("rock_surface")
+	check(tri_surface != null and tri_surface is ORMMaterial3D and tri_surface.albedo_texture != null and tri_surface.normal_texture != null and absf(tri_surface.uv1_scale.x - 0.25) < 0.001, "cc0: triplanar_material(rock_surface) uses the need's size_m tile (4 m -> 0.25)")
+	check(ScanLibrary.triplanar_material("shrub") == null and ScanLibrary.triplanar_material("snow") == null, "cc0: triplanar_material of an unfetched need is null")
+	# height-band ground scans (snow / dry leaves) come from their needs when fetched
+	check(ScanLibrary.has_scan("snow") == false and ScanLibrary.has_scan("red_leaf_ground") == false, "cc0: snow and red leaf needs are not fetched in this fixture")
 	# Resolution order: Megascans manifest beats cc0, even when both are fetched.
 	var order := FIX_ROOT + "/order"
 	_rm_dir(order)
@@ -524,13 +663,148 @@ func _cc0() -> void:
 	ScanLibrary.set_root(empty)
 	ScanLibrary.set_cc0_root(cc)
 
+func _scenery_hooks() -> void:
+	# The place-the-pinned-scans story: peaks/ridges use the fetched CC0 scans through ScanLibrary,
+	# and with no CC0 files the old procedural look stays (same counts, no scan nodes, old material).
+	ScanLibrary.set_root(ScanLibrary.DEFAULT_ROOT)
+	ScanLibrary.set_cc0_root(ScanLibrary.CC0_DEFAULT_ROOT)
+	Scenery.reset_scan_caches()
+	if not ScanLibrary.has_scan("rock_cliff") or not ScanLibrary.has_scan("pine_tree") or not ScanLibrary.has_scan("snow") or not ScanLibrary.has_scan("red_leaf_ground"):
+		check(true, "scenery hooks: CC0 files not fetched in this checkout, scan structure checks skipped")
+		ScanLibrary.set_root(ScanLibrary.DEFAULT_ROOT)
+		ScanLibrary.set_cc0_root(ScanLibrary.CC0_DEFAULT_ROOT)
+		return
+	var s := Scenery.new()
+	s._build_peaks()
+	var peaks := s.get_node_or_null("Peaks")
+	check(peaks != null and peaks.get_node_or_null("KarstNear") != null and peaks.get_node_or_null("KarstHorizon") != null, "scenery: the karst peak rings are built")
+	var rocks := s.get_node_or_null("PeakRocks")
+	check(rocks != null and rocks.get_child_count() >= 2, "scenery: CC0 cliff outcrops are placed around the far peaks (PeakRocks, %d nodes)" % (rocks.get_child_count() if rocks else 0))
+	var rock_ok := rocks != null and rocks.get_child_count() > 0
+	if rocks != null:
+		for c in rocks.get_children():
+			var mmi := c as MultiMeshInstance3D
+			if mmi == null or mmi.multimesh == null or mmi.multimesh.instance_count <= 0 or mmi.multimesh.mesh == null:
+				rock_ok = false
+				continue
+			var rmat := mmi.multimesh.mesh.surface_get_material(0) as BaseMaterial3D
+			if rmat == null or rmat.albedo_texture == null or not rmat.normal_enabled or rmat.normal_texture == null:
+				rock_ok = false
+	check(rock_ok, "scenery: peak rocks are CC0 scan meshes with scan albedo+normal materials")
+	var cover := s.get_node_or_null("PeakCover")
+	var cover_ok := cover != null and cover.get_child_count() >= 3
+	var cover_modes := {}
+	if cover != null:
+		for c in cover.get_children():
+			var cmi := c as MeshInstance3D
+			if cmi == null or cmi.mesh == null:
+				cover_ok = false
+				continue
+			for si in cmi.mesh.get_surface_count():
+				var cmat := cmi.mesh.surface_get_material(si) as BaseMaterial3D
+				if cmat == null or cmat.albedo_texture == null or not cmat.uv1_triplanar or not cmat.uv1_world_triplanar or cmat.transparency != BaseMaterial3D.TRANSPARENCY_ALPHA or not cmat.vertex_color_use_as_albedo:
+					cover_ok = false
+					continue
+				cover_modes[String(cmat.resource_name)] = true
+				var arr := cmi.mesh.surface_get_arrays(si)
+				var cols: PackedColorArray = arr[Mesh.ARRAY_COLOR]
+				if cols == null or cols.is_empty():
+					cover_ok = false
+					continue
+				var lo := 1.0
+				var hi := 0.0
+				for col in cols:
+					lo = minf(lo, col.a)
+					hi = maxf(hi, col.a)
+				if lo > 0.1 or hi < 0.9:
+					cover_ok = false
+	check(cover_ok and cover_modes.has("triplanar_snow") and cover_modes.has("triplanar_red_leaf_ground"), "scenery: high peak tops get alpha/height-blended snow + dry leaf covers (hints %d, %s)" % [cover_modes.size(), str(cover_modes.keys())])
+	var scan_pines := 0
+	var scan_pines_ok := false
+	if peaks != null:
+		for c in peaks.get_children():
+			if c is MultiMeshInstance3D and String(c.name).begins_with("PinesScan"):
+				var pmmi := c as MultiMeshInstance3D
+				if pmmi.multimesh != null and pmmi.multimesh.instance_count > 0 and pmmi.visibility_range_end > 0.0:
+					scan_pines += pmmi.multimesh.instance_count
+					var pmat := pmmi.multimesh.mesh.surface_get_material(0) as BaseMaterial3D
+					if pmat != null and pmat.albedo_texture != null:
+						scan_pines_ok = true
+	check(scan_pines >= 10 and scan_pines_ok, "scenery: the nearest pine clumps use pine_sapling_small scaled up (%d instances, MultiMesh with a visibility range)" % scan_pines)
+	var floats := s.get_node_or_null("FloatingPeaks")
+	var float_scan_children := 0
+	if floats != null:
+		for f in floats.get_children():
+			for cc in f.get_children():
+				if cc is MeshInstance3D and (cc as MeshInstance3D).mesh != null:
+					float_scan_children += 1
+	check(float_scan_children >= 4, "scenery: floating mountains carry rock_face_01 / mountainside scan rocks (%d)" % float_scan_children)
+	s.free()
+	# Far ridges with the scans: scan albedo + normal, world triplanar.
+	var ridge_world := Node3D.new()
+	Dressing.far_ridges(ridge_world)
+	var ridges := ridge_world.get_children().filter(func(c): return c is MeshInstance3D)
+	var ridge_ok := ridges.size() == 3
+	for r in ridges:
+		var rmat := (r as MeshInstance3D).material_override as BaseMaterial3D
+		if rmat == null or rmat.albedo_texture == null or not rmat.normal_enabled or rmat.normal_texture == null or not rmat.uv1_triplanar or not rmat.uv1_world_triplanar:
+			ridge_ok = false
+	check(ridge_ok, "scenery: far ridges use scan albedo+normal triplanar (%d ridges)" % ridges.size())
+	ridge_world.free()
+	# Without CC0 files everything falls back to the pre-scan look.
+	ScanLibrary.set_cc0_root(FIX_ROOT + "/empty_cc0")
+	Scenery.reset_scan_caches()
+	check(Scenery._scan_rock_variants("rock_cliff").is_empty() and Scenery._pine_scan_variants().is_empty() and Scenery._cover_material("snow", Color.WHITE, 0) == null, "scenery: no CC0 files -> no scan rocks, scan pines or snow/leaf cover materials")
+	var s0 := Scenery.new()
+	s0._build_peaks()
+	var peaks0 := s0.get_node_or_null("Peaks")
+	var pines0 := peaks0.get_node_or_null("Pines") as MultiMeshInstance3D if peaks0 else null
+	var scan0 := 0
+	if peaks0 != null:
+		for c in peaks0.get_children():
+			if c is MultiMeshInstance3D and (String(c.name) == "PinesScan" or String(c.name).begins_with("PinesScan")):
+				scan0 += 1
+	check(pines0 != null and pines0.multimesh != null and pines0.multimesh.instance_count >= 600 and scan0 == 0, "scenery: no CC0 files -> all pines stay the procedural cone clumps (%d)" % (pines0.multimesh.instance_count if pines0 and pines0.multimesh else 0))
+	check(s0.get_node_or_null("PeakRocks") == null and s0.get_node_or_null("PeakCover") == null, "scenery: no CC0 files -> no PeakRocks or PeakCover nodes are added")
+	s0.free()
+	var rw0 := Node3D.new()
+	Dressing.far_ridges(rw0)
+	var ridge0_ok := rw0.get_child_count() == 3
+	for r in rw0.get_children():
+		var m0 := (r as MeshInstance3D).material_override as BaseMaterial3D
+		if m0 == null or m0.normal_enabled or m0.albedo_color != Color(0.66, 0.56, 0.45):
+			ridge0_ok = false
+	check(ridge0_ok, "scenery: no CC0 files -> far ridges keep today's material (old tint, no normal map)")
+	rw0.free()
+	ScanLibrary.set_root(ScanLibrary.DEFAULT_ROOT)
+	ScanLibrary.set_cc0_root(ScanLibrary.CC0_DEFAULT_ROOT)
+	Scenery.reset_scan_caches()
+
+func _materials_model_slug() -> void:
+	var mx := FIX_ROOT + "/mat_model"
+	_rm_dir(mx)
+	_mk(mx)
+	_write(mx + "/manifest.json", JSON.stringify({
+		"roof_tile": {"kind": "model", "size_m": 2.0, "files": {}},
+	}))
+	ScanLibrary.set_root(mx)
+	ScanLibrary.set_cc0_root(FIX_ROOT + "/empty_cc0")
+	Materials._slug_cache.clear()
+	var picked := Materials._pick_slug("roof_tile")
+	check(picked != "roof_tile", "F5: _pick_slug skips a model need (roof_tile) that serves no surface albedo (picked %s)" % picked)
+	check(Materials.active_scan("roof_tile") == "", "F5: active_scan(roof_tile) is empty when the only roof_tile scan is a model")
+	Materials._slug_cache.clear()
+
 func _run() -> void:
 	_schema()
+	_cc0_sizes()
 	_no_scans()
 	_fixtures()
 	_no_orphans()
 	_broken()
+	_materials_model_slug()
 	_cc0()
+	_scenery_hooks()
 	ScanLibrary.set_root(ScanLibrary.DEFAULT_ROOT)
 	ScanLibrary.set_cc0_root(ScanLibrary.CC0_DEFAULT_ROOT)
 	_rm_dir(FIX_ROOT)
