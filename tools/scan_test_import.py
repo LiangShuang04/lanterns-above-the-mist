@@ -1,0 +1,333 @@
+#!/usr/bin/env python3
+"""Self-test for tools/import_megascans.py using tiny made-up fixtures in a temp dir.
+
+Never touches real scans or ~/Megascans. Plain asserts; exit 0 on success, 1 on failure.
+Usage: python3 tools/scan_test_import.py
+"""
+import hashlib
+import io
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import zipfile
+from pathlib import Path
+
+from PIL import Image
+
+HERE = Path(__file__).resolve().parent
+IMPORTER = HERE / "import_megascans.py"
+
+FAKE_GLTFPACK = r'''
+import json, os, sys
+from pathlib import Path
+args = sys.argv[1:]
+inp = out = None
+i = 0
+while i < len(args):
+    if args[i] == "-i":
+        inp = args[i + 1]
+        i += 2
+    elif args[i] == "-o":
+        out = args[i + 1]
+        i += 2
+    else:
+        i += 1
+log = os.environ.get("FAKE_GLTFPACK_LOG")
+if log:
+    with open(log, "a", encoding="utf-8") as fh:
+        fh.write(json.dumps(args) + "\n")
+if not inp or not out:
+    sys.stderr.write("missing -i/-o\n")
+    sys.exit(2)
+Path(out).parent.mkdir(parents=True, exist_ok=True)
+Path(out).write_bytes(Path(inp).read_bytes())
+'''
+
+
+def png_bytes(mode="RGB", size=(4, 4), color=(120, 80, 40)):
+    buf = io.BytesIO()
+    Image.new(mode, size, color).save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def make_png(path, mode="RGB", size=(4, 4), color=(120, 80, 40)):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    Image.new(mode, size, color).save(path, format="PNG")
+
+
+def make_gltf(path, bin_name, images):
+    doc = {
+        "asset": {"version": "2.0"},
+        "scene": 0,
+        "scenes": [{"nodes": [0]}],
+        "nodes": [{"mesh": 0}],
+        "meshes": [{"primitives": [{"attributes": {"POSITION": 0}, "material": 0}]}],
+        "materials": [{"pbrMetallicRoughness": {"baseColorTexture": {"index": 0}}}],
+        "textures": [{"source": i} for i in range(len(images))],
+        "images": [{"uri": name} for name in images],
+        "buffers": [{"uri": bin_name, "byteLength": 12}],
+        "bufferViews": [{"buffer": 0, "byteOffset": 0, "byteLength": 12}],
+        "accessors": [{"bufferView": 0, "componentType": 5126, "count": 1,
+                       "type": "VEC3", "min": [0, 0, 0], "max": [0, 0, 0]}],
+    }
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(doc), encoding="utf-8")
+
+
+def make_zip(path, members):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as zf:
+        for name, data in members:
+            zf.writestr(name, data)
+
+
+def snapshot(root):
+    items = {}
+    for p in sorted(Path(root).rglob("*")):
+        rel = p.relative_to(root).as_posix()
+        if p.is_dir():
+            items[rel] = ("dir",)
+        else:
+            data = p.read_bytes()
+            st = p.stat()
+            items[rel] = ("file", st.st_size, st.st_mtime_ns, hashlib.sha256(data).hexdigest())
+    return items
+
+
+def write_library(path):
+    needs = {
+        "sand_test": {"kind": "terrain", "replaces": "", "size_m": 2.0, "priority": "A",
+                      "title": "", "url": "", "match": ["sandtest"]},
+        "wall_test": {"kind": "surface", "replaces": "", "size_m": 1.0, "priority": "B",
+                      "title": "", "url": "", "match": ["walltest"]},
+        "statue_test": {"kind": "model", "replaces": "", "size_m": 2.0, "priority": "A",
+                        "title": "Statue Test", "url": "", "match": ["statue"]},
+        "shrine_test": {"kind": "model", "replaces": "", "size_m": 2.0, "priority": "B",
+                        "title": "Shrine Test", "url": "", "match": ["shrine"]},
+        "fbx_test": {"kind": "model", "replaces": "", "size_m": 2.0, "priority": "C",
+                     "title": "FBX Test", "url": "", "match": ["fbxtest"]},
+        "broken_test": {"kind": "surface", "replaces": "", "size_m": 1.0, "priority": "C",
+                        "title": "Broken Test", "url": "", "match": ["brokentest"]},
+        "trap_test": {"kind": "surface", "replaces": "", "size_m": 1.0, "priority": "C",
+                      "title": "Trap Test", "url": "", "match": ["traptest"]},
+        "amb_a": {"kind": "surface", "replaces": "", "size_m": 1.0, "priority": "B",
+                  "title": "", "url": "", "match": ["ambigword"]},
+        "amb_b": {"kind": "surface", "replaces": "", "size_m": 1.0, "priority": "C",
+                  "title": "", "url": "", "match": ["ambigword"]},
+        "zeta_a": {"kind": "surface", "replaces": "", "size_m": 1.0, "priority": "A",
+                   "title": "Zeta", "url": "https://example.invalid/zeta",
+                   "match": ["notfoundanywhere"]},
+    }
+    path.write_text(json.dumps({"version": 1, "needs": needs}, indent=2), encoding="utf-8")
+
+
+def build_drop(drop):
+    drop.mkdir(parents=True, exist_ok=True)
+    sand = drop / "sand_test"
+    make_png(sand / "Sand_1K_BaseColor.png", color=(1, 1, 1))
+    make_png(sand / "Sand_2K_BaseColor.png", color=(120, 80, 40))
+    make_png(sand / "Sand_2K_Normal_DX.png", color=(10, 20, 30))
+    make_png(sand / "Sand_2K_Displacement.png", mode="L", color=200)
+    make_png(sand / "Sand_2K_Roughness.png", mode="L", color=77)
+
+    make_zip(drop / "Fab_WallTest_2K.zip", [
+        ("Fab_WallTest_2K/Textures/WallTest_2K_BaseColor.png", png_bytes(color=(50, 60, 70))),
+        ("Fab_WallTest_2K/Textures/WallTest_2K_Normal.png", png_bytes(color=(1, 2, 3))),
+        ("Fab_WallTest_2K/Textures/WallTest_2K_Roughness.png", png_bytes(mode="L", color=99)),
+        ("Fab_WallTest_2K/Textures/WallTest_2K_AO.png", png_bytes(mode="L", color=55)),
+    ])
+
+    statue = drop / "StatueTest"
+    make_png(statue / "Statue_BaseColor.png", color=(100, 110, 120))
+    make_png(statue / "Statue_Roughness.png", mode="L", color=90)
+    (statue / "Statue.bin").write_bytes(b"\x00" * 12)
+    make_gltf(statue / "Statue.gltf", "Statue.bin",
+              ["Statue_BaseColor.png", "Statue_Roughness.png"])
+
+    shrine = drop / "ShrineTest"
+    make_png(shrine / "Shrine_BaseColor.png", color=(200, 100, 50))
+    (shrine / "Shrine.bin").write_bytes(b"\x00" * 12)
+    for n in range(3):
+        make_gltf(shrine / ("Shrine_LOD%d.gltf" % n), "Shrine.bin", ["Shrine_BaseColor.png"])
+
+    fbx = drop / "FbxTest"
+    fbx.mkdir(parents=True, exist_ok=True)
+    (fbx / "FbxTest_LOD0.fbx").write_bytes(b"not a real fbx")
+
+    broken = drop / "BrokenTest"
+    broken.mkdir(parents=True, exist_ok=True)
+    (broken / "BrokenTest_BaseColor.png").write_bytes(b"not a png")
+
+    make_zip(drop / "TrapTest.zip", [
+        ("../escape.txt", b"escape"),
+        ("TrapTest_BaseColor.png", png_bytes()),
+    ])
+
+    (drop / "Corrupt.zip").write_bytes(b"not a zip file")
+
+    mystery = drop / "MysteryBox"
+    mystery.mkdir(parents=True, exist_ok=True)
+    (mystery / "notes.txt").write_text("hello", encoding="utf-8")
+
+    ambig = drop / "AmbigWord"
+    make_png(ambig / "AmbigWord_BaseColor.png")
+
+
+def run_importer(td, drop, out, lib_path, env):
+    cmd = [sys.executable, str(IMPORTER), str(drop), "--out", str(out),
+           "--library", str(lib_path)]
+    return subprocess.run(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                          universal_newlines=True)
+
+
+def call_input(call):
+    idx = call.index("-i")
+    return call[idx + 1]
+
+
+def main():
+    with tempfile.TemporaryDirectory(prefix="ms_scan_test_") as tmp:
+        td = Path(tmp)
+        drop = td / "drop"
+        out = td / "out"
+        lib_path = td / "library.json"
+        build_drop(drop)
+        write_library(lib_path)
+        drop_before = snapshot(drop)
+
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "keep_me").mkdir()
+        (out / "keep_me" / "x.png").write_bytes(b"keep")
+        keep_entry = {"kind": "surface", "size_m": 1.0,
+                      "files": {"albedo": "keep_me/x.png"}}
+        (out / "manifest.json").write_text(json.dumps({"keep_me": keep_entry}), encoding="utf-8")
+
+        fake_bin = td / "bin"
+        fake_bin.mkdir()
+        tool = fake_bin / "gltfpack"
+        tool.write_text("#!/usr/bin/env python3\n" + FAKE_GLTFPACK, encoding="utf-8")
+        os.chmod(str(tool), 0o755)
+        log = td / "gltfpack.log"
+        env = os.environ.copy()
+        env["PATH"] = str(fake_bin) + os.pathsep + env.get("PATH", "")
+        env["FAKE_GLTFPACK_LOG"] = str(log)
+
+        r = run_importer(td, drop, out, lib_path, env)
+        text = r.stdout
+        assert r.returncode == 0, "importer exit %d:\n%s" % (r.returncode, text)
+        assert snapshot(drop) == drop_before, "drop directory was modified"
+
+        manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
+        assert manifest.get("keep_me") == keep_entry, "existing manifest entry was not kept"
+        for nid in ("sand_test", "wall_test", "statue_test", "shrine_test"):
+            assert nid in manifest, "missing manifest entry %s\n%s" % (nid, text)
+        for nid in ("broken_test", "trap_test", "fbx_test", "amb_a", "amb_b", "zeta_a"):
+            assert nid not in manifest, "unexpected manifest entry %s" % nid
+
+        sand = manifest["sand_test"]
+        assert sand["kind"] == "terrain"
+        assert sand["size_m"] == 2.0
+        sf = sand["files"]
+        assert sf["alb_h"] == "sand_test/sand_test_alb_h.png"
+        assert sf["nrm_r"] == "sand_test/sand_test_nrm_r.png"
+        assert sf["albedo"] == "sand_test/sand_test_albedo.png"
+        assert sf["normal"] == "sand_test/sand_test_normal.png"
+        assert sf["roughness"] == "sand_test/sand_test_roughness.png"
+        alb_h = Image.open(out / sf["alb_h"])
+        assert alb_h.mode == "RGBA" and alb_h.size == (4, 4)
+        assert alb_h.getpixel((0, 0)) == (120, 80, 40, 200), alb_h.getpixel((0, 0))
+        nrm_r = Image.open(out / sf["nrm_r"])
+        assert nrm_r.mode == "RGBA" and nrm_r.size == (4, 4)
+        assert nrm_r.getpixel((0, 0)) == (10, 235, 30, 77), nrm_r.getpixel((0, 0))
+        nrm = Image.open(out / sf["normal"]).convert("RGB")
+        assert nrm.getpixel((0, 0)) == (10, 235, 30), nrm.getpixel((0, 0))
+        assert Image.open(out / sf["roughness"]).convert("L").getpixel((0, 0)) == 77
+
+        wall = manifest["wall_test"]
+        assert wall["kind"] == "surface"
+        wf = wall["files"]
+        assert wf["albedo"] == "wall_test/wall_test_albedo.png"
+        assert wf["normal"] == "wall_test/wall_test_normal.png"
+        assert wf["roughness"] == "wall_test/wall_test_roughness.png"
+        assert wf["ao"] == "wall_test/wall_test_ao.png"
+        assert Image.open(out / wf["albedo"]).convert("RGB").getpixel((0, 0)) == (50, 60, 70)
+        assert Image.open(out / wf["normal"]).convert("RGB").getpixel((0, 0)) == (1, 2, 3)
+        assert Image.open(out / wf["roughness"]).convert("L").getpixel((0, 0)) == 99
+        assert Image.open(out / wf["ao"]).convert("L").getpixel((0, 0)) == 55
+
+        statue = manifest["statue_test"]
+        assert statue["kind"] == "model"
+        stf = statue["files"]
+        assert set(stf.keys()) == {"lod0"}, stf
+        assert stf["lod0"] == "statue_test/lod0.gltf"
+        assert (out / stf["lod0"]).is_file()
+        sdoc = json.loads((out / stf["lod0"]).read_text(encoding="utf-8"))
+        assert sdoc.get("images"), "model gltf has no images"
+        for img in sdoc["images"]:
+            uri = img.get("uri", "")
+            assert uri and not uri.startswith("data:")
+            tp = out / "statue_test" / uri
+            assert tp.is_file(), "missing texture %s" % uri
+            assert max(Image.open(tp).size) <= 2048
+
+        shrine = manifest["shrine_test"]
+        shf = shrine["files"]
+        assert shf["lod0"] == "shrine_test/lod0.gltf"
+        assert shf["lod1"] == "shrine_test/lod1.gltf"
+        assert (out / shf["lod0"]).is_file() and (out / shf["lod1"]).is_file()
+
+        calls = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines() if line.strip()]
+        assert len(calls) == 3, calls
+        for call in calls:
+            for flag in ("-noq", "-tr", "-kn", "-km"):
+                assert flag in call, "missing gltfpack flag %s in %s" % (flag, call)
+        inputs = [call_input(c) for c in calls]
+        statue_calls = [c for c in calls if "Statue.gltf" in call_input(c)]
+        shrine_calls = [c for c in calls if "Shrine_" in call_input(c)]
+        assert len(statue_calls) == 1 and "-si" in statue_calls[0], statue_calls
+        assert len(shrine_calls) == 2, shrine_calls
+        for c in shrine_calls:
+            assert "-si" not in c, c
+        shrine_inputs = sorted(Path(call_input(c)).name for c in shrine_calls)
+        assert shrine_inputs == ["Shrine_LOD1.gltf", "Shrine_LOD2.gltf"], shrine_inputs
+
+        assert "Broken (4)" in text, text
+        assert "Unknown (2)" in text, text
+        assert "unsafe zip path" in text, text
+        assert "corrupt zip" in text, text
+        assert "corrupt image" in text, text
+        assert "FBX only" in text, text
+        assert "MysteryBox" in text, text
+        assert "ambiguous" in text, text
+        p_a = text.find("zeta_a")
+        p_b = text.find("amb_a")
+        p_c = text.find("amb_b")
+        assert p_a != -1 and p_b != -1 and p_c != -1, text
+        assert p_a < p_b < p_c, "missing list is not priority A first:\n%s" % text
+
+        man_before = (out / "manifest.json").read_bytes()
+        out_before = snapshot(out)
+        log_before = log.read_text(encoding="utf-8")
+        r2 = run_importer(td, drop, out, lib_path, env)
+        assert r2.returncode == 0, "rerun exit %d:\n%s" % (r2.returncode, r2.stdout)
+        assert (out / "manifest.json").read_bytes() == man_before, "rerun changed manifest"
+        assert snapshot(out) == out_before, "rerun changed output files"
+        assert log.read_text(encoding="utf-8") == log_before, "rerun called gltfpack again"
+        assert "already imported" in r2.stdout, r2.stdout
+        assert snapshot(drop) == drop_before, "rerun modified the drop directory"
+
+    print("scan_test_import: OK")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except AssertionError as exc:
+        print("scan_test_import FAILED: %s" % exc, file=sys.stderr)
+        sys.exit(1)
+    except Exception as exc:
+        print("scan_test_import ERROR: %r" % (exc,), file=sys.stderr)
+        sys.exit(1)
