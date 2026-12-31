@@ -55,7 +55,7 @@
     },
     "oil_watch": {
       "lines": [
-        {"speaker": "npc", "text": "Three flasks of springwater and a visit to Pilgrim's Stele. Roots grow best when you are patient, and so does oil."}
+        {"speaker": "npc", "text": "Three flasks of springwater and a visit to the stele at Pilgrim's Rest. Roots grow best when you are patient, and so does oil."}
       ],
       "choices": [
         {"text": "Is there anything else you need?", "if": {"quest_not_started": "q_side_lin_gloomcaps"}, "next": "offer_gloomcaps"},
@@ -116,7 +116,7 @@
     "offer_mint_trail": {
       "do": [{"start_quest": "q_side_mint_trail"}, {"flag": "talk_herbalist_lin_mint_trail"}],
       "lines": [
-        {"speaker": "npc", "text": "Good, you have mud on your boots and time in your hands. I left my field jotting at the shrine on the eastern terrace, under the eaves where the wind comes in. Walk east from Shardgate and let the wind be your guide; I will not pin a marker for you today."},
+        {"speaker": "npc", "text": "Good, you have mud on your boots and time in your hands. I left my field jotting at the shrine on the eastern terrace, under the eaves where the wind comes in. Walk east from Shardgate and let the wind be your guide; I will not draw you a map today."},
         {"speaker": "npc", "text": "The jotting names where the clean rill-mint grows. Bring back what it says, and we will decide together how much of the patch the kettle may take. A plant is a lesson in patience, and patience is a lesson in taking only what grows back."}
       ],
       "choices": [
@@ -186,7 +186,7 @@
     },
     "mint_after_harvest": {
       "lines": [
-        {"speaker": "npc", "text": "The rill-mint you left at the east shrine has thickened already, I hear. When the next pressing comes, the oil will smell of east wind and mint. You did the patch a kindness by taking only half."}
+        {"speaker": "npc", "text": "The rill-mint you found by the weir gatehouse has thickened already, I hear. When the next pressing comes, the oil will smell of east wind and mint. You did the patch a kindness by taking only half."}
       ],
       "choices": [
         {"text": "Trade with the Shardscale Guild.", "do": [{"shop": "herbalist_lin"}], "next": null},
@@ -195,7 +195,7 @@
     },
     "mint_after_spare": {
       "lines": [
-        {"speaker": "npc", "text": "The whole patch at the east shrine still stands in bloom, untouched by blade. I walked out to look at it this morning. Slow work, but the roots will reward us both in a season or two."}
+        {"speaker": "npc", "text": "The whole patch by the weir gatehouse still stands in bloom, untouched by blade. I walked out to look at it this morning. Slow work, but the roots will reward us both in a season or two."}
       ],
       "choices": [
         {"text": "Trade with the Shardscale Guild.", "do": [{"shop": "herbalist_lin"}], "next": null},

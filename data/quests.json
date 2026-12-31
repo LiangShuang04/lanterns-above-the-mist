@@ -1,6 +1,6 @@
 [
   {
-    "complete_text": "The howling stops. For one night, the terraces belong to the living. The bowl's keeper pays up without complaint.",
+    "complete_text": "The howling stops. For one night, the terraces belong to the living. The voice on the resonance bowl pays up without complaint.",
     "giver": "radio",
     "id": "q_hound_cull",
     "reward": {
@@ -58,7 +58,7 @@
     "title": "Husks on the Stair"
   },
   {
-    "complete_text": "The pass is quiet and the Crag Reavers have scattered. The bowl's keeper pays up without argument.",
+    "complete_text": "The pass is quiet and the Crag Reavers have scattered. The voice on the resonance bowl pays up without argument.",
     "giver": "radio",
     "id": "q_scarecrow_season",
     "reward": {
@@ -116,7 +116,7 @@
     "title": "Slinger Silence"
   },
   {
-    "complete_text": "The market drinks without coughing. They pay in spirit shards and a suspicious cut of pickled beast-jar.",
+    "complete_text": "The market drinks without coughing. They pay in spirit shards and a suspicious jar of pickled beast meat.",
     "giver": "radio",
     "id": "q_rainwater_run",
     "reward": {
@@ -141,7 +141,7 @@
         "type": "collect"
       }
     ],
-    "summary": "A parched market is calling for clean springwater. They will trade good spirit shards for sealed flasks of mist-filtered springwater.",
+    "summary": "A parched market is calling for clean springwater. They will trade good spirit shards for sealed flasks of Mist-filtered Springwater.",
     "title": "Springwater Run"
   },
   {
@@ -199,7 +199,7 @@
         "type": "collect"
       }
     ],
-    "summary": "The Hall's closure notice has a newer line on the back: bring boiled resin strips and the market's south wall might hold another season.",
+    "summary": "The Hall's closure notice has a newer line on the back: bring Stretched Resin Strips and the market's south wall might hold another season.",
     "title": "Resin for the Wall"
   },
   {
@@ -466,7 +466,7 @@
     "title": "Ledger's Last Debt"
   },
   {
-    "complete_text": "Elder Mu smells the fresh oil and nods. 'A cold wick is still a wick. Now we need enough oil to light more than one lamp.'",
+    "complete_text": "Shardgate Market smells of herbs and steam. The last flask is safe in your pack, and Lin Zhaoyu's kettle is on.",
     "giver": "npc",
     "id": "q_main_cold_wick",
     "reward": {
@@ -483,13 +483,13 @@
       {
         "count": 1,
         "target": "talk_elder_mu_cold_wick",
-        "text": "Speak with Elder Mu at Mistgrange",
+        "text": "Speak with Elder Mu above Shardgate Market",
         "type": "read"
       },
       {
         "count": 1,
         "target": "Shardgate Market",
-        "text": "Find Shardgate Market at the old ticket yard",
+        "text": "Find Shardgate Market at the old ticket terrace",
         "type": "visit"
       },
       {
@@ -503,7 +503,7 @@
     "title": "The Cold Wick"
   },
   {
-    "complete_text": "With cold springwater and a steady hand, Lin presses eight flasks of living oil. 'Every lamp you light from these will warm the fog instead of draining it.'",
+    "complete_text": "With cold springwater and a steady hand, Lin presses eight flasks of living oil. 'Every lamp you light from these will ask the sea's leave instead of taking from it.'",
     "giver": "npc",
     "id": "q_main_oil_round",
     "reward": {
@@ -532,7 +532,7 @@
       {
         "count": 1,
         "target": "Pilgrim's Rest",
-        "text": "Read the old stele at Pilgrim's Rest",
+        "text": "Visit the old stele at Pilgrim's Rest",
         "type": "visit"
       },
       {
@@ -546,7 +546,7 @@
     "title": "Oil for Eight Lamps"
   },
   {
-    "complete_text": "The ledger explains the Long Night in the Quiet Tide's own words. They were not monsters, Mu says, only people who loved the sea's heart more than the valleys.",
+    "complete_text": "The ledger explains the Long Night in the Quiet Tide's own words. Not monsters, only people who loved the sea's heart more than the valleys.",
     "giver": "npc",
     "id": "q_main_quiet_tide",
     "reward": {
@@ -669,7 +669,7 @@
     "title": "The Old Weirs"
   },
   {
-    "complete_text": "The Unstruck Bell falls silent at last, and the ninth lantern catches the living oil. Far below, for the first time in thirteen years, the Mistsea breathes out.",
+    "complete_text": "The Unstruck Bell falls silent at last. Before you the ninth lantern waits, wick open to the sky. Far below, for the first time in thirteen years, the Mistsea seems to be listening.",
     "giver": "npc",
     "id": "q_main_unstruck_bell",
     "reward": {
@@ -817,7 +817,7 @@
     "title": "The Rival's Lesson"
   },
   {
-    "complete_text": "The letter's request is answered; the shrine's little lamp still burns over the valley.",
+    "complete_text": "The letter's request is answered. The little lamp is lifted from its niche, and the shrine keeps its silence behind you.",
     "giver": "npc",
     "id": "q_side_shrine_letter",
     "reward": {
@@ -844,7 +844,7 @@
         "type": "visit"
       }
     ],
-    "summary": "A letter nailed to Eastwind Shrine asks whoever finds it to read the old words and visit the shrine before the fog takes it.",
+    "summary": "A letter nailed to Eastwind Shrine asks whoever finds it to carry the shrine's little lamp up the Lantern Stair before the fog takes the path.",
     "title": "A Letter at Eastwind Shrine"
   },
   {
@@ -907,16 +907,16 @@
     "outcome_props": [
       {
         "flag": "outcome_mint_harvest",
-        "site": "Eastwind Shrine",
+        "site": "The Old Weirs",
         "kind": "mint_basket",
-        "offset": [-3.0, 2.5],
+        "offset": [-3.5, 2.0],
         "label": "Harvested Rill-mint"
       },
       {
         "flag": "outcome_mint_spare",
-        "site": "Eastwind Shrine",
+        "site": "The Old Weirs",
         "kind": "mint_patch",
-        "offset": [-3.0, 2.5],
+        "offset": [-3.5, 2.0],
         "label": "Rill-mint in Bloom"
       }
     ],
@@ -954,7 +954,7 @@
     "title": "The Rill-mint Trail"
   },
   {
-    "complete_text": "Elder Mu turns the empty tin in his hands and sets it on the shelf beside his lantern. The stair keeps a new mark tonight, and the Quiet Tide's last wicks have found their answer.",
+    "complete_text": "Elder Mu turns the tin in his hands and sets it on the shelf beside his lantern. The stair keeps a new mark tonight, and the Quiet Tide's last wicks have found their answer.",
     "giver": "npc",
     "id": "q_side_quenched_wicks",
     "outcome_props": [

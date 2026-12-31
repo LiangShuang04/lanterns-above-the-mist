@@ -29,7 +29,7 @@
     "offer_cold": {
       "do": [{"start_quest": "q_main_cold_wick"}, {"flag": "talk_elder_mu_cold_wick"}],
       "lines": [
-        {"speaker": "npc", "text": "The lanterns are tired people, and their wicks have been cold thirteen years. I kept one flask of oil for a keeper worth the carrying."},
+        {"speaker": "npc", "text": "The lanterns are tired people, and their wicks have been cold for thirteen years. I kept one flask of oil for a keeper worth the carrying."},
         {"speaker": "npc", "text": "Take it down to Shardgate Market. Gather four Gloomcap Mushrooms along the way. Lin Zhaoyu will know how to press them into oil that does not hurt the sea."},
         {"speaker": "player", "text": "You are giving me the Hall's last flask?"},
         {"speaker": "npc", "text": "I am lending it to your hands. The flask is older than both of us and has waited long enough."}
@@ -97,7 +97,7 @@
     },
     "quiet_answer_ask": {
       "lines": [
-        {"speaker": "npc", "text": "I ask it every night. Perhaps the ledger answers better than I can. Tidewatch Terrace keeps the old watchtower, under the cupola wall."}
+        {"speaker": "npc", "text": "I ask it every night. Perhaps the ledger answers better than I can. Tidewatch Terrace keeps the old watchtower, and the ledger lies under its cupola wall."}
       ],
       "choices": [
         {"text": "I'll see for myself.", "next": null}
@@ -105,7 +105,7 @@
     },
     "quiet_go": {
       "lines": [
-        {"speaker": "npc", "text": "Tidewatch Terrace, on the old watchtower terrace. Read the ledger, and clear the Mistgaunt Hounds from the terrace. They have waited there too long."}
+        {"speaker": "npc", "text": "Tidewatch Terrace, at the old watchtower. Read the ledger, and clear the Mistgaunt Hounds from the stones. They have waited there too long."}
       ],
       "choices": [
         {"text": "I'll go.", "next": null}
@@ -158,7 +158,7 @@
       "do": [{"start_quest": "q_main_unstruck_bell"}],
       "lines": [
         {"speaker": "npc", "text": "So the weirs are open. Then only the Lantern Stair remains."},
-        {"speaker": "npc", "text": "At the top stands the Hall's Warden, The Unstruck Bell. It keeps an oath I once swore beside. It will not hear reason. Perhaps it can hear a new oath, spoken by a keeper who carries oil and right together."}
+        {"speaker": "npc", "text": "At the top stands the Hall's Warden, The Unstruck Bell. It keeps an oath I once swore beside. It will not hear reason. Perhaps it can hear a new oath, spoken by a keeper who carries both oil and the right."}
       ],
       "choices": [
         {"text": "How do I pass it?", "next": "bell_ask"},
