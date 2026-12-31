@@ -457,9 +457,33 @@ func _world_tests() -> void:
 			story_note_count += 1
 	check(story_note_count == expected_story_notes, "story note count is untouched (%d/%d)" % [story_note_count, expected_story_notes])
 
-	# AC-2: challenge notes at named sites, readable and saved
+	# AC-1: no Pei Hanlu enemy yet -> challenge notes do not spawn
+	var start_pos := player.global_position
+	check(rival.challenge_note_ids().is_empty() and get_nodes_in_group("rival_note").is_empty(), "challenge notes do not spawn before a Pei Hanlu enemy exists (%d notes)" % get_nodes_in_group("rival_note").size())
+	var other := StubPei.new()
+	other.name = "OtherEnemy"
+	other.enemy_id = "mist_wolf"
+	other.spawn_uid = "mist_wolf#0"
+	other.add_to_group("enemy")
+	main.add_child(other)
+	other.global_position = Vector3(start_pos.x + 20.0, _ground_at(start_pos.x + 20.0, start_pos.z), start_pos.z)
+	await frames(4)
+	check(rival.challenge_note_ids().is_empty() and get_nodes_in_group("rival_note").is_empty(), "another enemy in group enemy does not spawn Pei Hanlu's challenge notes")
+	other.queue_free()
+	await frames(3)
+
+	# stub enemy near the player's start: its presence spawns the challenge notes
+	var stub := StubPei.new()
+	stub.name = "StubPei"
+	stub.add_to_group("enemy")
+	main.add_child(stub)
+	stub.global_position = Vector3(start_pos.x + 20.0, _ground_at(start_pos.x + 20.0, start_pos.z), start_pos.z)
+	await frames(4)
+	check(rival.enemy_state() == "waiting", "stub Pei Hanlu in group enemy is found and waiting")
+
+	# AC-2/AC-3: challenge notes at named sites, shared look, resting, readable and saved
 	var cids := rival.challenge_note_ids()
-	check(cids.size() >= 2, "two or more challenge notes are spawned (%d)" % cids.size())
+	check(cids.size() >= 2, "challenge notes spawn once the Pei Hanlu enemy exists (%d)" % cids.size())
 	var noted_ok := true
 	var landmarks: Variant = _load_json(LANDMARKS_PATH)
 	var site_bases := {}
@@ -473,6 +497,8 @@ func _world_tests() -> void:
 		for n in d.notes:
 			if n is Dictionary and str(n.get("site", "")) != "":
 				note_sites[str(n.get("id", ""))] = str(n.get("site", ""))
+	var rest_ok := true
+	var look_ok := true
 	for id in cids:
 		var node := rival.note_node(id)
 		if node == null or not is_instance_valid(node):
@@ -487,7 +513,33 @@ func _world_tests() -> void:
 		var bp: Vector2 = site_bases[site]
 		if Vector2(node.global_position.x, node.global_position.z).distance_to(bp) > 14.0:
 			noted_ok = false
+		if not _note_rests(node):
+			rest_ok = false
+		if not _note_looks_shared(node):
+			look_ok = false
 	check(noted_ok, "each challenge note stands near its named site with its own prop")
+	check(rest_ok, "each challenge note rests on a stone that reaches the ground and is not buried (AC-3)")
+	check(look_ok, "each challenge note uses the shared story-note look: model/box, motes, no light, no orange glow (AC-2)")
+	# AC-2: rival notes do not spin or bob
+	var before_tf := {}
+	var before_ok := not cids.is_empty()
+	for id in cids:
+		var node := rival.note_node(id)
+		if node == null:
+			before_ok = false
+			continue
+		before_tf[id] = [node.global_position, node.rotation.y]
+	await frames(30)
+	var still_ok := before_ok
+	for id in before_tf.keys():
+		var node := rival.note_node(id)
+		if node == null:
+			still_ok = false
+			continue
+		var bt: Array = before_tf[id]
+		if node.global_position.distance_to(bt[0]) > 0.001 or absf(node.rotation.y - float(bt[1])) > 0.001:
+			still_ok = false
+	check(still_ok, "rival notes stay still (no spin, no bob) (AC-2)")
 	var first_note := str(cids[0]) if not cids.is_empty() else ""
 	if first_note != "":
 		var opened := rival.open_note(first_note)
@@ -496,16 +548,17 @@ func _world_tests() -> void:
 		check(first_note in qs.read_notes, "reading challenge note %s is saved in read_notes" % first_note)
 		await _close_dialogue_ui()
 		check(not ui.is_open(), "note reader closes")
-
-	# stub enemy near the player's start, far from sites; check talk band just beyond radius
-	var stub := StubPei.new()
-	stub.name = "StubPei"
-	stub.add_to_group("enemy")
-	var start_pos := player.global_position
-	main.add_child(stub)
-	stub.global_position = Vector3(start_pos.x + 20.0, _ground_at(start_pos.x + 20.0, start_pos.z), start_pos.z)
-	await frames(3)
-	check(rival.enemy_state() == "waiting", "stub Pei Hanlu in group enemy is found and waiting")
+	# AC-3: still readable with [E] near the second challenge note
+	if cids.size() >= 2:
+		var second := rival.note_node(cids[1])
+		if second != null:
+			await _move_player_to(second.global_position + Vector3(0.0, 0.0, 1.4))
+			await frames(50)
+			check(rival.active_note_id() == cids[1] and rival.prompt_label.text.begins_with("[E]") and rival.prompt_label.text.contains("Read"), "standing by the second challenge note offers [E] to read it (%s)" % rival.prompt_label.text)
+			await _press_interact()
+			var panel2 := ui.get("_note_panel") as Control
+			check(ui.is_open() and panel2 != null and panel2.visible and cids[1] in qs.read_notes, "pressing [E] at the challenge note opens it and records it read")
+			await _close_dialogue_ui()
 	# inside the challenge radius there is no talk prompt
 	var inside := stub.global_position + Vector3(stub.challenge_radius() - 0.5, 0.0, 0.0)
 	await _move_player_to(inside)
@@ -615,6 +668,10 @@ func _world_tests() -> void:
 	if token_note != null:
 		var dn := Vector2(token_note.global_position.x, token_note.global_position.z).distance_to(Vector2(stub2.global_position.x, stub2.global_position.z))
 		check(dn <= 6.0, "forfeit slip lies at the duel site (%.1f m from Pei Hanlu)" % dn)
+		check(_note_rests(token_note) and _note_looks_shared(token_note), "token outcome slip rests on a stone and uses the shared story-note look (AC-2, AC-3)")
+		var token_tf0 := [token_note.global_position, token_note.rotation.y]
+		await frames(25)
+		check(token_note.global_position.distance_to(token_tf0[0]) <= 0.001 and absf(token_note.rotation.y - float(token_tf0[1])) <= 0.001, "token outcome slip stays still (no spin or bob) (AC-2)")
 	await _close_dialogue_ui()
 	await frames(3)
 	check(rival.talk_node_id() == "after_token", "after the choice, talk switches to after_token")
@@ -677,6 +734,11 @@ func _world_tests() -> void:
 	var spare_note := rival.note_node("pei_hanlu_note_spared")
 	check(spare_marker != null and spare_marker.is_in_group("rival_mark_spared"), "sparing leaves a planted training blade at the duel site")
 	check(spare_note != null and spare_note.is_in_group("rival_note"), "sparing leaves a readable farewell note at the duel site")
+	check(spare_note != null and _note_rests(spare_note) and _note_looks_shared(spare_note), "spare outcome note rests on a stone and uses the shared story-note look (AC-2, AC-3)")
+	if spare_note != null:
+		var spare_tf0 := [spare_note.global_position, spare_note.rotation.y]
+		await frames(25)
+		check(spare_note.global_position.distance_to(spare_tf0[0]) <= 0.001 and absf(spare_note.rotation.y - float(spare_tf0[1])) <= 0.001, "spare outcome note stays still (no spin or bob) (AC-2)")
 	await _close_dialogue_ui()
 	await frames(3)
 	check(rival.talk_node_id() == "after_spare", "after sparing, talk switches to after_spare")
@@ -713,6 +775,50 @@ func _flat(a: Vector3, b: Vector3) -> float:
 	var d := a - b
 	d.y = 0.0
 	return d.length()
+
+func _note_mats(node: Node3D) -> Array[StandardMaterial3D]:
+	var out: Array[StandardMaterial3D] = []
+	if node == null:
+		return out
+	var box := node.get_node_or_null("NoteBox") as MeshInstance3D
+	if box != null and box.material_override is StandardMaterial3D:
+		out.append(box.material_override as StandardMaterial3D)
+	var model := node.get_node_or_null("NoteModel") as Node3D
+	if model != null:
+		out.append_array(ItemArt.story_note_materials(model))
+	return out
+
+func _note_rests(node: Node3D) -> bool:
+	if node == null:
+		return false
+	var rest := node.get_node_or_null("NoteRest") as MeshInstance3D
+	if rest == null or not (rest.mesh is CylinderMesh):
+		return false
+	var ground := _ground_at(node.global_position.x, node.global_position.z)
+	var top_y := node.global_position.y + rest.position.y + (rest.mesh as CylinderMesh).height * 0.5
+	var bot_y := node.global_position.y + rest.position.y - (rest.mesh as CylinderMesh).height * 0.5
+	if node.global_position.y < ground + 0.2 or node.global_position.y > ground + 1.0:
+		return false
+	if absf(top_y - node.global_position.y) > 0.08:
+		return false
+	return bot_y <= ground + 0.08 and bot_y >= ground - 0.25
+
+func _note_looks_shared(node: Node3D) -> bool:
+	if node == null:
+		return false
+	if node.find_children("*", "Light3D", true, false).size() > 0:
+		return false
+	if node.get_node_or_null("NoteMotes") == null:
+		return false
+	var mats := _note_mats(node)
+	if mats.is_empty():
+		return false
+	for m in mats:
+		if m.emission_enabled and m.emission.r > 0.8 and m.emission.g < 0.6 and m.emission.b < 0.35:
+			return false
+		if not m.has_meta("base_albedo"):
+			return false
+	return true
 
 func _run() -> void:
 	_data_tests()
