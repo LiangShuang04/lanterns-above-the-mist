@@ -164,10 +164,15 @@ func _run() -> void:
 	check(e1.last_from.distance_to(player.global_position) < 0.01 and e2.last_force.length() > 0.1, "Seal strike passes player as source and a directional impulse")
 	check(seal.is_time_slowed() and Engine.time_scale < 0.9, "Third perfect dodge also gets its slow beat")
 	await frames(2)
-	check(_mesh_children() >= 4, "Seal release spawns a lightning burst in the world")
+	check(_mesh_children() >= 5, "Seal release spawns thick jade-white sky bolts in the world")
+	check(_count_board("OmniLight3D") >= 3, "Seal release flashes an OmniLight3D at each marked enemy")
+	check(_count_board("CPUParticles3D") >= 3, "Seal release emits soft spark particles at each marked enemy")
+	check(board.get_node_or_null("SealGlyph") != null, "Seal release flares a large three-stroke glyph on the ground")
 	check(e1.get_node_or_null("SealMark") == null, "Seal marks clear when the seal is released")
 	await frames(20)
 	check(is_equal_approx(Engine.time_scale, 1.0), "Time restores after the seal release slow beat")
+	await frames(90)
+	check(_count_board("OmniLight3D") == 0 and _count_board("CPUParticles3D") == 0 and board.get_node_or_null("SealGlyph") == null and _mesh_children() == 0, "Seal burst visuals free themselves")
 
 	# --- fresh world: stacking the same attacker, dead marks, simple take_hit, expiry
 	await reset_world()
@@ -264,6 +269,15 @@ func _run() -> void:
 	Engine.time_scale = 1.0
 	print("Result: %d failure(s)" % failures)
 	quit(0 if failures == 0 else 1)
+
+func _count_board(type_name: String) -> int:
+	var count := 0
+	if board == null or not is_instance_valid(board):
+		return 0
+	for child in board.get_children():
+		if child.is_class(type_name):
+			count += 1
+	return count
 
 func _mesh_children() -> int:
 	var count := 0

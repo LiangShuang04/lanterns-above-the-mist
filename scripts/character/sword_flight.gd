@@ -157,6 +157,21 @@ func _fallback_blade() -> Node3D:
 	root.add_child(guard)
 	return root
 
+func _action_blocked(action: String) -> bool:
+	if player != null and is_instance_valid(player) and player.has_method("action_blocked"):
+		return bool(player.call("action_blocked", action))
+	return false
+
+func _action_just_pressed(action: String) -> bool:
+	if _action_blocked(action):
+		return false
+	return InputMap.has_action(action) and Input.is_action_just_pressed(action)
+
+func _action_pressed(action: String) -> bool:
+	if _action_blocked(action):
+		return false
+	return InputMap.has_action(action) and Input.is_action_pressed(action)
+
 func _can_mount() -> bool:
 	if player == null or not is_instance_valid(player):
 		return false
@@ -169,7 +184,7 @@ func _can_mount() -> bool:
 ## flight owns the player's physics this tick.
 func tick(delta: float) -> bool:
 	if not active:
-		if InputMap.has_action("fly") and Input.is_action_just_pressed("fly") and _can_mount():
+		if _action_just_pressed("fly") and _can_mount():
 			mount()
 			return true
 		return false
@@ -180,6 +195,8 @@ func tick(delta: float) -> bool:
 	return true
 
 func mount() -> void:
+	if _action_blocked("fly"):
+		return
 	if player.state == "meditate" and player.has_method("set_meditating"):
 		player.call("set_meditating", false)
 	active = true
@@ -235,7 +252,7 @@ func mount() -> void:
 	mounted.emit()
 
 func _tick_fly(delta: float) -> void:
-	if InputMap.has_action("fly") and Input.is_action_just_pressed("fly"):
+	if _action_just_pressed("fly"):
 		dismount("toggle")
 		return
 	var input := Vector2.ZERO
@@ -247,9 +264,9 @@ func _tick_fly(delta: float) -> void:
 	var direction := Vector3(input.x, 0.0, input.y).rotated(Vector3.UP, yaw)
 	if direction.length_squared() > 1.0:
 		direction = direction.normalized()
-	var jump_held: bool = InputMap.has_action("jump") and Input.is_action_pressed("jump")
-	var down_held: bool = InputMap.has_action("fly_down") and Input.is_action_pressed("fly_down")
-	var boost: bool = InputMap.has_action("sprint") and Input.is_action_pressed("sprint")
+	var jump_held: bool = _action_pressed("jump")
+	var down_held: bool = _action_pressed("fly_down")
+	var boost: bool = _action_pressed("sprint")
 
 	if not gliding:
 		var max_q := max_qi()
@@ -275,7 +292,7 @@ func _tick_fly(delta: float) -> void:
 	else:
 		player.velocity.y = move_toward(player.velocity.y, 0.0, HOVER_ACCEL * delta)
 
-	if not gliding and InputMap.has_action("attack") and Input.is_action_just_pressed("attack"):
+	if not gliding and _action_just_pressed("attack"):
 		if start_plunge():
 			return
 

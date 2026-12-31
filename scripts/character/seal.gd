@@ -17,7 +17,9 @@ const ELEMENT := "lightning"
 const STROKE_COLOR := Color(1.0, 0.78, 0.35, 0.95)
 const INDICATOR_RADIUS := 0.55
 const INDICATOR_Y := 0.07
-const ARC_PATH := "res://scripts/gameplay/arc_discharge.gd"
+const BURST_COLOR := Color(0.72, 1.0, 0.86, 1.0)
+const BURST_CORE := Color(0.96, 1.0, 0.98, 1.0)
+const BURST_TIME := 0.35
 const SHAPES_PATH := "res://scripts/enemies/attack_shapes.gd"
 
 static var _arg_counts := {}
@@ -405,33 +407,165 @@ func _world() -> Node3D:
 
 func _seal_burst(targets: Array, from: Vector3) -> void:
 	var world := _world()
-	if world == null or not world.is_inside_tree() or not ResourceLoader.exists(ARC_PATH):
+	if world == null or not world.is_inside_tree():
 		return
-	var arc: Variant = load(ARC_PATH)
-	if arc == null:
-		return
-	if _script_has_method(arc, "_draw_ring"):
-		arc.call("_draw_ring", world, from, 3.2)
-	if not _script_has_method(arc, "_draw_arc"):
-		return
-	var origin := from + Vector3.UP * 1.0
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(Time.get_ticks_usec())
+	_flare_glyph(world, from)
 	for e in targets:
 		if is_instance_valid(e) and e is Node3D:
-			var to: Vector3 = (e as Node3D).global_position + Vector3.UP * 1.0
-			arc.call("_draw_arc", world, origin, to)
+			var target: Vector3 = (e as Node3D).global_position
+			_sky_bolt(world, target, rng)
+			_flash_light(world, target + Vector3.UP * 1.2)
+			_spark_burst(world, target + Vector3.UP * 1.0)
 
-func _script_has_method(script: Variant, method_name: String) -> bool:
-	if script == null:
-		return false
-	if script.has_method(method_name):
-		return true
-	if script.has_method("get_script_method_list"):
-		var methods: Variant = script.call("get_script_method_list")
-		if methods is Array:
-			for method in methods:
-				if method is Dictionary and str((method as Dictionary).get("name", "")) == method_name:
-					return true
-	return false
+func _sky_bolt(world: Node3D, target: Vector3, rng: RandomNumberGenerator) -> void:
+	var bottom := target + Vector3.UP * 1.0
+	var top := bottom + Vector3(rng.randf_range(-1.6, 1.6), 14.0, rng.randf_range(-1.6, 1.6))
+	var points := PackedVector3Array()
+	var steps := 11
+	for i in steps + 1:
+		var t := float(i) / float(steps)
+		var p := top.lerp(bottom, t)
+		if i > 0 and i < steps:
+			var wobble := 1.0 - t * 0.3
+			p += Vector3(rng.randf_range(-0.55, 0.55) * wobble, 0.0, rng.randf_range(-0.55, 0.55) * wobble)
+		points.append(p)
+	var cam_pos := Vector3(0.0, 2.0, 5.0)
+	var has_cam := false
+	if is_inside_tree():
+		var cam := get_viewport().get_camera_3d()
+		if cam != null:
+			cam_pos = cam.global_position
+			has_cam = true
+	var outer := MeshInstance3D.new()
+	outer.name = "SealBolt"
+	outer.mesh = _camera_ribbon_mesh(points, 0.5, cam_pos, has_cam)
+	outer.material_override = _additive_material(Color(BURST_COLOR, 0.75))
+	outer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	world.add_child(outer)
+	_fade_node(outer, outer.material_override as StandardMaterial3D, BURST_TIME)
+	var core := MeshInstance3D.new()
+	core.name = "SealBoltCore"
+	core.mesh = _camera_ribbon_mesh(points, 0.2, cam_pos, has_cam)
+	core.material_override = _additive_material(BURST_CORE)
+	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	world.add_child(core)
+	_fade_node(core, core.material_override as StandardMaterial3D, BURST_TIME)
+	var fork_start := int(steps * 0.45)
+	var fork_pts := PackedVector3Array()
+	var fork_origin := points[fork_start]
+	var fork_dir := Vector3(rng.randf_range(-1.0, 1.0), rng.randf_range(-0.7, -0.2), rng.randf_range(-1.0, 1.0)).normalized()
+	for k in 5:
+		var ft := float(k) / 4.0
+		fork_pts.append(fork_origin + fork_dir * 1.5 * ft + Vector3(rng.randf_range(-0.18, 0.18), rng.randf_range(-0.18, 0.18), rng.randf_range(-0.18, 0.18)) * ft)
+	var fork := MeshInstance3D.new()
+	fork.name = "SealBoltFork"
+	fork.mesh = _camera_ribbon_mesh(fork_pts, 0.16, cam_pos, has_cam)
+	fork.material_override = _additive_material(Color(BURST_COLOR, 0.7))
+	fork.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	world.add_child(fork)
+	_fade_node(fork, fork.material_override as StandardMaterial3D, BURST_TIME)
+
+func _flash_light(world: Node3D, at: Vector3) -> void:
+	var light := OmniLight3D.new()
+	light.name = "SealFlash"
+	light.light_color = Color(0.78, 1.0, 0.9)
+	light.light_energy = 6.0
+	light.omni_range = 8.0
+	light.omni_attenuation = 1.6
+	light.shadow_enabled = false
+	world.add_child(light)
+	light.global_position = at
+	var tw := light.create_tween()
+	tw.tween_property(light, "light_energy", 0.0, BURST_TIME).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_callback(light.queue_free)
+
+func _spark_burst(world: Node3D, at: Vector3) -> void:
+	var sparks := CPUParticles3D.new()
+	sparks.name = "SealSparks"
+	sparks.amount = 16
+	sparks.lifetime = 0.55
+	sparks.one_shot = true
+	sparks.explosiveness = 0.9
+	sparks.randomness = 0.4
+	sparks.direction = Vector3.UP
+	sparks.spread = 75.0
+	sparks.initial_velocity_min = 1.5
+	sparks.initial_velocity_max = 4.5
+	sparks.gravity = Vector3(0.0, -5.0, 0.0)
+	sparks.scale_amount_min = 0.5
+	sparks.scale_amount_max = 1.4
+	sparks.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	sparks.emission_sphere_radius = 0.35
+	sparks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color(0.9, 1.0, 0.95, 0.9))
+	ramp.set_color(1, Color(0.6, 1.0, 0.8, 0.0))
+	sparks.color_ramp = ramp
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.14, 0.14)
+	var mat := _additive_material(Color(0.86, 1.0, 0.93, 0.9))
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	quad.material = mat
+	sparks.mesh = quad
+	world.add_child(sparks)
+	sparks.global_position = at
+	sparks.emitting = true
+	var tw := sparks.create_tween()
+	tw.tween_interval(0.9)
+	tw.tween_callback(sparks.queue_free)
+
+func _flare_glyph(world: Node3D, from: Vector3) -> void:
+	var base := Vector3(from.x, _ground_at(from) + 0.07, from.z)
+	var glyph := Node3D.new()
+	glyph.name = "SealGlyph"
+	world.add_child(glyph)
+	glyph.global_position = base
+	glyph.scale = Vector3(0.45, 1.0, 0.45)
+	var mats: Array = []
+	for k in STROKE_COUNT:
+		var points := PackedVector3Array()
+		var start := -PI * 0.5 + float(k) * TAU / float(STROKE_COUNT) - 0.55
+		var span := 1.9
+		for j in 13:
+			var t := float(j) / 12.0
+			var ang := start + span * t
+			var r := 2.7 - 0.9 * t
+			points.append(Vector3(cos(ang) * r, 0.0, sin(ang) * r))
+		var mat := _additive_material(Color(0.86, 1.0, 0.92, 0.95))
+		var stroke := MeshInstance3D.new()
+		stroke.name = "GlyphStroke%d" % k
+		stroke.mesh = _ribbon_mesh(points, 0.26)
+		stroke.material_override = mat
+		stroke.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		glyph.add_child(stroke)
+		mats.append(mat)
+	var tw := glyph.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(glyph, "scale", Vector3.ONE, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	for mat in mats:
+		tw.tween_property(mat, "albedo_color", Color(0.86, 1.0, 0.92, 0.0), 0.62).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.chain().tween_callback(glyph.queue_free)
+
+func _fade_node(node: Node3D, mat: StandardMaterial3D, duration: float) -> void:
+	if mat == null:
+		node.queue_free()
+		return
+	var c := mat.albedo_color
+	var tw := node.create_tween()
+	tw.tween_property(mat, "albedo_color", Color(c.r, c.g, c.b, 0.0), duration).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_callback(node.queue_free)
+
+func _ground_at(at: Vector3) -> float:
+	var world := _world()
+	if world != null:
+		var terrain := world.get_node_or_null("Terrain") as Terrain3D
+		if terrain != null and terrain.data != null:
+			var h: float = terrain.data.get_height(Vector3(at.x, 0.0, at.z))
+			if is_finite(h):
+				return h
+	return at.y
 
 func _build_indicator() -> void:
 	if _indicator != null and is_instance_valid(_indicator):
@@ -506,6 +640,13 @@ func _paint_world_stroke(dir: Vector3) -> void:
 	_world_strokes.append(stroke)
 
 func _ribbon(points: PackedVector3Array, width: float, color: Color) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = _ribbon_mesh(points, width)
+	mi.material_override = _ink_material(color)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
+
+func _ribbon_mesh(points: PackedVector3Array, width: float) -> ImmediateMesh:
 	var mesh := ImmediateMesh.new()
 	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
 	var n := points.size()
@@ -532,11 +673,49 @@ func _ribbon(points: PackedVector3Array, width: float, color: Color) -> MeshInst
 		mesh.surface_add_vertex(b1)
 		mesh.surface_add_vertex(a1)
 	mesh.surface_end()
-	var mi := MeshInstance3D.new()
-	mi.mesh = mesh
-	mi.material_override = _ink_material(color)
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	return mi
+	return mesh
+
+func _camera_ribbon_mesh(points: PackedVector3Array, width: float, cam_pos: Vector3, has_cam: bool) -> ImmediateMesh:
+	var mesh := ImmediateMesh.new()
+	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := points.size()
+	for i in n - 1:
+		var t0 := float(i) / float(n - 1)
+		var t1 := float(i + 1) / float(n - 1)
+		var p0 := points[i]
+		var p1 := points[i + 1]
+		var tangent := p1 - p0
+		var mid := p0.lerp(p1, 0.5)
+		var to_cam := (cam_pos - mid) if has_cam else Vector3(0.0, 0.0, 4.0)
+		var perp := tangent.cross(to_cam)
+		if perp.length_squared() < 0.0001:
+			perp = tangent.cross(Vector3.UP)
+		if perp.length_squared() < 0.0001:
+			perp = Vector3.RIGHT
+		perp = perp.normalized()
+		var w0 := width * (0.65 + 0.35 * t0)
+		var w1 := width * (0.65 + 0.35 * t1)
+		var a0 := p0 - perp * w0 * 0.5
+		var b0 := p0 + perp * w0 * 0.5
+		var a1 := p1 - perp * w1 * 0.5
+		var b1 := p1 + perp * w1 * 0.5
+		mesh.surface_add_vertex(a0)
+		mesh.surface_add_vertex(b0)
+		mesh.surface_add_vertex(b1)
+		mesh.surface_add_vertex(a0)
+		mesh.surface_add_vertex(b1)
+		mesh.surface_add_vertex(a1)
+	mesh.surface_end()
+	return mesh
+
+func _additive_material(color: Color) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = color
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return mat
 
 func _ink_material(color: Color) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
