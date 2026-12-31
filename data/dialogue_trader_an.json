@@ -65,7 +65,7 @@
     "offer_shrine": {
       "lines": [
         {"speaker": "npc", "text": "A letter got nailed to the door of Eastwind Shrine out on the east terrace. Not by me! I deliver letters; I do not nail them to shrines."},
-        {"speaker": "npc", "text": "Somebody wants it read, and they asked me to pass the word up the mountain. Go and read it, and visit the shrine before the fog takes the ink. I will tell my aunt; she is on the hill above the shrine, or she was."}
+        {"speaker": "npc", "text": "Somebody wants it read, and they asked me to pass the word up the mountain. Go and read it before the fog takes the ink. I will tell my aunt; she is on the hill above the shrine, or she was."}
       ],
       "choices": [
         {"text": "I'll read it and go.", "do": [{"start_quest": "q_side_shrine_letter"}], "next": "shrine_accept"},
@@ -117,7 +117,7 @@
     "weir_brawl_why": {
       "lines": [
         {"speaker": "npc", "text": "The sump by the weir gatehouse is the only wet ground for miles, and the Reavers want it for a camp. The Crawlers were there first, and they bite like a bad account. The beasts and the Reavers have been thinning each other since the fog rose."},
-        {"speaker": "npc", "text": "If you wait long enough they will finish each other, and the road will be quiet, and my ledger will still be empty. A keeper's own blow is the only thing I can weigh."}
+        {"speaker": "npc", "text": "If you wait long enough they will finish each other, and the road will be quiet, and my ledger will still be empty. Your own blow is the only thing I can weigh."}
       ],
       "choices": [
         {"text": "Then I'll do the weighing myself.", "next": "weir_brawl_accept"},
@@ -146,7 +146,7 @@
     "weir_choice": {
       "lines": [
         {"speaker": "npc", "text": "Three Reavers down, and the Crawlers still snapping in the sump. You have seen how they live. So tell me, carrier: what should the weirs be tonight?"},
-        {"speaker": "npc", "text": "The beasts were there first, and they keep the Crawlers from spilling onto the road. Or we clear the sump for the weir-folk who want to work the sluices again. One or the other, and I will square it in my books."}
+        {"speaker": "npc", "text": "The beasts were there first, and they keep to the sump rather than spilling onto the road. Or we clear the sump for the weir-folk who want to work the sluices again. One or the other, and I will square it in my books."}
       ],
       "choices": [
         {"text": "Let the beasts keep the weir.", "do": [{"flag": "outcome_weir_beasts"}, {"flag": "talk_trader_an_weir_choice"}, {"caps": 25}, {"give": ["canned_mystery_meat", 2]}], "next": "weir_beasts_done"},
@@ -156,7 +156,7 @@
     },
     "weir_beasts_done": {
       "lines": [
-        {"speaker": "npc", "text": "Then the beasts keep their wet ground, and the Reavers learn to walk around it. I will note the road as open, with a side of teeth. Here, two jars of pickled beast-jar for your trouble, and a few shards on top."}
+        {"speaker": "npc", "text": "Then the beasts keep their wet ground, and the Reavers learn to walk around it. I will note the road as open, with a side of teeth. Here, two pickled beast-jars for your trouble, and a few shards on top."}
       ],
       "choices": [
         {"text": "A fair settlement, An Xiao.", "next": null},
@@ -174,7 +174,7 @@
     },
     "weir_after_beasts": {
       "lines": [
-        {"speaker": "npc", "text": "The weir road is quiet and the beasts still own the sump. A weir-folk trader came through and called me soft for it, then bought two jars of my meat on the way out. People are like that."}
+        {"speaker": "npc", "text": "The weir road is quiet and the beasts still own the sump. A weir-folk trader came through and called me soft for it, then bought two jars of pickled beast meat on the way out. People are like that."}
       ],
       "choices": [
         {"text": "Let them argue over the weirs.", "next": null},
