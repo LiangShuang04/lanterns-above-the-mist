@@ -1,0 +1,52 @@
+{
+	"view_distance": 45.0,
+	"first_delay": [0.4, 1.6],
+	"cooldown": [0.8, 2.4],
+	"ease_in": 0.5,
+	"ease_out": 0.7,
+	"ease_rate": 5.0,
+	"comrade_scan_interval": 1.2,
+	"gestures": {
+		"weight_shift": {
+			"weight": 1.0,
+			"duration": [1.8, 3.0],
+			"period": 2.2,
+			"torso_roll": 0.06,
+			"torso_pitch": 0.025,
+			"thigh_roll": 0.045
+		},
+		"look_around": {
+			"weight": 1.25,
+			"duration": [2.0, 3.0],
+			"yaw": 0.65,
+			"pitch": 0.18,
+			"neck_share": 0.4,
+			"hold": [0.5, 1.1]
+		},
+		"face_comrade": {
+			"weight": 1.1,
+			"duration": [2.0, 3.0],
+			"comrade_range": 9.0,
+			"torso_yaw": 0.35,
+			"neck_yaw": 0.3,
+			"head_yaw": 0.35
+		},
+		"warm_hands": {
+			"weight": 0.9,
+			"duration": [2.2, 3.0],
+			"arm_lift": 0.55,
+			"arm_in": 0.22,
+			"fore_bend": 0.85,
+			"hunch": 0.09,
+			"head_down": 0.2,
+			"shiver": 0.035,
+			"shiver_hz": 6.5
+		},
+		"tail_sway": {
+			"weight": 0.9,
+			"duration": [2.0, 3.0],
+			"yaw": 0.4,
+			"hz": 0.55
+		}
+	}
+}
