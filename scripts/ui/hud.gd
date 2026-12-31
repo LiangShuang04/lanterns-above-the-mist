@@ -91,6 +91,8 @@ var _banner_tween: Tween
 var hurt_amount := 0.0
 var _was_low := false
 var _toast_tween: Tween
+var _elite_hold := 0.0
+var _pending_elite := ""
 
 func _ready() -> void:
 	layer = 5
@@ -133,7 +135,7 @@ func _ready() -> void:
 	_build_banner()
 	_build_tracker()
 	_build_radio()
-	enemy_bars.elite_near.connect(func(_e): toast(UiTheme.pick("elite_warnings", "Elite nearby.")))
+	enemy_bars.elite_near.connect(_on_elite_near)
 	QuestLog.listen(self, _on_quest)
 	var st := Game.state()
 	if st:
@@ -168,6 +170,12 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	crosshair.visible = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	if _elite_hold > 0.0:
+		_elite_hold = maxf(0.0, _elite_hold - delta)
+		if _elite_hold <= 0.0 and _pending_elite != "":
+			var line := _pending_elite
+			_pending_elite = ""
+			toast(line)
 	var cam := get_viewport().get_camera_3d()
 	if cam:
 		var f := -cam.global_basis.z
@@ -709,6 +717,9 @@ func say_radio(text := "") -> void:
 
 ## A quiet line above the equipment panel when the game saves or loads (save_ui).
 func show_save(key: String) -> void:
+	if key == "loaded":
+		# keep the load/continue confirmation visible over a fresh rescan's elite warning
+		_elite_hold = 2.2
 	save_note.text = "◆  " + UiTheme.pick_in("save_ui", key, key.capitalize())
 	save_note.modulate = Color(1, 0.75, 0.7) if key == "failed" else Color.WHITE
 	if _save_tween:
@@ -716,6 +727,13 @@ func show_save(key: String) -> void:
 	_save_tween = create_tween()
 	_save_tween.tween_interval(2.5)
 	_save_tween.tween_property(save_note, "modulate:a", 0.0, 0.8)
+
+func _on_elite_near(_enemy: Node3D) -> void:
+	var line := UiTheme.pick("elite_warnings", "Elite nearby.")
+	if _elite_hold > 0.0 or (toast_label.modulate.a > 0.5 and toast_label.text in ["Loaded", "Continued"]):
+		_pending_elite = line
+	else:
+		toast(line)
 
 ## A line in the middle of the screen that fades after two seconds.
 func toast(text: String) -> void:

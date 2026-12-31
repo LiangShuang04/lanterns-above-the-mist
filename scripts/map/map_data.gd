@@ -51,6 +51,7 @@ var regions: Array[Mark] = []      # region names (label at pos)
 var notes: Array[Mark] = []        # scribbled notes (label at pos)
 var player_notes: Array[Mark] = [] # the player's own margin notes (text at pos)
 var travel: FastTravel             # spirit arrays, region discovery and player notes
+var discoveries: Discoveries       # springs, caves and sect sites on the maps
 var enemies := []                  # Node3D, refreshed every second (untyped: may hold freed ones until then)
 var loot: Array[Mark] = []         # node + rarity type, refreshed every second
 var dynamic: Array[Mark] = []      # quest targets and backend markers, refreshed every second
@@ -139,6 +140,14 @@ func _load_types() -> void:
 		if not types.has(kind):
 			var pair: Array = SENSE_TYPES[kind]
 			types[kind] = {"label": "Spirit Sense", "glyph": str(pair[1]), "color": Color("#6fe6bf"), "priority": 4}
+	# Fallbacks for the discovery types when data/map_markers.json has not been updated.
+	for pair in [["poi_spring", "Spirit Spring", "spring", "#67d8e8", 3], ["poi_cave", "Mist Cave", "cave", "#b9a98a", 3], ["poi_sect", "Sect Site", "sect", "#e8c16a", 4]]:
+		if not types.has(pair[0]):
+			types[pair[0]] = {"label": pair[1], "glyph": pair[2], "color": Color.from_string(pair[3], Color.WHITE), "priority": pair[4]}
+			type_list.append(pair[0])
+	# Faint "?" mark shown briefly by Spirit Sense over an undiscovered place (not a legend row).
+	if not types.has("poi_hint"):
+		types["poi_hint"] = {"label": "Unknown Place", "glyph": "query", "color": Color(0.86, 0.82, 0.68, 0.55), "priority": 1}
 
 func _load_places() -> void:
 	var nm_data = _json(NAME_MAP_PATH)

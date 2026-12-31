@@ -17,6 +17,7 @@ var _requested := false
 var _done := false
 var _t := 0.0
 var _progress := 0.0
+var _sync := false
 
 func _ready() -> void:
 	layer = 20
@@ -78,10 +79,18 @@ func _ready() -> void:
 
 func begin(path := "res://scenes/main.tscn") -> void:
 	scene_path = path
+	# Scripted main loops (tests, tools, --fixed-fps) run frames without real-time pauses,
+	# and threaded loading of scripts with preloaded shaders can fail there; load on the
+	# main thread instead. The real game keeps the threaded load over the title diorama.
+	if Engine.get_main_loop() != null and Engine.get_main_loop().get_script() != null:
+		_sync = true
+		_requested = true
+		status_label.text = "LOADING"
+		return
 	var err := ResourceLoader.load_threaded_request(scene_path)
 	if err != OK:
-		_done = true
-		status_label.text = "Could not start loading the world"
+		_sync = true
+		_requested = true
 		return
 	_requested = true
 
@@ -89,6 +98,14 @@ func _process(delta: float) -> void:
 	if not _requested or _done:
 		return
 	_t += delta
+	if _sync:
+		if _t < MIN_SHOW:
+			return
+		_done = true
+		bar.value = 100.0
+		status_label.text = "LOADING  100%"
+		_finish_sync()
+		return
 	var prog := []
 	var state := ResourceLoader.load_threaded_get_status(scene_path, prog)
 	if prog.size() > 0:
@@ -107,10 +124,22 @@ func _process(delta: float) -> void:
 			if packed == null:
 				status_label.text = "Could not load the world"
 				return
-			var tree := get_tree()
-			if tree.paused:
-				tree.paused = false
-			tree.call_deferred("change_scene_to_packed", packed)
+			_swap_to(packed)
 		_:
+			# threaded load failed: retry once on the main thread so a missed worker
+			# resource never strands the player on the title screen
 			_done = true
-			status_label.text = "Could not load the world"
+			_finish_sync()
+
+func _finish_sync() -> void:
+	var packed := load(scene_path) as PackedScene
+	if packed == null:
+		status_label.text = "Could not load the world"
+		return
+	_swap_to(packed)
+
+func _swap_to(packed: PackedScene) -> void:
+	var tree := get_tree()
+	if tree.paused:
+		tree.paused = false
+	tree.call_deferred("change_scene_to_packed", packed)
