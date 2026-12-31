@@ -11,9 +11,9 @@ const PATH_STEPS := 96
 const CLEARANCE := 5.0
 const MIN_DURATION := 3.0
 const MAX_DURATION := 5.0
-const CAM_BACK := 5.8
-const CAM_SIDE := 3.1
-const CAM_UP := 2.5
+const CAM_BACK := 4.6
+const CAM_SIDE := 3.8
+const CAM_UP := 2.3
 const CAM_LOOK_UP := 0.75
 const CAM_LOOK_AHEAD := 0.35
 const CAM_TERRAIN_CLEAR := 2.2
@@ -337,6 +337,13 @@ func _mount_own_flight() -> bool:
 	if f and f.has_method("mount"):
 		if not bool(f.get("active")):
 			f.call("mount")
+		if bool(f.get("active")):
+			# The cinematic never calls tick(), so form would stay 0 and fit_blade()
+			# would shrink the blade to 30%; show it fully formed from the first frame.
+			if "form" in f:
+				f.set("form", 1.0)
+			if "gliding" in f:
+				f.set("gliding", false)
 		return bool(f.get("active"))
 	return false
 
@@ -444,6 +451,8 @@ func _update_pose(delta: float, t: float) -> void:
 				player.set("time", float(player.get("time")) + delta)
 			if "state_age" in player:
 				player.set("state_age", float(player.get("state_age")) + delta)
+		elif "velocity" in player:
+			player.set("velocity", _forward * 11.0)
 		_last_pos = pos
 		player.global_position = pos
 		if player.get("invulnerable") != true:
@@ -454,7 +463,10 @@ func _update_pose(delta: float, t: float) -> void:
 			model.rotation.y = _yaw
 			model.rotation.z = 0.0
 		player.reset_physics_interpolation()
-		if delta > 0.0 and player.has_method("_animate"):
+		var f := _own_flight()
+		if f and "form" in f and float(f.get("form")) < 1.0:
+			f.set("form", 1.0)
+		if player.has_method("_animate"):
 			player.call("_animate", delta, speed)
 	_update_camera(pos, delta)
 
