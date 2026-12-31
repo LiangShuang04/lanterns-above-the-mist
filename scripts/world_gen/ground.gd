@@ -32,28 +32,50 @@ const STREAM_DIR := "user://world_gen"
 const BLOCKS_PATH := "res://data/world_gen/blocks.json"
 const TEX_DIR := "res://assets/polyhaven/textures"
 const SCHEMA_VERSION := 1
-const GENERATOR_ID := "world_gen_graph_v2_ridges"
+const GENERATOR_ID := "world_gen_graph_v3_misty_peaks"
+const TERRAIN_SHADER := "res://scripts/world_gen/ground_terrain.gdshader"
+## Foliage / rock library: key -> glTF path, density, min scale, max scale,
+## min slope, max slope, min height, max height, height falloff, casts shadows.
 const FOLIAGE := {
-	"grass": "res://assets/polyhaven/models/grass_medium_01/grass_medium_01_1k.gltf",
-	"fern": "res://assets/polyhaven/models/fern_02/fern_02_1k.gltf",
+	"grass": ["res://assets/polyhaven/models/grass_medium_01/grass_medium_01_1k.gltf", 0.62, 0.65, 1.45, 0.0, 32.0, -20.0, 54.0, 16.0, false],
+	"fern": ["res://assets/polyhaven/models/fern_02/fern_02_1k.gltf", 0.26, 0.55, 1.15, 0.0, 28.0, -20.0, 46.0, 14.0, false],
+	"weed": ["res://assets/polyhaven/models/weed_plant_02/weed_plant_02_1k.gltf", 0.13, 0.55, 1.25, 0.0, 26.0, -20.0, 42.0, 12.0, false],
+	"shrub_02": ["res://assets/polyhaven/models/shrub_02/shrub_02_1k.gltf", 0.065, 0.6, 1.35, 0.0, 23.0, 2.0, 64.0, 14.0, true],
+	"shrub_04": ["res://assets/polyhaven/models/shrub_04/shrub_04_1k.gltf", 0.055, 0.55, 1.2, 0.0, 22.0, 2.0, 70.0, 14.0, true],
+	"rock_07": ["res://assets/polyhaven/models/rock_07/rock_07_1k.gltf", 0.03, 0.45, 1.5, 12.0, 56.0, 4.0, 120.0, 0.0, true],
+	"rock_moss": ["res://assets/polyhaven/models/rock_moss_set_01/rock_moss_set_01_1k.gltf", 0.025, 0.35, 1.1, 8.0, 52.0, 6.0, 118.0, 0.0, true],
+	"boulder": ["res://assets/polyhaven/models/namaqualand_boulder_02/namaqualand_boulder_02_1k.gltf", 0.012, 0.2, 0.65, 0.0, 26.0, 8.0, 112.0, 0.0, true],
+	"dead_tree": ["res://assets/polyhaven/models/dead_tree_trunk/dead_tree_trunk_1k.gltf", 0.005, 0.28, 0.6, 0.0, 24.0, 10.0, 90.0, 10.0, true],
 }
 ## Wide coordinates (INT64 X19_Y19_Z19_L7): 19 signed bits per axis -> about ±262144
 ## logical voxels/block cells, LOD index 7 bits. Deliberately not the X16/L16 format.
 const COORD_FORMAT := VoxelStreamSQLite.COORDINATE_FORMAT_INT64_X19_Y19_Z19_L7
-const SMOOTH_VIEW_DISTANCE := 4
-const SMOOTH_LOD_COUNT := 3
+const SMOOTH_VIEW_DISTANCE := 6
+const SMOOTH_LOD_COUNT := 4
 const BLOCKS_MAX_VIEW_DISTANCE := 96
-const SMOOTH_VIEWER_DISTANCE := 160
+const SMOOTH_VIEWER_DISTANCE := 320
 const BLOCKS_VIEWER_DISTANCE := 40
 const TERRAIN_LAYER_MASK := 1
 ## Base height terms (metres); the generator graph uses identical constants/noises.
-const MACRO_FREQ := 0.0025
-const MACRO_AMP := 28.0
-const BIG_FREQ := 0.007
-const BIG_AMP := 10.0
+## Rolling walkable valley: low-amplitude broad slopes around the spawn.
+const MACRO_FREQ := 0.0018
+const MACRO_AMP := 12.0
+const BIG_FREQ := 0.006
+const BIG_AMP := 6.0
 const FINE_FREQ := 0.035
 const FINE_AMP := 1.0
-const HEIGHT_OFFSET := 20.0
+const HEIGHT_OFFSET := 14.0
+## Misty peaks: ridged noise crests gated by a low-frequency range mask and held
+## away from the spawn basin so the start area stays gentle and walkable.
+const RIDGE_FREQ := 0.005
+const RIDGE_AMP := 72.0
+const CRAG_FREQ := 0.013
+const CRAG_AMP := 19.0
+const RANGE_FREQ := 0.0014
+const RANGE_LO := -0.05
+const RANGE_HI := 0.40
+const SPAWN_FLAT_INNER := 26.0
+const SPAWN_FLAT_OUTER := 85.0
 ## query_surface scans the loaded block column up to this many metres above the smooth
 ## surface for build roofs; limited=true when that range is incomplete or hit its cap.
 const ROOF_SCAN_ABOVE := 96
@@ -85,6 +107,9 @@ var _manual_logical := Vector3(0, 0, 0)
 var _macro_noise := FastNoiseLite.new()
 var _big_noise := FastNoiseLite.new()
 var _fine_noise := FastNoiseLite.new()
+var _ridge_noise := FastNoiseLite.new()
+var _crag_noise := FastNoiseLite.new()
+var _range_noise := FastNoiseLite.new()
 var _block_materials: Array[Material] = []
 var _edit_serial := 0
 var _last_saved_serial := 0
@@ -116,6 +141,7 @@ func _ready() -> void:
 	_load_or_create_metadata()
 	if not _usable:
 		return
+	add_to_group("ground_provider")
 	_manual_logical = Vector3(0, base_height_at(0, 0), 0)
 	_build_smooth_terrain()
 	_build_block_terrain()
@@ -140,12 +166,39 @@ func _build_noises() -> void:
 	_fine_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	_fine_noise.frequency = FINE_FREQ
 	_fine_noise.fractal_octaves = 2
+	_ridge_noise.seed = world_seed + 31
+	_ridge_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	_ridge_noise.frequency = RIDGE_FREQ
+	_ridge_noise.fractal_type = FastNoiseLite.FRACTAL_FBM
+	_ridge_noise.fractal_octaves = 3
+	_ridge_noise.fractal_gain = 0.5
+	_ridge_noise.fractal_lacunarity = 2.0
+	_crag_noise.seed = world_seed + 53
+	_crag_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	_crag_noise.frequency = CRAG_FREQ
+	_crag_noise.fractal_type = FastNoiseLite.FRACTAL_FBM
+	_crag_noise.fractal_octaves = 3
+	_crag_noise.fractal_gain = 0.5
+	_crag_noise.fractal_lacunarity = 2.0
+	_range_noise.seed = world_seed + 77
+	_range_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	_range_noise.frequency = RANGE_FREQ
+	_range_noise.fractal_type = FastNoiseLite.FRACTAL_FBM
+	_range_noise.fractal_octaves = 2
+	_range_noise.fractal_gain = 0.5
+	_range_noise.fractal_lacunarity = 2.0
 
 ## Analytic base surface height (metres) at logical x, z. Same formula as the generator
 ## graph. Ignores edits, caves and blocks (migration reference only).
 func base_height_at(x: float, z: float) -> float:
-	return HEIGHT_OFFSET + _macro_noise.get_noise_2d(x, z) * MACRO_AMP \
+	var valley := HEIGHT_OFFSET + _macro_noise.get_noise_2d(x, z) * MACRO_AMP \
 		+ _big_noise.get_noise_2d(x, z) * BIG_AMP + _fine_noise.get_noise_2d(x, z) * FINE_AMP
+	var range_mask := smoothstep(RANGE_LO, RANGE_HI, _range_noise.get_noise_2d(x, z))
+	var dist := sqrt(x * x + z * z)
+	var gentle := smoothstep(SPAWN_FLAT_INNER, SPAWN_FLAT_OUTER, dist)
+	var r1 := pow(maxf(1.0 - absf(_ridge_noise.get_noise_2d(x, z)), 0.0), 2.0)
+	var r2 := pow(maxf(1.0 - absf(_crag_noise.get_noise_2d(x, z)), 0.0), 2.5)
+	return valley + (r1 * RIDGE_AMP + r2 * CRAG_AMP) * range_mask * gentle
 
 ## Analytic up-facing normal of the base surface at logical x, z.
 func base_normal_at(x: float, z: float) -> Vector3:
@@ -167,46 +220,103 @@ func normal_at(x: float, z: float) -> Vector3:
 		return q.normal
 	return base_normal_at(x, z)
 
+func _g_mul(gf: VoxelGraphFunction, a: int, b: int, pos: Vector2) -> int:
+	var id := gf.create_node(VoxelGraphFunction.NODE_MULTIPLY, pos)
+	gf.add_connection(a, 0, id, 0)
+	gf.add_connection(b, 0, id, 1)
+	return id
+
+func _g_add(gf: VoxelGraphFunction, a: int, b: int, pos: Vector2) -> int:
+	var id := gf.create_node(VoxelGraphFunction.NODE_ADD, pos)
+	gf.add_connection(a, 0, id, 0)
+	gf.add_connection(b, 0, id, 1)
+	return id
+
+func _g_mul_const(gf: VoxelGraphFunction, a: int, v: float, pos: Vector2) -> int:
+	var id := gf.create_node(VoxelGraphFunction.NODE_MULTIPLY, pos)
+	gf.add_connection(a, 0, id, 0)
+	gf.set_node_default_input(id, 1, v)
+	return id
+
+func _g_add_const(gf: VoxelGraphFunction, a: int, v: float, pos: Vector2) -> int:
+	var id := gf.create_node(VoxelGraphFunction.NODE_ADD, pos)
+	gf.add_connection(a, 0, id, 0)
+	gf.set_node_default_input(id, 1, v)
+	return id
+
+func _g_const_minus(gf: VoxelGraphFunction, a: int, v: float, pos: Vector2) -> int:
+	var id := gf.create_node(VoxelGraphFunction.NODE_SUBTRACT, pos)
+	gf.set_node_default_input(id, 0, v)
+	gf.add_connection(a, 0, id, 1)
+	return id
+
+func _g_pow(gf: VoxelGraphFunction, a: int, p: float, pos: Vector2) -> int:
+	var id := gf.create_node(VoxelGraphFunction.NODE_POW, pos)
+	gf.add_connection(a, 0, id, 0)
+	gf.set_node_default_input(id, 1, p)
+	return id
+
+func _g_smoothstep(gf: VoxelGraphFunction, a: int, e0: float, e1: float, pos: Vector2) -> int:
+	var id := gf.create_node(VoxelGraphFunction.NODE_SMOOTHSTEP, pos)
+	gf.add_connection(a, 0, id, 0)
+	gf.set_node_param(id, 0, e0)
+	gf.set_node_param(id, 1, e1)
+	return id
+
+func _g_noise2d(gf: VoxelGraphFunction, x: int, z: int, noise: FastNoiseLite, pos: Vector2) -> int:
+	var id := gf.create_node(VoxelGraphFunction.NODE_NOISE_2D, pos)
+	gf.set_node_param(id, 0, noise)
+	gf.add_connection(x, 0, id, 0)
+	gf.add_connection(z, 0, id, 1)
+	return id
+
 func _make_generator() -> VoxelGeneratorGraph:
 	var g := VoxelGeneratorGraph.new()
 	var gf := VoxelGraphFunction.new()
 	var x := gf.create_node(VoxelGraphFunction.NODE_INPUT_X, Vector2(0, 0))
 	var z := gf.create_node(VoxelGraphFunction.NODE_INPUT_Z, Vector2(0, 80))
-	var macro := gf.create_node(VoxelGraphFunction.NODE_NOISE_2D, Vector2(180, -60))
-	gf.set_node_param(macro, 0, _macro_noise)
-	gf.add_connection(x, 0, macro, 0)
-	gf.add_connection(z, 0, macro, 1)
-	var macro_mul := gf.create_node(VoxelGraphFunction.NODE_MULTIPLY, Vector2(360, -60))
-	gf.set_node_default_input(macro_mul, 1, MACRO_AMP)
-	gf.add_connection(macro, 0, macro_mul, 0)
-	var big := gf.create_node(VoxelGraphFunction.NODE_NOISE_2D, Vector2(180, 20))
-	gf.set_node_param(big, 0, _big_noise)
-	gf.add_connection(x, 0, big, 0)
-	gf.add_connection(z, 0, big, 1)
-	var big_mul := gf.create_node(VoxelGraphFunction.NODE_MULTIPLY, Vector2(360, 20))
-	gf.set_node_default_input(big_mul, 1, BIG_AMP)
-	gf.add_connection(big, 0, big_mul, 0)
-	var sm := gf.create_node(VoxelGraphFunction.NODE_ADD, Vector2(540, -20))
-	gf.add_connection(macro_mul, 0, sm, 0)
-	gf.add_connection(big_mul, 0, sm, 1)
-	var base := gf.create_node(VoxelGraphFunction.NODE_ADD, Vector2(700, -20))
-	gf.set_node_default_input(base, 1, HEIGHT_OFFSET)
-	gf.add_connection(sm, 0, base, 0)
-	var fine := gf.create_node(VoxelGraphFunction.NODE_NOISE_2D, Vector2(180, 110))
-	gf.set_node_param(fine, 0, _fine_noise)
-	gf.add_connection(x, 0, fine, 0)
-	gf.add_connection(z, 0, fine, 1)
-	var fine_mul := gf.create_node(VoxelGraphFunction.NODE_MULTIPLY, Vector2(360, 110))
-	gf.set_node_default_input(fine_mul, 1, FINE_AMP)
-	gf.add_connection(fine, 0, fine_mul, 0)
-	var height := gf.create_node(VoxelGraphFunction.NODE_ADD, Vector2(860, 20))
-	gf.add_connection(base, 0, height, 0)
-	gf.add_connection(fine_mul, 0, height, 1)
-	var y := gf.create_node(VoxelGraphFunction.NODE_INPUT_Y, Vector2(860, 180))
-	var plane := gf.create_node(VoxelGraphFunction.NODE_SDF_PLANE, Vector2(1040, 40))
+	# rolling valley floor
+	var macro := _g_noise2d(gf, x, z, _macro_noise, Vector2(180, -80))
+	var macro_mul := _g_mul_const(gf, macro, MACRO_AMP, Vector2(340, -80))
+	var big := _g_noise2d(gf, x, z, _big_noise, Vector2(180, 0))
+	var big_mul := _g_mul_const(gf, big, BIG_AMP, Vector2(340, 0))
+	var fine := _g_noise2d(gf, x, z, _fine_noise, Vector2(180, 80))
+	var fine_mul := _g_mul_const(gf, fine, FINE_AMP, Vector2(340, 80))
+	var valley := _g_add(gf, macro_mul, big_mul, Vector2(500, -40))
+	valley = _g_add(gf, valley, fine_mul, Vector2(640, 0))
+	valley = _g_add_const(gf, valley, HEIGHT_OFFSET, Vector2(780, 0))
+	# mountain range mask
+	var rng := _g_noise2d(gf, x, z, _range_noise, Vector2(180, 200))
+	var range_mask := _g_smoothstep(gf, rng, RANGE_LO, RANGE_HI, Vector2(360, 200))
+	# spawn basin: distance from origin, kept flat inside SPAWN_FLAT_INNER
+	var xx := _g_mul(gf, x, x, Vector2(180, 320))
+	var zz := _g_mul(gf, z, z, Vector2(180, 400))
+	var d2 := _g_add(gf, xx, zz, Vector2(340, 360))
+	var dist := gf.create_node(VoxelGraphFunction.NODE_SQRT, Vector2(500, 360))
+	gf.add_connection(d2, 0, dist, 0)
+	var gentle := _g_smoothstep(gf, dist, SPAWN_FLAT_INNER, SPAWN_FLAT_OUTER, Vector2(660, 320))
+	var mask := _g_mul(gf, range_mask, gentle, Vector2(840, 240))
+	# ridged crests (1 - |noise|)^p gives sharp crest lines and steep flanks
+	var ridge_n := _g_noise2d(gf, x, z, _ridge_noise, Vector2(180, 520))
+	var ridge_abs := gf.create_node(VoxelGraphFunction.NODE_ABS, Vector2(360, 520))
+	gf.add_connection(ridge_n, 0, ridge_abs, 0)
+	var ridge_inv := _g_const_minus(gf, ridge_abs, 1.0, Vector2(500, 520))
+	var ridge_shape := _g_pow(gf, ridge_inv, 2.0, Vector2(640, 520))
+	var ridge := _g_mul_const(gf, ridge_shape, RIDGE_AMP, Vector2(800, 520))
+	var crag_n := _g_noise2d(gf, x, z, _crag_noise, Vector2(180, 680))
+	var crag_abs := gf.create_node(VoxelGraphFunction.NODE_ABS, Vector2(360, 680))
+	gf.add_connection(crag_n, 0, crag_abs, 0)
+	var crag_inv := _g_const_minus(gf, crag_abs, 1.0, Vector2(500, 680))
+	var crag_shape := _g_pow(gf, crag_inv, 2.5, Vector2(640, 680))
+	var crag := _g_mul_const(gf, crag_shape, CRAG_AMP, Vector2(800, 680))
+	var peaks := _g_add(gf, ridge, crag, Vector2(980, 600))
+	var mountains := _g_mul(gf, peaks, mask, Vector2(1140, 520))
+	var height := _g_add(gf, valley, mountains, Vector2(1300, 300))
+	var y := gf.create_node(VoxelGraphFunction.NODE_INPUT_Y, Vector2(1300, 440))
+	var plane := gf.create_node(VoxelGraphFunction.NODE_SDF_PLANE, Vector2(1460, 340))
 	gf.add_connection(y, 0, plane, 0)
 	gf.add_connection(height, 0, plane, 1)
-	var out := gf.create_node(VoxelGraphFunction.NODE_OUTPUT_SDF, Vector2(1200, 40))
+	var out := gf.create_node(VoxelGraphFunction.NODE_OUTPUT_SDF, Vector2(1640, 340))
 	gf.add_connection(plane, 0, out, 0)
 	g.graph_data = gf.graph_data
 	var result: Dictionary = g.compile()
@@ -312,25 +422,35 @@ func block_name(id: int) -> String:
 	return ""
 
 func _smooth_material() -> Material:
-	var mat := StandardMaterial3D.new()
-	mat.roughness = 0.95
-	mat.metallic = 0.0
-	var slug := "forrest_ground_01"
-	var alb := "%s/%s/%s_diff_1k.jpg" % [TEX_DIR, slug, slug]
-	var nrm := "%s/%s/%s_nor_gl_1k.jpg" % [TEX_DIR, slug, slug]
-	if ResourceLoader.exists(alb):
-		mat.albedo_texture = load(alb)
-		mat.albedo_color = Color(0.88, 0.92, 0.84)
-		mat.uv1_triplanar = true
-		mat.uv1_scale = Vector3(0.16, 0.16, 0.16)
-		mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-		if ResourceLoader.exists(nrm):
-			mat.normal_enabled = true
-			mat.normal_texture = load(nrm)
-			mat.normal_scale = 0.8
-	else:
-		mat.albedo_color = Color(0.5, 0.47, 0.36)
+	if not ResourceLoader.exists(TERRAIN_SHADER):
+		var fallback := StandardMaterial3D.new()
+		fallback.roughness = 0.95
+		fallback.albedo_color = Color(0.42, 0.44, 0.34)
+		return fallback
+	var mat := ShaderMaterial.new()
+	mat.shader = load(TERRAIN_SHADER)
+	var layers := {
+		"ground": ["forrest_ground_01", Color(0.82, 0.92, 0.80)],
+		"grass": ["leafy_grass", Color(0.74, 0.92, 0.68)],
+		"rock": ["rock_face_03", Color(0.82, 0.84, 0.90)],
+		"mud": ["brown_mud_leaves_01", Color(0.95, 0.92, 0.84)],
+	}
+	for key in layers:
+		var slug: String = layers[key][0]
+		var tint: Color = layers[key][1]
+		var alb := "%s/%s/%s_diff_1k.jpg" % [TEX_DIR, slug, slug]
+		var nrm := "%s/%s/%s_nor_gl_1k.jpg" % [TEX_DIR, slug, slug]
+		mat.set_shader_parameter("%s_albedo" % key, _tex_or(alb, tint))
+		mat.set_shader_parameter("%s_normal" % key, _tex_or(nrm, Color(0.5, 0.5, 1.0)))
+		mat.set_shader_parameter("%s_tint" % key, tint)
 	return mat
+
+func _tex_or(path: String, fallback: Color) -> Texture2D:
+	if ResourceLoader.exists(path):
+		return load(path) as Texture2D
+	var img := Image.create(4, 4, false, Image.FORMAT_RGB8)
+	img.fill(fallback)
+	return ImageTexture.create_from_image(img)
 
 func _terrain_pos() -> Vector3:
 	return -Vector3(origin_shift)
@@ -448,30 +568,48 @@ func _build_instancer() -> void:
 	inst.collision_update_budget_microseconds = 1000
 	var lib := VoxelInstanceLibrary.new()
 	var id := 1
-	for spec in [["grass", 0.16, 0.6, 1.3, 0.0, 32.0], ["fern", 0.07, 0.5, 1.1, 0.0, 30.0]]:
-		var key: String = spec[0]
-		if not ResourceLoader.exists(FOLIAGE[key]):
+	for key in FOLIAGE:
+		var spec: Array = FOLIAGE[key]
+		var path: String = spec[0]
+		if not ResourceLoader.exists(path):
 			continue
-		var mesh := _foliage_mesh(FOLIAGE[key])
+		var mesh := _foliage_mesh(path)
 		if mesh == null:
 			continue
 		var item := VoxelInstanceLibraryMultiMeshItem.new()
 		item.resource_name = key
 		item.mesh = mesh
 		item.collision_distance = 0.0
-		item.set_cast_shadows_setting(RenderingServer.SHADOW_CASTING_SETTING_OFF)
+		var shadows: bool = spec[9]
+		item.set_cast_shadows_setting(RenderingServer.SHADOW_CASTING_SETTING_ON if shadows else RenderingServer.SHADOW_CASTING_SETTING_OFF)
 		var gen := VoxelInstanceGenerator.new()
 		gen.emit_mode = VoxelInstanceGenerator.EMIT_FROM_FACES
-		gen.density = spec[1]
-		gen.min_scale = spec[2]
-		gen.max_scale = spec[3]
-		gen.min_slope_degrees = spec[4]
-		gen.max_slope_degrees = spec[5]
+		gen.density = float(spec[1])
+		gen.min_scale = float(spec[2])
+		gen.max_scale = float(spec[3])
+		gen.min_slope_degrees = float(spec[4])
+		gen.max_slope_degrees = float(spec[5])
+		gen.min_slope_falloff_degrees = 4.0
+		gen.max_slope_falloff_degrees = 6.0
+		gen.min_height = float(spec[6])
+		gen.max_height = float(spec[7])
+		gen.max_height_falloff = float(spec[8])
 		gen.random_rotation = true
-		gen.noise = _big_noise
+		gen.random_vertical_flip = false
+		gen.noise_on_scale = true
 		gen.noise_dimension = VoxelInstanceGenerator.DIMENSION_2D
-		gen.noise_threshold = 0.05
-		gen.noise_falloff = 0.1
+		if key == "rock_07" or key == "rock_moss" or key == "boulder":
+			gen.noise = _crag_noise
+			gen.noise_threshold = -0.1
+			gen.noise_falloff = 0.2
+		elif key == "shrub_02" or key == "shrub_04" or key == "dead_tree":
+			gen.noise = _macro_noise
+			gen.noise_threshold = 0.0
+			gen.noise_falloff = 0.15
+		else:
+			gen.noise = _big_noise
+			gen.noise_threshold = -0.25
+			gen.noise_falloff = 0.2
 		item.generator = gen
 		lib.add_item(id, item)
 		id += 1

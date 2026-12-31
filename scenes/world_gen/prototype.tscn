@@ -45,7 +45,7 @@ directional_shadow_max_distance = 80.0
 [node name="Ground" type="Node3D" parent="."]
 script = ExtResource("2")
 world_seed = 1337
-slot = "prototype"
+slot = "prototype_misty_v3"
 
 [node name="Player" parent="." instance=ExtResource("3")]
 
@@ -53,14 +53,15 @@ slot = "prototype"
 
 [node name="Controls" type="Label" parent="UI"]
 offset_left = 20.0
-offset_top = 18.0
-offset_right = 1000.0
-offset_bottom = 150.0
+offset_top = 62.0
+offset_right = 660.0
+offset_bottom = 190.0
 theme_override_colors/font_shadow_color = Color(0, 0, 0, 1)
 theme_override_constants/shadow_offset_x = 1
 theme_override_constants/shadow_offset_y = 2
-theme_override_font_sizes/font_size = 17
+theme_override_font_sizes/font_size = 14
 text = "World prototype"
+autowrap_mode = 2
 mouse_filter = 2
 
 [node name="Status" type="Label" parent="UI"]

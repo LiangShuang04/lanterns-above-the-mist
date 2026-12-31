@@ -205,7 +205,7 @@ func _test_surface_and_edits(host: Node3D) -> void:
 	check(not bad_gen.is_usable() and bad_gen.error_text().to_lower().contains("generator"), "different generator id is refused (%s)" % bad_gen.error_text())
 	host.remove_child(bad_gen)
 	bad_gen.free()
-	meta["generator"] = "world_gen_graph_v2_ridges"
+	meta["generator"] = "world_gen_graph_v3_misty_peaks"
 	meta["schema"] = 999
 	mf = FileAccess.open(meta_path, FileAccess.WRITE)
 	mf.store_string(JSON.stringify(meta))
