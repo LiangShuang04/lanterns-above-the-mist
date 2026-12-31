@@ -5,15 +5,34 @@ extends Node
 ## opening stays clear. A surge thickens the volumetric mist (DayNight), brings rain,
 ## quickens the spirit motes under the player and drifts three FogVolume mist banks
 ## across the map on the wind.
+## Occasional mountain rain runs on its own seeded schedule: a shy drizzle ramps over
+## 25 s, holds 45-85 s, clears over 30 s, then stays dry for several minutes. Rain wets
+## the ground and stone through RainFX (darkening + puddle gloss) and the wetness fades
+## slowly after it stops. Distant soft lightning only lights during a tribulation storm.
+## force_state("clear"|"rain"|"storm"|"tribulation") and tick(delta) give tests a
+## deterministic weather state and fixed-step timing.
 
 signal storm_changed(amount: float)       # emitted when amount changes by > 0.05
+signal rain_changed(amount: float)        # emitted when rain changes by > 0.05
 
 var storm := 0.0                          # current 0..1
+var rain := 0.0                           # current 0..1 (mountain rain + surge rain)
+var wetness := 0.0                        # 0..1 ground/stone soak, fades after rain
 
 const RAMP_SEC := 40.0
 const CLEAR_SEC := 40.0
 const FIRST_STORM_SEC := 480.0            # the opening is clear for at least 8 minutes
 const STORM_PEAK := 1.0
+const RAIN_RAMP_SEC := 25.0
+const RAIN_CLEAR_SEC := 30.0
+const RAIN_FIRST_SEC := 200.0             # first mountain shower after a few dry minutes
+const RAIN_CALM_MIN := 210.0
+const RAIN_CALM_MAX := 360.0
+const RAIN_HOLD_MIN := 45.0
+const RAIN_HOLD_MAX := 85.0
+const WET_RAMP_SEC := 10.0                # fully soaked after 10 s of steady rain
+const WET_DRY_SEC := 45.0                 # puddles and gloss fade out over 45 s
+const RAIN_ACTIVE := 0.06
 const WIND := Vector3(0.9439, 0.0, 0.3303)            # pre-normalised drift direction
 const BANK_SPEED := 0.7                   # m/s, slow drift
 const BANK_SIZE := Vector3(30.0, 6.0, 30.0)
@@ -28,6 +47,7 @@ const VEIL_COL := Color(0.78, 0.84, 0.90, 0.10)       # low veils, now drifting 
 const RAIN_COL := Color(0.72, 0.80, 0.88, 0.22)
 
 var _rng := RandomNumberGenerator.new()
+var _rain_rng := RandomNumberGenerator.new()
 var _t := 0.0
 var _phase := "calm"
 var _phase_t := 0.0
@@ -43,6 +63,21 @@ var _last_emitted := 0.0
 var _applied_storm := 0.0
 var _gusts := 0
 var _gust_t := 0.0
+var _rain_phase := "calm"
+var _rain_phase_t := 0.0
+var _rain_phase_dur := RAIN_FIRST_SEC
+var _rain_from := 0.0
+var _rain_to := 0.0
+var _rain_cur := 0.0
+var _rain_ramping := false
+var _rain_ramp_from := 0.0
+var _rain_ramp_to := 0.0
+var _rain_ramp_t := 0.0
+var _rain_ramp_dur := 1.0
+var _last_rain_emitted := 0.0
+var _forced_tribulation := false
+var _fx: RainFX
+var _fx_bound := false
 
 var _env: Environment
 var _day_night: DayNight
@@ -58,17 +93,32 @@ var _rain: GPUParticles3D
 
 func _ready() -> void:
 	_rng.seed = 20261231
+	_rain_rng.seed = 20261232
 	_phase = "calm"
 	_phase_dur = FIRST_STORM_SEC + _rng.randf_range(0.0, 120.0)
 	_from = 0.0
 	_to = 0.0
+	_rain_phase = "calm"
+	_rain_phase_dur = RAIN_FIRST_SEC + _rain_rng.randf_range(0.0, 120.0)
+	_rain_from = 0.0
+	_rain_to = 0.0
 	_make_banks()
 	_make_rain()
+	_fx = RainFX.new()
+	_fx.name = "RainFX"
+	add_child(_fx)
 
 func _process(delta: float) -> void:
+	tick(delta)
+
+## One fixed step of weather simulation. Tests pause _process and call tick(dt) for
+## deterministic schedule, wetness and lightning timing.
+func tick(delta: float) -> void:
 	_t += delta
 	_advance_schedule(delta)
 	_advance_ramp(delta)
+	_advance_rain_schedule(delta)
+	_advance_rain_ramp(delta)
 	_drift_banks(delta)
 	_gust_tick(delta)
 	if _player != null and not is_instance_valid(_player):
@@ -81,12 +131,19 @@ func _process(delta: float) -> void:
 			_air_retry = 0.5
 			_air_tries += 1
 			_find_air()
-	if _player == null or not is_instance_valid(_player):
-		return
-	_apply_motes()
-	if _rain != null:
-		_rain.global_position = _player.global_position + Vector3(0, 9, 0)
-		_apply_rain()
+	_update_rain()
+	_update_wetness(delta)
+	if _fx != null and not _fx_bound and _world != null and _env != null:
+		_fx.bind(_world, _env)
+		_fx_bound = true
+	var focus := _focus_position()
+	if _player != null and is_instance_valid(_player):
+		_apply_motes()
+		if _rain != null:
+			_rain.global_position = focus + Vector3(0, 8.0, 0)
+			_apply_rain()
+	if _fx != null and _fx_bound:
+		_fx.update(delta, wetness, rain, _is_tribulation(), focus)
 
 func force(target: float, seconds := 0.0) -> void:
 	## Ramp to target over seconds (0 = instantly); tests and shots use it. A forced
@@ -98,17 +155,173 @@ func force(target: float, seconds := 0.0) -> void:
 	if seconds <= 0.0:
 		_ramping = false
 		_set_storm(_ramp_to)
+		_update_rain()
 	else:
 		_ramp_dur = seconds
 		_ramping = true
 
+func force_rain(amount: float, seconds := 0.0) -> void:
+	## Force the mountain rain (0..1) instantly or ramp over seconds; independent of the
+	## mist surge. A forced rain holds until another force.
+	_rain_phase = "manual"
+	_rain_ramp_from = _rain_cur
+	_rain_ramp_to = clampf(amount, 0.0, 1.0)
+	_rain_ramp_t = 0.0
+	if seconds <= 0.0:
+		_rain_ramping = false
+		_rain_cur = _rain_ramp_to
+		_update_rain()
+		if _rain != null:
+			_apply_rain()
+	else:
+		_rain_ramp_dur = seconds
+		_rain_ramping = true
+
+func force_state(state_name: String, seconds := 0.0) -> void:
+	## Deterministic weather state for tests and screenshots:
+	## "clear", "rain", "storm" (mist surge with rain) or "tribulation" (storm with
+	## distant lightning). Unknown names fall back to "clear".
+	_forced_tribulation = false
+	match state_name:
+		"clear":
+			force(0.0, seconds)
+			force_rain(0.0, seconds)
+		"rain":
+			force(0.0, seconds)
+			force_rain(1.0, seconds)
+		"storm":
+			force(1.0, seconds)
+			force_rain(1.0, seconds)
+		"tribulation":
+			force(1.0, seconds)
+			force_rain(1.0, seconds)
+			_forced_tribulation = true
+		_:
+			push_warning("Weather.force_state: unknown state '%s', using 'clear'" % state_name)
+			force(0.0, seconds)
+			force_rain(0.0, seconds)
+
+func weather_state() -> String:
+	if storm > 0.5 and _is_tribulation():
+		return "tribulation"
+	if storm > 0.5:
+		return "storm"
+	if rain > 0.5:
+		return "rain"
+	return "clear"
+
+func resume_schedule() -> void:
+	## Hand weather back to its seeded storm and rain schedules from a calm opening.
+	_phase = "calm"
+	_phase_t = 0.0
+	_phase_dur = FIRST_STORM_SEC
+	_from = 0.0
+	_to = 0.0
+	_ramping = false
+	_set_storm(0.0)
+	_rain_phase = "calm"
+	_rain_phase_t = 0.0
+	_rain_phase_dur = RAIN_FIRST_SEC
+	_rain_from = 0.0
+	_rain_to = 0.0
+	_rain_cur = 0.0
+	_rain_ramping = false
+	_forced_tribulation = false
+	_update_rain()
+	if _rain != null:
+		_apply_rain()
+
 func is_storm() -> bool:
 	return storm > 0.5
+
+func is_raining() -> bool:
+	return rain > RAIN_ACTIVE
 
 func _bind(env: Environment, day_night: DayNight, world: Node3D) -> void:
 	_env = env
 	_day_night = day_night
 	_world = world
+
+func _focus_position() -> Vector3:
+	var vp := get_viewport()
+	if vp != null:
+		var cam := vp.get_camera_3d()
+		if cam != null:
+			return cam.global_position
+	if _player != null and is_instance_valid(_player):
+		return _player.global_position
+	return Vector3.ZERO
+
+func _is_tribulation() -> bool:
+	if _forced_tribulation:
+		return true
+	if _world == null or not is_instance_valid(_world):
+		return false
+	var bt := _world.get_node_or_null("Breakthrough")
+	if bt == null:
+		return false
+	return str(bt.get("phase")) == "tribulation"
+
+func _update_rain() -> void:
+	var storm_rain := clampf((storm - 0.25) / 0.75, 0.0, 1.0)
+	var target := clampf(maxf(_rain_cur, storm_rain), 0.0, 1.0)
+	if absf(target - rain) <= 0.0005:
+		return
+	rain = target
+	if absf(rain - _last_rain_emitted) > 0.05:
+		_last_rain_emitted = rain
+		rain_changed.emit(rain)
+
+func _update_wetness(delta: float) -> void:
+	if rain > 0.02:
+		wetness = minf(1.0, wetness + delta * (0.25 + 0.75 * rain) / WET_RAMP_SEC)
+	else:
+		wetness = maxf(0.0, wetness - delta / WET_DRY_SEC)
+
+func _advance_rain_schedule(delta: float) -> void:
+	if _rain_phase == "manual":
+		return
+	_rain_phase_t += delta
+	match _rain_phase:
+		"calm":
+			if _rain_phase_t >= _rain_phase_dur:
+				_start_rain("ramp", RAIN_RAMP_SEC, _rain_cur, 1.0)
+		"ramp":
+			if _rain_phase_t >= _rain_phase_dur:
+				_start_rain("hold", _rain_rng.randf_range(RAIN_HOLD_MIN, RAIN_HOLD_MAX), 1.0, 1.0)
+		"hold":
+			if _rain_phase_t >= _rain_phase_dur:
+				_start_rain("clear", RAIN_CLEAR_SEC, _rain_cur, 0.0)
+		"clear":
+			if _rain_phase_t >= _rain_phase_dur:
+				_start_rain("calm", _rain_rng.randf_range(RAIN_CALM_MIN, RAIN_CALM_MAX), 0.0, 0.0)
+	var k := 0.5
+	match _rain_phase:
+		"calm":
+			k = 0.0
+		"hold":
+			k = 1.0
+		_:
+			k = clampf(_rain_phase_t / maxf(0.001, _rain_phase_dur), 0.0, 1.0)
+	_rain_cur = lerpf(_rain_from, _rain_to, k)
+
+func _advance_rain_ramp(delta: float) -> void:
+	if not _rain_ramping:
+		return
+	_rain_ramp_t += delta
+	var k := clampf(_rain_ramp_t / _rain_ramp_dur, 0.0, 1.0)
+	_rain_cur = lerpf(_rain_ramp_from, _rain_ramp_to, k)
+	if k >= 1.0:
+		_rain_ramping = false
+		_start_rain("calm", _rain_rng.randf_range(RAIN_CALM_MIN, RAIN_CALM_MAX), 0.0, 0.0)
+
+func _start_rain(phase: String, dur: float, from: float, to: float) -> void:
+	_rain_phase = phase
+	_rain_phase_t = 0.0
+	_rain_phase_dur = dur
+	_rain_from = from
+	_rain_to = to
+	_rain_cur = from
 
 func _advance_schedule(delta: float) -> void:
 	if _phase == "manual":
@@ -217,11 +430,11 @@ func _apply_motes() -> void:
 func _apply_rain() -> void:
 	if _rain == null:
 		return
-	var active := storm > 0.25
+	var active := rain > RAIN_ACTIVE
 	if _rain.emitting != active:
 		_rain.emitting = active
 	if active:
-		_rain.amount_ratio = clampf((storm - 0.25) / 0.75, 0.0, 1.0)
+		_rain.amount_ratio = clampf(rain, 0.05, 1.0)
 
 func _make_banks() -> void:
 	var noise := NoiseTexture3D.new()
@@ -255,23 +468,23 @@ func _make_banks() -> void:
 func _make_rain() -> void:
 	_rain = GPUParticles3D.new()
 	_rain.name = "Rain"
-	_rain.amount = 350
-	_rain.lifetime = 1.1
+	_rain.amount = 520
+	_rain.lifetime = 1.05
 	_rain.emitting = false
-	_rain.visibility_aabb = AABB(Vector3(-13, -12, -13), Vector3(26, 22, 26))
+	_rain.visibility_aabb = AABB(Vector3(-15, -14, -15), Vector3(30, 26, 30))
 	var pm := ParticleProcessMaterial.new()
 	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
-	pm.emission_box_extents = Vector3(11, 0.5, 11)
+	pm.emission_box_extents = Vector3(12, 0.6, 12)
 	pm.direction = Vector3(0, -1, 0)
 	pm.spread = 4.0
-	pm.initial_velocity_min = 10.0
-	pm.initial_velocity_max = 14.0
+	pm.initial_velocity_min = 11.0
+	pm.initial_velocity_max = 16.0
 	pm.gravity = Vector3(0, -4.0, 0)
 	pm.scale_min = 0.8
 	pm.scale_max = 1.3
 	_rain.process_material = pm
 	var q := QuadMesh.new()
-	q.size = Vector2(0.02, 0.4)
+	q.size = Vector2(0.018, 0.52)
 	var mm := StandardMaterial3D.new()
 	mm.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
 	mm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
