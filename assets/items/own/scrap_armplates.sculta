@@ -1,0 +1,15 @@
+# scrap_armplates - original pair of leather-and-bronze forearm guards: two open cuffs
+# with a visible seam along the top, bronze rim bands and rivets, laid flat at an angle.
+# Z-up, metres, ground at z=0.
+smooth(35)
+def leather(mesh) = mesh | mat("vambrace_leather", color=(0.32, 0.21, 0.12), metallic=0.0, roughness=0.82)
+def bronze(mesh) = mesh | mat("vambrace_bronze", color=(0.66, 0.47, 0.21), metallic=0.80, roughness=0.42)
+def rivet(mesh) = mesh | mat("vambrace_rivet", color=(0.50, 0.36, 0.16), metallic=0.82, roughness=0.48)
+_shell = cyl(0.056, 0.230, segs=12) | scale(1.0, 0.80, 1.0) | cut(cyl(0.047, 0.300, segs=12) | scale(1.0, 0.80, 1.0)) | cut(box(0.120, 0.026, 0.300, at=(-0.052, 0, 0)))
+_band_hi = torus(0.058, 0.007, segs=12, rings=4) | scale(1.0, 0.80, 1.0) | move(0, 0, 0.085)
+_band_lo = torus(0.058, 0.007, segs=12, rings=4) | scale(1.0, 0.80, 1.0) | move(0, 0, -0.085)
+_rivets = sphere(0.010, segs=5, rings=3) | move(0.058, 0.0, 0.085)
+_cuff = union([leather(_shell), bronze(_band_hi), bronze(_band_lo), rivet(_rivets)])
+_right = _cuff | rot(0, 90, 0) | rot(0, 0, 9) | move(0, -0.066, 0.058)
+_left = _cuff | rot(0, 90, 0) | rot(0, 0, -7) | move(0, 0.066, 0.058)
+armplates = union([_right, _left])
