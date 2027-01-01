@@ -40,6 +40,15 @@ const PLUNGE_BASE_DAMAGE := 18.0
 const PLUNGE_PER_METER := 2.5
 const PLUNGE_MAX_DAMAGE := 140.0
 const BLADE_TOP := 0.012
+## Wall slide: a steep collision (|normal.y| at most this) counts as a wall.
+const WALL_MAX_NORMAL_Y := 0.35
+## Flight direction dot wall normal at or below this is near head-on (-1 = dead-on).
+## Glancing hits (larger dot) keep their normal slide.
+const WALL_HEAD_ON_DOT := -0.80
+## Side of the wall tangent chosen when the player arrives with no tangential motion.
+const WALL_DEFAULT_SIDE := 1.0
+## Tangential speed below which the arrival direction is treated as dead-on.
+const WALL_SIDE_MIN_ALONG := 0.05
 
 var player: CharacterBody3D
 var model: Node3D
@@ -74,6 +83,9 @@ var last_burst: GPUParticles3D
 var combat: Node
 var _combat_input := true
 var _hinted := false
+var _wall_normal := Vector3.ZERO
+var _wall_tangent := Vector3.ZERO
+var _wall_side := 0.0
 var _dot_tex: GradientTexture2D
 
 func _ready() -> void:
@@ -214,6 +226,7 @@ func mount() -> void:
 		player.call("set_meditating", false)
 	active = true
 	mode = "fly"
+	_clear_wall_slide()
 	form = 0.0
 	hover_clock = 0.0
 	bank = 0.0
@@ -288,6 +301,11 @@ func _tick_fly(delta: float) -> void:
 	elif qi() > 0.5:
 		gliding = false
 
+	if _wall_normal != Vector3.ZERO:
+		if direction.length_squared() < 0.0001 or direction.normalized().dot(_wall_normal) > WALL_HEAD_ON_DOT:
+			_clear_wall_slide()
+		else:
+			direction = _wall_tangent
 	var speed := GLIDE_SPEED if gliding else (BOOST_SPEED if boost else FLY_SPEED)
 	var target := direction * speed
 	var horizontal := Vector3(player.velocity.x, 0.0, player.velocity.z)
@@ -322,7 +340,9 @@ func _tick_fly(delta: float) -> void:
 		model.rotation.z = bank
 
 	var descending := player.velocity.y < -0.05
+	var approach := Vector3(player.velocity.x, 0.0, player.velocity.z)
 	player.move_and_slide()
+	_wall_contact(approach)
 	var ground := _ground_height(player.global_position.x, player.global_position.z)
 	_clamp_bounds(ground)
 	if descending and (player.is_on_floor() or player.global_position.y <= ground + 0.04):
@@ -343,6 +363,55 @@ func _tick_fly(delta: float) -> void:
 		trail.emitting = true
 	animate_speed = Vector2(player.velocity.x, player.velocity.z).length()
 
+func _clear_wall_slide() -> void:
+	_wall_normal = Vector3.ZERO
+	_wall_tangent = Vector3.ZERO
+	_wall_side = 0.0
+
+## After move_and_slide: on a near head-on hit against a wall, keep the flight speed
+## along the wall tangent (a stable side) so the hit does not stop the player.
+func _wall_contact(approach: Vector3) -> void:
+	var flat := Vector3(approach.x, 0.0, approach.z)
+	if flat.length_squared() < 0.0001 or player.get_slide_collision_count() == 0:
+		return
+	var dir := flat.normalized()
+	var wall_normal := Vector3.ZERO
+	var best_dot := 0.0
+	for i in player.get_slide_collision_count():
+		var n := player.get_slide_collision(i).get_normal()
+		if absf(n.y) > WALL_MAX_NORMAL_Y:
+			continue
+		var n_flat := Vector3(n.x, 0.0, n.z)
+		if n_flat.length_squared() < 0.0001:
+			continue
+		n_flat = n_flat.normalized()
+		var d := dir.dot(n_flat)
+		if d <= WALL_HEAD_ON_DOT and d < best_dot:
+			best_dot = d
+			wall_normal = n_flat
+	if wall_normal == Vector3.ZERO:
+		return
+	var tangent := wall_normal.cross(Vector3.UP)
+	if tangent.length_squared() < 0.0001:
+		return
+	tangent = tangent.normalized()
+	var vel := Vector3(player.velocity.x, 0.0, player.velocity.z)
+	var side := _wall_side
+	if side == 0.0:
+		var along := vel.dot(tangent)
+		side = WALL_DEFAULT_SIDE if absf(along) < WALL_SIDE_MIN_ALONG else signf(along)
+	elif _wall_normal == Vector3.ZERO or _wall_normal.dot(wall_normal) < 0.8:
+		side = WALL_DEFAULT_SIDE
+	_wall_normal = wall_normal
+	_wall_tangent = tangent * side
+	_wall_side = side
+	var speed := flat.length()
+	var keep := vel.dot(_wall_tangent)
+	if keep < speed:
+		var add := _wall_tangent * (speed - keep)
+		player.velocity.x += add.x
+		player.velocity.z += add.z
+
 func start_plunge() -> bool:
 	if not active or mode != "fly" or gliding:
 		return false
@@ -352,6 +421,7 @@ func start_plunge() -> bool:
 	if not _try_spend_qi(PLUNGE_QI):
 		return false
 	mode = "plunge"
+	_clear_wall_slide()
 	plunge_start_y = player.global_position.y
 	player.velocity = Vector3(player.velocity.x * 0.25, -PLUNGE_SPEED, player.velocity.z * 0.25)
 	player._set_state("plunge")
@@ -613,6 +683,7 @@ func dismount(reason := "toggle") -> void:
 	active = false
 	mode = "fly"
 	gliding = false
+	_clear_wall_slide()
 	animate_speed = 0.0
 	bank = 0.0
 	pitch = 0.0
