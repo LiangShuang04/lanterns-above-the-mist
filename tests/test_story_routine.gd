@@ -94,6 +94,7 @@ func _data_tests() -> void:
 
 func _run() -> void:
 	_data_tests()
+	await _ref_backoff_test()
 	Game.inventory().clear()
 	Game.vitals().reset()
 	main = load(MAIN_SCENE).instantiate() as Node3D
@@ -117,6 +118,8 @@ func _run() -> void:
 		hour0 = day_night.hour
 		await _spot_tests()
 		await _behaviour_tests()
+		await _walk_tests()
+		await _walk_perf_test()
 		await _perf_test()
 		_cleanup_temp()
 		day_night.set_hour(hour0)
@@ -125,6 +128,37 @@ func _run() -> void:
 	await frames(3)
 	print("Result: %d failure(s)" % failures)
 	quit(0 if failures == 0 else 1)
+
+func _ref_backoff_test() -> void:
+	var r := NpcRoutine.new()
+	r.name = "RefBackoffRoutine"
+	root.add_child(r)
+	r.set_physics_process(false)
+	var dt := PHYS_DT
+	var total := 420
+	var search_times: Array[float] = []
+	var last_count := int(r.ref_searches)
+	var start_count := last_count
+	for i in total:
+		r._physics_process(dt)
+		if int(r.ref_searches) != last_count:
+			last_count = int(r.ref_searches)
+			search_times.append(float(i + 1) * dt)
+	var searches := last_count - start_count
+	check(start_count >= 1, "refs AC-3: a missing ref triggers a tree search on install (%d)" % start_count)
+	check(search_times.size() >= 4, "refs AC-3: missing refs are retried (%d retries in 7 s)" % search_times.size())
+	if search_times.size() >= 5:
+		var first_gap: float = search_times[0]
+		check(absf(first_gap - NpcRoutine.REF_SEARCH_START) <= 0.06, "refs AC-3: first missing-ref retry after ~0.25 s (%.3f s)" % first_gap)
+		var gaps: Array[float] = []
+		for i in range(1, search_times.size()):
+			gaps.append(search_times[i] - search_times[i - 1])
+		var max_gap: float = gaps.max()
+		check(max_gap <= NpcRoutine.REF_SEARCH_MAX + 0.06 and max_gap >= 1.8, "refs AC-3: retry interval backs off to 2 s (max gap %.2f s)" % max_gap)
+		check(gaps[-1] >= 1.8, "refs AC-3: retries settle at the 2 s cap (last gap %.2f s)" % gaps[-1])
+	check(searches <= 9, "refs AC-3: missing refs do not search every 0.25 s forever (%d searches in 7 s, %d poll ticks)" % [searches, int(total * dt / NpcRoutine.POLL_EVERY)])
+	r.queue_free()
+	await frames(2)
 
 func _body_rid(id: String) -> RID:
 	var npc := npc_by_id.get(id) as Node3D
@@ -416,6 +450,194 @@ func _behaviour_tests() -> void:
 		check(resumed, "trader_an walks on after the obstacle is removed")
 	else:
 		check(false, "trader_an had a walk direction for the collision test")
+
+func _sample_walk(npc: Npc, key: String, speed: float, settle: int) -> Dictionary:
+	var out := {"ok": false}
+	var walk_ctrl := npc.walk as NpcWalk
+	if walk_ctrl == null:
+		return out
+	var id := npc.npc_id
+	routine.walk_speed = speed
+	weather.force_state("clear")
+	day_night.set_hour(float(HOURS[key]))
+	if not await _wait_target(id, key):
+		return out
+	var started := false
+	for i in 40:
+		await frames(1)
+		if routine.is_walking(id):
+			started = true
+			break
+	if not started:
+		return out
+	var feet := {"l": npc.find_child("foot_l", true, false) as Node3D, "r": npc.find_child("foot_r", true, false) as Node3D}
+	var thigh_l := npc.find_child("thigh_l", true, false) as Node3D
+	var arm_l := npc.find_child("arm_l", true, false) as Node3D
+	var arm_r := npc.find_child("arm_r", true, false) as Node3D
+	if feet["l"] == null or feet["r"] == null or thigh_l == null or arm_l == null or arm_r == null:
+		return out
+	var base_arm_l: Vector3 = walk_ctrl.base_pose.get("arm_l", Vector3.ZERO)
+	var stance_start := {"l": Vector3.ZERO, "r": Vector3.ZERO}
+	var was_stance := {"l": false, "r": false}
+	var max_slide := {"l": 0.0, "r": 0.0}
+	var stance_frames := {"l": 0, "r": 0}
+	var step_entries := {"l": 0, "r": 0}
+	var thigh_min := 99.0
+	var thigh_max := -99.0
+	var arm_l_min := 99.0
+	var arm_l_max := -99.0
+	var arm_r_min := 99.0
+	var arm_r_max := -99.0
+	var opposite_ok := 0
+	var opposite_total := 0
+	var prev_phase := walk_ctrl.phase
+	var prev_pos := npc.global_position
+	var dist_total := 0.0
+	var cycles_total := 0.0
+	var walk_frames := 0
+	var samples := 0
+	var max_frames := 900
+	for i in max_frames:
+		await frames(1)
+		var pos := npc.global_position
+		var moved := Vector2(pos.x - prev_pos.x, pos.z - prev_pos.z).length()
+		prev_pos = pos
+		if moved > 0.0001 and moved < 0.2:
+			dist_total += moved
+			cycles_total += fposmod(walk_ctrl.phase - prev_phase, 1.0)
+			walk_frames += 1
+		prev_phase = walk_ctrl.phase
+		var still_walking := routine.is_walking(id)
+		if not still_walking:
+			break
+		if i < settle:
+			continue
+		if walk_ctrl.weight < 0.999:
+			continue
+		samples += 1
+		for side in ["l", "r"]:
+			var foot: Node3D = feet[side]
+			var fp := foot.global_position
+			if walk_ctrl.is_stance(side):
+				stance_frames[side] += 1
+				if not was_stance[side]:
+					stance_start[side] = fp
+					step_entries[side] += 1
+				else:
+					var slide := Vector2(fp.x - stance_start[side].x, fp.z - stance_start[side].z).length()
+					max_slide[side] = maxf(max_slide[side], slide)
+			was_stance[side] = walk_ctrl.is_stance(side)
+		var th := thigh_l.rotation.x
+		thigh_min = minf(thigh_min, th)
+		thigh_max = maxf(thigh_max, th)
+		var la := arm_l.rotation.x
+		var ra := arm_r.rotation.x
+		arm_l_min = minf(arm_l_min, la)
+		arm_l_max = maxf(arm_l_max, la)
+		arm_r_min = minf(arm_r_min, ra)
+		arm_r_max = maxf(arm_r_max, ra)
+		if absf(float(walk_ctrl.forward_offset["l"])) > 0.2:
+			opposite_total += 1
+			var leg_forward: bool = float(walk_ctrl.forward_offset["l"]) > 0.0
+			var arm_back: bool = la < base_arm_l.x
+			if leg_forward == arm_back:
+				opposite_ok += 1
+	await _wait_arrived(id, key)
+	out.ok = true
+	out.samples = samples
+	out.slide_l = float(max_slide["l"])
+	out.slide_r = float(max_slide["r"])
+	out.stance_l = int(stance_frames["l"])
+	out.stance_r = int(stance_frames["r"])
+	out.steps = int(step_entries["l"]) + int(step_entries["r"])
+	out.thigh_range = thigh_max - thigh_min
+	out.arm_l_range = arm_l_max - arm_l_min
+	out.arm_r_range = arm_r_max - arm_r_min
+	out.opposite_ok = opposite_ok
+	out.opposite_total = opposite_total
+	out.dist = dist_total
+	out.cycles = cycles_total
+	out.walk_frames = walk_frames
+	out.mean_speed = dist_total / maxf(float(walk_frames) * PHYS_DT, 0.0001)
+	out.cadence = cycles_total / maxf(float(walk_frames) * PHYS_DT, 0.0001)
+	out.cycle_distance = dist_total / maxf(cycles_total, 0.0001)
+	out.speed = speed
+	return out
+
+func _walk_tests() -> void:
+	_put_player_far()
+	await frames(3)
+	weather.force_state("clear")
+	var mu := npc_by_id["elder_mu"] as Npc
+	var walk_ctrl := mu.walk as NpcWalk
+	check(walk_ctrl != null, "walk: elder_mu has an NpcWalk controller")
+	if walk_ctrl == null:
+		return
+	var old_speed := routine.walk_speed
+	day_night.set_hour(float(HOURS["day"]))
+	check(await _wait_target("elder_mu", "day"), "walk: elder_mu targets home for the day")
+	check(await _wait_arrived("elder_mu", "day"), "walk: elder_mu stands at home before the walk test")
+	await frames(20)
+	var fast: Dictionary = await _sample_walk(mu, "night", SPEED_EXPECT, 25)
+	check(bool(fast.get("ok", false)), "walk: elder_mu walks to its night spot")
+	if not bool(fast.get("ok", false)):
+		routine.walk_speed = old_speed
+		return
+	var fast_samples := int(fast.samples)
+	check(fast_samples > 20, "walk AC-1: sampled %d fully-blended walking frames at %.1f m/s" % [fast_samples, SPEED_EXPECT])
+	check(int(fast.stance_l) > 10 and int(fast.stance_r) > 10 and int(fast.steps) >= 2, "walk AC-1: both legs spend time planted and take steps (%d/%d frames, %d steps)" % [int(fast.stance_l), int(fast.stance_r), int(fast.steps)])
+	check(float(fast.slide_l) <= 0.05 and float(fast.slide_r) <= 0.05, "walk AC-1: planted feet slide <= 5 cm per step at 1.2 m/s (L %.3f m, R %.3f m)" % [float(fast.slide_l), float(fast.slide_r)])
+	check(float(fast.thigh_range) > 0.25, "walk AC-1: thighs swing while walking (range %.2f rad)" % float(fast.thigh_range))
+	check(float(fast.arm_l_range) > 0.25 and float(fast.arm_r_range) > 0.25, "walk AC-1: arms swing while walking (L %.2f, R %.2f rad)" % [float(fast.arm_l_range), float(fast.arm_r_range)])
+	check(int(fast.opposite_total) > 5 and int(fast.opposite_ok) * 10 >= int(fast.opposite_total) * 9, "walk AC-1: arms swing opposite the legs (%d/%d samples)" % [int(fast.opposite_ok), int(fast.opposite_total)])
+	check(absf(float(fast.cycle_distance) - NpcWalk.CYCLE_DISTANCE) <= NpcWalk.CYCLE_DISTANCE * 0.05, "walk AC-1: stride/cadence follow the distance actually travelled (cycle %.2f m, stride %.2f m)" % [float(fast.cycle_distance), float(fast.cycle_distance) * 0.5])
+	check(absf(float(fast.cycles) - float(fast.dist) / NpcWalk.CYCLE_DISTANCE) <= 0.08, "walk AC-1: phase advances at speed/stride (%.2f cycles over %.2f m at %.2f m/s)" % [float(fast.cycles), float(fast.dist), float(fast.mean_speed)])
+	var slow_speed := SPEED_EXPECT * 0.5
+	var slow: Dictionary = await _sample_walk(mu, "day", slow_speed, 25)
+	check(bool(slow.get("ok", false)), "walk: elder_mu walks back to its day spot at half speed")
+	if bool(slow.get("ok", false)):
+		check(float(slow.slide_l) <= 0.05 and float(slow.slide_r) <= 0.05, "walk AC-1: planted feet still slide <= 5 cm at %.1f m/s (L %.3f m, R %.3f m)" % [slow_speed, float(slow.slide_l), float(slow.slide_r)])
+		check(absf(float(slow.cycle_distance) - NpcWalk.CYCLE_DISTANCE) <= NpcWalk.CYCLE_DISTANCE * 0.05, "walk AC-1: stride and cadence stay matched to the slower speed (cycle %.2f m)" % float(slow.cycle_distance))
+		var slow_mean := float(slow.dist) / maxf(float(slow.walk_frames) * PHYS_DT, 0.0001)
+		var fast_mean := float(fast.dist) / maxf(float(fast.walk_frames) * PHYS_DT, 0.0001)
+		check(slow_mean < fast_mean, "walk AC-1: half walk speed is slower than full speed (%.2f vs %.2f m/s)" % [slow_mean, fast_mean])
+	routine.walk_speed = old_speed
+	weather.force_state("clear")
+	day_night.set_hour(float(HOURS["day"]))
+
+func _walk_perf_test() -> void:
+	var holder := Node3D.new()
+	holder.name = "WalkPerfHolder"
+	root.add_child(holder)
+	var walkers: Array[Npc] = []
+	for i in 4:
+		var n := Npc.new()
+		n.setup({"npc": "walk_perf_%d" % i, "name": "Walker"})
+		holder.add_child(n)
+		n.set_process(false)
+		n.global_position = Vector3(-40.0 + float(i) * 2.5, 0.0, -40.0)
+		walkers.append(n)
+	await frames(2)
+	var speed := 1.2
+	for i in 60:
+		for n in walkers:
+			n.global_position += -n.global_basis.z * speed * PHYS_DT
+			(n.walk as NpcWalk).update(PHYS_DT)
+	var calls := 300
+	var t0 := Time.get_ticks_usec()
+	for i in calls:
+		for n in walkers:
+			n.global_position += -n.global_basis.z * speed * PHYS_DT
+			(n.walk as NpcWalk).update(PHYS_DT)
+	var us := float(Time.get_ticks_usec() - t0) / float(calls)
+	var weight_ok := true
+	for n in walkers:
+		if (n.walk as NpcWalk).weight < 0.99:
+			weight_ok = false
+	check(weight_ok, "walk AC-4: all 4 perf walkers are fully blended")
+	check(us / 1000.0 <= PERF_BUDGET_MS, "walk AC-4: 4 walkers cost %.3f ms/frame (budget +%.1f ms)" % [us / 1000.0, PERF_BUDGET_MS])
+	holder.queue_free()
+	await frames(2)
 
 func an_storm_wall_overlaps(npc: Node3D, wall: Node3D) -> bool:
 	if npc == null or wall == null:
