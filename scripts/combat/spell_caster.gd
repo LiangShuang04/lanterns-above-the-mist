@@ -684,16 +684,39 @@ func _cast_tide_bell(d: Dictionary, dmg: float, origin: Vector3, id: String) -> 
 
 # --- projectile simulation ----------------------------------------------------
 
-func _projectile_hit(p: Dictionary) -> Node3D:
-	var pos: Vector3 = p.pos
+## Sweeps the projectile's hit sphere along the segment from its previous position to the new
+## one and returns the first target along the path (smallest entry parameter), so a slow frame
+## cannot jump a fast needle over a target.
+func _projectile_hit(p: Dictionary, from_pos: Vector3, to_pos: Vector3) -> Node3D:
 	var radius: float = p.radius
+	var seg := to_pos - from_pos
+	var seg_sq := seg.length_squared()
 	var best: Node3D = null
-	var best_d := radius
+	var best_s := INF
+	var best_d := INF
 	for enemy in get_tree().get_nodes_in_group("enemy"):
 		if not _alive(enemy) or not enemy is Node3D:
 			continue
-		var d: float = _center(enemy).distance_to(pos)
-		if d <= best_d:
+		var c := _center(enemy)
+		var rel := from_pos - c
+		var s := 0.0
+		if seg_sq > 0.000001:
+			var bq := rel.dot(seg)
+			var cq := rel.length_squared() - radius * radius
+			if cq > 0.0:
+				var disc := bq * bq - seg_sq * cq
+				if disc < 0.0:
+					continue
+				s = (-bq - sqrt(disc)) / seg_sq
+				if s < 0.0 or s > 1.0:
+					continue
+			else:
+				s = 0.0
+		elif rel.length_squared() > radius * radius:
+			continue
+		var d := c.distance_to(from_pos + seg * s)
+		if s < best_s - 0.0001 or (absf(s - best_s) <= 0.0001 and d < best_d):
+			best_s = s
 			best_d = d
 			best = enemy
 	return best
@@ -721,10 +744,11 @@ func _update_projectiles(delta: float) -> void:
 					dir = desired
 			p.dir = dir
 		var step: float = float(p.speed) * delta
+		var prev_pos := pos
 		pos += dir * step
 		p.pos = pos
 		p.travel = float(p.travel) + step
-		var hit := _projectile_hit(p)
+		var hit := _projectile_hit(p, prev_pos, pos)
 		if hit != null:
 			var element := str(p.element)
 			if str(p.kind) == "needle":
