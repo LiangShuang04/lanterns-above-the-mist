@@ -13,6 +13,9 @@ const SPAWN_CELL := Vector2(0, 0)
 const STATUS_INTERVAL := 0.25
 const EDIT_KEYS := [KEY_Q, KEY_Z, KEY_B, KEY_N]
 const SAVE_RESAVE_MAX_ROUNDS := 8
+## Slot left in prototype.tscn by older generator builds; the default slot is now
+## derived from ground.GENERATOR_ID (one source of truth) and set in _enter_tree.
+const LEGACY_SCENE_SLOT := "prototype_misty_v4"
 
 const CLOUD_INNER := 150.0
 const CLOUD_OUTER := 980.0
@@ -42,6 +45,17 @@ var _save_fail_reason := ""
 var _status_clock := 0.0
 var _cloud_mat: ShaderMaterial
 var _day_night: Node
+var feature_stream: Node3D
+var water: Node3D
+var nav_tiles: Node3D
+
+func _enter_tree() -> void:
+	var g := get_node_or_null("Ground")
+	if g == null or bool(g.get("slot_explicit")):
+		return
+	var current := String(g.get("slot"))
+	if current == "" or current == LEGACY_SCENE_SLOT:
+		g.call("reset_default_slot")
 
 func _ready() -> void:
 	get_tree().auto_accept_quit = false
@@ -64,7 +78,36 @@ func _ready() -> void:
 	_spawn = Vector3(SPAWN_CELL.x, h + 1.2, SPAWN_CELL.y)
 	player.global_position = ground.logical_to_world(_spawn)
 	ground.follow_target(player, Vector3(0, 1.5, 0))
+	_setup_modules()
 	_started = true
+
+## Streamed scenery with collision (feature_stream.gd), lakes/rivers (water.gd) and tiled
+## navigation (nav_tiles.gd) all follow the real Player; ground edits forward to the
+## scenery/nav modules through ground.feature_stream / ground.nav_tiles.
+func _setup_modules() -> void:
+	var fs_script: Script = load("res://scripts/world_gen/feature_stream.gd")
+	if fs_script != null:
+		feature_stream = fs_script.new() as Node3D
+		feature_stream.name = "FeatureStream"
+		add_child(feature_stream)
+		feature_stream.call("setup", ground, int(ground.get("world_seed")))
+		feature_stream.call("follow", player)
+		ground.set("feature_stream", feature_stream)
+	var water_script: Script = load("res://scripts/world_gen/water.gd")
+	if water_script != null:
+		water = water_script.new() as Node3D
+		water.name = "Water"
+		add_child(water)
+		water.call("setup", ground)
+		water.call("follow", player)
+	var nav_script: Script = load("res://scripts/world_gen/nav_tiles.gd")
+	if nav_script != null:
+		nav_tiles = nav_script.new() as Node3D
+		nav_tiles.name = "NavTiles"
+		add_child(nav_tiles)
+		nav_tiles.call("setup", ground)
+		nav_tiles.call("follow", player)
+		ground.set("nav_tiles", nav_tiles)
 
 func player_flight() -> Node3D:
 	return player.get("flight") as Node3D

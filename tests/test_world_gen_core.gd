@@ -10,6 +10,13 @@ var failures := 0
 var checks := 0
 var _slot_seq := 0
 
+class StreamStubGround:
+	extends Node3D
+	func base_height_at(x: float, z: float) -> float:
+		return 6.0 + sin(x * 0.02) * 2.0 + cos(z * 0.03) * 1.5
+	func height_at(x: float, z: float) -> float:
+		return base_height_at(x, z)
+
 func check(cond: bool, msg: String) -> void:
 	checks += 1
 	print(("PASS: " if cond else "FAIL: ") + msg)
@@ -243,7 +250,7 @@ func _test_surface_and_edits(host: Node3D) -> void:
 	check(not bad_gen.is_usable() and bad_gen.error_text().to_lower().contains("generator"), "different generator id is refused (%s)" % bad_gen.error_text())
 	host.remove_child(bad_gen)
 	bad_gen.free()
-	meta["generator"] = "world_gen_graph_v4_misty_peaks_cliffs"
+	meta["generator"] = "world_gen_graph_v5_weathered_landforms"
 	meta["schema"] = 999
 	mf = FileAccess.open(meta_path, FileAccess.WRITE)
 	mf.store_string(JSON.stringify(meta))
@@ -444,6 +451,8 @@ func _test_far_coordinate_smoke(host: Node3D) -> void:
 	check(await g.wait_until_ready(far, 20000), "3000,3000 (4.24 km from origin) coordinate smoke test: ground ready")
 	var surf: Dictionary = g.query_surface(3000, 3000)
 	check(surf.get("valid", false) and absf(surf.position.y - g.base_height_at(3000, 3000)) < 1.0, "3000,3000 surface matches base (%.2f vs %.2f)" % [surf.position.y, g.base_height_at(3000, 3000)])
+	var surf_w: Dictionary = g.query_surface(3024, 3016)
+	check(surf_w.get("valid", false) and absf(surf_w.position.y - g.base_height_at(3024, 3016)) < 1.0, "weathered 3024,3016 surface matches base (%.2f vs %.2f)" % [surf_w.position.y, g.base_height_at(3024, 3016)])
 	var top: float = g.query_height(3000.5, 3000.5)
 	var fcell := Vector3i(3001, int(floor(top)) + 2, 3001)
 	check(g.place_block(fcell, 3), "block placed at 3000,3000 logical cell")
@@ -456,6 +465,7 @@ func _test_far_coordinate_smoke(host: Node3D) -> void:
 	await physics_frame
 
 func _test_spawn_meadow(host: Node3D) -> void:
+	check(String(load("res://scripts/world_gen/ground.gd").GENERATOR_ID) == "world_gen_graph_v5_weathered_landforms", "generator id bumped to weathered landforms (v5)")
 	for seed in [1337, 4242, 555]:
 		var slot := _slot("wc_meadow")
 		var g := _new_ground(host, seed, slot)
@@ -474,8 +484,146 @@ func _test_spawn_meadow(host: Node3D) -> void:
 				max_slope = maxf(max_slope, rad_to_deg(atan(sqrt(dx * dx + dz * dz))))
 		check(max_slope < 8.0, "seed %d spawn meadow slope within 40 m: %.2f deg" % [seed, max_slope])
 		check(max_diff < 0.5, "seed %d spawn meadow flat within 40 m: %.2f m" % [seed, max_diff])
+		# Weathered landforms (story 017): analytic terrain outside spawn shows
+		# ridgelines, gullies (warped ridged noise), steep flanks and terrace benches.
+		var step := 8.0
+		var half := 40
+		var cols := 2 * half + 1
+		var hs: Array = []
+		var min_h := INF
+		var max_h := -INF
+		for iz in range(cols):
+			var row := PackedFloat64Array()
+			row.resize(cols)
+			for ix in range(cols):
+				var jx := float(ix - half) * step
+				var jz := float(iz - half) * step
+				var hh: float = g.base_height_at(jx, jz)
+				row[ix] = hh
+				min_h = minf(min_h, hh)
+				max_h = maxf(max_h, hh)
+			hs.append(row)
+		var crests := 0
+		var gullies := 0
+		var steep := 0
+		var high_cells := 0
+		var terrace_near := 0
+		for iz in range(1, cols - 1):
+			for ix in range(1, cols - 1):
+				var hv: float = hs[iz][ix]
+				var hx0: float = hs[iz][ix - 1]
+				var hx1: float = hs[iz][ix + 1]
+				var hz0: float = hs[iz - 1][ix]
+				var hz1: float = hs[iz + 1][ix]
+				var sdx: float = (hx1 - hx0) / (2.0 * step)
+				var sdz: float = (hz1 - hz0) / (2.0 * step)
+				var slope := rad_to_deg(atan(sqrt(sdx * sdx + sdz * sdz)))
+				if slope > 25.0:
+					steep += 1
+				if hv > 30.0:
+					high_cells += 1
+					var tt := hv / 5.0
+					if absf(tt - roundf(tt)) < 0.08:
+						terrace_near += 1
+				if hv > hx0 + 1.0 and hv > hx1 + 1.0 and hv > hz0 + 1.0 and hv > hz1 + 1.0:
+					crests += 1
+				if hv < hx0 - 1.0 and hv < hx1 - 1.0 and hv < hz0 - 1.0 and hv < hz1 - 1.0:
+					gullies += 1
+		var terrace_frac := float(terrace_near) / float(maxi(1, high_cells))
+		check(max_h - min_h > 25.0, "seed %d weathered relief %.1f m" % [seed, max_h - min_h])
+		check(crests >= 1, "seed %d ridgelines present: %d" % [seed, crests])
+		check(gullies >= 1, "seed %d gullies present: %d" % [seed, gullies])
+		check(steep >= 10, "seed %d steep weathered flanks: %d cells" % [seed, steep])
+		check(terrace_frac > 0.20, "seed %d terrace step clustering: %.3f" % [seed, terrace_frac])
 		host.remove_child(g)
 		g.free()
+
+## Story 031: default slot derived from GENERATOR_ID; an incompatible v4 save under the
+## old slot name must neither block startup nor be modified, and an explicitly named
+## incompatible old slot must be refused with a message naming that slot on screen and log.
+func _test_default_slot_after_generator_change() -> void:
+	var ground_script: Script = load("res://scripts/world_gen/ground.gd")
+	var probe = ground_script.new()
+	var gen_id := String(probe.GENERATOR_ID)
+	var derived := String(probe.call("default_slot"))
+	probe.free()
+	check(derived != "" and derived != "prototype_misty_v4" and derived.contains(gen_id), "default slot '%s' is derived from GENERATOR_ID (%s)" % [derived, gen_id])
+	var old_slot := "prototype_misty_v4"
+	var old_meta := "%s/%s_meta.json" % ["user://world_gen", old_slot]
+	var old_smooth := "%s/%s_smooth.sqlite" % ["user://world_gen", old_slot]
+	var old_blocks := "%s/%s_blocks.sqlite" % ["user://world_gen", old_slot]
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://world_gen"))
+	if not FileAccess.file_exists(old_meta):
+		var mf := FileAccess.open(old_meta, FileAccess.WRITE)
+		mf.store_string(JSON.stringify({"schema": 1, "generator": "world_gen_graph_v4", "world_seed": 1337, "slot": old_slot}))
+		mf.close()
+	if not FileAccess.file_exists(old_smooth):
+		var sf := FileAccess.open(old_smooth, FileAccess.WRITE)
+		sf.store_string("old-v4-smooth")
+		sf.close()
+	if not FileAccess.file_exists(old_blocks):
+		var bf := FileAccess.open(old_blocks, FileAccess.WRITE)
+		bf.store_string("old-v4-blocks")
+		bf.close()
+	var old_paths := [old_meta, old_smooth, old_blocks]
+	var old_meta_before := FileAccess.get_file_as_string(old_meta)
+	var old_sigs: Array = []
+	for p in old_paths:
+		var f := FileAccess.open(String(p), FileAccess.READ)
+		old_sigs.append([f.get_length(), FileAccess.get_modified_time(String(p))])
+		f.close()
+	var new_meta := "%s/%s_meta.json" % ["user://world_gen", derived]
+	var new_smooth := "%s/%s_smooth.sqlite" % ["user://world_gen", derived]
+	var new_blocks := "%s/%s_blocks.sqlite" % ["user://world_gen", derived]
+	var default_existed := FileAccess.file_exists(new_meta) or FileAccess.file_exists(new_smooth) or FileAccess.file_exists(new_blocks)
+	var packed: PackedScene = load("res://scenes/world_gen/prototype.tscn")
+	var scene: Node3D = packed.instantiate()
+	var ground = scene.get_node("Ground")
+	root.add_child(scene)
+	check(String(ground.get("slot")) == derived, "default prototype world uses derived slot '%s' (got '%s')" % [derived, String(ground.get("slot"))])
+	check(ground.is_usable(), "default world starts despite incompatible old-slot save present (%s)" % ground.error_text())
+	var spawn := Vector3(0, float(ground.call("base_height_at", 0, 0)) + 1.0, 0)
+	var ready := false
+	if ground.is_usable():
+		for i in range(1800):
+			await physics_frame
+			if ground.is_ready_at(spawn):
+				ready = true
+				break
+	check(ready, "default world terrain becomes ready at spawn")
+	var old_meta_after := FileAccess.get_file_as_string(old_meta)
+	check(old_meta_after == old_meta_before, "incompatible old-slot metadata is left untouched on disk")
+	var old_untouched := true
+	for i in old_paths.size():
+		var p := String(old_paths[i])
+		var f := FileAccess.open(p, FileAccess.READ)
+		if f == null or f.get_length() != int(old_sigs[i][0]) or FileAccess.get_modified_time(p) != int(old_sigs[i][1]):
+			old_untouched = false
+		if f != null:
+			f.close()
+	check(old_untouched and FileAccess.file_exists(old_meta) and FileAccess.file_exists(old_smooth) and FileAccess.file_exists(old_blocks), "old v4 slot files are left on disk untouched")
+	var made_meta = JSON.parse_string(FileAccess.get_file_as_string(new_meta))
+	check(made_meta is Dictionary and String(made_meta.get("generator", "")) == gen_id, "derived default slot records the current generator id")
+	scene.queue_free()
+	await process_frame
+	await physics_frame
+	if not default_existed:
+		for p in [new_meta, new_smooth, new_blocks]:
+			if FileAccess.file_exists(String(p)):
+				DirAccess.remove_absolute(ProjectSettings.globalize_path(String(p)))
+	# explicitly asking for the incompatible old slot: refused with a clear message naming it
+	var scene_old: Node3D = packed.instantiate()
+	var ground_old = scene_old.get_node("Ground")
+	ground_old.call("configure", 1337, old_slot)
+	root.add_child(scene_old)
+	var refusal: String = ground_old.error_text()
+	check(not ground_old.is_usable() and refusal.contains(old_slot), "old slot '%s' is refused with a message naming it (%s)" % [old_slot, refusal])
+	check(refusal.contains(derived), "old-slot refusal points at the derived default slot '%s'" % derived)
+	var label: Label = scene_old.get_node("UI/Status")
+	check(label != null and label.text.contains("refused") and label.text.contains(old_slot), "refusal is shown on screen naming the old slot (%s)" % (label.text if label != null else "no label"))
+	check(String(scene_old.get("_last_action")).contains(old_slot) or String(scene_old.get("_last_action")).contains("refused"), "refusal is recorded in the prototype's status action/log (%s)" % String(scene_old.get("_last_action")))
+	scene_old.queue_free()
+	await process_frame
 
 func _test_prototype() -> void:
 	var packed: PackedScene = load("res://scenes/world_gen/prototype.tscn")
@@ -483,6 +631,8 @@ func _test_prototype() -> void:
 	if packed == null:
 		return
 	var scene: Node3D = packed.instantiate()
+	# Fresh slot: the scene's fixed slot may hold a save from an older generator id.
+	scene.get_node("Ground").call("configure", 1337, _slot("wc_proto"))
 	root.add_child(scene)
 	var ground = scene.get_node("Ground")
 	var player: CharacterBody3D = scene.get_node("Player")
@@ -603,6 +753,146 @@ func _test_save_safety() -> void:
 	check(int(g2.block_at(cell_a)) == block_id and int(g2.block_at(cell_b)) == block_id and int(g2.block_at(cell_c)) == block_id, "pre-save, in-save and close-save edits survived reload (A=%s B=%s C=%s, want %d)" % [str(g2.block_at(cell_a)), str(g2.block_at(cell_b)), str(g2.block_at(cell_c)), block_id])
 	root.remove_child(g2)
 	g2.free()
+	await physics_frame
+
+func _await_stream_idle(fs: Node, max_frames: int = 1200) -> bool:
+	for i in range(max_frames):
+		if bool(fs.call("is_idle")):
+			return true
+		await process_frame
+	return bool(fs.call("is_idle"))
+
+## AC-7: feature_stream._exit_tree waits for unfinished WorkerThreadPool tasks.
+func _test_feature_exit_waits() -> void:
+	var host := Node3D.new()
+	root.add_child(host)
+	var stub := StreamStubGround.new()
+	host.add_child(stub)
+	var follower := Node3D.new()
+	host.add_child(follower)
+	var fs: Node3D = load("res://scripts/world_gen/feature_stream.gd").new()
+	host.add_child(fs)
+	fs.call("setup", stub, 4242)
+	fs.call("follow", follower)
+	var captured_tasks := 0
+	for i in range(400):
+		await process_frame
+		var jobs = fs.get("_jobs")
+		if jobs is Dictionary:
+			for cell in (jobs as Dictionary):
+				var job = (jobs as Dictionary)[cell]
+				if job != null and int(job.get("karst_task_id")) >= 0:
+					captured_tasks += 1
+			if captured_tasks > 0:
+				break
+	check(captured_tasks > 0, "feature_stream has an in-flight worker karst task to wait on (%d)" % captured_tasks)
+	var waited_before := int(fs.get("tasks_waited"))
+	fs.call("_exit_tree")
+	var waited_after := int(fs.get("tasks_waited"))
+	var jobs_after = fs.get("_jobs")
+	var orphans_after = fs.get("_orphan_tasks")
+	check(waited_after >= waited_before + 1, "_exit_tree waited for unfinished worker tasks (tasks_waited %d -> %d)" % [waited_before, waited_after])
+	check(jobs_after is Dictionary and (jobs_after as Dictionary).is_empty(), "_exit_tree clears all in-flight jobs")
+	check(orphans_after is Array and (orphans_after as Array).is_empty(), "_exit_tree clears orphan task ids after waiting")
+	# leaving the tree again through queue_free must be a safe no-op
+	host.remove_child(fs)
+	fs.queue_free()
+	host.queue_free()
+	await process_frame
+	await physics_frame
+
+## AC-8: karst collision matches the flared foot and narrow irregular crown (not a
+## straight cylinder at 0.85 of the base).
+func _test_karst_collision() -> void:
+	var host := Node3D.new()
+	root.add_child(host)
+	var stub := StreamStubGround.new()
+	host.add_child(stub)
+	var follower := Node3D.new()
+	host.add_child(follower)
+	var fs: Node3D = load("res://scripts/world_gen/feature_stream.gd").new()
+	host.add_child(fs)
+	fs.call("setup", stub, 1337)
+	fs.call("follow", follower)
+	var idle := await _await_stream_idle(fs)
+	check(idle, "feature_stream idle for karst collision test")
+	await physics_frame
+	await physics_frame
+	var picked := {}
+	for cell in fs.call("loaded_cells"):
+		var node: Node3D = fs.call("cell_node", cell)
+		if node == null:
+			continue
+		for f in fs.call("cell_features", cell):
+			var fd: Dictionary = f
+			if String(fd.get("kind", "")) != "karst":
+				continue
+			var mesh_node := node.get_node_or_null("KarstPeak") as MeshInstance3D
+			var shape_nodes := node.find_children("KarstShape_*", "CollisionShape3D", true, false)
+			if mesh_node != null and not shape_nodes.is_empty():
+				picked = {"cell": cell, "node": node, "feature": fd, "mesh": mesh_node, "shape": shape_nodes[0]}
+				break
+		if not picked.is_empty():
+			break
+	check(not picked.is_empty(), "found a streamed karst peak with mesh and collision")
+	if picked.is_empty():
+		fs.queue_free()
+		host.queue_free()
+		await process_frame
+		return
+	var mesh_node: MeshInstance3D = picked["mesh"]
+	var cs: CollisionShape3D = picked["shape"]
+	var feature: Dictionary = picked["feature"]
+	var cell_node: Node3D = picked["node"]
+	var br := float(feature.get("radius", 1.0))
+	check(cs.shape is ConcavePolygonShape3D, "karst collision shape is exact mesh collision, not a straight cylinder (%s)" % (cs.shape.get_class() if cs.shape != null else "null"))
+	check(cs.position.is_equal_approx(mesh_node.position), "karst collision sits at the mesh origin (%s vs %s)" % [str(cs.position), str(mesh_node.position)])
+	var mesh := mesh_node.mesh
+	var mesh_verts: Array[Vector3] = []
+	if mesh != null and mesh.get_surface_count() > 0:
+		var arrays: Array = mesh.surface_get_arrays(0)
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		for v in verts:
+			mesh_verts.append(v)
+	var mesh_min_y := INF
+	var mesh_max_y := -INF
+	var foot_max_r := 0.0
+	var foot_vertex := Vector3.ZERO
+	for v in mesh_verts:
+		mesh_min_y = minf(mesh_min_y, v.y)
+		mesh_max_y = maxf(mesh_max_y, v.y)
+		if v.y >= -1.0 and v.y <= 2.0:
+			var r := Vector2(v.x, v.z).length()
+			if r > foot_max_r:
+				foot_max_r = r
+				foot_vertex = v
+	check(foot_max_r > 0.85 * br + 0.01, "karst mesh foot flares wider than the old 0.85*base cylinder (max foot radius %.2f m vs 0.85*br %.2f m)" % [foot_max_r, 0.85 * br])
+	var cs_min_y := INF
+	var cs_max_y := -INF
+	if cs.shape is ConcavePolygonShape3D:
+		var faces := (cs.shape as ConcavePolygonShape3D).get_faces()
+		for p in faces:
+			cs_min_y = minf(cs_min_y, p.y)
+			cs_max_y = maxf(cs_max_y, p.y)
+		check(faces.size() >= 3, "karst collision has triangle faces (%d vertices)" % faces.size())
+	check(absf((cs_min_y) - mesh_min_y) < 0.05, "karst collision spans the mesh base (collision min y %.2f vs mesh %.2f)" % [cs_min_y, mesh_min_y])
+	check(absf((cs_max_y) - mesh_max_y) < 0.05 and cs_max_y <= mesh_max_y + 0.01, "karst collision top matches the mesh crown, no cap above it (collision %.2f vs mesh %.2f)" % [cs_max_y, mesh_max_y])
+	# Physics ray horizontally into the flared foot hits outside the old 0.85*br cylinder.
+	var center_phys := cell_node.global_position + mesh_node.position
+	var dir := Vector2(foot_vertex.x, foot_vertex.z).normalized()
+	var y_phys := center_phys.y + foot_vertex.y
+	var start := Vector3(center_phys.x + dir.x * foot_max_r * 2.5, y_phys, center_phys.z + dir.y * foot_max_r * 2.5)
+	var end := Vector3(center_phys.x - dir.x * br * 0.2, y_phys, center_phys.z - dir.y * br * 0.2)
+	var space: PhysicsDirectSpaceState3D = host.get_world_3d().direct_space_state
+	var params := PhysicsRayQueryParameters3D.create(start, end, 1)
+	var hit: Dictionary = space.intersect_ray(params)
+	var hit_radial := 0.0
+	if not hit.is_empty():
+		hit_radial = Vector2(hit.position.x - center_phys.x, hit.position.z - center_phys.z).length()
+	check(not hit.is_empty() and hit_radial > 0.85 * br + 0.01, "physics ray hits the flared foot outside 0.85*base (hit radius %.2f m vs %.2f m)" % [hit_radial, 0.85 * br])
+	fs.queue_free()
+	host.queue_free()
+	await process_frame
 	await physics_frame
 
 func _initialize() -> void:
@@ -870,9 +1160,12 @@ func _run() -> void:
 	await _test_generator_refusal(host)
 	host.queue_free()
 	await process_frame
+	await _test_default_slot_after_generator_change()
 	await _test_prototype()
 	await _test_save_safety()
 	await _test_edit_sounds()
+	await _test_feature_exit_waits()
+	await _test_karst_collision()
 	if checks < 100:
 		failures += 1
 		print("FAIL: only %d checks ran (expected >= 100); a script/parse error aborted a section" % checks)

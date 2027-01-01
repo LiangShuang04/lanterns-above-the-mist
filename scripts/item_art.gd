@@ -14,6 +14,21 @@ const OWN := "res://assets/items/own/%s.glb"
 const WEAPON := "res://assets/models/weapon_%s.glb"
 const VIEW_RANGE := 50.0
 const VIEW_FADE := 10.0
+## Own models (assets/items/own) get the PBR material library (Materials) in ground
+## pickups and icons; kit/outfit/scan models keep their own materials. The tile scale
+## keeps the scan grain readable on hand-sized props.
+const OWN_DIR := "res://assets/items/own/"
+const OWN_MAT_SCALE := 3.0
+## Baked aged-paper textures for the note models (tools/bake_paper.gd, from the CC0
+## ambientCG Paper001/Paper003 scans): applied to the note paper surfaces only.
+const PAPER_ALBEDO := "res://assets/items/paper/paper_aged_albedo.png"
+const PAPER_NORMAL := "res://assets/items/paper/paper_fibre_normal.png"
+const PAPER_MATS: Array[String] = ["cloth_paper", "cloth_paper_flap", "cloth_map_paper", "cloth_map_roll", "cloth_page_paper"]
+const PAPER_TILE := 0.11
+## The library's bronze/iron use the metal_plate scan (diamond tread: looks like wicker
+## on small props, see AMENDMENTS.md), so own bronze/iron surfaces use rusty_metal_02
+## with low normal strength instead.
+const RUSTY_TEX := "res://assets/polyhaven/textures/rusty_metal_02/rusty_metal_02_%s_1k.jpg"
 
 static var _art: Dictionary = {}
 static var _loaded := false
@@ -25,6 +40,12 @@ static var _materials: Dictionary = {}
 static var _gray_textures: Dictionary = {}
 static var _pair_meshes: Dictionary = {}
 static var _story_models: Dictionary = {}
+static var _own_metals: Dictionary = {}
+static var _rust_grey: Dictionary = {}
+static var _fine_noise: ImageTexture
+static var _paper_loaded := false
+static var _paper_albedo: Texture2D
+static var _paper_normal: Texture2D
 
 static func _load() -> void:
 	if _loaded:
@@ -116,6 +137,8 @@ static func story_note_node(note_id: String, target := 0.36) -> Node3D:
 				mat = (src_mat as StandardMaterial3D).duplicate() as StandardMaterial3D
 			else:
 				mat = StandardMaterial3D.new()
+			if str(e.get("tint", "")) == "":
+				_apply_paper(mat, mat.resource_name)
 			if tint != "":
 				mat.albedo_color = Color.html(tint)
 			if e.has("metal"):
@@ -492,7 +515,8 @@ static func _prepare_pieces(node: Node, item_id: String, model_key: String, item
 				_pieces[key] = single
 			piece.mesh = single
 			var src_mat := original.surface_get_material(i)
-			var mat := _shared_material(src_mat, model_key, i, item_id, item)
+			var part_key := node_key if model_key.begins_with(OWN_DIR) else 0
+			var mat := _shared_material(src_mat, model_key, part_key, i, item_id, item)
 			piece.material_override = mat
 			piece.set_meta("base_mat", mat)
 			piece.visibility_range_end = VIEW_RANGE
@@ -504,13 +528,18 @@ static func _prepare_pieces(node: Node, item_id: String, model_key: String, item
 			meshes.append(piece)
 		mi.mesh = null
 
-static func _shared_material(src: Material, model_key: String, surface: int, item_id: String, item: Dictionary) -> StandardMaterial3D:
+static func _shared_material(src: Material, model_key: String, part_key: int, surface: int, item_id: String, item: Dictionary) -> StandardMaterial3D:
 	var e := entry(item_id)
-	var key := "%s|%d|%s|%s|%s|%s|%s" % [
-		model_key, surface, str(e.get("tint", "")), str(e.get("metal", "")),
+	var key := "%s|%d|%d|%s|%s|%s|%s|%s" % [
+		model_key, part_key, surface, str(e.get("tint", "")), str(e.get("metal", "")),
 		str(e.get("rough", "")), str(e.get("glow", "")), str(item.get("look", {}).get("color", ""))]
 	if _materials.has(key):
 		return _materials[key]
+	if model_key.begins_with(OWN_DIR):
+		var own := _own_material(src, e)
+		if own != null:
+			_materials[key] = own
+			return own
 	var m: StandardMaterial3D
 	if src is StandardMaterial3D:
 		m = (src as StandardMaterial3D).duplicate() as StandardMaterial3D
@@ -538,6 +567,240 @@ static func _shared_material(src: Material, model_key: String, surface: int, ite
 		m.emission_energy_multiplier = minf(float(glow), 0.5)
 	_materials[key] = m
 	return m
+
+static func _is_paper_material(mat_name: String) -> bool:
+	return PAPER_MATS.has(mat_name)
+
+static func _load_paper() -> void:
+	if _paper_loaded:
+		return
+	_paper_loaded = true
+	if ResourceLoader.exists(PAPER_ALBEDO):
+		_paper_albedo = load(PAPER_ALBEDO) as Texture2D
+	if ResourceLoader.exists(PAPER_NORMAL):
+		_paper_normal = load(PAPER_NORMAL) as Texture2D
+
+## Baked aged-tan paper albedo + fibre normal on a note paper material (the scans are
+## tiled in object space like the Materials library's own-model materials).
+static func _apply_paper(mat: StandardMaterial3D, mat_name: String) -> void:
+	if mat == null or not _is_paper_material(mat_name):
+		return
+	_load_paper()
+	if _paper_albedo == null:
+		return
+	mat.albedo_texture = _paper_albedo
+	mat.albedo_color = Color.WHITE
+	mat.metallic = 0.0
+	mat.metallic_texture = null
+	mat.roughness = 0.94
+	mat.roughness_texture = null
+	mat.normal_enabled = _paper_normal != null
+	mat.normal_texture = _paper_normal
+	mat.normal_scale = 0.6
+	mat.uv1_triplanar = true
+	mat.uv1_world_triplanar = false
+	mat.uv1_triplanar_sharpness = 4.0
+	mat.uv1_scale = Vector3.ONE / PAPER_TILE
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	mat.rim_enabled = false
+	mat.clearcoat_enabled = false
+	mat.detail_enabled = false
+	mat.backlight_enabled = false
+	mat.subsurf_scatter_enabled = false
+
+## Dresses an own-model surface with the project material library by material name
+## (leather_*, cloth_*, wood_*, stone_* -> Materials; bronze_*/iron_* -> the own rust
+## metal below). Returns null for unmatched names or when the item entry overrides the
+## finish (tint/metal/rough/glow), so notes, pills and entry-driven looks keep the
+## original path. Always returns a StandardMaterial3D copy so Pickup.highlight works.
+static func _own_material(src: Material, e: Dictionary) -> StandardMaterial3D:
+	if src == null or not (src is BaseMaterial3D):
+		return null
+	if e.has("tint") or e.has("metal") or e.has("rough") or e.has("glow"):
+		return null
+	var bm := src as BaseMaterial3D
+	var mat_name := bm.resource_name
+	if mat_name == "" or Materials.is_unmatched(mat_name):
+		return null
+	var kind := Materials.kind_for(mat_name)
+	var tint := bm.albedo_color
+	if kind == "spirit_glow" and tint.v < 0.45:
+		kind = "stone"
+	if kind == "bronze" or kind == "iron":
+		return _own_metal(kind, tint, mat_name)
+	var lib := Materials.get_material(kind, tint, false, OWN_MAT_SCALE)
+	if lib is BaseMaterial3D:
+		var copy := _standard_copy(lib as BaseMaterial3D)
+		copy.resource_name = mat_name
+		if _is_paper_material(mat_name):
+			_apply_paper(copy, mat_name)
+			return copy
+		if kind == "leather":
+			# AMENDMENTS: pouches must read matte, never glossy like plastic.
+			copy.roughness = maxf(0.9, copy.roughness)
+			copy.roughness_texture = null
+			copy.clearcoat_enabled = false
+		return copy
+	return null
+
+## StandardMaterial3D with the same textures, colours and flags as a library material
+## (works for both StandardMaterial3D and ORMMaterial3D library results).
+static func _standard_copy(src: BaseMaterial3D) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.resource_name = src.resource_name
+	m.albedo_texture = src.albedo_texture
+	m.albedo_color = src.albedo_color
+	m.metallic = src.metallic
+	m.roughness = src.roughness
+	m.roughness_texture = src.roughness_texture
+	m.roughness_texture_channel = src.roughness_texture_channel
+	m.normal_enabled = src.normal_enabled
+	m.normal_texture = src.normal_texture
+	m.normal_scale = src.normal_scale
+	m.uv1_triplanar = src.uv1_triplanar
+	m.uv1_world_triplanar = src.uv1_world_triplanar
+	m.uv1_triplanar_sharpness = src.uv1_triplanar_sharpness
+	m.uv1_scale = src.uv1_scale
+	m.texture_filter = src.texture_filter
+	m.rim_enabled = src.rim_enabled
+	m.rim = src.rim
+	m.rim_tint = src.rim_tint
+	m.clearcoat_enabled = src.clearcoat_enabled
+	m.clearcoat = src.clearcoat
+	m.clearcoat_roughness = src.clearcoat_roughness
+	m.emission_enabled = src.emission_enabled
+	m.emission = src.emission
+	m.emission_energy_multiplier = src.emission_energy_multiplier
+	m.detail_enabled = src.detail_enabled
+	m.detail_albedo = src.detail_albedo
+	m.detail_blend_mode = src.detail_blend_mode
+	m.detail_uv_layer = src.detail_uv_layer
+	m.backlight_enabled = src.backlight_enabled
+	m.backlight = src.backlight
+	m.subsurf_scatter_enabled = src.subsurf_scatter_enabled
+	m.subsurf_scatter_strength = src.subsurf_scatter_strength
+	return m
+
+## Own bronze/iron: rusty_metal_02 albedo mean-matched to the tint (warm gold for bronze,
+## neutral grey for iron), normal map at low strength (the scan is pitted steel plate, not
+## a tread pattern), metallic 1. Fine noise fallback if the CC0 scan is not fetched.
+static func _own_metal(kind: String, tint: Color, mat_name: String) -> StandardMaterial3D:
+	var key := "%s|%.4f,%.4f,%.4f|%s" % [kind, tint.r, tint.g, tint.b, mat_name]
+	if _own_metals.has(key):
+		return _own_metals[key]
+	var tint_lin := tint.srgb_to_linear()
+	var target := 0.2126 * tint_lin.r + 0.7152 * tint_lin.g + 0.0722 * tint_lin.b
+	var eff := Color(tint_lin.r, tint_lin.g, tint_lin.b)
+	if kind == "bronze":
+		eff = Color(tint_lin.r * 1.0, tint_lin.g * 0.62, tint_lin.b * 0.28)
+		var wl := 0.2126 * eff.r + 0.7152 * eff.g + 0.0722 * eff.b
+		if wl > 0.0001:
+			var k := target / wl
+			eff = Color(eff.r * k, eff.g * k, eff.b * k)
+	else:
+		eff = Color(target, target, target)
+	var m := StandardMaterial3D.new()
+	m.resource_name = mat_name
+	m.metallic = 1.0
+	m.roughness = 0.52 if kind == "iron" else 0.46
+	var grey := _rust_albedo()
+	if grey.is_empty():
+		m.albedo_texture = _fine_noise_texture()
+		m.albedo_color = Color(_srgb(eff.r / 0.5), _srgb(eff.g / 0.5), _srgb(eff.b / 0.5))
+	else:
+		var mean: Color = grey.mean
+		m.albedo_texture = grey.tex
+		m.albedo_color = Color(
+			_srgb(eff.r / maxf(mean.r, 0.001)),
+			_srgb(eff.g / maxf(mean.g, 0.001)),
+			_srgb(eff.b / maxf(mean.b, 0.001)))
+	var nor := _load_rust("nor_gl")
+	if nor != null:
+		m.normal_enabled = true
+		m.normal_texture = nor
+		m.normal_scale = 0.35
+	m.uv1_triplanar = true
+	m.uv1_world_triplanar = false
+	m.uv1_triplanar_sharpness = 4.0
+	m.uv1_scale = Vector3.ONE * (OWN_MAT_SCALE / 0.45)
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	_own_metals[key] = m
+	return m
+
+static func _load_rust(which: String) -> Texture2D:
+	var path := RUSTY_TEX % which
+	if not ResourceLoader.exists(path):
+		return null
+	return load(path) as Texture2D
+
+## Desaturated greyscale copy of the rust scan albedo plus its linear mean luminance
+## (cached), so the tint's mean colour is kept when multiplied in.
+static func _rust_albedo() -> Dictionary:
+	var tex := _load_rust("diff")
+	if tex == null:
+		return {}
+	var key := tex.resource_path if tex.resource_path != "" else str(tex.get_instance_id())
+	if _rust_grey.has(key):
+		return _rust_grey[key]
+	var img := tex.get_image()
+	if img == null or img.is_empty():
+		_rust_grey[key] = {}
+		return {}
+	if img.is_compressed():
+		img.decompress()
+	var w := img.get_width()
+	var h := img.get_height()
+	if w > 512 or h > 512:
+		var k := 512.0 / float(maxi(w, h))
+		w = maxi(1, int(w * k))
+		h = maxi(1, int(h * k))
+		img.resize(w, h, Image.INTERPOLATE_BILINEAR)
+	var data := PackedByteArray()
+	data.resize(w * h * 3)
+	var sum := 0.0
+	var idx := 0
+	for y in h:
+		for x in w:
+			var c := img.get_pixel(x, y).srgb_to_linear()
+			var l := 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
+			sum += l
+			var b := clampi(roundi(_srgb(l) * 255.0), 0, 255)
+			data[idx] = b
+			data[idx + 1] = b
+			data[idx + 2] = b
+			idx += 3
+	var out := Image.create_from_data(w, h, false, Image.FORMAT_RGB8, data)
+	out.generate_mipmaps()
+	var mean_l := sum / float(w * h)
+	var result := {"tex": ImageTexture.create_from_image(out), "mean": Color(mean_l, mean_l, mean_l)}
+	_rust_grey[key] = result
+	return result
+
+static func _srgb(v: float) -> float:
+	if v <= 0.0:
+		return 0.0
+	if v <= 0.0031308:
+		return v * 12.92
+	return 1.055 * pow(v, 1.0 / 2.4) - 0.055
+
+## Fine grey noise (mean 0.5) used when the rusty_metal_02 scan is not fetched.
+static func _fine_noise_texture() -> ImageTexture:
+	if _fine_noise != null:
+		return _fine_noise
+	const N := 128
+	var noise := FastNoiseLite.new()
+	noise.seed = 4107
+	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	noise.frequency = 0.14
+	noise.fractal_octaves = 3
+	noise.fractal_gain = 0.55
+	var img := Image.create(N, N, false, Image.FORMAT_RGB8)
+	for y in N:
+		for x in N:
+			var v := clampf(0.5 + noise.get_noise_2d(float(x), float(y)) * 0.22, 0.2, 0.8)
+			img.set_pixel(x, y, Color(v, v, v))
+	_fine_noise = ImageTexture.create_from_image(img)
+	return _fine_noise
 
 static func _mesh_aabb(mesh: Mesh) -> AABB:
 	if mesh is ArrayMesh and (mesh as ArrayMesh).get_blend_shape_count() > 0:

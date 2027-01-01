@@ -121,10 +121,11 @@ static func bake_contact_shade(terrain: Terrain3D, rects: Array[Rect2], blockers
 
 # ---------------------------------------------------------------- ruins
 
-## The ruin shader is built for a trim sheet (pale stone on the left half of the tile, dark
-## trim on the right for the rebar vertices, roughness/AO from the packed arm map), so it
-## keeps the purpose-built Poly Haven trim sheet even when a wall scan is downloaded: a
-## ScanLibrary wall scan is a plain wall, not a trim sheet, and has no packed arm map.
+## Ruin walls and slabs use the temple's pale carved granite: the carved_stone need (CC0
+## rock_08, 2 m real size) through ScanLibrary, with a pale albedo tint so the mean stays
+## 0.35-0.45. The trim-sheet textures stay bound as the fallback when the scan is not
+## fetched (never swapped for an arbitrary wall scan), and vertex colour red marks the rebar
+## trim so a ruin stays one mesh, one material, one draw call.
 static func ruin_material() -> Material:
 	var path := "res://assets/polyhaven/textures/trim_ruin/trim_ruin_%s.png"
 	if not ResourceLoader.exists(path % "diff"):
@@ -138,7 +139,18 @@ static func ruin_material() -> Material:
 	s.set_shader_parameter("normal_tex", load(path % "nor_gl"))
 	s.set_shader_parameter("arm_tex", load(path % "arm"))
 	s.set_shader_parameter("metres", 2.7)
-	s.set_shader_parameter("tint", Color(0.80, 0.77, 0.72))
+	var stone_alb := ScanLibrary.texture("carved_stone", "albedo")
+	var stone_nor := ScanLibrary.texture("carved_stone", "normal")
+	if stone_alb != null and stone_nor != null:
+		s.set_shader_parameter("stone_albedo", stone_alb)
+		s.set_shader_parameter("stone_normal", stone_nor)
+		var stone_arm := ScanLibrary.texture("carved_stone", "arm")
+		if stone_arm != null:
+			s.set_shader_parameter("stone_arm", stone_arm)
+		s.set_shader_parameter("stone_scan", 1.0)
+		s.set_shader_parameter("scan_metres", ScanLibrary.size_m("carved_stone"))
+	s.set_shader_parameter("tint", Color(0.85, 0.84, 0.82))
+	s.set_shader_parameter("bump", 2.0)
 	return s
 
 ## Level of detail + mesh quantisation for generated meshes: meshoptimizer (inside Godot)
@@ -157,34 +169,46 @@ static func dress_ruin(body: StaticBody3D, size: Vector3, pillar: bool, mat: Mat
 	n.seed = 400 + index
 	n.frequency = 0.55
 	n.fractal_octaves = 2
+	var jitter := FastNoiseLite.new()
+	jitter.seed = 900 + index
+	jitter.frequency = 2.2
 	var h := size.y
 	var break_depth := h * (0.28 if pillar else 0.55)
 	var top := func(x: float, z: float) -> float:
 		var along := (x / maxf(size.x, 0.1) + 0.5)  # walls crumble toward one end
 		var v := clampf(n.get_noise_2d(x * 1.3, z * 1.3) * 0.5 + 0.5, 0.0, 1.0)
 		var b := break_depth * (0.25 + 0.75 * (along if index % 2 == 0 else 1.0 - along)) * smoothstep(0.25, 0.85, v)
-		b = floorf(b / 0.12) * 0.12 + b * 0.25  # broken concrete breaks in steps
+		b = floorf(b / 0.14) * 0.14 + b * 0.16  # broken stone breaks in hard steps
+		var jag := jitter.get_noise_2d(x * 3.7, z * 3.7) * 0.5 + 0.5
+		b += 0.08 * floorf(jag * 3.0) / 3.0 * smoothstep(0.2, 0.8, v)
 		return h * 0.5 - b
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var cell := 0.22
 	var half := size * 0.5
-	var jitter := FastNoiseLite.new()
-	jitter.seed = 900 + index
-	jitter.frequency = 2.2
 	var lean := (0.018 + 0.02 * jitter.get_noise_1d(index * 13.0)) * (1.0 if index % 2 == 0 else -1.0)
 	var shape := func(p: Vector3, nrm: Vector3) -> Vector3:
 		var t: float = top.call(p.x, p.z)
 		p.y = -half.y + (p.y + half.y) * (t + half.y) / h
-		# corners knocked off: the closer to a vertical edge and the higher, the more is gone
-		var ex := 1.0 - smoothstep(0.0, 0.35, half.x - absf(p.x))
-		var ez := 1.0 - smoothstep(0.0, 0.35, half.z - absf(p.z))
-		var bite := ex * ez * clampf(jitter.get_noise_2d(p.y * 1.7, signf(p.x) * 3.0 + signf(p.z) * 7.0) * 0.5 + 0.5, 0.0, 1.0) * smoothstep(-half.y, half.y, p.y)
-		p.x -= signf(p.x) * bite * minf(0.3, half.x * 0.5)
-		p.z -= signf(p.z) * bite * minf(0.3, half.z * 0.5)
+		# broken block corners: a hard 45-degree chamfer slices each vertical corner, its
+		# depth stepped by noise so the silhouette is chipped and angular, never rounded
+		var corner_n := jitter.get_noise_2d(p.y * 2.6 + signf(p.x) * 5.0, signf(p.z) * 9.0 + index) * 0.5 + 0.5
+		var cut := floorf((0.06 + 0.42 * corner_n) / 0.07) * 0.07
+		cut *= smoothstep(-half.y, half.y * 0.6, p.y)
+		var over := (absf(p.x) - half.x) + (absf(p.z) - half.z) + cut
+		if over > 0.0:
+			p.x -= signf(p.x) * over * 0.5
+			p.z -= signf(p.z) * over * 0.5
+		# top edges chipped away in stepped bites just below the broken top
+		var top_bite := smoothstep(t - 0.30, t, p.y) * (jitter.get_noise_2d(p.x * 3.4, p.z * 3.4 + index * 7.0) * 0.5 + 0.5)
+		top_bite = floorf(top_bite * 4.0) / 4.0 * minf(0.14, minf(half.x, half.z) * 0.3)
+		p.x -= signf(p.x) * top_bite * absf(nrm.x)
+		p.z -= signf(p.z) * top_bite * absf(nrm.z)
 		# nothing stands perfectly straight
 		p.x += (p.y + half.y) * lean
-		var chip := jitter.get_noise_3dv(p) * 0.025 + jitter.get_noise_3dv(p * 3.1) * 0.01
+		# crisp angular chips: quantised steps make flat chipped facets instead of a bulge
+		var chip_n := jitter.get_noise_3dv(p * 2.4) * 0.5 + 0.5
+		var chip := (floorf(chip_n * 4.0) / 4.0 - 0.5) * 0.045 + jitter.get_noise_3dv(p * 5.1) * 0.006
 		return p + nrm * chip
 	var faces := [
 		[Vector3(1, 0, 0), Vector3(0, 0, -1), Vector3(0, 1, 0)], [Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 1, 0)],
@@ -212,12 +236,21 @@ static func dress_ruin(body: StaticBody3D, size: Vector3, pillar: bool, mat: Mat
 				var b: Vector3 = grid[j][i + 1]
 				var c: Vector3 = grid[j + 1][i + 1]
 				var d: Vector3 = grid[j + 1][i]
-				for q in [a, c, b, a, d, c]:
-					st.set_color(Color(0, 0, 0))
-					st.set_uv(Vector2(q.dot(u), q.dot(v)))
-					st.add_vertex(q)
-	# rebar sticking out of the broken top, built into the same mesh (vertex colour red = rust
-	# in the trim sheet), so the ruin stays one draw call
+				# hard (per-face) normals: every triangle keeps its own crisp plane normal
+				for tri in [[a, c, b], [a, d, c]]:
+					var p0: Vector3 = tri[0]
+					var p1: Vector3 = tri[1]
+					var p2: Vector3 = tri[2]
+					var fn := (p1 - p0).cross(p2 - p0).normalized()
+					if fn.dot(nrm) < 0.0:
+						fn = -fn
+					for q in tri:
+						st.set_normal(fn)
+						st.set_color(Color(0, 0, 0))
+						st.set_uv(Vector2(q.dot(u), q.dot(v)))
+						st.add_vertex(q)
+	# rebar sticking out of the broken top, built into the same mesh (vertex colour red = dark
+	# trim: stone or dull aged bronze), so the ruin stays one draw call
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 77 + index
 	var bar := CylinderMesh.new()
@@ -236,11 +269,12 @@ static func dress_ruin(body: StaticBody3D, size: Vector3, pillar: bool, mat: Mat
 		var arr := bar.get_mesh_arrays()
 		var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 		var uvs: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV]
+		var bar_nrm: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
 		for i in arr[Mesh.ARRAY_INDEX]:
+			st.set_normal((xf.basis * bar_nrm[i]).normalized())
 			st.set_color(Color(1, 0, 0))
 			st.set_uv(uvs[i])
 			st.add_vertex(xf * verts[i])
-	st.generate_normals()
 	st.index()
 	st.generate_tangents()
 	var mi := MeshInstance3D.new()
@@ -250,7 +284,7 @@ static func dress_ruin(body: StaticBody3D, size: Vector3, pillar: bool, mat: Mat
 	var ground := terrain.data.get_height(body.position)
 	mi.set_instance_shader_parameter("base_y", ground)
 	mi.set_instance_shader_parameter("top_y", body.position.y + half.y)
-	mi.set_instance_shader_parameter("shade", 0.82 + 0.06 * (index % 5))
+	mi.set_instance_shader_parameter("shade", 0.95 + 0.025 * (index % 5))
 	mi.set_instance_shader_parameter("warm", 0.8 if index % 3 == 2 else 0.0)
 	# occlusion culling: tall walls hide what stands behind them (inset, below the broken top)
 	if size.y >= 1.8 and maxf(size.x, size.z) >= 2.0:
@@ -321,6 +355,21 @@ static func _meshes(slug: String) -> Array:
 					node = node.get_parent()
 				out.append([m.mesh, x])
 			root.free()
+	if ScanLibrary.is_rock(slug):
+		for i in out.size():
+			var src_mesh: Mesh = out[i][0]
+			if src_mesh == null:
+				continue
+			var dry_mesh: Mesh = src_mesh.duplicate() as Mesh
+			if dry_mesh == null:
+				continue
+			for s in dry_mesh.get_surface_count():
+				var mat: Material = src_mesh.surface_get_material(s)
+				if mat == null:
+					mat = dry_mesh.surface_get_material(s)
+				if mat != null:
+					dry_mesh.surface_set_material(s, ScanLibrary.dry_rock(mat))
+			out[i][0] = dry_mesh
 	_mesh_cache[slug] = out
 	return out
 
@@ -747,12 +796,14 @@ static func _plants(world: Node, B: Batch, P: Placer, slug: String, count: int, 
 ## Receding ridge rings beyond the karst horizon: each spec is one silhouette layer with its
 ## own seed, noise frequencies, resolution, aerial-perspective haze and foot-mist height.
 ## Radius/depth/height are metres; noise_scale sets the world-space detail size in the shader;
-## f1/f2/f3 are the angular frequencies of the broad masses, ridged peaks and fine crags.
+## f1 is the broad-mass frequency, fm a slower mass-height noise, f2/f3 the (small-share)
+## ridged and fine crag frequencies; flat picks how many masses get flat-topped mesas and
+## crest_lo/crest_span set the crest height band. Every layer differs in all of them.
 const RIDGE_SPECS := [
-	{"radius": 860.0, "depth": 120.0, "height": 185.0, "seed": 311.0, "segs": 1040, "rows": 12, "haze": 0.10, "mist_top": 36.0, "noise_scale": 0.016, "f1": 3.2, "f2": 8.4, "f3": 24.0},
-	{"radius": 1400.0, "depth": 190.0, "height": 300.0, "seed": 733.0, "segs": 800, "rows": 11, "haze": 0.23, "mist_top": 52.0, "noise_scale": 0.010, "f1": 3.6, "f2": 9.8, "f3": 27.0},
-	{"radius": 2150.0, "depth": 280.0, "height": 440.0, "seed": 1291.0, "segs": 560, "rows": 10, "haze": 0.37, "mist_top": 76.0, "noise_scale": 0.0065, "f1": 3.9, "f2": 11.0, "f3": 30.0},
-	{"radius": 3000.0, "depth": 400.0, "height": 640.0, "seed": 2017.0, "segs": 380, "rows": 9, "haze": 0.52, "mist_top": 110.0, "noise_scale": 0.0045, "f1": 4.2, "f2": 12.2, "f3": 33.0},
+	{"radius": 860.0, "depth": 120.0, "height": 185.0, "seed": 311.0, "segs": 1040, "rows": 12, "haze": 0.10, "mist_top": 36.0, "noise_scale": 0.016, "f1": 1.5, "f2": 2.8, "f3": 8.6, "fm": 0.8, "flat": 0.85, "crest_lo": 0.34, "crest_span": 0.66},
+	{"radius": 1400.0, "depth": 190.0, "height": 300.0, "seed": 733.0, "segs": 800, "rows": 11, "haze": 0.23, "mist_top": 52.0, "noise_scale": 0.010, "f1": 1.7, "f2": 3.0, "f3": 9.8, "fm": 0.7, "flat": 0.6, "crest_lo": 0.30, "crest_span": 0.70},
+	{"radius": 2150.0, "depth": 280.0, "height": 440.0, "seed": 1291.0, "segs": 560, "rows": 10, "haze": 0.37, "mist_top": 76.0, "noise_scale": 0.0065, "f1": 1.9, "f2": 3.4, "f3": 11.2, "fm": 0.9, "flat": 0.7, "crest_lo": 0.36, "crest_span": 0.64},
+	{"radius": 3000.0, "depth": 400.0, "height": 640.0, "seed": 2017.0, "segs": 380, "rows": 9, "haze": 0.52, "mist_top": 110.0, "noise_scale": 0.0045, "f1": 1.5, "f2": 2.6, "f3": 9.0, "fm": 0.5, "flat": 0.5, "crest_lo": 0.28, "crest_span": 0.72},
 ]
 const RIDGE_BASE_Y := -45.0
 const RIDGE_SHADER := "res://shaders/far_ridge.gdshader"
@@ -815,9 +866,10 @@ static func far_ridges(world: Node3D) -> void:
 	world.add_child(driver)
 
 ## Builds one ridge ring: the crest line comes from a layered noise profile (broad masses +
-## ridged peaks + fine crags), the slope carries spurs and ribs so the normals vary, and
-## vertices keep explicit inward/up normals and UV (u = angle fraction, v = 0 foot .. 1 crest).
-## Returns [ArrayMesh, crest height samples for checks].
+## a slower mass-height noise + a small share of ridged/fine crags), some masses get
+## flat-topped mesas and the rest rounded domes, the slope carries spurs and ribs so the
+## normals vary, and vertices keep explicit inward/up normals and UV (u = angle fraction,
+## v = 0 foot .. 1 crest). Returns [ArrayMesh, crest height samples for checks].
 static func _ridge_mesh(spec: Dictionary) -> Array:
 	var radius: float = float(spec["radius"])
 	var depth: float = float(spec["depth"])
@@ -828,12 +880,18 @@ static func _ridge_mesh(spec: Dictionary) -> Array:
 	var f1: float = float(spec["f1"])
 	var f2: float = float(spec["f2"])
 	var f3: float = float(spec["f3"])
+	var fm: float = float(spec.get("fm", 1.0))
+	var flat_amount: float = float(spec.get("flat", 0.6))
+	var crest_lo: float = float(spec.get("crest_lo", 0.30))
+	var crest_span: float = float(spec.get("crest_span", 0.70))
 	var profile_noise := FastNoiseLite.new()
 	profile_noise.seed = int(seed_v)
 	profile_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	profile_noise.fractal_type = FastNoiseLite.FRACTAL_FBM
-	profile_noise.fractal_octaves = 3
 	profile_noise.frequency = 1.0
+	var char_noise := FastNoiseLite.new()
+	char_noise.seed = int(seed_v) + 197
+	char_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	char_noise.frequency = 1.0
 	var bump_noise := FastNoiseLite.new()
 	bump_noise.seed = int(seed_v) + 97
 	bump_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
@@ -849,11 +907,23 @@ static func _ridge_mesh(spec: Dictionary) -> Array:
 		var a := TAU * float(i) / float(segs)
 		var ca := cos(a)
 		var sa := sin(a)
+		# Broad masses dominate the silhouette; a slower second noise lifts and lowers
+		# whole masses so neighbouring mountains sit at clearly different heights.
 		var low := profile_noise.get_noise_2d(ca * f1 + off_x, sa * f1 + off_y) * 0.5 + 0.5
+		var mass := profile_noise.get_noise_2d(ca * fm + off_y + 5.3, sa * fm + off_x - 2.9) * 0.5 + 0.5
+		# The ridged and fine terms keep a small share (halved-to-thirded frequencies,
+		# about a third of the old weight): crag accents, not a saw blade.
 		var ridged := 1.0 - absf(profile_noise.get_noise_2d(ca * f2 + off_y, sa * f2 + off_x))
 		var fine := profile_noise.get_noise_2d(ca * f3 + 7.7, sa * f3 + 3.1) * 0.5 + 0.5
-		var profile := pow(clampf(low, 0.0, 1.0), 1.25) * 0.60 + pow(clampf(ridged, 0.0, 1.0), 2.2) * 0.34 + (fine - 0.5) * 0.12
-		crest[i] = height * (0.30 + 0.70 * clampf(profile, 0.0, 1.0))
+		var profile := pow(clampf(low, 0.0, 1.0), 1.15) * 0.62 + clampf(mass, 0.0, 1.0) * 0.24 + pow(clampf(ridged, 0.0, 1.0), 2.0) * 0.04 + (fine - 0.5) * 0.05
+		# Crest character per mass: a very slow selector turns some masses into
+		# flat-topped mesas and leaves the rest as rounded domes.
+		var ch := char_noise.get_noise_2d(ca * 0.7 + 4.1, sa * 0.7 - 6.3)
+		var flat_mix := smoothstep(0.05, 0.55, ch) * flat_amount
+		var rounded := profile * profile * (3.0 - 2.0 * profile)
+		var plateau := smoothstep(0.30, 0.64, profile)
+		profile = lerpf(rounded, plateau, flat_mix)
+		crest[i] = height * (crest_lo + crest_span * clampf(profile, 0.0, 1.0))
 		if i % stride == 0:
 			samples.append(crest[i])
 	var grid: Array = []

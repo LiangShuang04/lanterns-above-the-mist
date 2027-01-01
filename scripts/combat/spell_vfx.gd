@@ -8,6 +8,7 @@ extends Node3D
 ## fade over 6-10 s on the surface found by a downward raycast.
 
 const SHADER_FLAME := preload("res://scripts/combat/spell_flame.gdshader")
+const SHADER_FLARE := preload("res://scripts/combat/spell_flare.gdshader")
 const SHADER_ICE := preload("res://scripts/combat/spell_ice.gdshader")
 const SHADER_ROCK := preload("res://scripts/combat/spell_rock.gdshader")
 const SHADER_LIGHTNING := preload("res://scripts/combat/spell_lightning.gdshader")
@@ -15,6 +16,8 @@ const SHADER_WATER := preload("res://scripts/combat/spell_water.gdshader")
 const SHADER_RIPPLE := preload("res://scripts/combat/spell_ripple.gdshader")
 
 const KENNEY_DIR := "res://assets/vfx/kenney/"
+const BAKED_DIR := "res://assets/vfx/baked/"
+const TEX_KEYS := ["flame", "spark", "smoke", "mist", "star", "dirt", "spray", "drop", "streak", "spark_streak"]
 
 const ELEMENT_COLORS := {
 	"fire": Color(1.0, 0.45, 0.12),
@@ -51,19 +54,29 @@ const MARK_ALPHA := {
 	"fire": 0.95, "ice": 0.9, "earth": 0.95, "lightning": 0.95, "water": 0.85,
 }
 const MARK_SIZE := {
-	"fire": 3.4, "ice": 3.8, "earth": 3.2, "lightning": 3.6, "water": 4.0,
+	"fire": 1.7, "ice": 1.9, "earth": 1.6, "lightning": 1.7, "water": 1.9,
 }
 const MARK_EMISSION := {
-	"fire": 2.2, "ice": 0.8, "earth": 0.5, "lightning": 2.2, "water": 0.0,
+	"fire": 0.85, "ice": 0.0, "earth": 0.0, "lightning": 0.0, "water": 0.0,
 }
-const LIGHT_LIFE_CAST := 0.3
+const MARK_GLOW_LIFE := 2.0
+const LIGHT_LIFE_CAST := 0.15
 const LIGHT_LIFE_IMPACT := 0.42
-const LIGHT_ENERGY_CAST := 2.2
+const LIGHT_ENERGY_CAST := 1.9
+const LIGHT_ENERGY_CAST_MIN := 0.95
 const LIGHT_ENERGY_IMPACT := 5.5
-const LIGHT_RANGE_CAST := 4.5
+const LIGHT_RANGE_CAST := 3.2
 const LIGHT_RANGE_IMPACT := 8.0
 const CUTOFF_DIST := 55.0
-const BOLT_WIDTH := 0.26
+const BOLT_WIDTH := 0.2
+const BOLT_BRANCH_WIDTH := 0.085
+const BOLT_REJIT := 0.04
+const BOLT_FLICKER := 0.12
+const BOLT_AFTERGLOW := 0.15
+const CAST_GLOW_MIN := 0.07
+const CAST_GLOW_MAX := 0.34
+const CAST_GLOW_FADE := 0.15
+const CAST_GLOW_LIFT := 0.13
 const BELL_MAX_RADIUS := 3.5
 const BELL_MAX_ALPHA := 0.35
 
@@ -73,9 +86,8 @@ var _effects: Array = []
 var _rng := RandomNumberGenerator.new()
 var _mark_rng := RandomNumberGenerator.new()
 var _soft_tex: GradientTexture2D
-var _crack_albedo: ImageTexture
-var _crack_emission: ImageTexture
-var _crack_violet: ImageTexture
+var _crack_albedo: Texture2D
+var _crack_emission: Texture2D
 var _mark_tex: Dictionary = {}
 var _mark_emit_tex: Dictionary = {}
 var _tex: Dictionary = {}
@@ -96,10 +108,22 @@ var _mark_alpha: Array[float] = []
 var _mark_emit: Array[float] = []
 var _spark_ground: GPUParticlesCollisionBox3D
 var _ray := PhysicsRayQueryParameters3D.new()
-var _flame_mat: ShaderMaterial
+var _sparrow_mat: StandardMaterial3D
 var _ice_mat: ShaderMaterial
 var _rock_mat: ShaderMaterial
 var _bolt_mat: ShaderMaterial
+var _cast_glow: MeshInstance3D
+var _cast_glow_mat: ShaderMaterial
+var _cast_hand: Node3D
+var _cast_active := false
+var _cast_fading := false
+var _cast_t := 0.0
+var _cast_total := 0.4
+var _cast_fade_left := 0.0
+var _cast_pos := Vector3.ZERO
+var _cast_color := Color(1.0, 0.55, 0.2)
+var _cast_element := "fire"
+var _cast_puff_roots: Array[Node3D] = []
 var _bird_mesh: ArrayMesh
 var _needle_mesh: ArrayMesh
 var _rock_mesh: ArrayMesh
@@ -116,18 +140,44 @@ func _ready() -> void:
 	_rng.seed = 4242
 	_mark_rng.seed = 7331
 	_soft_tex = _make_soft_texture()
-	_crack_albedo = _make_crack_texture(true)
-	_crack_emission = _make_crack_texture(false)
-	_crack_violet = _make_crack_texture(false, Color(0.72, 0.58, 1.0, 0.95))
+	_crack_albedo = _load_baked("mark_crack_albedo")
+	_crack_emission = _load_baked("mark_crack_emission")
 	_build_textures()
 	_build_mark_textures()
 	_build_materials()
 	_build_meshes()
+	_build_cast_glow()
 	prewarm()
 
+func _build_cast_glow() -> void:
+	var mat := ShaderMaterial.new()
+	mat.shader = SHADER_FLARE
+	mat.set_shader_parameter("tint", _cast_color)
+	mat.set_shader_parameter("intensity", 1.4)
+	mat.set_shader_parameter("fade", 0.0)
+	var quad := QuadMesh.new()
+	quad.size = Vector2(1.0, 1.0)
+	_cast_glow = MeshInstance3D.new()
+	_cast_glow.name = "CastGlow"
+	_cast_glow.mesh = quad
+	_cast_glow.material_override = mat
+	_cast_glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_cast_glow.visibility_range_end = CUTOFF_DIST
+	_cast_glow.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	_cast_glow.visible = false
+	add_child(_cast_glow)
+	_cast_glow_mat = mat
+
 func _build_materials() -> void:
-	_flame_mat = ShaderMaterial.new()
-	_flame_mat.shader = SHADER_FLAME
+	_sparrow_mat = StandardMaterial3D.new()
+	_sparrow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_sparrow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_sparrow_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	_sparrow_mat.albedo_texture = _tex.get("flame", _soft_tex)
+	_sparrow_mat.albedo_color = Color(1.2, 0.9, 0.55, 1.0)
+	_sparrow_mat.vertex_color_use_as_albedo = true
+	_sparrow_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_sparrow_mat.disable_receive_shadows = true
 	_ice_mat = ShaderMaterial.new()
 	_ice_mat.shader = SHADER_ICE
 	_rock_mat = ShaderMaterial.new()
@@ -135,7 +185,7 @@ func _build_materials() -> void:
 	_bolt_mat = ShaderMaterial.new()
 	_bolt_mat.shader = SHADER_LIGHTNING
 	_grad_fire = _gradient(Color(1.0, 0.58, 0.16, 0.85), Color(1.0, 0.25, 0.05, 0.0))
-	_grad_ice = _gradient(Color(0.7, 0.94, 1.0, 0.75), Color(0.35, 0.75, 1.0, 0.0))
+	_grad_ice = _gradient(Color(0.78, 0.96, 1.0, 0.9), Color(0.35, 0.75, 1.0, 0.0))
 
 func _build_meshes() -> void:
 	_bird_mesh = _make_bird_mesh()
@@ -149,83 +199,26 @@ func _build_meshes() -> void:
 
 # --- Kenney particle atlases (two-frame flipbooks) -----------------------------
 
+# --- baked particle atlases and mark textures (PNGs from tools/bake_vfx_atlases.gd) -------
+
+func _load_baked(name: String) -> Texture2D:
+	var path := BAKED_DIR + name + ".png"
+	if not ResourceLoader.exists(path):
+		return null
+	var res = load(path)
+	if res is Texture2D:
+		return res as Texture2D
+	return null
+
 func _build_textures() -> void:
-	var sets := {
-		"flame": ["flame_05.png", "fire_01.png"],
-		"spark": ["spark_01.png", "spark_04.png"],
-		"smoke": ["smoke_04.png", "smoke_07.png"],
-		"mist": ["smoke_01.png", "smoke_04.png"],
-		"star": ["star_04.png", "circle_05.png"],
-		"dirt": ["dirt_01.png", "dirt_02.png"],
-		"spray": ["slash_02.png", "circle_05.png"],
-		"drop": ["circle_05.png", "light_01.png"],
-	}
-	for key in sets:
-		var pair: Array = sets[key]
-		var atlas := _make_atlas(KENNEY_DIR + str(pair[0]), KENNEY_DIR + str(pair[1]))
+	for key in TEX_KEYS:
+		var atlas := _load_baked("atlas_" + str(key))
 		if atlas != null:
 			_tex[key] = atlas
 			_tex_frames[key] = 2
 		else:
 			_tex[key] = _soft_tex
 			_tex_frames[key] = 1
-
-func _image_of(path: String) -> Image:
-	if not ResourceLoader.exists(path):
-		return null
-	var res = load(path)
-	if not (res is Texture2D):
-		return null
-	var img: Image = (res as Texture2D).get_image()
-	if img == null:
-		return null
-	if img.is_compressed():
-		img.decompress()
-	img.convert(Image.FORMAT_RGBA8)
-	if img.get_width() > 128 or img.get_height() > 128:
-		img.resize(128, 128, Image.INTERPOLATE_BILINEAR)
-	_key_alpha(img)
-	return img
-	return img
-
-## The CC0 Kenney sheets are colour on an opaque black background. Two-frame atlases need a
-## real alpha falloff, so when the source carries no transparency derive alpha from luminance
-## (white shape keeps the particle colour tint, black background becomes fully transparent).
-func _key_alpha(img: Image) -> void:
-	var data := img.get_data()
-	var has_alpha := false
-	for i in range(3, data.size(), 4):
-		if data[i] < 250:
-			has_alpha = true
-			break
-	if has_alpha:
-		return
-	var count := img.get_width() * img.get_height()
-	for p in count:
-		var o := p * 4
-		var lum := maxi(data[o], maxi(data[o + 1], data[o + 2]))
-		var a := clampi(int((float(lum) - 6.0) * 1.08), 0, 255)
-		data[o] = 255
-		data[o + 1] = 255
-		data[o + 2] = 255
-		data[o + 3] = a
-	img.set_data(img.get_width(), img.get_height(), false, Image.FORMAT_RGBA8, data)
-
-func _make_atlas(path_a: String, path_b: String) -> ImageTexture:
-	var ia := _image_of(path_a)
-	var ib := _image_of(path_b)
-	if ia == null or ib == null:
-		return null
-	var w := maxi(ia.get_width(), 1)
-	var h := maxi(ia.get_height(), 1)
-	if ia.get_width() != w or ia.get_height() != h:
-		ia.resize(w, h, Image.INTERPOLATE_BILINEAR)
-	if ib.get_width() != w or ib.get_height() != h:
-		ib.resize(w, h, Image.INTERPOLATE_BILINEAR)
-	var out := Image.create(w * 2, h, false, Image.FORMAT_RGBA8)
-	out.blit_rect(ia, Rect2i(0, 0, w, h), Vector2i(0, 0))
-	out.blit_rect(ib, Rect2i(0, 0, w, h), Vector2i(w, 0))
-	return ImageTexture.create_from_image(out)
 
 # --- prewarm ------------------------------------------------------------------
 
@@ -323,13 +316,14 @@ func _make_spec(kind: String) -> Dictionary:
 	match kind:
 		"ember":
 			s = {
-				"tex": "flame", "additive": true, "color": Color(2.4, 0.95, 0.3, 1.0),
-				"amount": 44, "lifetime": 1.2, "one_shot": true, "explosiveness": 0.88,
+				"tex": "streak", "additive": true, "color": Color(3.4, 1.65, 0.5, 1.0),
+				"amount": 60, "lifetime": 1.2, "one_shot": true, "explosiveness": 0.88,
 				"shape": "sphere", "radius": 0.35, "dir": Vector3.UP, "spread": 65.0,
-				"vel_min": 0.6, "vel_max": 2.6, "gravity": Vector3(0.0, 1.1, 0.0),
-				"scale_min": 0.08, "scale_max": 0.2, "damp_min": 0.4, "damp_max": 0.9,
-				"angle_min": 0.0, "angle_max": 360.0, "angvel_min": -90.0, "angvel_max": 90.0,
+				"vel_min": 0.7, "vel_max": 2.8, "gravity": Vector3(0.0, 1.1, 0.0),
+				"scale_min": 0.1, "scale_max": 0.24, "damp_min": 0.4, "damp_max": 0.9,
+				"angle_min": 0.0, "angle_max": 0.0, "angvel_min": 0.0, "angvel_max": 0.0,
 				"turb": 1.8, "turb_scale": 1.1, "ramp": "fade_out", "collision": false, "bounce": 0.0,
+				"align": true,
 			}
 		"smoke":
 			s = {
@@ -386,13 +380,14 @@ func _make_spec(kind: String) -> Dictionary:
 			}
 		"spark":
 			s = {
-				"tex": "spark", "additive": true, "color": Color(2.6, 2.0, 3.4, 1.0),
-				"amount": 48, "lifetime": 1.1, "one_shot": true, "explosiveness": 0.92,
+				"tex": "spark_streak", "additive": true, "color": Color(3.6, 2.7, 4.6, 1.0),
+				"amount": 72, "lifetime": 1.1, "one_shot": true, "explosiveness": 0.92,
 				"shape": "sphere", "radius": 0.3, "dir": Vector3.UP, "spread": 75.0,
-				"vel_min": 2.6, "vel_max": 6.2, "gravity": Vector3(0.0, -9.8, 0.0),
-				"scale_min": 0.07, "scale_max": 0.18, "damp_min": 0.05, "damp_max": 0.15,
-				"angle_min": 0.0, "angle_max": 360.0, "angvel_min": -140.0, "angvel_max": 140.0,
+				"vel_min": 2.8, "vel_max": 6.6, "gravity": Vector3(0.0, -9.8, 0.0),
+				"scale_min": 0.1, "scale_max": 0.26, "damp_min": 0.05, "damp_max": 0.15,
+				"angle_min": 0.0, "angle_max": 0.0, "angvel_min": 0.0, "angvel_max": 0.0,
 				"turb": 0.6, "turb_scale": 1.5, "ramp": "fade_out", "collision": true, "bounce": 0.55,
+				"align": true,
 			}
 		"spray":
 			s = {
@@ -427,13 +422,14 @@ func _make_spec(kind: String) -> Dictionary:
 			}
 		"cast_ember":
 			s = {
-				"tex": "flame", "additive": true, "color": Color(2.0, 0.8, 0.28, 1.0),
-				"amount": 6, "lifetime": 0.6, "one_shot": true, "explosiveness": 0.9,
+				"tex": "streak", "additive": true, "color": Color(3.2, 1.55, 0.48, 1.0),
+				"amount": 8, "lifetime": 0.6, "one_shot": true, "explosiveness": 0.9,
 				"shape": "sphere", "radius": 0.1, "dir": Vector3.UP, "spread": 180.0,
 				"vel_min": 0.2, "vel_max": 0.9, "gravity": Vector3(0.0, 0.5, 0.0),
-				"scale_min": 0.04, "scale_max": 0.09, "damp_min": 0.3, "damp_max": 0.6,
-				"angle_min": 0.0, "angle_max": 360.0, "angvel_min": -90.0, "angvel_max": 90.0,
+				"scale_min": 0.05, "scale_max": 0.11, "damp_min": 0.3, "damp_max": 0.6,
+				"angle_min": 0.0, "angle_max": 0.0, "angvel_min": 0.0, "angvel_max": 0.0,
 				"turb": 0.6, "turb_scale": 1.3, "ramp": "fade_out", "collision": false, "bounce": 0.0,
+				"align": true,
 			}
 		"cast_frost":
 			s = {
@@ -457,13 +453,14 @@ func _make_spec(kind: String) -> Dictionary:
 			}
 		"cast_spark":
 			s = {
-				"tex": "spark", "additive": true, "color": Color(1.9, 1.5, 2.6, 1.0),
-				"amount": 8, "lifetime": 0.45, "one_shot": true, "explosiveness": 0.9,
+				"tex": "spark_streak", "additive": true, "color": Color(2.8, 2.2, 3.8, 1.0),
+				"amount": 10, "lifetime": 0.45, "one_shot": true, "explosiveness": 0.9,
 				"shape": "sphere", "radius": 0.1, "dir": Vector3.UP, "spread": 180.0,
 				"vel_min": 0.8, "vel_max": 2.2, "gravity": Vector3(0.0, -4.0, 0.0),
-				"scale_min": 0.04, "scale_max": 0.1, "damp_min": 0.2, "damp_max": 0.5,
-				"angle_min": 0.0, "angle_max": 360.0, "angvel_min": -120.0, "angvel_max": 120.0,
+				"scale_min": 0.05, "scale_max": 0.12, "damp_min": 0.2, "damp_max": 0.5,
+				"angle_min": 0.0, "angle_max": 0.0, "angvel_min": 0.0, "angvel_max": 0.0,
 				"turb": 0.4, "turb_scale": 1.5, "ramp": "fade_out", "collision": false, "bounce": 0.0,
+				"align": true,
 			}
 		"cast_spray":
 			s = {
@@ -477,18 +474,19 @@ func _make_spec(kind: String) -> Dictionary:
 			}
 		"ember_trail":
 			s = {
-				"tex": "flame", "additive": true, "color": Color(2.0, 0.78, 0.26, 1.0),
-				"amount": 14, "lifetime": 0.55, "one_shot": false, "explosiveness": 0.0,
+				"tex": "streak", "additive": true, "color": Color(3.2, 1.45, 0.45, 1.0),
+				"amount": 28, "lifetime": 0.6, "one_shot": false, "explosiveness": 0.0,
 				"shape": "sphere", "radius": 0.06, "dir": Vector3.UP, "spread": 180.0,
 				"vel_min": 0.2, "vel_max": 0.9, "gravity": Vector3(0.0, 0.7, 0.0),
-				"scale_min": 0.04, "scale_max": 0.1, "damp_min": 0.3, "damp_max": 0.7,
-				"angle_min": 0.0, "angle_max": 360.0, "angvel_min": -90.0, "angvel_max": 90.0,
+				"scale_min": 0.05, "scale_max": 0.12, "damp_min": 0.3, "damp_max": 0.7,
+				"angle_min": 0.0, "angle_max": 0.0, "angvel_min": 0.0, "angvel_max": 0.0,
 				"turb": 1.2, "turb_scale": 1.2, "ramp": "fade_out", "collision": false, "bounce": 0.0,
+				"align": true,
 			}
 		"smoke_trail":
 			s = {
-				"tex": "smoke", "additive": false, "color": Color(0.35, 0.31, 0.27, 0.26),
-				"amount": 8, "lifetime": 0.9, "one_shot": false, "explosiveness": 0.2,
+				"tex": "smoke", "additive": false, "color": Color(0.35, 0.31, 0.27, 0.24),
+				"amount": 12, "lifetime": 1.0, "one_shot": false, "explosiveness": 0.2,
 				"shape": "sphere", "radius": 0.05, "dir": Vector3.UP, "spread": 180.0,
 				"vel_min": 0.1, "vel_max": 0.4, "gravity": Vector3(0.0, 0.35, 0.0),
 				"scale_min": 0.18, "scale_max": 0.36, "damp_min": 0.3, "damp_max": 0.6,
@@ -499,22 +497,22 @@ func _make_spec(kind: String) -> Dictionary:
 		"frost_trail":
 			s = {
 				"tex": "star", "additive": true, "color": Color(0.72, 0.94, 1.0, 0.9),
-				"amount": 16, "lifetime": 0.5, "one_shot": false, "explosiveness": 0.0,
-				"shape": "sphere", "radius": 0.07, "dir": Vector3.UP, "spread": 180.0,
-				"vel_min": 0.1, "vel_max": 0.5, "gravity": Vector3(0.0, -1.2, 0.0),
-				"scale_min": 0.03, "scale_max": 0.08, "damp_min": 0.2, "damp_max": 0.5,
+				"amount": 20, "lifetime": 0.3, "one_shot": false, "explosiveness": 0.0,
+				"shape": "sphere", "radius": 0.035, "dir": Vector3.UP, "spread": 180.0,
+				"vel_min": 0.05, "vel_max": 0.28, "gravity": Vector3(0.0, -1.2, 0.0),
+				"scale_min": 0.018, "scale_max": 0.04, "damp_min": 0.3, "damp_max": 0.6,
 				"angle_min": 0.0, "angle_max": 360.0, "angvel_min": -80.0, "angvel_max": 80.0,
-				"turb": 0.5, "turb_scale": 1.3, "ramp": "fade_out", "collision": false, "bounce": 0.0,
+				"turb": 0.4, "turb_scale": 1.3, "ramp": "fade_out", "collision": false, "bounce": 0.0,
 			}
 		"mist_trail":
 			s = {
-				"tex": "mist", "additive": false, "color": Color(0.55, 0.8, 0.95, 0.35),
-				"amount": 8, "lifetime": 0.8, "one_shot": false, "explosiveness": 0.1,
-				"shape": "sphere", "radius": 0.07, "dir": Vector3.UP, "spread": 180.0,
-				"vel_min": 0.1, "vel_max": 0.4, "gravity": Vector3(0.0, -0.1, 0.0),
-				"scale_min": 0.12, "scale_max": 0.28, "damp_min": 0.6, "damp_max": 1.0,
-				"angle_min": 0.0, "angle_max": 360.0, "angvel_min": -12.0, "angvel_max": 12.0,
-				"turb": 0.2, "turb_scale": 1.4, "ramp": "fade_in_out", "collision": false, "bounce": 0.0,
+				"tex": "mist", "additive": false, "color": Color(0.58, 0.84, 0.98, 0.28),
+				"amount": 36, "lifetime": 0.26, "one_shot": false, "explosiveness": 0.0,
+				"shape": "sphere", "radius": 0.035, "dir": Vector3.UP, "spread": 180.0,
+				"vel_min": 0.04, "vel_max": 0.16, "gravity": Vector3(0.0, -0.05, 0.0),
+				"scale_min": 0.05, "scale_max": 0.11, "damp_min": 0.3, "damp_max": 0.6,
+				"angle_min": 0.0, "angle_max": 360.0, "angvel_min": -10.0, "angvel_max": 10.0,
+				"turb": 0.15, "turb_scale": 1.4, "ramp": "fade_in_out", "collision": false, "bounce": 0.0,
 				"grow": true,
 			}
 		_:
@@ -580,6 +578,8 @@ func _make_spec(kind: String) -> Dictionary:
 		pm.turbulence_noise_scale = float(s.get("turb_scale", 1.0))
 		pm.turbulence_influence_min = 0.2
 		pm.turbulence_influence_max = 1.0
+	if bool(s.get("align", false)):
+		pm.particle_flag_align_y = true
 	pm.set("anim_offset_min", 0.0)
 	pm.set("anim_offset_max", float(maxi(hframes - 1, 0)))
 	pm.set("anim_speed_min", 1.0 if hframes > 1 else 0.0)
@@ -647,7 +647,7 @@ func _ramp_texture(kind: String) -> GradientTexture1D:
 func _curve_texture(points: Array) -> CurveTexture:
 	var curve := Curve.new()
 	curve.min_value = 0.0
-	curve.max_value = 1.0
+	curve.max_value = 1.5
 	for p in points:
 		curve.add_point(p)
 	var tex := CurveTexture.new()
@@ -709,6 +709,7 @@ func _stop_emitters(node: Node3D) -> void:
 func _drop_effects_of(node: Node3D) -> void:
 	for i in range(_effects.size() - 1, -1, -1):
 		if _effects[i].node == node:
+			_effects[i]["cancelled"] = true
 			_effects.remove_at(i)
 
 func active_count(kind := "") -> int:
@@ -902,7 +903,9 @@ func _animate_marks(delta: float) -> void:
 		else:
 			var k := clampf(_mark_left[i] / maxf(_mark_life[i], 0.01), 0.0, 1.0)
 			d.modulate = Color(1, 1, 1, _mark_alpha[i] * k)
-			d.emission_energy = _mark_emit[i] * k
+			var age := _mark_life[i] - _mark_left[i]
+			var glow := clampf(1.0 - age / MARK_GLOW_LIFE, 0.0, 1.0)
+			d.emission_energy = _mark_emit[i] * k * glow
 
 func _too_far(pos: Vector3) -> bool:
 	if not is_inside_tree():
@@ -941,8 +944,8 @@ func _spawn_burst(pos: Vector3, element: String, ground: Dictionary) -> void:
 		var gp: Vector3 = ground.get("pos", pos - Vector3(0.0, 1.0, 0.0))
 		_spark_ground.global_position = Vector3(pos.x, gp.y - 0.05, pos.z)
 
-func _spawn_cast_puff(pos: Vector3, element: String) -> void:
-	if _too_far(pos):
+func _spawn_cast_puff(pos: Vector3, element: String, track := false) -> void:
+	if pos == Vector3.INF or _too_far(pos):
 		return
 	var slots: Array = _cast_slots.get(element, [])
 	if slots.is_empty():
@@ -964,6 +967,19 @@ func _spawn_cast_puff(pos: Vector3, element: String) -> void:
 		if em != null:
 			em.restart()
 			em.emitting = true
+	if track:
+		_cast_puff_roots.clear()
+		_cast_puff_roots.append(root)
+
+## The cast puff root follows the casting hand every frame (see _move_cast_puffs) so the
+## embers never hang at the belt where the hand rested when the wind-up began.
+func _move_cast_puffs(pos: Vector3) -> void:
+	for i in range(_cast_puff_roots.size() - 1, -1, -1):
+		var root := _cast_puff_roots[i]
+		if root == null or not is_instance_valid(root):
+			_cast_puff_roots.remove_at(i)
+			continue
+		root.global_position = pos
 
 func cast_emitters(element: String) -> Array:
 	var slots: Array = _cast_slots.get(element, [])
@@ -1024,34 +1040,31 @@ func release_projectile(node: Node3D) -> void:
 # --- self-animating effects ---------------------------------------------------
 
 func impact(pos: Vector3, element: String) -> void:
-	var cast_flash := _is_cast_at(pos)
-	var surface := {"pos": pos - Vector3.UP * 1.4, "normal": Vector3.UP}
-	if not cast_flash:
-		surface = _surface_below(pos)
+	if _is_cast_at(pos):
+		# Cast start: the persistent cast glow and the small puff both follow the casting hand
+		# (Player.get_hand("right")); SpellCaster samples the hand before the wind-up raises it,
+		# so the passed pos is ignored and nothing is emitted at the resting hip.
+		var hand := _cast_hand_point()
+		if hand != Vector3.INF:
+			_spawn_cast_puff(hand, element, true)
+		return
+	var surface := _surface_below(pos)
 	var node := _take("pulse")
 	if node != null:
 		var color: Color = ELEMENT_COLORS.get(element, Color.WHITE)
 		var mat: StandardMaterial3D = node.get_meta("mat")
 		if mat:
-			if cast_flash:
-				mat.albedo_color = Color(minf(color.r * 1.5, 2.0), minf(color.g * 1.5, 2.0), minf(color.b * 1.5, 2.0), 0.85)
-			else:
-				mat.albedo_color = Color(minf(color.r * 3.2, 4.2), minf(color.g * 3.2, 4.2), minf(color.b * 3.2, 4.2), 1.0)
-		node.scale = Vector3.ONE * (0.22 if cast_flash else 0.35)
+			mat.albedo_color = Color(minf(color.r * 3.2, 4.2), minf(color.g * 3.2, 4.2), minf(color.b * 3.2, 4.2), 1.0)
+		node.scale = Vector3.ONE * 0.35
 		node.position = pos
 		node.visible = true
 		_effects.append({
 			"pool": "pulse", "anim": "pulse", "node": node, "t": 0.0,
-			"life": 0.28 if cast_flash else 0.34, "mat": mat,
-			"scale_max": 0.75 if cast_flash else 2.1,
+			"life": 0.34, "mat": mat, "scale_max": 2.1,
 		})
-	if cast_flash:
-		_flash_light(pos, element, LIGHT_ENERGY_CAST, LIGHT_RANGE_CAST, LIGHT_LIFE_CAST)
-		_spawn_cast_puff(pos, element)
-	else:
-		_flash_light(pos, element, LIGHT_ENERGY_IMPACT, LIGHT_RANGE_IMPACT, LIGHT_LIFE_IMPACT)
-		_spawn_burst(pos, element, surface)
-		_spawn_mark(pos, element, surface)
+	_flash_light(pos, element, LIGHT_ENERGY_IMPACT, LIGHT_RANGE_IMPACT, LIGHT_LIFE_IMPACT)
+	_spawn_burst(pos, element, surface)
+	_spawn_mark(pos, element, surface)
 
 func play_stonewake(ground: Vector3, dir: Vector3, length: float, element_in: String) -> void:
 	var element := element_in if ELEMENT_KINDS.has(element_in) else "earth"
@@ -1129,20 +1142,29 @@ func play_thunder(points: Array, element: String) -> void:
 	var links := points.size() - 1
 	if links <= 0:
 		return
+	var first_pt: Vector3 = points[0]
+	var hand := _cast_hand_point()
+	if hand != Vector3.INF:
+		first_pt = hand
 	var main_segs := 10
-	var branch_count := 3
+	var branch_count := 2
+	var branch_segs := 3
 	if links == 2:
-		main_segs = 9
+		main_segs = 7
 		branch_count = 2
 	elif links == 3:
 		main_segs = 6
-		branch_count = 2
-	elif links >= 4:
+		branch_count = 1
+	elif links == 4:
 		main_segs = 5
 		branch_count = 1
-	var branch_segs := 2
+		branch_segs = 2
+	elif links >= 5:
+		main_segs = 4
+		branch_count = 1
+		branch_segs = 2
 	for i in links:
-		var a: Vector3 = points[i]
+		var a: Vector3 = first_pt if i == 0 else points[i]
 		var b: Vector3 = points[i + 1]
 		var dist := a.distance_to(b)
 		if dist < 0.05:
@@ -1153,56 +1175,125 @@ func play_thunder(points: Array, element: String) -> void:
 			side = Vector3.RIGHT
 		side = side.normalized()
 		var up := side.cross(dir).normalized()
-		var pts: Array[Vector3] = [a]
 		var amp := minf(dist * 0.16, 0.85)
-		var sign_flip := 1.0 if _rng.randf() < 0.5 else -1.0
-		for s in range(1, main_segs):
-			var f := float(s) / float(main_segs)
-			var env := sin(PI * f)
-			sign_flip = -sign_flip
-			var off := side * sign_flip * _rng.randf_range(0.45, 1.0) * amp * env + up * _rng.randf_range(-0.7, 0.7) * amp * env
-			pts.append(a + (b - a) * f + off)
-		pts.append(b)
-		for s in range(pts.size() - 1):
-			_spawn_bolt_effect(pts[s], pts[s + 1], 0.09)
+		var main_pts := _make_main_pts(a, b, side, up, amp, main_segs)
+		var branches: Array = []
+		var branch_pts_list: Array = []
 		for br in branch_count:
-			var idx := clampi(_rng.randi_range(2, maxi(2, pts.size() - 3)), 1, pts.size() - 2)
-			var start_pt: Vector3 = pts[idx]
-			var blen := clampf(dist * _rng.randf_range(0.18, 0.28), 0.8, 2.2)
-			var bdir := (side * (1.0 if br % 2 == 0 else -1.0) * _rng.randf_range(0.6, 1.0) + up * _rng.randf_range(-0.35, 0.75) + dir * _rng.randf_range(-0.3, 0.5)).normalized()
-			var bpts: Array[Vector3] = [start_pt]
-			for s in range(1, branch_segs):
-				var f := float(s) / float(branch_segs)
-				var boff := side * _rng.randf_range(-0.25, 0.25) * blen + up * _rng.randf_range(-0.25, 0.25) * blen
-				bpts.append(start_pt + bdir * blen * f + boff)
-			bpts.append(start_pt + bdir * blen)
-			for s in range(bpts.size() - 1):
-				_spawn_bolt_effect(bpts[s], bpts[s + 1], 0.1)
+			var idx := clampi(_rng.randi_range(2, maxi(2, main_pts.size() - 3)), 1, main_pts.size() - 2)
+			var blen := clampf(dist * _rng.randf_range(0.18, 0.3), 0.7, 2.3)
+			var bdir := (side * (1.0 if br % 2 == 0 else -1.0) * _rng.randf_range(0.7, 1.0) + up * _rng.randf_range(-0.55, 0.6) + dir * _rng.randf_range(-0.25, 0.55)).normalized()
+			branches.append({"attach": idx, "blen": blen, "bdir": bdir})
+			branch_pts_list.append(_make_branch_pts(main_pts[idx], side, up, bdir, blen, branch_segs))
+		var tracks: Array = []
+		for s in range(main_pts.size() - 1):
+			tracks.append({"main": true, "i": s})
+		for br in branch_count:
+			for s in range(branch_segs):
+				tracks.append({"main": false, "br": br, "i": s})
+		var link := {
+			"a": a, "b": b, "side": side, "up": up, "dir": dir, "dist": dist,
+			"amp": amp, "main_segs": main_segs, "branches": branches,
+			"branch_segs": branch_segs, "tracks": tracks, "blink": true,
+			"rejit": BOLT_REJIT, "nodes": [], "mats": [],
+		}
+		for t_i in tracks.size():
+			var tr: Dictionary = tracks[t_i]
+			var width := BOLT_WIDTH if bool(tr.main) else BOLT_BRANCH_WIDTH
+			var seg_a: Vector3
+			var seg_b: Vector3
+			if bool(tr.main):
+				seg_a = main_pts[int(tr.i)]
+				seg_b = main_pts[int(tr.i) + 1]
+			else:
+				var bpts: Array = branch_pts_list[int(tr.br)]
+				seg_a = bpts[int(tr.i)]
+				seg_b = bpts[int(tr.i) + 1]
+			var node := _take("bolt")
+			if node == null:
+				continue
+			node.visible = true
+			var mat = node.get_meta("mat")
+			if mat is ShaderMaterial:
+				(mat as ShaderMaterial).set_shader_parameter("tint", color)
+				(mat as ShaderMaterial).set_shader_parameter("afterglow", 1.0)
+			node.transform = _bolt_xform(seg_a, seg_b, width)
+			var effect := {
+				"pool": "bolt", "anim": "bolt", "node": node, "t": 0.0,
+				"life": BOLT_FLICKER + BOLT_AFTERGLOW, "a": seg_a, "b": seg_b,
+				"width": width, "mat": mat, "link": link, "track": t_i,
+				"leader": t_i == 0,
+			}
+			link.tracks[t_i]["effect"] = effect
+			link.tracks[t_i]["node"] = node
+			link.nodes.append(node)
+			link.mats.append(mat)
+			_effects.append(effect)
 
-func _spawn_bolt_effect(a: Vector3, b: Vector3, amp: float) -> void:
-	var node := _take("bolt")
-	if node == null:
-		return
-	node.visible = true
-	node.transform = _bolt_xform(a, b, 0.0)
-	_effects.append({
-		"pool": "bolt", "anim": "bolt", "node": node, "t": 0.0,
-		"life": _rng.randf_range(0.23, 0.27), "a": a, "b": b, "amp": amp, "rejit": 0.0,
-	})
+func _cast_hand_point() -> Vector3:
+	if not is_inside_tree():
+		return Vector3.INF
+	var parent := get_parent()
+	if parent == null:
+		return Vector3.INF
+	var player := parent.get_node_or_null("Player")
+	if player == null or not (player is Node3D):
+		return Vector3.INF
+	if player.has_method("get_hand"):
+		var h = player.call("get_hand", "right")
+		if h is Node3D and is_instance_valid(h):
+			return (h as Node3D).global_position
+	return Vector3.INF
 
-func _bolt_xform(a: Vector3, b: Vector3, amp: float) -> Transform3D:
-	if amp > 0.0:
-		var d0 := b - a
-		var l0 := maxf(d0.length(), 0.01)
-		var n0 := d0 / l0
-		var sx := n0.cross(Vector3.UP)
-		if sx.length_squared() < 0.0001:
-			sx = n0.cross(Vector3.RIGHT)
-		sx = sx.normalized()
-		var ux := sx.cross(n0).normalized()
-		var o := sx * _rng.randf_range(-amp, amp) + ux * _rng.randf_range(-amp, amp)
-		a += o
-		b += o * _rng.randf_range(-0.5, 0.5)
+func _make_main_pts(a: Vector3, b: Vector3, side: Vector3, up: Vector3, amp: float, segs: int) -> Array[Vector3]:
+	var pts: Array[Vector3] = [a]
+	var sign_flip := 1.0 if _rng.randf() < 0.5 else -1.0
+	for s in range(1, segs):
+		var f := float(s) / float(segs)
+		var env := sin(PI * f)
+		sign_flip = -sign_flip
+		var off := side * sign_flip * _rng.randf_range(0.45, 1.0) * amp * env + up * _rng.randf_range(-0.7, 0.7) * amp * env
+		pts.append(a + (b - a) * f + off)
+	pts.append(b)
+	return pts
+
+func _make_branch_pts(start: Vector3, side: Vector3, up: Vector3, bdir: Vector3, blen: float, segs: int) -> Array[Vector3]:
+	var pts: Array[Vector3] = [start]
+	for s in range(1, segs):
+		var f := float(s) / float(segs)
+		var boff := side * _rng.randf_range(-0.3, 0.3) * blen + up * _rng.randf_range(-0.3, 0.3) * blen
+		pts.append(start + bdir * blen * f + boff)
+	pts.append(start + bdir * blen)
+	return pts
+
+func _reshape_link(link: Dictionary) -> void:
+	var main_pts := _make_main_pts(link.a, link.b, link.side, link.up, float(link.amp), int(link.main_segs))
+	var branch_pts_list: Array = []
+	for br in link.branches:
+		branch_pts_list.append(_make_branch_pts(main_pts[int(br.attach)], link.side, link.up, br.bdir, float(br.blen), int(link.branch_segs)))
+	for tr in link.tracks:
+		if not tr.has("effect") or not tr.has("node"):
+			continue
+		var e: Dictionary = tr.effect
+		if bool(e.get("cancelled", false)):
+			continue
+		var node: Node3D = tr.node
+		if not is_instance_valid(node):
+			continue
+		var a: Vector3
+		var b: Vector3
+		if bool(tr.main):
+			a = main_pts[int(tr.i)]
+			b = main_pts[int(tr.i) + 1]
+		else:
+			var bpts: Array = branch_pts_list[int(tr.br)]
+			a = bpts[int(tr.i)]
+			b = bpts[int(tr.i) + 1]
+		e.a = a
+		e.b = b
+		node.transform = _bolt_xform(a, b, float(e.width))
+
+func _bolt_xform(a: Vector3, b: Vector3, width := BOLT_WIDTH) -> Transform3D:
 	var d := b - a
 	var length := maxf(d.length(), 0.01)
 	var y := d / length
@@ -1211,7 +1302,7 @@ func _bolt_xform(a: Vector3, b: Vector3, amp: float) -> Transform3D:
 		x = y.cross(Vector3.RIGHT)
 	x = x.normalized()
 	var z := x.cross(y).normalized()
-	return Transform3D(Basis(x * BOLT_WIDTH, y * length, z * BOLT_WIDTH), (a + b) * 0.5)
+	return Transform3D(Basis(x * width, y * (length + width * 0.3), z * width), (a + b) * 0.5)
 
 func _process(delta: float) -> void:
 	var i := _effects.size() - 1
@@ -1236,6 +1327,123 @@ func _process(delta: float) -> void:
 		i -= 1
 	_animate_lights(delta)
 	_animate_marks(delta)
+	_update_cast_glow(delta)
+
+func _player_node() -> Node3D:
+	if not is_inside_tree():
+		return null
+	var parent := get_parent()
+	if parent == null:
+		return null
+	var p := parent.get_node_or_null("Player")
+	if p is Node3D:
+		return p as Node3D
+	return null
+
+func _player_hand_node(player: Node3D) -> Node3D:
+	if player == null:
+		return null
+	if player.has_method("get_hand"):
+		var h = player.call("get_hand", "right")
+		if h is Node3D and is_instance_valid(h):
+			return h as Node3D
+	return null
+
+func _bind_cast_glow(hand: Node3D) -> void:
+	if hand == null or not is_instance_valid(hand):
+		return
+	if _cast_hand == hand and _cast_glow.get_parent() == hand:
+		return
+	_cast_hand = hand
+	_cast_glow.reparent(hand, false)
+
+func _unbind_cast_glow() -> void:
+	_cast_hand = null
+	if _cast_glow != null and _cast_glow.is_inside_tree() and _cast_glow.get_parent() != self:
+		_cast_glow.reparent(self, false)
+
+## Parenting the glow to the right-hand grip (the PalmGrip node weapons hang from) makes it
+## follow the visible hand through the cast animation and physics interpolation exactly; the
+## local offset keeps it 0.13 m above the grip in world space (here, above the waist even at
+## the drawn-back wind-up pose). If the hand node is missing it sits at the old chest fallback.
+func _place_cast_glow(hand: Node3D, player: Node3D) -> void:
+	if hand != null and is_instance_valid(hand):
+		_bind_cast_glow(hand)
+		var inv_basis := hand.global_transform.basis.orthonormalized().inverse()
+		_cast_glow.position = inv_basis * (Vector3.UP * CAST_GLOW_LIFT)
+		_cast_pos = hand.get_global_transform_interpolated().origin
+		return
+	_unbind_cast_glow()
+	var base := player.global_position + Vector3.UP * 1.25 if player != null else _cast_pos
+	_cast_glow.global_position = base + Vector3.UP * CAST_GLOW_LIFT
+	_cast_pos = base
+
+## The cast glow polls SpellCaster._pending: it gathers at the casting hand while the wind-up
+## runs, grows to <= 0.35 m, then fades out within 0.15 s of release (no hook in SpellCaster).
+func _update_cast_glow(delta: float) -> void:
+	if _cast_glow == null:
+		return
+	var player := _player_node()
+	var casting := false
+	var remain := 0.0
+	var element := "fire"
+	if player != null:
+		var sc := player.get_node_or_null("SpellCaster")
+		if sc != null:
+			var pend = sc.get("_pending")
+			if pend is Dictionary and not pend.is_empty():
+				casting = true
+				remain = float(pend.get("time", 0.0))
+				var id := str(pend.get("id", ""))
+				var spells := Game.spells()
+				if spells != null:
+					var def = spells.call("def", id)
+					if def is Dictionary:
+						element = str(def.get("element", "fire"))
+	if casting:
+		_cast_fading = false
+		if not _cast_active:
+			_cast_active = true
+			_cast_t = 0.0
+			_cast_total = maxf(remain, 0.05)
+			_cast_element = element
+			_cast_color = ELEMENT_COLORS.get(element, Color(1.0, 0.55, 0.2))
+			_cast_glow_mat.set_shader_parameter("tint", _cast_color)
+		_cast_t += delta
+		var prog := clampf(_cast_t / maxf(_cast_total, 0.05), 0.0, 1.0)
+		_place_cast_glow(_player_hand_node(player), player)
+		_move_cast_puffs(_cast_pos)
+		var size := lerpf(CAST_GLOW_MIN, CAST_GLOW_MAX, sqrt(prog))
+		_cast_glow.scale = Vector3.ONE * minf(size, CAST_GLOW_MAX)
+		_cast_glow_mat.set_shader_parameter("intensity", lerpf(2.0, 3.6, prog))
+		_cast_glow_mat.set_shader_parameter("fade", lerpf(0.5, 1.0, prog))
+		_cast_glow.visible = true
+		if not _too_far(_cast_pos):
+			_flash_light(_cast_pos, _cast_element, lerpf(LIGHT_ENERGY_CAST_MIN, LIGHT_ENERGY_CAST, prog), LIGHT_RANGE_CAST, LIGHT_LIFE_CAST)
+		return
+	if _cast_active:
+		_cast_active = false
+		_cast_fading = true
+		_cast_fade_left = CAST_GLOW_FADE
+	if _cast_fading:
+		_cast_fade_left = maxf(0.0, _cast_fade_left - delta)
+		var k := _cast_fade_left / CAST_GLOW_FADE
+		_place_cast_glow(_player_hand_node(player), player)
+		_move_cast_puffs(_cast_pos)
+		_cast_glow.scale = Vector3.ONE * CAST_GLOW_MAX * maxf(k, 0.05)
+		_cast_glow_mat.set_shader_parameter("intensity", 3.6 * k + 0.5)
+		_cast_glow_mat.set_shader_parameter("fade", k)
+		_cast_glow.visible = k > 0.001
+		if _cast_fade_left > 0.0 and not _too_far(_cast_pos):
+			_flash_light(_cast_pos, _cast_element, LIGHT_ENERGY_CAST * k, LIGHT_RANGE_CAST, maxf(_cast_fade_left, 0.01))
+		if _cast_fade_left <= 0.0:
+			_cast_fading = false
+			_cast_glow.visible = false
+			_cast_puff_roots.clear()
+			_unbind_cast_glow()
+	elif _cast_hand != null:
+		_cast_puff_roots.clear()
+		_unbind_cast_glow()
 
 func _anim_pillar(e: Dictionary, node: Node3D) -> bool:
 	var t: float = e.t
@@ -1307,11 +1515,31 @@ func _anim_pulse(e: Dictionary, node: Node3D) -> bool:
 func _anim_bolt(e: Dictionary, node: Node3D, delta: float) -> bool:
 	var t: float = e.t
 	var life: float = e.life
-	node.visible = _rng.randf() > 0.1 * (t / maxf(life, 0.01))
-	e.rejit = float(e.rejit) - delta
-	if float(e.rejit) <= 0.0:
-		e.rejit = 0.045
-		node.transform = _bolt_xform(e.a, e.b, float(e.amp))
+	if t >= life:
+		return true
+	var link = e.get("link")
+	if link is Dictionary:
+		if bool(e.get("leader", false)):
+			var lk: Dictionary = link
+			if t < BOLT_FLICKER:
+				lk.rejit = float(lk.rejit) - delta
+				if float(lk.rejit) <= 0.0:
+					lk.rejit = BOLT_REJIT * _rng.randf_range(0.9, 1.15)
+					_reshape_link(lk)
+					lk.blink = _rng.randf() > 0.08
+				for raw in lk.nodes:
+					if raw is Node3D and is_instance_valid(raw):
+						(raw as Node3D).visible = bool(lk.blink)
+			else:
+				var k := clampf(1.0 - (t - BOLT_FLICKER) / maxf(BOLT_AFTERGLOW, 0.01), 0.0, 1.0)
+				for raw in lk.nodes:
+					if raw is Node3D and is_instance_valid(raw):
+						(raw as Node3D).visible = k > 0.0
+				for raw in lk.mats:
+					if raw is ShaderMaterial:
+						(raw as ShaderMaterial).set_shader_parameter("afterglow", k)
+		return false
+	node.visible = true
 	return t >= life
 
 # --- shaders / materials helpers ---------------------------------------------
@@ -1336,115 +1564,22 @@ func _make_soft_texture() -> GradientTexture2D:
 	t.gradient = g
 	return t
 
-func _make_crack_texture(albedo: bool, line_color := Color(1.0, 0.48, 0.14, 0.9)) -> ImageTexture:
-	var size := 128
-	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
-	img.fill(Color(0, 0, 0, 0))
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 77123 if albedo else 77124
-	var center := Vector2(size * 0.5, size * 0.5)
-	var lines: Array = []
-	for ray in 9:
-		var ang := TAU * float(ray) / 9.0 + rng.randf_range(-0.25, 0.25)
-		var p := center
-		var dir := Vector2(cos(ang), sin(ang))
-		var steps := 9 + rng.randi_range(0, 7)
-		for s in steps:
-			dir = dir.rotated(rng.randf_range(-0.35, 0.35))
-			var nxt := p + dir * rng.randf_range(3.5, 6.5)
-			if nxt.distance_to(center) > size * 0.46:
-				break
-			lines.append([p, nxt])
-			if rng.randf() < 0.25:
-				var bdir := dir.rotated(0.8 if rng.randf() < 0.5 else -0.8)
-				var bp := nxt + bdir * rng.randf_range(4.0, 9.0)
-				if bp.distance_to(center) <= size * 0.46:
-					lines.append([nxt, bp])
-			p = nxt
-	var col_line := Color(0.03, 0.025, 0.018, 0.98) if albedo else line_color
-	for seg in lines:
-		var a: Vector2 = seg[0]
-		var b: Vector2 = seg[1]
-		var steps := int(a.distance_to(b) * 1.5) + 1
-		for i in steps:
-			var p := a.lerp(b, float(i) / float(maxi(steps - 1, 1)))
-			for off in [Vector2(0, 0), Vector2(1, 0), Vector2(0, 1), Vector2(1, 1), Vector2(-1, 0), Vector2(0, -1)]:
-				var q: Vector2 = p + off
-				var x := clampi(int(round(q.x)), 0, size - 1)
-				var y := clampi(int(round(q.y)), 0, size - 1)
-				var c := col_line
-				if not albedo:
-					var dist := Vector2(x, y).distance_to(center) / (size * 0.46)
-					c = Color(line_color.r, line_color.g, line_color.b, clampf(1.0 - dist, 0.0, 1.0) * 0.9)
-				img.set_pixel(x, y, c)
-	return ImageTexture.create_from_image(img)
+func _mark_texture(name: String) -> Texture2D:
+	var t := _load_baked(name)
+	return t if t != null else _soft_tex
 
 func _build_mark_textures() -> void:
-	_mark_tex["fire"] = _make_scorch_texture()
+	var crack: Texture2D = _crack_albedo if _crack_albedo != null else _soft_tex
+	_mark_tex["fire"] = _mark_texture("mark_scorch")
 	_mark_emit_tex["fire"] = _crack_emission
-	_mark_tex["ice"] = _make_frost_texture()
-	_mark_emit_tex["ice"] = _mark_tex["ice"]
-	_mark_tex["earth"] = _crack_albedo
-	_mark_emit_tex["earth"] = _crack_emission
-	_mark_tex["lightning"] = _crack_albedo
-	_mark_emit_tex["lightning"] = _crack_violet
-	_mark_tex["water"] = _make_wet_ring_texture()
+	_mark_tex["ice"] = _mark_texture("mark_frost")
+	_mark_emit_tex["ice"] = null
+	_mark_tex["earth"] = crack
+	_mark_emit_tex["earth"] = null
+	_mark_tex["lightning"] = crack
+	_mark_emit_tex["lightning"] = null
+	_mark_tex["water"] = _mark_texture("mark_wet_ring")
 	_mark_emit_tex["water"] = null
-
-func _make_scorch_texture() -> ImageTexture:
-	var size := 128
-	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 55121
-	for y in size:
-		for x in size:
-			var u := (float(x) + 0.5) / float(size) * 2.0 - 1.0
-			var v := (float(y) + 0.5) / float(size) * 2.0 - 1.0
-			var r := sqrt(u * u + v * v)
-			var ang := atan2(v, u)
-			var edge := 0.78 + 0.10 * sin(ang * 5.0 + 0.7) + 0.06 * sin(ang * 11.0 - 1.1) + rng.randf_range(-0.03, 0.03)
-			var a := clampf((edge - r) / 0.22, 0.0, 1.0)
-			var soot := 0.55 + 0.3 * sin(ang * 9.0 + r * 7.0)
-			var col := Color(0.02, 0.018, 0.016, a * 0.96 * soot).lerp(Color(0.12, 0.07, 0.04, a * 0.8), clampf((r - 0.25) / 0.5, 0.0, 1.0))
-			img.set_pixel(x, y, col)
-	return ImageTexture.create_from_image(img)
-
-func _make_frost_texture() -> ImageTexture:
-	var size := 128
-	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
-	for y in size:
-		for x in size:
-			var u := (float(x) + 0.5) / float(size) * 2.0 - 1.0
-			var v := (float(y) + 0.5) / float(size) * 2.0 - 1.0
-			var r := sqrt(u * u + v * v)
-			var ang := atan2(v, u)
-			var edge := 0.82 + 0.07 * sin(ang * 6.0 + 0.5) + 0.05 * sin(ang * 13.0)
-			var fill := clampf((edge - r) / 0.18, 0.0, 1.0)
-			var arm := pow(absf(cos(ang * 3.5 + r * 3.0)), 12.0) * clampf(1.0 - r / edge, 0.0, 1.0)
-			var branch := pow(absf(cos(ang * 7.0 + r * 9.0)), 10.0) * smoothstep(0.15, 0.7, r) * clampf(1.0 - r / edge, 0.0, 1.0)
-			var crystal := clampf(arm * 1.1 + branch * 0.8, 0.0, 1.0)
-			var a := clampf((fill * 0.45 + crystal * fill) * (0.85 + 0.15 * sin(r * 23.0 + ang * 4.0)), 0.0, 1.0)
-			img.set_pixel(x, y, Color(0.86, 0.96, 1.0, a * 0.95))
-	return ImageTexture.create_from_image(img)
-
-func _make_wet_ring_texture() -> ImageTexture:
-	var size := 128
-	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
-	for y in size:
-		for x in size:
-			var u := (float(x) + 0.5) / float(size) * 2.0 - 1.0
-			var v := (float(y) + 0.5) / float(size) * 2.0 - 1.0
-			var r := sqrt(u * u + v * v)
-			var ang := atan2(v, u)
-			var ring1 := exp(-pow((r - 0.72) / 0.06, 2.0))
-			var ring2 := exp(-pow((r - 0.45) / 0.045, 2.0)) * 0.55
-			var fill := clampf((0.92 - r) / 0.08, 0.0, 1.0) * 0.45
-			var waves := 0.85 + 0.15 * sin(ang * 7.0 + r * 8.0)
-			var a := clampf(ring1 * 0.9 + ring2 + fill, 0.0, 1.0) * waves
-			var sheen := clampf(ring1 * 1.1 + ring2 * 0.8, 0.0, 1.0)
-			var col := Color(0.16, 0.34, 0.4, a * 0.82).lerp(Color(0.78, 0.96, 1.0, a * 0.8), sheen)
-			img.set_pixel(x, y, col)
-	return ImageTexture.create_from_image(img)
 
 func _mesh(parent: Node3D, mesh: Mesh, mat: Material, pos := Vector3.ZERO, rot := Vector3.ZERO) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
@@ -1460,15 +1595,15 @@ func _mesh(parent: Node3D, mesh: Mesh, mat: Material, pos := Vector3.ZERO, rot :
 
 func _make_sparrow() -> Node3D:
 	var n := Node3D.new()
-	_mesh(n, _bird_mesh, _flame_mat)
-	n.set_meta("trail", _trail(n, 0.11, 0.22, _grad_fire))
+	_mesh(n, _bird_mesh, _sparrow_mat)
+	n.set_meta("trail", _trail(n, 0.14, 0.28, _grad_fire))
 	_add_kinds_emitters(n, ["ember_trail", "smoke_trail"])
 	return n
 
 func _make_needle() -> Node3D:
 	var n := Node3D.new()
 	_mesh(n, _needle_mesh, _ice_mat)
-	n.set_meta("trail", _trail(n, 0.13, 0.24, _grad_ice))
+	n.set_meta("trail", _trail(n, 0.07, 0.3, _grad_ice))
 	_add_kinds_emitters(n, ["frost_trail", "mist_trail"])
 	return n
 
@@ -1484,7 +1619,10 @@ func _make_pillar() -> Node3D:
 
 func _make_bolt() -> Node3D:
 	var n := Node3D.new()
-	_mesh(n, _bolt_mesh, _bolt_mat)
+	var mat := ShaderMaterial.new()
+	mat.shader = SHADER_LIGHTNING
+	_mesh(n, _bolt_mesh, mat)
+	n.set_meta("mat", mat)
 	return n
 
 func _make_bell() -> Node3D:
@@ -1548,46 +1686,38 @@ func _st_tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, ca: Color, cb:
 func _make_bird_mesh() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var rings := [[-0.42, 0.008], [-0.30, 0.055], [-0.12, 0.085], [0.14, 0.075], [0.34, 0.03]]
-	var sides := 6
-	var zc := Color(0, 0, 0, 1)
-	for r in range(rings.size() - 1):
-		var z0: float = rings[r][0]
-		var r0: float = rings[r][1]
-		var z1: float = rings[r + 1][0]
-		var r1: float = rings[r + 1][1]
-		for s in sides:
-			var a0 := TAU * float(s) / float(sides)
-			var a1 := TAU * float(s + 1) / float(sides)
-			var p00 := Vector3(cos(a0) * r0, sin(a0) * r0, z0)
-			var p01 := Vector3(cos(a1) * r0, sin(a1) * r0, z0)
-			var p10 := Vector3(cos(a0) * r1, sin(a0) * r1, z1)
-			var p11 := Vector3(cos(a1) * r1, sin(a1) * r1, z1)
-			_st_tri(st, p00, p10, p11, zc, zc, zc)
-			_st_tri(st, p00, p11, p01, zc, zc, zc)
-	for side in [-1.0, 1.0]:
-		var root_f := Vector3(side * 0.04, 0.0, -0.12)
-		var root_b := Vector3(side * 0.04, 0.0, 0.08)
-		var mid_f := Vector3(side * 0.17, 0.0, -0.05)
-		var tip := Vector3(side * 0.36, 0.0, 0.14)
-		var c_rf := Color(0.08, 0.0, 0.0, 1)
-		var c_rb := Color(0.06, 0.0, 0.0, 1)
-		var c_mf := Color(0.42, 0.0, 0.0, 1)
-		var c_tip := Color(1.0, 0.0, 0.0, 1)
-		_st_tri(st, root_f, mid_f, tip, c_rf, c_mf, c_tip)
-		_st_tri(st, root_f, tip, root_b, c_rf, c_tip, c_rb)
-	var t_root := Vector3(0, 0, 0.3)
-	var t_l := Vector3(-0.09, 0, 0.58)
-	var t_r := Vector3(0.09, 0, 0.58)
-	var t_mid := Vector3(0, 0, 0.5)
-	_st_tri(st, t_root, t_l, t_mid, Color(0, 0, 0, 1), Color(0, 1, 0, 1), Color(0, 0.6, 0, 1))
-	_st_tri(st, t_root, t_mid, t_r, Color(0, 0, 0, 1), Color(0, 0.6, 0, 1), Color(0, 1, 0, 1))
+	_flame_plane(st, Vector3.RIGHT, 0.82, Vector3(0.0, 0.0, 0.0))
+	_flame_plane(st, Vector3.UP, 0.52, Vector3(0.0, 0.09, 0.0))
 	return st.commit()
+
+func _flame_vertex(st: SurfaceTool, r: int, c: int, cols: int, rows: int, span_axis: Vector3, span: float, shift: Vector3) -> void:
+	var fv := float(r) / float(rows - 1)
+	var gu := float(c) / float(cols - 1)
+	var z := lerpf(-0.60, 0.48, fv)
+	var taper := 0.35 + 0.65 * sin(PI * clampf(fv, 0.0, 1.0))
+	var s := (gu - 0.5) * 2.0
+	var pos := Vector3(0.0, 0.0, z) + shift + span_axis * (s * span * 0.5 * taper)
+	var u := 0.02 + gu * 0.46
+	st.set_uv(Vector2(u, fv))
+	st.set_color(Color(1.0, 0.84, 0.45).lerp(Color(1.0, 0.26, 0.03), clampf(absf(s) * 1.15, 0.0, 1.0)))
+	st.add_vertex(pos)
+
+func _flame_plane(st: SurfaceTool, span_axis: Vector3, span: float, shift: Vector3) -> void:
+	var cols := 4
+	var rows := 4
+	for r in range(rows - 1):
+		for c in range(cols - 1):
+			_flame_vertex(st, r, c, cols, rows, span_axis, span, shift)
+			_flame_vertex(st, r + 1, c, cols, rows, span_axis, span, shift)
+			_flame_vertex(st, r + 1, c + 1, cols, rows, span_axis, span, shift)
+			_flame_vertex(st, r, c, cols, rows, span_axis, span, shift)
+			_flame_vertex(st, r + 1, c + 1, cols, rows, span_axis, span, shift)
+			_flame_vertex(st, r, c + 1, cols, rows, span_axis, span, shift)
 
 func _make_needle_mesh() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var rings := [[-0.34, 0.006], [-0.20, 0.03], [0.0, 0.04], [0.17, 0.022]]
+	var rings := [[-0.34, 0.003], [-0.22, 0.018], [-0.02, 0.028], [0.16, 0.016]]
 	var sides := 6
 	for r in range(rings.size() - 1):
 		var z0: float = rings[r][0]

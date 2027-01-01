@@ -93,11 +93,17 @@ func _ground_height(x: float, z: float) -> float:
 const TERRAIN_TEX_MAX := 1024
 
 func _terrain_textures() -> void:
+	# Layer 0 fills the far world background beyond the 128 m square, so it carries the
+	# grass colour and texture (same scan, tint and tile as the "grass" layer): the painted
+	# ground fades to the same grass at the square's edge, and the grass continues past it.
+	# Soil ("mud") is a damp umber: the leaf-litter scan is warm yellow (mean ~0.39, 0.33,
+	# 0.20), so the tint only nudges the channels (blue 1.02-1.08) to keep it warm-backed
+	# rather than blue-lifted, so it does not read violet under the cool ambient light.
 	var layers := [
-		["forest floor", "forrest_ground_01", 4.0, Color(0.87, 0.99, 0.85), "coast_sand_01"],
+		["forest floor", "leafy_grass", 3.0, Color(0.82, 0.98, 0.82), "coast_sand_01"],
 		["rocky", "rock_face_03", 4.0, Color(0.96, 1.05, 1.12), "dry_ground_rocks"],
 		["grass", "leafy_grass", 3.0, Color(0.82, 0.98, 0.82), ""],
-		["mud", "brown_mud_leaves_01", 3.0, Color(1.17, 1.15, 1.10), ""],
+		["mud", "brown_mud_leaves_01", 3.0, Color(0.92, 0.93, 1.07), ""],
 		["paving", "monastery_stone_floor", 3.0, Color(1.12, 1.18, 1.21), ""],
 	]
 	var missing: PackedStringArray = []

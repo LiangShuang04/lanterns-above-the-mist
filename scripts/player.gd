@@ -53,6 +53,8 @@ const WALLRUN_COOLDOWN := 0.35
 const SPRING_SLOW := 0.78
 const SPRING_QI_PER_SEC := 14.0
 const MATERIALS_PATH := "res://scripts/graphics/materials.gd"
+## Story 008: per-weapon attack motion hook (weapons team). Overridable for tests.
+const ATTACK_MOTION_PATH := "res://scripts/weapons/attack_motion.gd"
 const PLAYER_MATERIALS := {
 	"coat": "cloth", "trousers": "cloth", "canvas": "cloth", "scarf": "silk",
 	"leather": "leather", "bamboo": "bamboo", "wood": "wood", "cord": "cloth",
@@ -65,6 +67,16 @@ const BLADE_MATERIALS := {
 	"flight_jade": "jade", "flight_jade_light": "jade", "flight_spirit": "spirit_glow",
 }
 var _materials_script = null
+## Story 008: attack_motion.gd path, script and method table are resolved once per path.
+var attack_motion_path := ATTACK_MOTION_PATH:
+	set(value):
+		attack_motion_path = value
+		_attack_motion_resolved = false
+		_attack_motion_script = null
+		_attack_motion_methods = {}
+var _attack_motion_script: Script = null
+var _attack_motion_resolved := false
+var _attack_motion_methods := {}
 const RUN_ANKLE := 0.235
 const RUN_LIFT := 0.028
 ## Story tiptoe fix: with the foot rigid on the shin, a bent leg tilts the boot
@@ -181,6 +193,17 @@ var land_clip_clock := 0.0
 var land_clip_strength := 0.0
 var jump_clip_local := {}
 var last_clip_state := ""
+const LOOK_YAW_LIMIT := deg_to_rad(70.0)
+const LOOK_PITCH_LIMIT := deg_to_rad(35.0)
+const LOOK_BEHIND := deg_to_rad(110.0)
+const LOOK_NECK_SHARE := 0.4
+const LOOK_EPSILON := 0.0001
+var _look_point := Vector3.ZERO
+var _look_active := false
+var _look_weight_speed := 0.0
+var _look_weight := 0.0
+var _look_yaw := 0.0
+var _look_pitch := 0.0
 
 func _ready() -> void:
 	body = model.get_child(0)
@@ -244,6 +267,39 @@ func _dress_graphics(root: Node, overrides: Dictionary = {}) -> int:
 	if _materials_script == null:
 		return 0
 	return int(_materials_script.dress(root, overrides))
+
+## Story 008: per-weapon attack motion (scripts/weapons/attack_motion.gd, duck-typed).
+## Static hooks: pose(player, targets, delta) -> bool, optional foot_offset(player, side)
+## -> Vector3 in model-local metres, post_pose(player). The file is optional and is
+## loaded once per path; without it every hook is a no-op.
+func _attack_motion_can(method: String) -> bool:
+	if not _attack_motion_resolved:
+		_attack_motion_resolved = true
+		_attack_motion_script = null
+		_attack_motion_methods = {}
+		if attack_motion_path != "" and ResourceLoader.exists(attack_motion_path):
+			var res: Variant = load(attack_motion_path)
+			if res is Script:
+				_attack_motion_script = res as Script
+				for m in _attack_motion_script.get_script_method_list():
+					_attack_motion_methods[str(m.get("name", ""))] = true
+	return _attack_motion_script != null and _attack_motion_methods.has(method)
+
+func _attack_pose(targets: Dictionary, delta: float) -> bool:
+	if state != "attack" or not _attack_motion_can("pose"):
+		return false
+	return bool(_attack_motion_script.call("pose", self, targets, delta))
+
+func _attack_foot_offset(side: String) -> Vector3:
+	if state != "attack" or not _attack_motion_can("foot_offset"):
+		return Vector3.ZERO
+	var offset: Variant = _attack_motion_script.call("foot_offset", self, side)
+	return offset if offset is Vector3 else Vector3.ZERO
+
+func _attack_post_pose() -> void:
+	if state != "attack" or not _attack_motion_can("post_pose"):
+		return
+	_attack_motion_script.call("post_pose", self)
 
 func _set_state(next: String) -> void:
 	if state == next:
@@ -926,6 +982,7 @@ func _animate(delta: float, speed: float) -> void:
 	_combat_pose(targets, delta)
 	if flight and flight.active:
 		flight.pose(targets, delta)
+	_update_look(targets, delta)
 	for n in parts:
 		var p: Node3D = parts[n]
 		var rest: Transform3D = rests[n]
@@ -960,6 +1017,7 @@ func _animate(delta: float, speed: float) -> void:
 		for side in feet:
 			feet[side].planted = false
 			feet[side].was_stance = false
+	_attack_post_pose()
 	if state == "climb":
 		# Both hands plant on the lip, the right hand pushes off first as the body
 		# swings across, then the left follows; the IK stays on the real ledge.
@@ -1197,15 +1255,18 @@ func _feet(_delta: float, speed: float, cycle_distance: float) -> void:
 		var boot: Node3D = parts["foot_" + side]
 		var thigh: Node3D = parts["thigh_" + side]
 		var shin: Node3D = parts["shin_" + side]
-		IK.solve(thigh, shin, boot, targets[side].ankle, forward)
+		# Story 008: model-local attack foot offset shifts the IK target only; the
+		# stored plant point below is kept in base space so it never accumulates.
+		var offset := model.global_basis * _attack_foot_offset(side)
+		IK.solve(thigh, shin, boot, targets[side].ankle + offset, forward)
 		# Story 001: the foot keeps its rest local rotation inside the shin;
 		# the ankle lift below is the only ground contact left in the foot.
 		boot.basis = foot_rest[side]
-		var lifted := _ankle_clear(thigh, shin, boot, targets[side].ankle, side, forward)
+		var lifted := _ankle_clear(thigh, shin, boot, targets[side].ankle + offset, side, forward)
 		if feet[side].planted:
 			# The plant anchor tracks the intentional ankle lift, so skating
 			# checks compare against the settled pose, not the touchdown instant.
-			feet[side].point = lifted
+			feet[side].point = lifted - offset
 
 func _footstep(speed: float) -> void:
 	if speed < 0.3 or Ambience.steps.is_empty():
@@ -1525,6 +1586,69 @@ func hit_react(from: Vector3, strength: float) -> void:
 		cast_clock = -1.0
 		_set_state("idle")
 
+func look_at_point(point: Vector3, weight_speed := 4.0) -> void:
+	_look_point = point
+	_look_weight_speed = maxf(weight_speed, 0.0) if not is_nan(weight_speed) else 0.0
+	_look_active = true
+
+func clear_look() -> void:
+	_look_active = false
+
+func _look_point_local() -> Vector3:
+	if not parts.has("head") or not (parts["head"] is Node3D):
+		return Vector3(0, 0, -1)
+	var head: Node3D = parts["head"]
+	var parent := head.get_parent() as Node3D
+	if parent == null:
+		return Vector3(0, 0, -1)
+	var rest: Transform3D = rests.get("head", head.transform)
+	var neutral := parent.global_transform * rest
+	var to_point := _look_point - neutral.origin
+	if not to_point.is_finite():
+		return Vector3.ZERO
+	return neutral.basis.inverse() * to_point
+
+func _look_target_angles() -> Vector2:
+	var d := _look_point_local()
+	if not d.is_finite() or d.length() <= LOOK_EPSILON:
+		return Vector2.ZERO
+	var horiz := Vector2(d.x, d.z).length()
+	var raw_yaw := atan2(-d.x, -d.z)
+	if absf(raw_yaw) > LOOK_BEHIND:
+		return Vector2.ZERO
+	var yaw := clampf(raw_yaw, -LOOK_YAW_LIMIT, LOOK_YAW_LIMIT)
+	var pitch := clampf(atan2(d.y, maxf(horiz, LOOK_EPSILON)), -LOOK_PITCH_LIMIT, LOOK_PITCH_LIMIT)
+	return Vector2(yaw, pitch)
+
+func _update_look(targets: Dictionary, delta: float) -> void:
+	var target_weight := 1.0 if _look_active else 0.0
+	if _look_weight_speed > 0.0 and delta > 0.0:
+		_look_weight = move_toward(_look_weight, target_weight, _look_weight_speed * delta)
+		var ease_factor := 1.0 - exp(-_look_weight_speed * delta)
+		var goal := _look_target_angles() if _look_active else Vector2.ZERO
+		_look_yaw = lerp_angle(_look_yaw, goal.x, ease_factor)
+		_look_pitch = lerpf(_look_pitch, goal.y, ease_factor)
+	else:
+		# weight_speed <= 0: no easing; keep the current pose without producing NaN.
+		_look_weight = clampf(_look_weight if _look_weight == _look_weight else 0.0, 0.0, 1.0)
+		if not _look_active:
+			_look_weight = 0.0
+	if not _look_active and _look_weight <= 0.0:
+		_look_yaw = 0.0
+		_look_pitch = 0.0
+	if _look_weight <= 0.0:
+		return
+	if not _look_yaw == _look_yaw or not _look_pitch == _look_pitch:
+		_look_yaw = 0.0
+		_look_pitch = 0.0
+	var yaw_w := _look_yaw * _look_weight
+	var pitch_w := _look_pitch * _look_weight
+	var neck_share := LOOK_NECK_SHARE if parts.has("neck") else 0.0
+	if parts.has("neck") and targets.has("neck"):
+		targets["neck"] = (targets["neck"] as Vector3) + Vector3(pitch_w * neck_share, yaw_w * neck_share, 0.0)
+	if targets.has("head"):
+		targets["head"] = (targets["head"] as Vector3) + Vector3(pitch_w * (1.0 - neck_share), yaw_w * (1.0 - neck_share), 0.0)
+
 func _combat_step(delta: float) -> void:
 	if state == "cast":
 		velocity.x = move_toward(velocity.x, 0.0, GROUND_DECEL * delta)
@@ -1586,7 +1710,7 @@ func _combat_pose(targets: Dictionary, delta: float) -> void:
 	targets.head += flinch * 0.55
 	targets.arm_l += flinch * 0.35
 	targets.arm_r += flinch * 0.35
-	if state == "attack":
+	if state == "attack" and not _attack_pose(targets, delta):
 		# Proximal joints lead; distal joints arrive at the blow's contact time.
 		var names := ["pelvis", "torso", "arm_r", "fore_r"]
 		for i in names.size():
@@ -1677,6 +1801,7 @@ func _run_pose(speed: float, weight: float) -> void:
 			# lowest sole point instead of the boot digging and the lift
 			# folding the trailing knee.
 			pinned += Vector3.UP * (Gait.TOE_ANKLE_RISE * Gait.toe_rise(f) * weight)
+			pinned += model.global_basis * _attack_foot_offset(side)
 			IK.solve(thigh, shin, foot, pinned, forward)
 			# Planted foot: lift the ankle in place, never swing the leg (that
 			# would slide the foot that is supposed to be gripping the ground).
