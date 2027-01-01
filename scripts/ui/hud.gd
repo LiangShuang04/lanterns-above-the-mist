@@ -809,7 +809,7 @@ func _build_banner() -> void:
 	banner = PanelContainer.new()
 	var sb := StyleBoxTexture.new()
 	sb.texture = smear_texture()
-	sb.modulate_color = Color(1, 1, 1, 0.88)
+	sb.modulate_color = Color(UiTheme.INK, 0.88)
 	sb.content_margin_left = BANNER_PAD.x
 	sb.content_margin_right = BANNER_PAD.x
 	sb.content_margin_top = BANNER_PAD.y
@@ -985,7 +985,7 @@ func _build_tracker() -> void:
 	tracker_smear.texture = smear_texture()
 	tracker_smear.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	tracker_smear.stretch_mode = TextureRect.STRETCH_SCALE
-	tracker_smear.modulate = Color(1, 1, 1, 0.80)
+	tracker_smear.modulate = Color(UiTheme.INK, 0.80)
 	tracker_smear.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tracker_smear.anchor_left = 1.0
 	tracker_smear.anchor_right = 1.0
