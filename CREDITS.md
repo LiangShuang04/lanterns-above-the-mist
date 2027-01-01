@@ -12,6 +12,20 @@ CC0 from [Poly Haven](https://polyhaven.com/), fetched by `tools/fetch_assets.py
 
 All downloaded item models, item textures and spell fx glyphs are CC0. The files are pinned in `assets/items/SOURCES.json`.
 
+### Paper001 — ambientCG
+
+- Name / Source: ambientCG (Paper001)
+- Page: https://ambientcg.com
+- Licence: CC0
+- Use: fibre colour and normal baked into `assets/items/paper/paper_fibre_normal.png` by `tools/bake_paper.gd` for the note models
+
+### Paper003 — ambientCG
+
+- Name / Source: ambientCG (Paper003)
+- Page: https://ambientcg.com
+- Licence: CC0
+- Use: colour mottling baked into `assets/items/paper/paper_aged_albedo.png` by `tools/bake_paper.gd` for the note models
+
 ### antique_ceramic_vase_01 — Poly Haven
 
 - Entry: `antique_ceramic_vase_01`
