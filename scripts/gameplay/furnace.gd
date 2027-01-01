@@ -97,16 +97,20 @@ void fragment() {
 	NORMAL_MAP_DEPTH = normal_depth;
 }
 """
-## Dark simmering brew in the pot: slow growing bubble rings on a dark liquid, activity
-## (0..1, baked from the furnace heat) speeds the bubbles up and brightens them while
-## refining. Local disc coords: v_xz in -0.5..0.5.
+## Warm amber-brown brew in the pot: a smooth glossy liquid (roughness ~0.15) with a mostly
+## even colour and a soft large-scale swirl, a few (about 6-12) small bubbles on very
+## sparse domain-warped cells and some foam broken up along the rim (never a dense repeating
+## pattern). Activity (0..1, baked from the furnace heat) speeds the swirl and bubbles up
+## and brightens them while refining. A low warm EMISSION keeps it readable at night.
+## Local disc coords: v_xz in -0.5..0.5.
 const BREW_SHADER := """shader_type spatial;
 render_mode diffuse_burley;
 uniform sampler2D noise_tex : filter_linear_mipmap;
 uniform float activity = 0.0;
-uniform vec3 deep_color : source_color = vec3(0.035, 0.028, 0.016);
-uniform vec3 brew_color : source_color = vec3(0.09, 0.066, 0.032);
-uniform vec3 bubble_color : source_color = vec3(0.24, 0.18, 0.09);
+uniform vec3 deep_color : source_color = vec3(0.20, 0.105, 0.035);
+uniform vec3 brew_color : source_color = vec3(0.40, 0.235, 0.075);
+uniform vec3 bubble_color : source_color = vec3(0.62, 0.41, 0.15);
+uniform vec3 foam_color : source_color = vec3(0.78, 0.58, 0.26);
 varying vec2 v_xz;
 void vertex() {
 	v_xz = VERTEX.xz;
@@ -114,36 +118,59 @@ void vertex() {
 float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
 }
+vec2 hash2(vec2 p) {
+	return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453);
+}
+// Sparse small bubbles: most cells are empty, the cell grid is warped a little so they do
+// not line up, each bubble has its own size, squash and slow life, and the ring is soft.
 vec2 bubbles(vec2 uv, float seed) {
-	vec2 g = uv * 3.2 + seed;
+	vec2 w = vec2(
+		texture(noise_tex, uv * 0.23 + vec2(seed, 0.11)).r,
+		texture(noise_tex, uv * 0.27 + vec2(0.23, seed + 0.5)).r) - 0.5;
+	vec2 g = uv + w * 0.45 + seed;
 	vec2 c = floor(g);
 	vec2 f = fract(g);
-	float h = hash(c);
-	vec2 pos = vec2(0.3 + 0.4 * hash(c + 1.3), 0.3 + 0.4 * hash(c + 5.7));
-	float life = fract(TIME * (0.1 + 0.14 * activity) * (0.7 + 0.6 * h) + h * 3.7);
-	float rad = 0.04 + 0.17 * life;
-	float d = length(f - pos);
-	float body = (1.0 - smoothstep(rad, rad + 0.02, d)) * smoothstep(0.0, 0.12, life) * (1.0 - smoothstep(0.86, 1.0, life));
-	float ring = smoothstep(rad - 0.045, rad - 0.01, d) * body;
+	float h = hash(c * 1.7 + 3.1 + seed);
+	float present = step(0.36, hash(c + 9.3 + seed));
+	vec2 pos = 0.24 + 0.52 * hash2(c + seed * 1.3 + 4.7);
+	float life = fract(TIME * (0.05 + 0.09 * activity) * (0.6 + 0.8 * h) + h * 7.0);
+	float rad = (0.06 + 0.1 * h) * smoothstep(0.0, 0.3, life) * (1.0 - smoothstep(0.6, 1.0, life));
+	vec2 dvec = (f - pos) * vec2(1.0, 0.85 + 0.3 * h);
+	float d = length(dvec);
+	float body = (1.0 - smoothstep(rad * 0.75, rad, d)) * present * smoothstep(0.0, 0.08, life);
+	float ring = smoothstep(rad * 0.45, rad * 0.9, d) * body;
 	return vec2(body, ring);
 }
 void fragment() {
 	vec2 p = v_xz / 0.5;
 	float r = length(p);
-	float swirl = texture(noise_tex, v_xz * 1.6 + vec2(TIME * 0.012, -TIME * 0.009)).r;
-	float swirl2 = texture(noise_tex, v_xz * 3.1 - vec2(TIME * 0.02, TIME * 0.011)).r;
-	vec3 col = mix(deep_color, brew_color, smoothstep(0.35, 0.8, swirl * 0.6 + swirl2 * 0.4));
-	vec2 b1 = bubbles(p * 1.9, 0.0);
-	float rings = b1.y;
-	float bodies = b1.x;
-	float edge = 1.0 - smoothstep(0.86, 1.0, r);
-	col = mix(col, bubble_color, rings * (0.5 + 0.3 * activity));
-	col += bubble_color * bodies * 0.18;
-	col *= mix(0.55, 1.0, edge);
+	vec2 flow = vec2(TIME * 0.008, -TIME * 0.006);
+	// soft large-scale swirl only: low-frequency warped noise, no fine pattern
+	vec2 warp = vec2(
+		texture(noise_tex, v_xz * 0.55 + flow).r,
+		texture(noise_tex, v_xz * 0.55 - flow + vec2(0.4, 0.2)).r) - 0.5;
+	float swirl = texture(noise_tex, v_xz * 0.75 + warp * 0.35 + flow).r;
+	float swirl2 = texture(noise_tex, v_xz * 1.05 - warp * 0.3 - flow * 1.4).r;
+	float body_mix = swirl * 0.62 + swirl2 * 0.38;
+	// mostly even amber-brown liquid with one broad, slow, low-contrast swirl
+	vec3 col = mix(deep_color, brew_color, smoothstep(0.2, 0.8, body_mix));
+	col *= 0.94 + 0.12 * smoothstep(0.25, 0.75, swirl2);
+	// a few small bubbles
+	vec2 b1 = bubbles(p * 2.4, 0.0);
+	col = mix(col, bubble_color, b1.y * (0.3 + 0.28 * activity));
+	col += bubble_color * b1.x * (0.1 + 0.16 * activity);
+	// foam broken up along the rim
+	float foam_band = smoothstep(0.8, 0.99, r + (body_mix - 0.5) * 0.14);
+	float foam_tex = texture(noise_tex, v_xz * 1.6 + warp * 0.5).r;
+	float foam = foam_band * smoothstep(0.2, 0.8, foam_tex);
+	col = mix(col, foam_color, foam * 0.55);
+	float edge = 1.0 - smoothstep(0.88, 1.0, r);
+	col *= mix(0.8, 1.0, edge);
 	ALBEDO = col;
-	ROUGHNESS = 0.16 + 0.08 * swirl;
+	ROUGHNESS = 0.15 + 0.03 * swirl;
 	METALLIC = 0.0;
 	SPECULAR = 0.65;
+	EMISSION = col * (0.12 + 0.22 * activity);
 }
 """
 static var _bronze_mat: ShaderMaterial
@@ -618,9 +645,10 @@ func _build_brew() -> void:
 	_brew_mat.shader = _shader("brew", BREW_SHADER)
 	_brew_mat.set_shader_parameter("noise_tex", _noise_texture())
 	_brew_mat.set_shader_parameter("activity", brew_activity(_heat))
-	_brew_mat.set_shader_parameter("deep_color", Color(0.035, 0.028, 0.016))
-	_brew_mat.set_shader_parameter("brew_color", Color(0.09, 0.066, 0.032))
-	_brew_mat.set_shader_parameter("bubble_color", Color(0.24, 0.18, 0.09))
+	_brew_mat.set_shader_parameter("deep_color", Color(0.20, 0.105, 0.035))
+	_brew_mat.set_shader_parameter("brew_color", Color(0.40, 0.235, 0.075))
+	_brew_mat.set_shader_parameter("bubble_color", Color(0.62, 0.41, 0.15))
+	_brew_mat.set_shader_parameter("foam_color", Color(0.78, 0.58, 0.26))
 	var disc := CylinderMesh.new()
 	disc.top_radius = BREW_RADIUS
 	disc.bottom_radius = BREW_RADIUS
