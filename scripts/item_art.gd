@@ -23,6 +23,10 @@ const OWN_MAT_SCALE := 3.0
 ## on small props, see AMENDMENTS.md), so own bronze/iron surfaces use rusty_metal_02
 ## with low normal strength instead.
 const RUSTY_TEX := "res://assets/polyhaven/textures/rusty_metal_02/rusty_metal_02_%s_1k.jpg"
+## Baked dress textures (tools/bake_dress_textures.gd): the greyscale rust scan albedo and
+## the fine grey noise fallback, with their linear means in meta.json.
+const BAKED_DIR := "res://assets/items/baked/"
+const BAKED_META := BAKED_DIR + "meta.json"
 
 static var _art: Dictionary = {}
 static var _loaded := false
@@ -35,8 +39,9 @@ static var _gray_textures: Dictionary = {}
 static var _pair_meshes: Dictionary = {}
 static var _story_models: Dictionary = {}
 static var _own_metals: Dictionary = {}
-static var _rust_grey: Dictionary = {}
-static var _fine_noise: ImageTexture
+static var _baked_meta: Dictionary = {}
+static var _baked_meta_loaded := false
+static var _fine_noise: Texture2D
 
 static func _load() -> void:
 	if _loaded:
@@ -651,7 +656,9 @@ static func _own_metal(kind: String, tint: Color, mat_name: String) -> StandardM
 	m.roughness = 0.52 if kind == "iron" else 0.46
 	var grey := _rust_albedo()
 	if grey.is_empty():
-		m.albedo_texture = _fine_noise_texture()
+		var noise := _fine_noise_texture()
+		if noise != null:
+			m.albedo_texture = noise
 		m.albedo_color = Color(_srgb(eff.r / 0.5), _srgb(eff.g / 0.5), _srgb(eff.b / 0.5))
 	else:
 		var mean: Color = grey.mean
@@ -679,48 +686,27 @@ static func _load_rust(which: String) -> Texture2D:
 		return null
 	return load(path) as Texture2D
 
-## Desaturated greyscale copy of the rust scan albedo plus its linear mean luminance
-## (cached), so the tint's mean colour is kept when multiplied in.
+static func _baked_meta_dict() -> Dictionary:
+	if not _baked_meta_loaded:
+		_baked_meta_loaded = true
+		if FileAccess.file_exists(BAKED_META):
+			var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(BAKED_META))
+			if parsed is Dictionary:
+				_baked_meta = parsed
+	return _baked_meta
+
+## Desaturated greyscale copy of the rust scan albedo plus its linear mean luminance,
+## baked by tools/bake_dress_textures.gd into assets/items/baked/rust_albedo.png (+ mean in
+## meta.json), so the tint's mean colour is kept when multiplied in. Returns {} when missing.
 static func _rust_albedo() -> Dictionary:
-	var tex := _load_rust("diff")
+	var path := BAKED_DIR + "rust_albedo.png"
+	if not ResourceLoader.exists(path):
+		return {}
+	var tex := load(path) as Texture2D
 	if tex == null:
 		return {}
-	var key := tex.resource_path if tex.resource_path != "" else str(tex.get_instance_id())
-	if _rust_grey.has(key):
-		return _rust_grey[key]
-	var img := tex.get_image()
-	if img == null or img.is_empty():
-		_rust_grey[key] = {}
-		return {}
-	if img.is_compressed():
-		img.decompress()
-	var w := img.get_width()
-	var h := img.get_height()
-	if w > 512 or h > 512:
-		var k := 512.0 / float(maxi(w, h))
-		w = maxi(1, int(w * k))
-		h = maxi(1, int(h * k))
-		img.resize(w, h, Image.INTERPOLATE_BILINEAR)
-	var data := PackedByteArray()
-	data.resize(w * h * 3)
-	var sum := 0.0
-	var idx := 0
-	for y in h:
-		for x in w:
-			var c := img.get_pixel(x, y).srgb_to_linear()
-			var l := 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
-			sum += l
-			var b := clampi(roundi(_srgb(l) * 255.0), 0, 255)
-			data[idx] = b
-			data[idx + 1] = b
-			data[idx + 2] = b
-			idx += 3
-	var out := Image.create_from_data(w, h, false, Image.FORMAT_RGB8, data)
-	out.generate_mipmaps()
-	var mean_l := sum / float(w * h)
-	var result := {"tex": ImageTexture.create_from_image(out), "mean": Color(mean_l, mean_l, mean_l)}
-	_rust_grey[key] = result
-	return result
+	var mean_l := float(_baked_meta_dict().get("rust_albedo_mean", 0.5))
+	return {"tex": tex, "mean": Color(mean_l, mean_l, mean_l)}
 
 static func _srgb(v: float) -> float:
 	if v <= 0.0:
@@ -729,23 +715,14 @@ static func _srgb(v: float) -> float:
 		return v * 12.92
 	return 1.055 * pow(v, 1.0 / 2.4) - 0.055
 
-## Fine grey noise (mean 0.5) used when the rusty_metal_02 scan is not fetched.
-static func _fine_noise_texture() -> ImageTexture:
+## Fine grey noise (mean 0.5) used when the rusty_metal_02 scan is not fetched; baked into
+## assets/items/baked/fine_noise.png.
+static func _fine_noise_texture() -> Texture2D:
 	if _fine_noise != null:
 		return _fine_noise
-	const N := 128
-	var noise := FastNoiseLite.new()
-	noise.seed = 4107
-	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	noise.frequency = 0.14
-	noise.fractal_octaves = 3
-	noise.fractal_gain = 0.55
-	var img := Image.create(N, N, false, Image.FORMAT_RGB8)
-	for y in N:
-		for x in N:
-			var v := clampf(0.5 + noise.get_noise_2d(float(x), float(y)) * 0.22, 0.2, 0.8)
-			img.set_pixel(x, y, Color(v, v, v))
-	_fine_noise = ImageTexture.create_from_image(img)
+	var path := BAKED_DIR + "fine_noise.png"
+	if ResourceLoader.exists(path):
+		_fine_noise = load(path) as Texture2D
 	return _fine_noise
 
 static func _mesh_aabb(mesh: Mesh) -> AABB:

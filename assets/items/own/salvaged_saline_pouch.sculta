@@ -9,6 +9,8 @@ def wrinkle(mesh) = mesh | mat("cloth_mouth", color=(0.35, 0.27, 0.19), metallic
 def cord(mesh) = mesh | mat("cloth_cord", color=(0.48, 0.37, 0.23), metallic=0.0, roughness=0.86)
 def wood(mesh) = mesh | mat("wood_toggle", color=(0.45, 0.32, 0.18), metallic=0.0, roughness=0.80)
 def shadow(mesh) = mesh | mat("leather_inside", color=(0.08, 0.07, 0.06), metallic=0.0, roughness=0.96)
+# own accent: indigo cord above the hemp tie and an indigo cloth tag hanging down the front
+def accent(mesh) = mesh | mat("cloth_indigo", color=(0.16, 0.18, 0.44), metallic=0.0, roughness=0.93)
 def _gather(rx, ry, cx, cy, z, amp, n=32) = [(cx + (rx + amp * sin(i * 2 * pi / n * 5 + z * 26) + amp * 0.35 * sin(i * 2 * pi / n * 9 - z * 19)) * cos(i * 2 * pi / n), cy + (ry + amp * sin(i * 2 * pi / n * 5 + z * 26)) * sin(i * 2 * pi / n)) for i in range(n)]
 
 _body = leather(loft([
@@ -39,4 +41,7 @@ _tails = cord(union([
   tube([(0.044, 0.014, 0.150), (0.060, 0.024, 0.124), (0.070, 0.016, 0.094)], r=0.0065, segs=8),
   tube([(0.038, 0.008, 0.149), (0.058, -0.016, 0.126), (0.062, -0.034, 0.098)], r=0.006, segs=8)
 ]))
-pouch = union([_body, _patch, _mouth, _hole, _tie_lo, _tie_hi, _knot, _toggle, _tails])
+_band = accent(torus(0.0445, 0.0038, segs=20, rings=4) | scale(1.0, 0.94, 1.0) | rot(-4, 0, -3) | move(0.001, 0, 0.164))
+_tag = accent(sweep(rect2d(0.020, 0.004), bezier([(0.044, 0.014, 0.152), (0.058, 0.038, 0.132), (0.066, 0.056, 0.104), (0.066, 0.068, 0.072)], segs=8), scales=[1.0, 1.0, 0.95, 0.8], cap="round"))
+_tag_knot = accent(sphere(0.009, segs=8, rings=4) | scale(1.0, 1.0, 0.7) | move(0.044, 0.013, 0.153))
+pouch = union([_body, _patch, _mouth, _hole, _tie_lo, _tie_hi, _knot, _toggle, _tails, _band, _tag, _tag_knot])

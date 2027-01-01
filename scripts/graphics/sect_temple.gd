@@ -16,6 +16,10 @@ const MOSS_TINT := Color(0.16, 0.26, 0.13)
 const WOOD_TINT := Color(0.38, 0.21, 0.14)
 const ROOF_TINT := Color(0.20, 0.32, 0.34)
 const BRONZE_TINT := Color(0.44, 0.33, 0.17)
+# Bronze disc inlaid in the dais (its own material, vertex-coloured): darker aged bronze
+# reading rusty orange on the rim and studs, verdigris green in the recessed field.
+const BRONZE_DISC_RIM := Color(0.78, 0.42, 0.17)
+const BRONZE_DISC_RECESS := Color(0.40, 0.74, 0.50)
 const GLOW_TINT := Color(1.0, 0.64, 0.30)
 
 const DAY_HALO := 0.06
@@ -657,6 +661,8 @@ func _coin(center: Vector3, radius: float, thick: float, basis: Basis) -> void:
 	_revolve("bronze", Transform3D(basis, center), profile, 24)
 
 ## Bronze disc inlaid in the dais top: 48-sided smooth lathe with a beveled raised rim.
+## Uses its own "bronze_disc" material: rusty-orange rim and studs, green verdigris in
+## the recessed field (vertex colours read as albedo).
 func _disc_rim(spot: Vector2, gy: float) -> void:
 	var y0 := gy + 0.345
 	var xf := Transform3D(Basis.IDENTITY, Vector3(spot.x, y0, spot.y))
@@ -672,11 +678,14 @@ func _disc_rim(spot: Vector2, gy: float) -> void:
 		Vector2(0.80, 0.030),
 		Vector2(0.0, 0.030),
 	]
-	_revolve("bronze", xf, profile, 48)
+	var rim_colors: Array[Color] = []
+	for k in profile.size():
+		rim_colors.append(BRONZE_DISC_RECESS if k >= 8 else BRONZE_DISC_RIM)
+	_revolve("bronze_disc", xf, profile, 48, rim_colors)
 	for k in 12:
 		var a := TAU * (float(k) + 0.5) / 12.0
 		var bp := Vector3(spot.x + cos(a) * 0.68, y0 + 0.030, spot.y + sin(a) * 0.68)
-		_dome("bronze", Transform3D(Basis.IDENTITY, bp), 0.022, 0.013, 8)
+		_dome("bronze_disc", Transform3D(Basis.IDENTITY, bp), 0.022, 0.013, 8)
 
 func _place_column(cols: Node3D, index: int, p: Vector2, h: float) -> void:
 	var gy := _ground(p.x, p.y)
@@ -786,6 +795,8 @@ func _st(kind: String) -> SurfaceTool:
 	if not _tools.has(kind):
 		var s := SurfaceTool.new()
 		s.begin(Mesh.PRIMITIVE_TRIANGLES)
+		if kind == "bronze_disc":
+			s.set_color(BRONZE_DISC_RIM)
 		_tools[kind] = s
 	return _tools[kind]
 
@@ -803,7 +814,7 @@ func _tri_n(kind: String, a: Vector3, b: Vector3, c: Vector3, n: Vector3) -> voi
 	st.set_normal(n)
 	st.add_vertex(c)
 
-func _smooth_tri(kind: String, a: Vector3, na: Vector3, b: Vector3, nb: Vector3, c: Vector3, nc: Vector3, hint: Vector3) -> void:
+func _smooth_tri(kind: String, a: Vector3, na: Vector3, b: Vector3, nb: Vector3, c: Vector3, nc: Vector3, hint: Vector3, ca := Color(-1, 0, 0, -1), cb := Color(-1, 0, 0, -1), cc := Color(-1, 0, 0, -1)) -> void:
 	var face := (c - a).cross(b - a)
 	if face.dot(hint) < 0.0:
 		var tp := b
@@ -812,12 +823,21 @@ func _smooth_tri(kind: String, a: Vector3, na: Vector3, b: Vector3, nb: Vector3,
 		var tn := nb
 		nb = nc
 		nc = tn
+		var tc := cb
+		cb = cc
+		cc = tc
 	var st := _st(kind)
 	st.set_normal(na)
+	if ca.r >= 0.0:
+		st.set_color(ca)
 	st.add_vertex(a)
 	st.set_normal(nb)
+	if cb.r >= 0.0:
+		st.set_color(cb)
 	st.add_vertex(b)
 	st.set_normal(nc)
+	if cc.r >= 0.0:
+		st.set_color(cc)
 	st.add_vertex(c)
 
 func _quad(kind: String, a: Vector3, b: Vector3, c: Vector3, d: Vector3, hint: Vector3) -> void:
@@ -892,10 +912,11 @@ func _cyl(kind: String, p0: Vector3, p1: Vector3, r0: float, r1: float, sides :=
 
 ## Smooth lathe surface around local +Y. profile is Vector2(radius, height) running around
 ## the outside from bottom to top; points on the axis close the shape.
-func _revolve(kind: String, xf: Transform3D, profile: Array[Vector2], sides: int) -> void:
+func _revolve(kind: String, xf: Transform3D, profile: Array[Vector2], sides: int, colors: Array = []) -> void:
 	var n := profile.size()
 	if n < 2 or sides < 3:
 		return
+	var has_colors := colors.size() >= n
 	var ns: Array[Vector2] = []
 	for k in n:
 		var t_prev := profile[k] - profile[k - 1] if k > 0 else Vector2.ZERO
@@ -930,9 +951,16 @@ func _revolve(kind: String, xf: Transform3D, profile: Array[Vector2], sides: int
 			var hint := n0 + n1 + n2 + n3
 			if hint.length_squared() < 1e-10:
 				hint = b * up
-			_smooth_tri(kind, p0, n0, p1, n1, p2, n2, hint)
-			if pr0.x >= 1e-6 and pr1.x >= 1e-6:
-				_smooth_tri(kind, p0, n0, p2, n2, p3, n3, hint)
+			if has_colors:
+				var c0: Color = colors[k]
+				var c1: Color = colors[k + 1]
+				_smooth_tri(kind, p0, n0, p1, n1, p2, n2, hint, c0, c0, c1)
+				if pr0.x >= 1e-6 and pr1.x >= 1e-6:
+					_smooth_tri(kind, p0, n0, p2, n2, p3, n3, hint, c0, c1, c1)
+			else:
+				_smooth_tri(kind, p0, n0, p1, n1, p2, n2, hint)
+				if pr0.x >= 1e-6 and pr1.x >= 1e-6:
+					_smooth_tri(kind, p0, n0, p2, n2, p3, n3, hint)
 
 ## Smooth torus around local +Y (ring lies in the local XZ plane).
 func _torus(kind: String, xf: Transform3D, major_r: float, minor_r: float, major_segs: int, minor_segs: int) -> void:
@@ -959,6 +987,8 @@ func _torus(kind: String, xf: Transform3D, major_r: float, minor_r: float, major
 
 ## Rounded cast boss (open base, local +Y points out of the surface).
 func _dome(kind: String, xf: Transform3D, radius: float, height: float, sides: int) -> void:
+	if kind == "bronze_disc":
+		_st(kind).set_color(BRONZE_DISC_RIM)
 	var profile: Array[Vector2] = [
 		Vector2(radius, 0.0), Vector2(radius * 0.86, height * 0.5),
 		Vector2(radius * 0.5, height * 0.86), Vector2(0.0, height),
@@ -1085,6 +1115,7 @@ func _commit_meshes() -> void:
 		"wood": ["wood", WOOD_TINT, "WoodMesh", 1.0],
 		"roof_tile": ["roof_tile", ROOF_TINT, "RoofMesh", 1.0],
 		"bronze": ["bronze", BRONZE_TINT, "BronzeMesh", 1.0],
+		"bronze_disc": ["bronze_disc", BRONZE_DISC_RIM, "BronzeDiscMesh", 1.0],
 		"spirit_glow": ["spirit_glow", GLOW_TINT, "GlowMesh", 1.0],
 	}
 	var holder := Node3D.new()
@@ -1101,6 +1132,35 @@ func _commit_meshes() -> void:
 		var mi := MeshInstance3D.new()
 		mi.name = String(d[2])
 		mi.mesh = mesh
-		mi.material_override = Materials.get_material(String(d[0]), d[1] as Color, true, float(d[3]))
+		if key == "bronze_disc":
+			mi.material_override = _make_bronze_disc_material()
+		else:
+			mi.material_override = Materials.get_material(String(d[0]), d[1] as Color, true, float(d[3]))
 		holder.add_child(mi)
 	_tools.clear()
+
+## The dais disc's own aged bronze: vertex colours (rusty orange rim, verdigris green
+## recesses) are the albedo over the CC0 rusty_metal_02 scan grain/normal. Never touches
+## the STONE materials or the shared Materials bronze instance.
+func _make_bronze_disc_material() -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.resource_name = "bronze_aged_disc"
+	mat.vertex_color_use_as_albedo = true
+	mat.vertex_color_is_srgb = true
+	mat.albedo_color = Color(1, 1, 1)
+	mat.metallic = 0.8
+	mat.roughness = 0.58
+	var diff_path := "res://assets/polyhaven/textures/rusty_metal_02/rusty_metal_02_diff_1k.jpg"
+	if ResourceLoader.exists(diff_path):
+		mat.albedo_texture = load(diff_path) as Texture2D
+	var nor_path := "res://assets/polyhaven/textures/rusty_metal_02/rusty_metal_02_nor_gl_1k.jpg"
+	if ResourceLoader.exists(nor_path):
+		mat.normal_enabled = true
+		mat.normal_texture = load(nor_path) as Texture2D
+		mat.normal_scale = 1.2
+	mat.uv1_triplanar = true
+	mat.uv1_world_triplanar = true
+	mat.uv1_triplanar_sharpness = 4.0
+	mat.uv1_scale = Vector3.ONE * 2.0
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	return mat

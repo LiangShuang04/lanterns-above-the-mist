@@ -98,7 +98,7 @@ func _run() -> void:
 			if tris <= 0:
 				all_ok = false
 			total_tris += tris
-	check(mesh_count == 7 and all_ok, "%d merged material meshes with materials (7 expected)" % mesh_count)
+	check(mesh_count == 8 and all_ok, "%d merged material meshes with materials (8 expected: the dais disc has its own material)" % mesh_count)
 	var mesh_names: Array[String] = []
 	if meshes:
 		for c in meshes.get_children():
@@ -110,8 +110,26 @@ func _run() -> void:
 			if n.begins_with(kind + "_"):
 				found = true
 		check(found, "uses Materials kind '%s'" % kind)
+	# dais disc: its own darker aged-bronze material, rusty-orange rim/studs, green recess
+	var bronze_mesh := temple.get_node_or_null("Meshes/BronzeMesh") as MeshInstance3D
+	var disc_mesh := temple.get_node_or_null("Meshes/BronzeDiscMesh") as MeshInstance3D
+	var disc_mat := disc_mesh.material_override as StandardMaterial3D if disc_mesh else null
+	check(disc_mesh != null and disc_mat != null and disc_mat.resource_name.begins_with("bronze_") and disc_mat != bronze_mesh.material_override, "dais disc has its own bronze material (%s)" % (str(disc_mat.resource_name) if disc_mat else "missing"))
+	if disc_mesh and disc_mesh.mesh and disc_mesh.mesh.get_surface_count() > 0:
+		var darr := disc_mesh.mesh.surface_get_arrays(0)
+		var cols: Variant = darr[Mesh.ARRAY_COLOR]
+		var orange_n := 0
+		var green_n := 0
+		if cols is PackedColorArray:
+			for c in cols:
+				if c.r > c.g * 1.4 and c.r > c.b * 1.5:
+					orange_n += 1
+				elif c.g > c.r and c.g > c.b:
+					green_n += 1
+		check(orange_n > 0 and green_n > 0, "dais disc is rusty orange on the rim with green in the recesses (%d orange, %d green vertices)" % [orange_n, green_n])
+	check(disc_mat != null and disc_mat.vertex_color_use_as_albedo and disc_mat.roughness >= 0.5, "dais disc is aged (rough >= 0.5) with vertex colours as albedo")
 	check(total_tris > 500 and total_tris < 40000, "reasonable triangle count (%d tris)" % total_tris)
-	check(mesh_count <= 7, "at most 7 draw calls for the whole compound")
+	check(mesh_count <= 8, "at most 8 draw calls for the whole compound")
 
 	# ---- paifang gate over the old stone path
 	var gate := temple.get_node_or_null("Gate") as Node3D
