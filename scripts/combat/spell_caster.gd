@@ -21,6 +21,10 @@ const WARD_HEAL_SHARE := 0.5
 const SPARROW_SPEED := 10.5
 const NEEDLE_SPEED := 18.0
 const NEEDLE_FAN_DEG := 34.0
+## The needle fan is sized so its outer needles land about this far to either side of the
+## aim point at any distance: the spread angle narrows as the target gets farther away.
+const NEEDLE_FAN_HALF_WIDTH := 1.1
+const NEEDLE_FAN_DEFAULT_FRACTION := 0.5
 ## Gamepad technique modifier: hold LT, then A/B/X/Y/LB/RB casts spell 1..6.
 const LT_MODIFIER_THRESHOLD := 0.35
 const TECHNIQUE_BUTTONS := [JOY_BUTTON_A, JOY_BUTTON_B, JOY_BUTTON_X, JOY_BUTTON_Y, JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER]
@@ -338,16 +342,30 @@ func _release_spell(id: String, charged: bool) -> void:
 	if cam != null:
 		dir = -cam.global_basis.z
 	dir = dir.normalized()
+	var shape := str(d.get("shape", ""))
+	var flat := Vector3(dir.x, 0.0, dir.z)
+	if flat.length_squared() < 0.001:
+		flat = -player.global_basis.z
+		flat.y = 0.0
+	flat = flat.normalized()
 	var lock := _soft_lock(origin, dir, rng_range)
+	var fan_dist := rng_range * NEEDLE_FAN_DEFAULT_FRACTION
 	if lock != null:
 		dir = (_center(lock) - origin).normalized()
-	elif str(d.get("shape", "")) in ["projectile", "fan"]:
-		var flat := Vector3(dir.x, 0.0, dir.z)
-		if flat.length_squared() > 0.0001:
-			dir = flat.normalized()
-	match str(d.get("shape", "")):
+		fan_dist = origin.distance_to(_center(lock))
+	elif shape == "fan":
+		var eye: Vector3 = cam.global_position if cam != null else player.global_position
+		var near := _nearest_enemy_ahead(origin, rng_range, flat, eye)
+		if near != null:
+			dir = (_center(near) - origin).normalized()
+			fan_dist = origin.distance_to(_center(near))
+		else:
+			dir = flat
+	elif shape == "projectile":
+		dir = flat
+	match shape:
 		"projectile": _cast_sparrows(d, dmg, origin, dir, id)
-		"fan": _cast_needles(d, dmg, origin, dir, id)
+		"fan": _cast_needles(d, dmg, origin, dir, id, fan_dist)
 		"line": _cast_stonewake(d, dmg, origin, dir, id)
 		"chain": _cast_thunder(d, dmg, origin, dir, lock, id)
 		"nova": _cast_tide_bell(d, dmg, origin, id)
@@ -503,7 +521,7 @@ func _cast_sparrows(d: Dictionary, dmg: float, origin: Vector3, dir: Vector3, id
 		vfx.place(node, start_pos, launch)
 	Game.sfx("swing_light", player.global_position)
 
-func _cast_needles(d: Dictionary, dmg: float, origin: Vector3, dir: Vector3, id: String) -> void:
+func _cast_needles(d: Dictionary, dmg: float, origin: Vector3, dir: Vector3, id: String, fan_dist: float) -> void:
 	if vfx == null:
 		return
 	var element := str(d.get("element", "ice"))
@@ -513,12 +531,13 @@ func _cast_needles(d: Dictionary, dmg: float, origin: Vector3, dir: Vector3, id:
 	if right.length_squared() < 0.001:
 		right = Vector3.RIGHT
 	right = right.normalized()
+	var spread := minf(deg_to_rad(NEEDLE_FAN_DEG), 2.0 * atan(NEEDLE_FAN_HALF_WIDTH / maxf(fan_dist, 0.1)))
 	for i in NEEDLE_COUNT:
 		var node := vfx.take_projectile("needle")
 		if node == null:
 			break
 		var f := (float(i) / float(NEEDLE_COUNT - 1)) - 0.5
-		var launch := dir.rotated(Vector3.UP, f * deg_to_rad(NEEDLE_FAN_DEG))
+		var launch := dir.rotated(Vector3.UP, f * spread)
 		launch = launch.rotated(right, -f * deg_to_rad(5.0)).normalized()
 		_projectiles.append({
 			"kind": "needle", "node": node, "spell": id, "element": element,
