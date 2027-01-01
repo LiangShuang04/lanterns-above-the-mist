@@ -63,6 +63,7 @@ func _ready() -> void:
 	PhotoMode.install(self)
 	GrassField.install(self)
 	Spawner.spawn(self, terrain, ruin_rects)
+	BeastCompare.install(self)
 	Story.spawn(self, terrain, ruin_rects)
 	WeaponVisuals.attach(player)
 	MapUI.install(self)  # minimap and the full map (M)

@@ -168,3 +168,11 @@ cycle_emote={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,"physical_keycode":90)]
 }
+beast_toggle={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":4194338)]
+}
+beast_compare={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":4194339)]
+}

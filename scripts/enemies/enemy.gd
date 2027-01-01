@@ -252,6 +252,7 @@ func _ready() -> void:
 	hit_react = HitReact.attach(self)
 	_refresh_weak_point_fx(true)
 	add_child(CampLife.attach(self))
+	BeastPack.attach(self)
 	_build_ai()
 
 func _name_map_entry() -> Dictionary:
