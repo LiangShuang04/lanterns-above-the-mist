@@ -580,12 +580,51 @@ static func _is_paper_material(mat_name: String) -> bool:
 
 ## Stone tablet materials (note_tablet) dress as flat matte carved stone so the tablet
 ## never reads glossy/wet: roughness 0.92, specular 0.3, no roughness map or clearcoat.
+## Colours follow the ruins' pale grey carved stone (SectTemple.STONE_TINT): pale granite
+## face, slightly darker worn edge/stains and dark cut letters in the grooves.
+const TABLET_GREY := BAKED_DIR + "stone_tablet_grey.png"
+const TABLET_TINT := Color(0.59, 0.67, 0.87)
+const TABLET_EDGE_TINT := Color(0.55, 0.63, 0.80)
+const TABLET_STAIN_TINT := Color(0.57, 0.65, 0.84)
+const TABLET_GROOVE_TINT := Color(0.38, 0.43, 0.56)
+static var _tablet_greys: Dictionary = {}
+
 static func _is_tablet_stone(mat_name: String) -> bool:
 	return mat_name.begins_with("stone_tablet")
+
+## Desaturated (greyscale) pale carved stone albedo for tablet surfaces, pre-baked by
+## tools/bake_dress_textures.gd into assets/items/baked/stone_tablet_grey.png. Falls back to
+## Materials' greyscale copy of the scan when the baked file is missing.
+static func _tablet_grey_albedo(tex: Texture2D) -> Texture2D:
+	if _tablet_greys.has("baked"):
+		return _tablet_greys["baked"] as Texture2D
+	if ResourceLoader.exists(TABLET_GREY):
+		var baked := load(TABLET_GREY) as Texture2D
+		if baked != null:
+			_tablet_greys["baked"] = baked
+			return baked
+	if tex == null:
+		return null
+	var key := tex.resource_path if tex.resource_path != "" else str(tex.get_instance_id())
+	if _tablet_greys.has(key):
+		return _tablet_greys[key] as Texture2D
+	var r := Materials._desaturate(tex)
+	_tablet_greys[key] = r["tex"]
+	return r["tex"] as Texture2D
+
+static func _tablet_tint(mat_name: String) -> Color:
+	if mat_name.begins_with("stone_tablet_groove"):
+		return TABLET_GROOVE_TINT
+	if mat_name.begins_with("stone_tablet_edge"):
+		return TABLET_EDGE_TINT
+	if mat_name.begins_with("stone_tablet_stain"):
+		return TABLET_STAIN_TINT
+	return TABLET_TINT
 
 static func _matte_tablet(mat: StandardMaterial3D) -> void:
 	if mat == null:
 		return
+	mat.albedo_color = _tablet_tint(mat.resource_name)
 	mat.metallic = 0.0
 	mat.roughness = 0.92
 	mat.roughness_texture = null
@@ -645,9 +684,10 @@ static func _own_material(src: Material, e: Dictionary) -> StandardMaterial3D:
 	if mat_name == "" or Materials.is_unmatched(mat_name):
 		return null
 	var kind := Materials.kind_for(mat_name)
+	var tint := bm.albedo_color
 	if kind == "stone" and _is_tablet_stone(mat_name):
 		kind = "stone_carved"
-	var tint := bm.albedo_color
+		tint = _tablet_tint(mat_name)
 	if kind == "spirit_glow" and tint.v < 0.45:
 		kind = "stone"
 	if kind == "bronze" or kind == "iron":
@@ -661,6 +701,7 @@ static func _own_material(src: Material, e: Dictionary) -> StandardMaterial3D:
 			return copy
 		if _is_tablet_stone(mat_name):
 			_matte_tablet(copy)
+			copy.albedo_texture = _tablet_grey_albedo(copy.albedo_texture)
 			return copy
 		if kind == "leather":
 			# AMENDMENTS: pouches must read matte, never glossy like plastic.

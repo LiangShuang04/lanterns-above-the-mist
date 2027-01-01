@@ -56,7 +56,7 @@ const MOSS_VERTEX := Color(0.42, 0.60, 0.28)
 const DIRT_VERTEX := Color(0.46, 0.38, 0.29)
 
 static var _halo_tex: ImageTexture
-static var _disc_lum_tex: ImageTexture
+static var _disc_lum_tex: Texture2D
 
 const PAGODA_TIERS := 3
 const GATE_HALF := 3.2
@@ -1635,38 +1635,11 @@ func _make_bronze_disc_material() -> StandardMaterial3D:
 	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	return mat
 
-## Builds (once) a grayscale grain texture from the rusty_metal_02 diffuse scan using
-## only its per-pixel luminance around a neutral mean, so no orange/red hue reaches the
-## disc's albedo. Deterministic, 256x256.
-static func _make_disc_lum_texture() -> ImageTexture:
-	var diff_path := "res://assets/polyhaven/textures/rusty_metal_02/rusty_metal_02_diff_1k.jpg"
-	if not ResourceLoader.exists(diff_path):
+## Loads the baked grayscale grain texture for the dais disc (tools/bake_dress_textures.gd
+## writes it to assets/items/baked/disc_lum.png from the rusty_metal_02 diffuse scan's
+## luminance only, around a neutral mean, so no orange/red hue reaches the disc's albedo).
+static func _make_disc_lum_texture() -> Texture2D:
+	var path := "res://assets/items/baked/disc_lum.png"
+	if not ResourceLoader.exists(path):
 		return null
-	var tex := load(diff_path) as Texture2D
-	if tex == null:
-		return null
-	var img := tex.get_image()
-	if img == null:
-		return null
-	if img.is_compressed():
-		img.decompress()
-	img.convert(Image.FORMAT_RGB8)
-	img.resize(256, 256, Image.INTERPOLATE_BILINEAR)
-	var w := img.get_width()
-	var h := img.get_height()
-	var lum := PackedFloat32Array()
-	lum.resize(w * h)
-	var mean := 0.0
-	for y in h:
-		for x in w:
-			var c := img.get_pixel(x, y)
-			var l := c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722
-			lum[y * w + x] = l
-			mean += l
-	mean /= float(w * h)
-	for y in h:
-		for x in w:
-			var l := lum[y * w + x]
-			var v := clampf(0.88 + (l - mean) * 1.6, 0.40, 1.0)
-			img.set_pixel(x, y, Color(v, v, v))
-	return ImageTexture.create_from_image(img)
+	return load(path) as Texture2D
