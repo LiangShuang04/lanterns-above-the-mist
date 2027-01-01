@@ -31,9 +31,9 @@ const NOON_HALF_SPAN := 6.5               # hours from noon to sunrise/sunset (5
 const SUN_ENERGY := 2.25
 const MOON_ENERGY := 1.20                   # soft moon: readable, clearly darker than day
 const AMBIENT_DAY := 0.72
-const AMBIENT_NIGHT := 0.90
+const AMBIENT_NIGHT := 0.84
 const DAY_EXPOSURE := 1.05
-const NIGHT_EXPOSURE := 1.38
+const NIGHT_EXPOSURE := 1.20
 const GOLDEN_BOOST := 2.9                 # warm low sun keeps the 18.3 golden mood lit
 const GOLDEN_EXPOSURE := 1.46
 const GOLDEN_EL_MAX := 27.0
@@ -60,6 +60,16 @@ const SUN_DAY_COL := Color(1.0, 0.94, 0.85)
 const SUN_HORIZON_COL := Color(1.0, 0.70, 0.48)   # warm peach at dawn and dusk
 const MOON_COL := Color(0.56, 0.66, 0.90)         # muted blue-grey moon (b > 1.5r)
 const MOON_DIR := Vector3(0.3785, 0.7671, -0.5180) # pre-normalised, the moon's direction
+## Night sky fill: a shadowless, low cool key from a side angle that follows the active
+## camera (camera's flat backward direction turned 35 deg to one side, 15 deg elevation),
+## so the vertical stone faces the player is looking at catch a little cool light and read
+## as shapes instead of a black mass. Kept modest and paid for by lowering the night
+## ambient and exposure so the night image mean stays put; off by day and in storms.
+const SKY_FILL_COL := Color(0.50, 0.62, 0.88)     # cool blue-grey (b > 1.5r)
+const SKY_FILL_ENERGY := 0.45
+const SKY_FILL_SIDE_DEG := 35.0                   # turn off the camera's backward vector
+const SKY_FILL_ELEV_DEG := 15.0                   # low side angle, hits vertical faces
+const SKY_FILL_DIR := Vector3(0.30, 0.32, 0.90)   # initial aim before a camera is known
 const SKY_DAY_TOP := Color(0.30, 0.44, 0.58)
 const SKY_DAY_HORIZON := Color(0.74, 0.80, 0.84)
 const SKY_DUSK_TOP := Color(0.34, 0.34, 0.46)
@@ -79,6 +89,7 @@ const FOG_TWILIGHT_LIGHT := Color(0.72, 0.56, 0.52)  # warm pink afterglow haze
 var _env: Environment
 var _sun: DirectionalLight3D
 var _moon: DirectionalLight3D
+var _sky_fill: DirectionalLight3D
 var _sky_mat: ShaderMaterial              # gfx-sky's SkyDome material, or null
 var _proc_sky: ProceduralSkyMaterial      # fallback sky, or null
 var _sky_dome: Variant                    # the SkyDome script, or null
@@ -98,9 +109,23 @@ func _ready() -> void:
 	_moon.visible = false
 	_moon.look_at_from_position(Vector3.ZERO, -MOON_DIR, Vector3.UP)
 	get_parent().add_child(_moon)
+	_sky_fill = DirectionalLight3D.new()
+	_sky_fill.name = "SkyFillLight"
+	_sky_fill.light_color = SKY_FILL_COL
+	_sky_fill.light_energy = 0.0
+	_sky_fill.light_specular = 0.0
+	_sky_fill.light_volumetric_fog_energy = 0.15
+	_sky_fill.shadow_enabled = false
+	_sky_fill.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
+	_sky_fill.visible = false
+	_sky_fill.look_at_from_position(Vector3.ZERO, -SKY_FILL_DIR.normalized(), Vector3.UP)
+	get_parent().add_child(_sky_fill)
 
 func _process(delta: float) -> void:
-	if paused or _env == null:
+	if _env == null:
+		return
+	_aim_sky_fill()
+	if paused:
 		return
 	hour += delta * 24.0 / maxf(1.0, day_length_sec)
 	if hour >= 24.0:
@@ -167,6 +192,24 @@ func _bind(world: Node3D, env: Environment, sun: DirectionalLight3D, sky_mat: Sh
 	_proc_sky = proc_sky
 	_sky_dome = sky_dome
 
+func _aim_sky_fill() -> void:
+	## Turns the fill with the active camera while it is on: direction TO the light is the
+	## camera's flat backward vector swung SKY_FILL_SIDE_DEG to one side, at a low elevation.
+	if _sky_fill == null or not _sky_fill.visible:
+		return
+	var back := Vector3(0.0, 0.0, 1.0)
+	if is_inside_tree():
+		var cam := get_viewport().get_camera_3d()
+		if cam != null:
+			var b := cam.global_transform.basis.z
+			var flat := Vector3(b.x, 0.0, b.z)
+			if flat.length_squared() > 0.000001:
+				back = flat.normalized()
+	var side := back.rotated(Vector3.UP, deg_to_rad(SKY_FILL_SIDE_DEG))
+	var elev := deg_to_rad(SKY_FILL_ELEV_DEG)
+	var dir := Vector3(side.x * cos(elev), sin(elev), side.z * cos(elev))
+	_sky_fill.look_at_from_position(Vector3.ZERO, -dir, Vector3.UP)
+
 func _on_storm(amount: float) -> void:
 	_storm = clampf(amount, 0.0, 1.0)
 	_refresh()
@@ -222,6 +265,9 @@ func _refresh() -> void:
 	var moon_fade := night * (1.0 - TWILIGHT_MOON_HIDE * twilight)
 	_moon.light_energy = MOON_ENERGY * moon_fade * (1.0 - 0.5 * _storm)
 	_moon.visible = _moon.light_energy > 0.01
+	_sky_fill.light_energy = SKY_FILL_ENERGY * night * (1.0 - _storm)
+	_sky_fill.visible = _sky_fill.light_energy > 0.005
+	_aim_sky_fill()
 	_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	_env.ambient_light_sky_contribution = 0.0
 	var amb_col := DAY_AMBIENT_COL.lerp(NIGHT_AMBIENT_COL, night)
