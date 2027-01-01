@@ -604,7 +604,7 @@ func _test_clear_placement_ac1() -> void:
 		probe.queue_free()
 		await frames(1)
 
-# ---------------------------------------------------------------- AC-4: dialogue freezes damage
+# ---------------------------------------------------------------- dialogue damage safety (story 022)
 
 func _fixture() -> Dictionary:
 	return Dialogue.load_file(TEST_DIALOGUE)
@@ -629,66 +629,64 @@ func _test_dialogue_invulnerable_ac4() -> void:
 	check(not fixture.is_empty(), "dialogue_test fixture loads")
 	# Leave a clean idle state on the floor.
 	await frames(10)
+	await _wait_until(func(): return str(player.state) != "dodge", 40)
 	if player.get("invulnerable") != null:
 		player.set("invulnerable", false)
 	Game.vitals().reset()
 	var health_before: float = Game.vitals().health
+	var from := player.global_position + Vector3(0.0, 0.0, -1.0)
+
+	# AC-1/AC-2: the dialogue leaves the dodge-owned invulnerable flag alone and blocks damage itself.
 	ui.open(null, fixture)
 	await frames(2)
 	check(ui.is_open(), "dialogue opens for the invulnerability test")
-	check(player.get("invulnerable") == true, "while a dialogue is open the player's invulnerable flag is set")
+	check(player.get("invulnerable") == false, "AC-1: opening a talk does not write player.invulnerable (stays false)")
 	var landed := await _hurt_tries(12, 18.0)
 	var health_after: float = Game.vitals().health
 	check(landed == 0 and health_after >= health_before - 0.001 and not Game.vitals().dead,
-		"enemy damage during an open dialogue does nothing (hits landed %d, health %.2f -> %.2f)" % [landed, health_before, health_after])
+		"AC-2: enemy damage during an open dialogue does nothing (hits landed %d, health %.2f -> %.2f)" % [landed, health_before, health_after])
 	ui.close()
 	await frames(2)
 	check(not ui.is_open(), "dialogue closes after the damage test")
-	check(player.get("invulnerable") == false, "closing restores the previous invulnerable state (false)")
-	check(float(Game.vitals().health) >= health_before - 0.001, "health never dropped after closing")
-
-	# Dodge in progress: i-frames are saved, frozen and restored.
-	await _wait_until(func(): return str(player.state) != "dodge", 30)
+	check(player.get("invulnerable") == false, "AC-1: closing leaves player.invulnerable alone (stays false)")
+	var after_close := CombatDamage.hurt_player(player, 10.0, from)
+	check(after_close and float(Game.vitals().health) < health_before - 0.001,
+		"AC-2: once the talk closes, damage lands again (health %.2f -> %.2f)" % [health_before, float(Game.vitals().health)])
 	Game.vitals().reset()
-	health_before = Game.vitals().health
-	var dodge_dir := Vector3(0.0, 0.0, -1.0)
-	player.dodge(dodge_dir)
-	check(str(player.state) == "dodge", "player starts a dodge before the dialogue opens")
-	var reached_iframe := await _wait_until(func(): return bool(player.get("invulnerable")), 20)
-	check(reached_iframe and str(player.state) == "dodge", "dodge reaches its i-frames before the dialogue opens")
-	var clock_frozen: float = float(player.get("dodge_clock"))
+
+	# AC-3: talk opened at dodge_clock 0.2, the dodge plays past 0.5 s while the talk stays open,
+	# damage is still 0 (by the talk, not by the dodge flag), then after close damage hurts.
+	await _wait_until(func(): return str(player.state) != "dodge", 40)
+	Game.vitals().reset()
+	player.dodge(Vector3(0.0, 0.0, -1.0))
+	var reached := await _wait_until(func(): return float(player.get("dodge_clock")) >= 0.2, 40)
+	check(reached and str(player.state) == "dodge" and float(player.get("dodge_clock")) < 0.40,
+		"AC-3: dodge reaches clock 0.2 before the talk opens (clock %.3f)" % float(player.get("dodge_clock")))
 	ui.open(null, fixture)
-	await frames(2)
-	check(player.get("invulnerable") == true, "opening a dialogue during a dodge keeps the player invulnerable")
-	check(str(player.state) == "dodge" and absf(float(player.get("dodge_clock")) - clock_frozen) < 0.001,
-		"the dodge is frozen while the dialogue is open (clock %.3f -> %.3f)" % [clock_frozen, float(player.get("dodge_clock"))])
-	var mid_dodge_landed := await _hurt_tries(10, 18.0)
-	check(mid_dodge_landed == 0 and float(Game.vitals().health) >= health_before - 0.001,
-		"no damage lands during the dialogue mid-dodge (hits landed %d)" % mid_dodge_landed)
+	await frames(1)
+	var clock_at_open: float = float(player.get("dodge_clock"))
+	check(ui.is_open() and bool(player.get("invulnerable")) == true,
+		"AC-3: talk opens mid-dodge without touching the dodge's own invulnerable flag (true)")
+	# The dialogue pauses the player; let the dodge run out while the talk stays open.
+	player.process_mode = Node.PROCESS_MODE_INHERIT
+	var finished := await _wait_until(func(): return str(player.state) != "dodge", 60)
+	await frames(1)
+	check(finished and float(player.get("dodge_clock")) < 0.0 and not bool(player.get("invulnerable")),
+		"AC-3: dodge finishes past 0.5 s while the talk is open (clock %.3f -> %.2f, invulnerable false)" % [clock_at_open, float(player.get("dodge_clock"))])
+	var health_mid: float = Game.vitals().health
+	var mid_landed := CombatDamage.hurt_player(player, 18.0, from)
+	check(not mid_landed and float(Game.vitals().health) >= health_mid - 0.001,
+		"AC-3: damage during the open talk is 0 even after the dodge ended (health %.2f)" % health_mid)
 	ui.close()
 	await frames(1)
-	check(player.get("invulnerable") == true, "closing mid-dodge restores invulnerable=true")
-	await _wait_until(func(): return str(player.state) != "dodge", 40)
-	check(player.get("invulnerable") == false, "invulnerable clears once the resumed dodge ends")
-
-	# Dodge started just before i-frames: previous false is restored, then i-frames resume.
-	await _wait_until(func(): return str(player.state) != "dodge", 30)
+	check(not ui.is_open() and not bool(player.get("invulnerable")),
+		"AC-1: closing the talk does not restore a stale invulnerable=true")
+	var health_closed: float = Game.vitals().health
+	var after_landed := CombatDamage.hurt_player(player, 18.0, from)
+	check(after_landed and float(Game.vitals().health) < health_closed - 0.001,
+		"AC-3: after closing, damage hurts (health %.2f -> %.2f)" % [health_closed, float(Game.vitals().health)])
 	Game.vitals().reset()
-	health_before = Game.vitals().health
-	player.dodge(dodge_dir)
-	await physics_frame
-	check(str(player.state) == "dodge" and not bool(player.get("invulnerable")), "early dodge is still before its i-frames")
-	ui.open(null, fixture)
-	await frames(2)
-	check(player.get("invulnerable") == true, "dialogue protects the player even before the dodge i-frames")
-	var early_landed := await _hurt_tries(6, 18.0)
-	check(early_landed == 0 and float(Game.vitals().health) >= health_before - 0.001,
-		"no damage lands during the early-dodge dialogue (hits landed %d)" % early_landed)
-	ui.close()
-	await frames(1)
-	check(player.get("invulnerable") == false, "closing restores the pre-dialogue false state mid-dodge")
-	var resumed := await _wait_until(func(): return bool(player.get("invulnerable")), 20)
-	check(resumed, "the resumed dodge reaches its i-frames after the dialogue closes")
-	await _wait_until(func(): return str(player.state) != "dodge", 40)
+	check(Game.vitals().died.is_connected(Callable(ui, "_on_player_died")),
+		"AC-2: DialogueUI closes itself when the player dies")
 	if player.get("invulnerable") != null:
 		player.set("invulnerable", false)

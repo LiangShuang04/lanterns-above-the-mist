@@ -46,8 +46,6 @@ var _choice_count := 0
 var _player: Node
 var _had_input_locked := false
 var _prev_input_locked: Variant = null
-var _had_invulnerable := false
-var _prev_invulnerable: Variant = null
 var _prev_mode := Node.PROCESS_MODE_INHERIT
 var _mouse_before := Input.MOUSE_MODE_VISIBLE
 
@@ -66,6 +64,9 @@ func _init() -> void:
 func _ready() -> void:
 	add_to_group("dialogue_ui")
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	var vitals := Game.vitals()
+	if vitals != null and not vitals.died.is_connected(_on_player_died):
+		vitals.died.connect(_on_player_died)
 	_build()
 
 func _build() -> void:
@@ -507,10 +508,6 @@ func _lock() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if _player == null:
 		return
-	_had_invulnerable = "invulnerable" in _player
-	if _had_invulnerable:
-		_prev_invulnerable = _player.get("invulnerable")
-		_player.set("invulnerable", true)
 	_had_input_locked = "input_locked" in _player
 	if _had_input_locked:
 		_prev_input_locked = _player.get("input_locked")
@@ -525,14 +522,14 @@ func _unlock() -> void:
 			_player.set("input_locked", _prev_input_locked)
 		else:
 			_player.process_mode = _prev_mode
-		if _had_invulnerable:
-			_player.set("invulnerable", _prev_invulnerable)
 	_had_input_locked = false
 	_prev_input_locked = null
-	_had_invulnerable = false
-	_prev_invulnerable = null
 	_player = null
 	Input.mouse_mode = _mouse_before
+
+func _on_player_died() -> void:
+	if _open:
+		close()
 
 func _find_player() -> Node:
 	var loop := Engine.get_main_loop() as SceneTree
