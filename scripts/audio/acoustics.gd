@@ -18,6 +18,8 @@ const OCCLUSION_MASK := 0xFFFFFFFF
 const OCCLUSION_BUS := &"SFX_Occluded"
 const OCCLUSION_CUTOFF_HZ := 850.0  # low-pass on the occluded copy of the SFX bus
 const LOOP_RECHECK := 0.25  # held loops re-raycast at most 4 times a second
+const MAX_SKIPPED_BODIES := 8  # non-static bodies in a row a ray may pass through
+const PLAYER_LOOKUP_INTERVAL := 0.5  # relooking for a lost player at most twice a second
 
 const PROBE_INTERVAL := 0.5  # place reverb probes at most twice a second
 const PROBE_DISTANCE := 10.0
@@ -47,6 +49,8 @@ var probes := 0
 var _probe_wait := PROBE_INTERVAL
 var _loops := {}
 var _applied := Vector3(-1.0, -1.0, -1.0)
+var _player: Node3D
+var _player_retry_ms := 0
 
 func _process(delta: float) -> void:
 	step(delta)
@@ -84,10 +88,34 @@ func listener_position() -> Vector3:
 		var cam := get_viewport().get_camera_3d()
 		if cam != null:
 			return cam.global_position
-		var p := get_tree().root.find_child("Player", true, false)
-		if p is Node3D:
-			return (p as Node3D).global_position + Vector3.UP * 1.5
+		var p := _player_node()
+		if p != null:
+			return p.global_position + Vector3.UP * 1.5
 	return Vector3.ZERO
+
+## The player node, cached; looked up again only when the cached one is gone, at most
+## twice a second.
+func _player_node() -> Node3D:
+	if is_instance_valid(_player):
+		return _player
+	_player = null
+	var now := Time.get_ticks_msec()
+	if now < _player_retry_ms:
+		return null
+	_player_retry_ms = now + int(PLAYER_LOOKUP_INTERVAL * 1000.0)
+	if not is_inside_tree():
+		return null
+	var tree := get_tree()
+	var scene := tree.current_scene
+	if scene != null:
+		var p := scene.get_node_or_null("Player")
+		if p is Node3D:
+			_player = p as Node3D
+			return _player
+	var direct := tree.root.get_node_or_null("Player")
+	if direct is Node3D:
+		_player = direct as Node3D
+	return _player
 
 func _space_state() -> PhysicsDirectSpaceState3D:
 	if not is_inside_tree():
@@ -99,7 +127,7 @@ func _excluded() -> Array[RID]:
 	var out: Array[RID] = []
 	if not is_inside_tree():
 		return out
-	var player := get_tree().root.find_child("Player", true, false)
+	var player := _player_node()
 	if player is CollisionObject3D:
 		out.append((player as CollisionObject3D).get_rid())
 	return out
@@ -118,16 +146,43 @@ func ray_blocked(from: Vector3, to: Vector3, space: PhysicsDirectSpaceState3D) -
 	var dist := delta.length()
 	if dist <= OCCLUSION_MARGIN:
 		return false
-	var q := PhysicsRayQueryParameters3D.create(from, to, OCCLUSION_MASK)
-	q.exclude = _excluded()
-	q.collide_with_areas = false
-	q.collide_with_bodies = true
-	raycasts_occlusion += 1
-	var hit := space.intersect_ray(q)
+	var result := _blocking_cast(from, to, space)
+	raycasts_occlusion += int(result[1])
+	var hit: Dictionary = result[0]
 	if hit.is_empty():
 		return false
 	var hp: Vector3 = hit["position"]
 	return from.distance_to(hp) < dist - OCCLUSION_MARGIN
+
+## Only static bodies and terrain block sound; characters and loose bodies between the
+## listener and the source are skipped (and do not count as walls for the place probe).
+static func blocks_sound(collider: Object) -> bool:
+	return collider is StaticBody3D or collider is Terrain3D
+
+## Casts from `from` to `to`, passing through bodies that do not block sound. Returns
+## [blocking hit or empty dictionary, rays cast].
+func _blocking_cast(from: Vector3, to: Vector3, space: PhysicsDirectSpaceState3D) -> Array:
+	var extra: Array[RID] = []
+	var casts := 0
+	for i in MAX_SKIPPED_BODIES:
+		var q := PhysicsRayQueryParameters3D.create(from, to, OCCLUSION_MASK)
+		var exclude := _excluded()
+		exclude.append_array(extra)
+		q.exclude = exclude
+		q.collide_with_areas = false
+		q.collide_with_bodies = true
+		casts += 1
+		var hit := space.intersect_ray(q)
+		if hit.is_empty():
+			return [hit, casts]
+		var collider = hit.get("collider")
+		if blocks_sound(collider):
+			return [hit, casts]
+		if collider is CollisionObject3D:
+			extra.append((collider as CollisionObject3D).get_rid())
+		else:
+			return [{}, casts]
+	return [{}, casts]
 
 ## Lowers a placed voice by OCCLUSION_DB and routes it through the muffled SFX copy when a
 ## wall is in the way. `base_bus` is the event's own bus (only SFX is re-routed).
@@ -191,12 +246,9 @@ func probe() -> String:
 
 func _probe_hit(from: Vector3, offset: Vector3, space: PhysicsDirectSpaceState3D, max_dist: float) -> bool:
 	var to := from + offset
-	var q := PhysicsRayQueryParameters3D.create(from, to, OCCLUSION_MASK)
-	q.exclude = _excluded()
-	q.collide_with_areas = false
-	q.collide_with_bodies = true
-	raycasts_probe += 1
-	var hit := space.intersect_ray(q)
+	var result := _blocking_cast(from, to, space)
+	raycasts_probe += int(result[1])
+	var hit: Dictionary = result[0]
 	if hit.is_empty():
 		return false
 	var hp: Vector3 = hit["position"]

@@ -57,6 +57,26 @@ func _wall(pos: Vector3, size: Vector3) -> StaticBody3D:
 	_rig.add_child(body)
 	return body
 
+func _body(kind: String, pos: Vector3, size: Vector3) -> PhysicsBody3D:
+	var body: PhysicsBody3D
+	if kind == "enemy":
+		body = CharacterBody3D.new()
+	elif kind == "rigid":
+		var rb := RigidBody3D.new()
+		rb.freeze = true
+		body = rb
+	else:
+		body = StaticBody3D.new()
+	body.name = "Acoustics" + kind
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	shape.shape = box
+	body.add_child(shape)
+	body.position = pos
+	_rig.add_child(body)
+	return body
+
 func _settle(ac: Acoustics, seconds: float) -> void:
 	var n := maxi(1, roundi(seconds * 60.0))
 	for i in n:
@@ -151,6 +171,67 @@ func _run() -> void:
 	_sfx.stop_loop(loop_id)
 	await frames(2)
 	wall.queue_free()
+	await frames(3)
+
+	# --- AC-3: only static bodies and terrain block sound ---------------------
+	ac.listener_point = Vector3(0, 500, 0)
+	await frames(2)
+	var enemy := _body("enemy", Vector3(5, 500, 0), Vector3(1, 4, 4))
+	await frames(3)
+	_stop_all()
+	_sfx._last.clear()
+	_sfx.play("hit_flesh", Vector3(10, 500, 0))
+	await process_frame
+	var enemy_voice := _playing_3d()
+	var enemy_db: float = enemy_voice.volume_db if enemy_voice != null else -99.0
+	var enemy_bus: StringName = enemy_voice.bus if enemy_voice != null else &""
+	check(enemy_voice != null and is_equal_approx(enemy_db, 0.0) and enemy_bus == &"SFX", "AC-3 a character body between listener and source does not muffle (%.1f dB, %s)" % [enemy_db, enemy_bus])
+	var rigid := _body("rigid", Vector3(5, 500, 2), Vector3(1, 4, 4))
+	await frames(3)
+	_stop_all()
+	_sfx._last.clear()
+	_sfx.play("hit_flesh", Vector3(10, 500, 2))
+	await process_frame
+	var rigid_voice := _playing_3d()
+	var rigid_db: float = rigid_voice.volume_db if rigid_voice != null else -99.0
+	check(rigid_voice != null and is_equal_approx(rigid_db, 0.0) and rigid_voice.bus == &"SFX", "AC-3 a rigid body between listener and source does not muffle (%.1f dB, %s)" % [rigid_db, rigid_voice.bus if rigid_voice != null else &""])
+	# wall behind the enemy still muffles
+	var wall_behind := _body("wall", Vector3(7, 500, 0), Vector3(1, 4, 4))
+	await frames(3)
+	_stop_all()
+	_sfx._last.clear()
+	_sfx.play("hit_flesh", Vector3(10, 500, 0))
+	await process_frame
+	var behind_voice := _playing_3d()
+	var behind_db: float = behind_voice.volume_db if behind_voice != null else 0.0
+	var behind_bus: StringName = behind_voice.bus if behind_voice != null else &""
+	check(behind_voice != null and absf(behind_db - Acoustics.OCCLUSION_DB) < 0.5 and behind_bus == Acoustics.OCCLUSION_BUS, "AC-3 a wall behind an enemy still muffles (%.1f dB, %s)" % [behind_db, behind_bus])
+	# a wall with only an enemy in front of it muffles too
+	enemy.queue_free()
+	rigid.queue_free()
+	wall_behind.queue_free()
+	await frames(3)
+	var wall_solo := _body("wall", Vector3(5, 500, 0), Vector3(1, 4, 4))
+	var enemy_front := _body("enemy", Vector3(3, 500, 0), Vector3(1, 4, 4))
+	await frames(3)
+	_stop_all()
+	_sfx._last.clear()
+	_sfx.play("hit_flesh", Vector3(10, 500, 0))
+	await process_frame
+	var front_voice := _playing_3d()
+	var front_db: float = front_voice.volume_db if front_voice != null else 0.0
+	check(front_voice != null and absf(front_db - Acoustics.OCCLUSION_DB) < 0.5 and front_voice.bus == Acoustics.OCCLUSION_BUS, "AC-3 a wall behind an enemy at the listener's side muffles (%.1f dB)" % front_db)
+	# only static walls count as walls for the place reverb
+	var mixed := Vector3(0, 600, 0)
+	_body("wall", mixed + Vector3(-3, 0, 0), Vector3(1, 4, 4))
+	_body("wall", mixed + Vector3(3, 0, 0), Vector3(1, 4, 4))
+	_body("enemy", mixed + Vector3(0, 0, -5), Vector3(4, 4, 1))
+	await frames(3)
+	ac.listener_point = mixed
+	ac.probe()
+	check(ac.target_place == "open", "AC-3 an enemy standing in as the third wall does not count for place reverb (place %s)" % ac.target_place)
+	wall_solo.queue_free()
+	enemy_front.queue_free()
 	await frames(3)
 
 	# --- AC-3: place reverb -------------------------------------------------
