@@ -238,6 +238,7 @@ func _run() -> void:
 	await material_tests(main, player, nav)
 	await fight_readability_tests(main, player, nav)
 	await signature_attack_tests(main, player, nav)
+	await heavy_windup_tests(main, player, nav)
 	await bark_tests(main, player, nav)
 	await infighting_tests(main, player, nav)
 	# All spawned enemies run for the performance comparison, with identical rendering.
@@ -1751,6 +1752,56 @@ func signature_attack_tests(main: Node3D, player: CharacterBody3D, nav: EnemyNav
 			if not ok:
 				failures.append("%s.%s(started=%s hit=%s telegraph=%s dodgeMove=%s dodgeIframes=%s resolved=%s apos=%s ppos=%s pstate=%s pinv=%s pcol=%s dead=%s)" % [id, attack_name, str(hit_result.started), str(hit_result.hit), str(hit_result.telegraph), str(move_result.hit), str(dodge_result.hit), str(hit_result.resolved), str(hit_result.actor_pos), str(hit_result.player_pos), str(hit_result.player_state), str(hit_result.player_inv), str(hit_result.player_col), str(hit_result.dead)])
 	check(failures.is_empty() and attack_count >= 20, "Every beast signature attack fires and can be dodged by moving out or i-frames during windup (%d attacks)%s" % [attack_count, (": " + ", ".join(failures)) if failures.size() > 0 else ""])
+
+func heavy_windup_tests(main: Node3D, player: CharacterBody3D, nav: EnemyNavigation) -> void:
+	var expected := {
+		"slagtusk": {"attack": "tusk_gore", "windup": 0.6, "damage": 15.0},
+		"petalgill_serpent": {"attack": "coil_strike", "windup": 0.6, "damage": 22.0},
+	}
+	for id in expected:
+		var spec: Dictionary = expected[id]
+		var def := type_def(id)
+		var attack_name := str(spec.attack)
+		var attack := {}
+		for raw in def.get("attacks", []):
+			if raw is Dictionary and str((raw as Dictionary).get("name", "")) == attack_name:
+				attack = raw as Dictionary
+		var windup := float(attack.get("windup", 0.0))
+		check(not attack.is_empty() and windup >= float(spec.windup) - 0.0001 and is_equal_approx(float(attack.get("damage", 0.0)), float(spec.damage)), "%s.%s windup %.2f s (>= %.1f s) and damage unchanged (%.0f)" % [id, attack_name, windup, float(spec.windup), float(attack.get("damage", 0.0))])
+		player.set_physics_process(false)
+		player.invulnerable = false
+		Game.vitals().reset()
+		var actor := spawn_typed_actor(main, player, nav, def, "heavy_windup_%s#0" % id)
+		actor.global_position = terrain_point(main, 0, 0)
+		var reach := float(attack.get("range", 2.0))
+		player.global_position = terrain_point(main, 0, -clampf(reach * 0.5, 0.8, 3.0))
+		var started := actor.begin_attack(attack_name)
+		var duration := actor.windup_duration()
+		var ticks := int(ceil((duration + actor.active_duration() + 0.2) * 60.0))
+		var windup_ticks := 0
+		var tele_whole := true
+		var damage_tick := -1
+		var state_at_damage := ""
+		for tick in ticks:
+			Game.vitals().reset()
+			var before := Game.vitals().health
+			nav.path_queries = 0
+			nav.sight_queries = 0
+			actor._physics_process(1.0 / 60.0)
+			if actor.state == "windup":
+				windup_ticks += 1
+				var tele: Node3D = actor.active_telegraph if actor.active_telegraph is Node3D and is_instance_valid(actor.active_telegraph) else null
+				if tele == null or not tele.is_inside_tree():
+					tele_whole = false
+			if damage_tick < 0 and Game.vitals().health < before - 0.0001:
+				damage_tick = tick + 1
+				state_at_damage = actor.state
+		var frames := duration * 60.0
+		var ok: bool = started and is_equal_approx(duration, windup) and windup_ticks >= int(round(frames)) - 1 and tele_whole and damage_tick >= int(floor(frames)) - 1 and state_at_damage in ["attack", "recover"]
+		check(ok, "%s.%s: windup lasts %d ticks (%.2f s), telegraph alive whole windup, blow lands on tick %d in state %s" % [id, attack_name, windup_ticks, duration, damage_tick, state_at_damage])
+		actor.free()
+		player.invulnerable = false
+		Game.vitals().reset()
 
 func bark_tests(main: Node3D, player: CharacterBody3D, nav: EnemyNavigation) -> void:
 	var bars_list := main.find_children("*", "EnemyBars", true, false)
