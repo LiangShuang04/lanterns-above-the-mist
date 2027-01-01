@@ -325,6 +325,40 @@ func _run() -> void:
 		if inst != null:
 			inst.free()
 	check(own_tris.size() == 4 and over_tris.is_empty(), "own note models stay <= 800 triangles each (%s)" % str(over_tris if not over_tris.is_empty() else own_tris))
+	# --- tablet note icons: pale grey granite (desaturated stone, warm lights must not tint it tan) ---
+	var tablet_icons := 0
+	var tablet_bad: Array[String] = []
+	for id in note_ids:
+		if look_of[id] != "note_tablet":
+			continue
+		tablet_icons += 1
+		var ticon := ItemArt.icon(db_ids[id])
+		var timg: Image = ticon.get_image() if ticon != null else null
+		if timg == null or timg.is_empty():
+			tablet_bad.append(id + "#noicon")
+			continue
+		if timg.is_compressed():
+			timg.decompress()
+		var sum_rgb := Vector3.ZERO
+		var sum_lum := 0.0
+		var n := 0
+		for y in timg.get_height():
+			for x in timg.get_width():
+				var c := timg.get_pixel(x, y)
+				if c.a > 0.5:
+					sum_rgb += Vector3(c.r, c.g, c.b)
+					sum_lum += c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722
+					n += 1
+		if n == 0:
+			tablet_bad.append(id + "#empty")
+			continue
+		var mean := sum_rgb / float(n)
+		var sat := (maxf(mean.x, maxf(mean.y, mean.z)) - minf(mean.x, minf(mean.y, mean.z))) / maxf(maxf(mean.x, maxf(mean.y, mean.z)), 0.0001)
+		var luma := sum_lum / float(n)
+		print("  tablet icon %s: mean_rgb=(%.3f,%.3f,%.3f) sat=%.3f luma=%.3f" % [id, mean.x, mean.y, mean.z, sat, luma])
+		if sat > 0.08 or luma < 0.45 or luma > 0.65:
+			tablet_bad.append("%s sat=%.3f luma=%.3f" % [id, sat, luma])
+	check(tablet_icons == 4 and tablet_bad.is_empty(), "the four tablet note icons are pale grey granite (mean RGB sat <= 0.08, luma 0.45-0.65) (%s)" % str(tablet_bad))
 	# --- pills: 3 families, 3 distinct vessels, grades share one shape and differ by tint ---
 	var families := {"emberheart_": {}, "marrowspring_": {}, "ninefold_dew_": {}}
 	for fam in families:

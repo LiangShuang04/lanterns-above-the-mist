@@ -9,6 +9,8 @@ extends SceneTree
 ##   steel_marks.png/.normal   128x128  subtle steel hammer/fold marks (detail albedo + normal)
 ##   rust_albedo.png           512x512  greyscale rusty_metal_02 albedo (own bronze/iron tint base)
 ##   fine_noise.png            128x128  fine grey noise fallback
+##   disc_lum.png              256x256  luminance-only grain for the temple dais bronze disc
+##   stone_tablet_grey.png     512x512  desaturated pale grey carved stone albedo for note tablets
 ##   meta.json                          linear means used by the tint maths
 
 const OUT_DIR := "res://assets/items/baked/"
@@ -46,6 +48,12 @@ func _run() -> void:
 		_save(OUT_DIR + "rust_albedo.png", rust["img"] as Image)
 		meta["rust_albedo_mean"] = float(rust["mean"])
 	_save(OUT_DIR + "fine_noise.png", _fine_noise())
+	var disc_lum := _disc_lum()
+	if disc_lum != null:
+		_save(OUT_DIR + "disc_lum.png", disc_lum)
+	var tablet_grey := _tablet_grey()
+	if tablet_grey != null:
+		_save(OUT_DIR + "stone_tablet_grey.png", tablet_grey)
 	var f := FileAccess.open(OUT_DIR + "meta.json", FileAccess.WRITE)
 	if f == null:
 		push_error("bake_dress_textures: cannot write meta.json")
@@ -266,6 +274,73 @@ func _fine_noise() -> Image:
 	for y in N:
 		for x in N:
 			var v := clampf(0.5 + noise.get_noise_2d(float(x), float(y)) * 0.22, 0.2, 0.8)
+			img.set_pixel(x, y, Color(v, v, v))
+	return img
+
+## Grayscale grain for the temple dais bronze disc (SectTemple._make_bronze_disc_material):
+## the per-pixel luminance of the rusty_metal_02 diffuse scan around a neutral mean,
+## resized to 256x256, so no orange/red hue reaches the disc's albedo. Deterministic.
+func _disc_lum() -> Image:
+	var diff_path := RUST_ROOT % ["diff", "jpg"]
+	if not ResourceLoader.exists(diff_path):
+		return null
+	var tex := load(diff_path) as Texture2D
+	if tex == null:
+		return null
+	var img := tex.get_image()
+	if img == null or img.is_empty():
+		return null
+	if img.is_compressed():
+		img.decompress()
+	img.convert(Image.FORMAT_RGB8)
+	img.resize(256, 256, Image.INTERPOLATE_BILINEAR)
+	var w := img.get_width()
+	var h := img.get_height()
+	var lum := PackedFloat32Array()
+	lum.resize(w * h)
+	var mean := 0.0
+	for y in h:
+		for x in w:
+			var c := img.get_pixel(x, y)
+			var l := c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722
+			lum[y * w + x] = l
+			mean += l
+	mean /= float(w * h)
+	for y in h:
+		for x in w:
+			var l := lum[y * w + x]
+			var v := clampf(0.88 + (l - mean) * 1.6, 0.40, 1.0)
+			img.set_pixel(x, y, Color(v, v, v))
+	return img
+
+const ROCK_ROOT := "res://assets/polyhaven/textures/rock_08/rock_08_%s_1k.%s"
+
+## Desaturated pale grey engraved stone from the CC0 rock_08 carved_stone albedo (same scan the
+## ruins' stone_carved material uses): luminance only, lifted into the pale granite range so
+## the tablet icons stay grey even under the warm icon lights. Null if the scan is missing.
+func _tablet_grey() -> Image:
+	var diff_path := ROCK_ROOT % ["diff", "jpg"]
+	if not ResourceLoader.exists(diff_path):
+		return null
+	var tex := load(diff_path) as Texture2D
+	if tex == null:
+		return null
+	var img := tex.get_image()
+	if img == null or img.is_empty():
+		return null
+	if img.is_compressed():
+		img.decompress()
+	img.convert(Image.FORMAT_RGB8)
+	if img.get_width() > 512 or img.get_height() > 512:
+		var k := 512.0 / float(maxi(img.get_width(), img.get_height()))
+		img.resize(maxi(1, int(img.get_width() * k)), maxi(1, int(img.get_height() * k)), Image.INTERPOLATE_BILINEAR)
+	var w := img.get_width()
+	var h := img.get_height()
+	for y in h:
+		for x in w:
+			var c := img.get_pixel(x, y)
+			var l := c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722
+			var v := clampf(0.38 + 0.56 * l, 0.0, 1.0)
 			img.set_pixel(x, y, Color(v, v, v))
 	return img
 
