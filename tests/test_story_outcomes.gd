@@ -147,6 +147,7 @@ func _run() -> void:
 	await frames(2)
 	_test_seating_ac2()
 	await _test_labels_ac3()
+	await _test_label_player_cache_ac1()
 	await _test_rival_marks_ac1()
 	await _test_clear_placement_ac1()
 	await _test_dialogue_invulnerable_ac4()
@@ -271,6 +272,14 @@ func _ground_at(x: float, z: float) -> float:
 			return h
 	return 0.0
 
+const LABEL_SETTLE_FRAMES := 30
+
+func _expected_alpha(prop: Node3D) -> float:
+	var d := prop.global_position.distance_to(player.global_position)
+	if d >= QuestOutcomes.LABEL_RANGE:
+		return 0.0
+	return clampf((QuestOutcomes.LABEL_RANGE - d) / QuestOutcomes.LABEL_FADE, 0.0, 1.0)
+
 func _test_labels_ac3() -> void:
 	var flag := "outcome_wicks_lit"
 	_set_flag(flag)
@@ -288,19 +297,95 @@ func _test_labels_ac3() -> void:
 	var base := prop.global_position
 
 	var far := _place_at_flat_distance(base, LABEL_FAR)
-	await frames(2)
+	await frames(LABEL_SETTLE_FRAMES)
 	check(not label.visible and label.modulate.a <= 0.001, "name label is hidden at %.2f m (alpha %.2f)" % [far, label.modulate.a])
 
 	var mid := _place_at_flat_distance(base, LABEL_MID)
-	await frames(2)
+	await frames(LABEL_SETTLE_FRAMES)
+	var mid_expected := _expected_alpha(prop)
 	check(label.visible and label.modulate.a > 0.01 and label.modulate.a < 0.99,
 		"name label fades partway at %.2f m (alpha %.2f)" % [mid, label.modulate.a])
+	check(absf(label.modulate.a - mid_expected) < 0.05,
+		"name label keeps the same fade distances at %.2f m (alpha %.2f, expected %.2f)" % [mid, label.modulate.a, mid_expected])
 
 	var near := _place_at_flat_distance(base, LABEL_NEAR)
-	await frames(2)
+	await frames(LABEL_SETTLE_FRAMES)
 	check(label.visible and label.modulate.a > 0.99, "name label is fully shown at %.2f m (alpha %.2f)" % [near, label.modulate.a])
 
+	# AC-2: moving far to near fades over several frames instead of snapping in one step.
+	_place_at_flat_distance(base, LABEL_FAR)
+	await frames(LABEL_SETTLE_FRAMES)
+	check(label.modulate.a <= 0.001, "name label settled hidden before the smooth-fade check (alpha %.3f)" % label.modulate.a)
+	_place_at_flat_distance(base, LABEL_NEAR)
+	var prev := label.modulate.a
+	var max_step := 0.0
+	var intermediate := 0
+	for i in 24:
+		await process_frame
+		var cur := label.modulate.a
+		max_step = maxf(max_step, absf(cur - prev))
+		if cur > 0.02 and cur < 0.98:
+			intermediate += 1
+		prev = cur
+	check(intermediate >= 2, "name label fades smoothly through intermediate alphas (%d frames between 0.02 and 0.98)" % intermediate)
+	check(max_step < 0.75, "name label alpha never jumps a whole step in one frame (max step %.3f)" % max_step)
+	await frames(LABEL_SETTLE_FRAMES)
+	check(label.visible and label.modulate.a > 0.99, "name label reaches full alpha after the fade (alpha %.3f)" % label.modulate.a)
+
+	# AC-2: distance checks run about 10 times a second (fixed 0.01 s steps for 1 s).
+	var samples0 := int(outcomes.get("_label_samples"))
+	for i in 100:
+		outcomes.call("_update_labels", 0.01)
+	var samples := int(outcomes.get("_label_samples")) - samples0
+	check(samples >= 9 and samples <= 11, "name label distance checks run about 10 times a second (%d checks in 1 s)" % samples)
+
+	# AC-1: a cached player in the tree is never searched again.
+	var searches0 := int(outcomes.get("_player_searches"))
+	check(outcomes.get("_player") == player, "AC-1: the label update cached the real player node")
+	for i in 12:
+		outcomes.call("_update_labels", QuestOutcomes.LABEL_CHECK_EVERY)
+	check(int(outcomes.get("_player_searches")) == searches0,
+		"AC-1: repeated label checks do not search the tree again (%d -> %d)" % [searches0, int(outcomes.get("_player_searches"))])
+
 	player.process_mode = saved_mode
+	_clear_flag(flag)
+	await frames(1)
+
+func _test_label_player_cache_ac1() -> void:
+	var flag := "outcome_wicks_lit"
+	_set_flag(flag)
+	await frames(8)
+	var probe := Node3D.new()
+	probe.name = "PlayerCacheProbe"
+	probe.add_to_group("player")
+	root.add_child(probe)
+	outcomes.set("_player", null)
+	outcomes.set("_player_retry_t", 0.0)
+	var found := outcomes.call("_player_node") as Node3D
+	check(found == probe, "AC-1: a node in group \"player\" is found and cached")
+	var s1 := int(outcomes.get("_player_searches"))
+	for i in 5:
+		outcomes.call("_update_labels", QuestOutcomes.LABEL_CHECK_EVERY)
+	check(outcomes.get("_player") == probe and int(outcomes.get("_player_searches")) == s1,
+		"AC-1: the cached probe in the tree is reused without new searches (%d -> %d)" % [s1, int(outcomes.get("_player_searches"))])
+	root.remove_child(probe)
+	probe.free()
+	var s2 := int(outcomes.get("_player_searches"))
+	outcomes.call("_update_labels", QuestOutcomes.LABEL_CHECK_EVERY)
+	check(outcomes.get("_player") == player and int(outcomes.get("_player_searches")) == s2 + 1,
+		"AC-1: once the cached node leaves the tree the player is searched once more (%d -> %d)" % [s2, int(outcomes.get("_player_searches"))])
+
+	# While there is no player, lookups are throttled by the retry timer instead of every frame.
+	outcomes.set("_player", null)
+	outcomes.set("_player_retry_t", QuestOutcomes.PLAYER_RETRY_EVERY)
+	var s3 := int(outcomes.get("_player_searches"))
+	var none: Variant = outcomes.call("_player_node")
+	check(none == null and int(outcomes.get("_player_searches")) == s3,
+		"AC-1: inside the retry window no player lookup searches the tree (%d -> %d)" % [s3, int(outcomes.get("_player_searches"))])
+	outcomes.set("_player_retry_t", 0.0)
+	var again := outcomes.call("_player_node") as Node3D
+	check(again == player and int(outcomes.get("_player_searches")) == s3 + 1,
+		"AC-1: after the retry window the player lookup searches once and caches it (%d -> %d)" % [s3, int(outcomes.get("_player_searches"))])
 	_clear_flag(flag)
 	await frames(1)
 

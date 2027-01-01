@@ -14,6 +14,11 @@ const LABEL_FADE := 0.8
 const LABEL_ALPHA_MIN := 0.01
 const LABEL_HEIGHT := 1.5
 const LABEL_COLOR := Color(0.96, 0.88, 0.72)
+## Name tags sample the player distance LABEL_CHECK_EVERY seconds apart and blend
+## linearly from the previous alpha to the new target over that interval.
+const LABEL_CHECK_EVERY := 0.1
+## When no player is found, look again only this often instead of every frame.
+const PLAYER_RETRY_EVERY := 1.0
 ## Clear-spot placement (outcome props, rival marks and outcome notes):
 ## - clearance margin between the prop footprint and any obstacle box;
 ## - standing body radius and height for a spot 3 m away with line of sight;
@@ -52,6 +57,17 @@ var _descs: Dictionary = {}
 var _order: Array[String] = []
 var _props: Dictionary = {}
 var _labels: Dictionary = {}
+var _label_props: Dictionary = {}
+var _label_alpha: Dictionary = {}
+var _label_from: Dictionary = {}
+var _label_to: Dictionary = {}
+var _label_check_t := 0.0
+var _label_check_due := true
+var _label_interpolating := false
+var _label_samples := 0
+var _player: Node3D
+var _player_retry_t := 0.0
+var _player_searches := 0
 var _state: Node
 var _poll_t := 0.0
 
@@ -126,7 +142,9 @@ func _process(delta: float) -> void:
 	if _poll_t >= POLL_EVERY:
 		_poll_t = 0.0
 		refresh()
-	_update_labels()
+	if _player_retry_t > 0.0:
+		_player_retry_t = maxf(0.0, _player_retry_t - delta)
+	_update_labels(delta)
 
 ## Public so tests and tools can apply flags at once instead of waiting for the poll.
 func refresh() -> void:
@@ -142,14 +160,21 @@ func refresh() -> void:
 		elif not want and node != null:
 			node.queue_free()
 			_props.erase(flag)
-			_labels.erase(flag)
+			_forget_label(flag)
 	for flag in _props.keys():
 		if not str(flag) in _order:
 			var gone: Node3D = active_prop(str(flag))
 			if gone != null:
 				gone.queue_free()
 			_props.erase(flag)
-			_labels.erase(flag)
+			_forget_label(str(flag))
+
+func _forget_label(flag: String) -> void:
+	_labels.erase(flag)
+	_label_props.erase(flag)
+	_label_alpha.erase(flag)
+	_label_from.erase(flag)
+	_label_to.erase(flag)
 
 func active_prop(flag: String) -> Node3D:
 	var n: Variant = _props.get(flag)
@@ -188,52 +213,112 @@ func _spawn_prop(flag: String) -> Node3D:
 		tag.pixel_size = 0.0035
 		tag.outline_size = 8
 		tag.outline_modulate = Color(0.05, 0.04, 0.03, 0.92)
-		tag.modulate = LABEL_COLOR
+		var start_col := LABEL_COLOR
+		start_col.a = 0.0
+		tag.modulate = start_col
 		tag.position = Vector3(0.0, LABEL_HEIGHT, 0.0)
 		tag.visible = false
 		root.add_child(tag)
 		_labels[flag] = tag
+		_label_props[flag] = root
+		_label_alpha[flag] = 0.0
+		_label_from[flag] = 0.0
+		_label_to[flag] = 0.0
+		_label_check_due = true
 	_props[flag] = root
-	_update_labels()
 	return root
 
 func _player_node() -> Node3D:
+	if _player != null and is_instance_valid(_player) and _player.is_inside_tree():
+		return _player
+	_player = null
+	if _player_retry_t > 0.0:
+		return null
+	_player_searches += 1
 	var loop := Engine.get_main_loop() as SceneTree
 	if loop == null:
+		_player_retry_t = PLAYER_RETRY_EVERY
 		return null
 	var p := loop.get_first_node_in_group("player")
-	if p is Node3D:
-		return p as Node3D
+	if p is Node3D and (p as Node3D).is_inside_tree():
+		_player = p as Node3D
+		return _player
 	if loop.root != null:
 		var alt := loop.root.find_child("Player", true, false)
-		if alt is Node3D:
-			return alt as Node3D
+		if alt is Node3D and (alt as Node3D).is_inside_tree():
+			_player = alt as Node3D
+			return _player
+	_player_retry_t = PLAYER_RETRY_EVERY
 	return null
 
 ## The name tag fades in only when the player stands within LABEL_RANGE metres.
-func _update_labels() -> void:
+## The distance is sampled at LABEL_CHECK_EVERY; every frame interpolates between
+## the previous and the sampled alpha so the fade never steps.
+func _update_labels(delta: float = 0.0) -> void:
 	if _labels.is_empty():
+		_label_alpha.clear()
+		_label_from.clear()
+		_label_to.clear()
+		_label_check_t = 0.0
+		_label_check_due = true
+		_label_interpolating = false
 		return
-	var player := _player_node()
+	_label_check_t += delta
+	var sampled := false
+	if _label_check_due or _label_check_t >= LABEL_CHECK_EVERY:
+		_label_check_t = 0.0
+		_label_check_due = false
+		sampled = true
+		_sample_labels()
+	if not sampled and not _label_interpolating:
+		return
+	var u := clampf(_label_check_t / LABEL_CHECK_EVERY, 0.0, 1.0)
+	var all_done := true
 	for flag in _labels.keys():
 		var raw: Variant = _labels[flag]
 		if raw == null or not is_instance_valid(raw):
-			_labels.erase(flag)
+			_forget_label(str(flag))
 			continue
 		var tag := raw as Label3D
-		var prop := active_prop(str(flag))
-		if tag == null or prop == null or player == null:
+		var prop: Variant = _label_props.get(flag)
+		if tag == null or prop == null or not is_instance_valid(prop) or _player == null:
 			if tag != null:
 				tag.visible = false
+			_label_alpha[flag] = 0.0
+			_label_from[flag] = 0.0
+			_label_to[flag] = 0.0
 			continue
-		var d := prop.global_position.distance_to(player.global_position)
+		var from_a: float = float(_label_from.get(flag, 0.0))
+		var to_a: float = float(_label_to.get(flag, 0.0))
+		var a := to_a if from_a == to_a else lerpf(from_a, to_a, u)
+		var vis := a > LABEL_ALPHA_MIN
+		if a != float(_label_alpha.get(flag, 0.0)) or tag.visible != vis:
+			_label_alpha[flag] = a
+			var col := LABEL_COLOR
+			col.a = a
+			tag.modulate = col
+			tag.visible = vis
+		if from_a != to_a and u < 1.0:
+			all_done = false
+	_label_interpolating = not all_done
+
+func _sample_labels() -> void:
+	_label_samples += 1
+	var player := _player_node()
+	for flag in _labels.keys():
+		_label_from[flag] = float(_label_to.get(flag, _label_alpha.get(flag, 0.0)))
+		if player == null:
+			_label_to[flag] = 0.0
+			continue
+		var prop: Variant = _label_props.get(flag)
+		if prop == null or not is_instance_valid(prop):
+			_label_to[flag] = 0.0
+			continue
+		var d := (prop as Node3D).global_position.distance_to(player.global_position)
 		var a := clampf((LABEL_RANGE - d) / LABEL_FADE, 0.0, 1.0)
 		if d >= LABEL_RANGE:
 			a = 0.0
-		var col := LABEL_COLOR
-		col.a = a
-		tag.modulate = col
-		tag.visible = a > LABEL_ALPHA_MIN
+		_label_to[flag] = a
 
 ## Loads assets/models/story_<kind>.glb, dresses it with the shared PBR library and
 ## restores the translucent wick flame layers. Returns false when the model is missing.
