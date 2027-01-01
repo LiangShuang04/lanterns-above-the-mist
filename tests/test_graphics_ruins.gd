@@ -3,8 +3,9 @@ extends SceneTree
 
 const OLD_UNIFORMS := ["albedo_tex", "normal_tex", "arm_tex", "metres", "rust_metres", "tint", "dust_color", "bump"]
 const OLD_INSTANCE_UNIFORMS := ["base_y", "top_y", "shade", "warm"]
-const NEW_UNIFORMS := ["moss_strength", "lightning_scorch", "relief_strength", "formation_emission", "rain_wetness"]
-const NEW_DEFAULTS := {"moss_strength": 1.0, "lightning_scorch": 1.0, "relief_strength": 1.0, "formation_emission": 1.0, "rain_wetness": 1.0}
+const NEW_UNIFORMS := ["moss_strength", "relief_strength", "rain_wetness"]
+const NEW_DEFAULTS := {"moss_strength": 1.0, "relief_strength": 1.0, "rain_wetness": 1.0}
+const REMOVED_UNIFORMS := ["lightning_scorch", "formation_emission"]
 
 var failures := 0
 
@@ -54,6 +55,11 @@ func _run() -> void:
 		if re_def.search(shader.code) == null:
 			defaults_ok = false
 	check(defaults_ok, "new lore uniforms declared with their defaults")
+	var removed_left: Array[String] = []
+	for n in REMOVED_UNIFORMS:
+		if names.has(n) or shader.code.contains(n):
+			removed_left.append(n)
+	check(removed_left.is_empty(), "dead scorch/formation uniforms are deleted (%s)" % (", ".join(removed_left) if not removed_left.is_empty() else "all gone"))
 	# compile check: a broken shader yields no usable uniform list and prints SHADER ERROR
 	check(names.size() >= OLD_UNIFORMS.size() + NEW_UNIFORMS.size(), "shader exposes %d uniforms (expect >= %d)" % [names.size(), OLD_UNIFORMS.size() + NEW_UNIFORMS.size()])
 
