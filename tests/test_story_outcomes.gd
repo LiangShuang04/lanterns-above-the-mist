@@ -148,6 +148,7 @@ func _run() -> void:
 	_test_seating_ac2()
 	await _test_labels_ac3()
 	await _test_rival_marks_ac1()
+	await _test_clear_placement_ac1()
 	await _test_dialogue_invulnerable_ac4()
 	_finish()
 
@@ -350,6 +351,258 @@ func _find_open_spot() -> Vector3:
 	p.x = clampf(p.x, -50.0, 50.0)
 	p.y = clampf(p.y, -50.0, 50.0)
 	return Vector3(p.x, _ground_at(p.x, p.y), p.y)
+
+# ---------------------------------------------------------------- AC-1: clear spots
+
+func _prop_world_box(prop: Node3D) -> AABB:
+	return QuestOutcomes.transformed_aabb(QuestOutcomes.local_aabb(prop), prop.global_transform)
+
+func _static_overlaps(prop: Node3D) -> int:
+	var box := _prop_world_box(prop)
+	var w3d := prop.get_world_3d()
+	if w3d == null:
+		return 0
+	var space := w3d.direct_space_state
+	if space == null:
+		return 0
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(maxf(box.size.x - 0.02, 0.05), maxf(box.size.y - 0.02, 0.05), maxf(box.size.z - 0.02, 0.05))
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = shape
+	q.transform = Transform3D(Basis.IDENTITY, box.get_center())
+	q.collision_mask = 0xFFFFFFFF
+	q.collide_with_bodies = true
+	q.collide_with_areas = false
+	var n := 0
+	for hit in space.intersect_shape(q, 64):
+		var col: Variant = hit.get("collider")
+		if col is StaticBody3D and not QuestOutcomes._is_terrain_body(main, col as Node):
+			n += 1
+	return n
+
+func _scan_mesh_overlaps(node: Node, box: AABB) -> int:
+	var n := 0
+	if node is Node3D and str(node.name) in QuestOutcomes.SKIP_MESH_ROOTS:
+		return 0
+	if node is MultiMeshInstance3D:
+		var mmi := node as MultiMeshInstance3D
+		if not QuestOutcomes._is_foliage(mmi.name) and mmi.multimesh != null and mmi.multimesh.mesh != null:
+			var mm := mmi.multimesh
+			var mb: AABB = mm.mesh.get_aabb()
+			var pad := mb.size.length()
+			for i in mm.instance_count:
+				var xf: Transform3D = mmi.global_transform * mm.get_instance_transform(i)
+				if absf(xf.origin.x - box.get_center().x) > box.size.x * 0.5 + pad:
+					continue
+				if absf(xf.origin.z - box.get_center().z) > box.size.z * 0.5 + pad:
+					continue
+				if QuestOutcomes.boxes_overlap(QuestOutcomes.transformed_aabb(mb, xf), box, 0.0):
+					n += 1
+	elif node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		if mi.mesh != null and QuestOutcomes.boxes_overlap(QuestOutcomes.transformed_aabb(mi.mesh.get_aabb(), mi.global_transform), box, 0.0):
+			n += 1
+	for c in node.get_children():
+		n += _scan_mesh_overlaps(c, box)
+	return n
+
+func _visual_overlaps(prop: Node3D) -> int:
+	var box := _prop_world_box(prop)
+	var n := 0
+	for root_name in QuestOutcomes.OBSTACLE_ROOTS:
+		var r := main.get_node_or_null(str(root_name))
+		if r != null:
+			n += _scan_mesh_overlaps(r, box)
+	return n
+
+func _physics_sight_dirs(prop: Node3D) -> int:
+	var box := _prop_world_box(prop)
+	var pos := prop.global_position
+	var gy := _ground_at(pos.x, pos.z)
+	var target := Vector3(box.get_center().x, maxf(box.get_center().y, gy + 0.35), box.get_center().z)
+	var w3d := prop.get_world_3d()
+	if w3d == null:
+		return 0
+	var space := w3d.direct_space_state
+	if space == null:
+		return 0
+	var exclude: Array[RID] = []
+	for group in ["player", "enemy", "npc", "pickup"]:
+		for raw in get_nodes_in_group(group):
+			if raw is CollisionObject3D:
+				exclude.append((raw as CollisionObject3D).get_rid())
+	var dirs := 0
+	var sphere := SphereShape3D.new()
+	sphere.radius = 0.35
+	for k in 16:
+		var ang := float(k) * TAU / 16.0
+		var sx := pos.x + cos(ang) * 3.0
+		var sz := pos.z + sin(ang) * 3.0
+		if absf(sx) > 56.0 or absf(sz) > 56.0:
+			continue
+		var sy := _ground_at(sx, sz)
+		var q := PhysicsShapeQueryParameters3D.new()
+		q.shape = sphere
+		q.transform = Transform3D(Basis.IDENTITY, Vector3(sx, sy + 0.95, sz))
+		q.collision_mask = 0xFFFFFFFF
+		q.collide_with_bodies = true
+		q.collide_with_areas = false
+		q.exclude = exclude
+		var stand_hit := false
+		for hit in space.intersect_shape(q, 16):
+			var col: Variant = hit.get("collider")
+			if col is StaticBody3D and not QuestOutcomes._is_terrain_body(main, col as Node):
+				stand_hit = true
+				break
+		if stand_hit:
+			continue
+		var rq := PhysicsRayQueryParameters3D.create(Vector3(sx, sy + 1.6, sz), target)
+		rq.collision_mask = 0xFFFFFFFF
+		rq.collide_with_bodies = true
+		rq.collide_with_areas = false
+		rq.exclude = exclude
+		var ray := space.intersect_ray(rq)
+		if ray.is_empty():
+			dirs += 1
+	return dirs
+
+func _clear_rival_outcome(flag: String) -> void:
+	var mark := rival.marker_for(flag)
+	if mark != null:
+		var marks: Variant = rival.get("_marks")
+		if marks is Dictionary:
+			(marks as Dictionary).erase(flag)
+		mark.queue_free()
+	var nid := rival.outcome_note_id(flag)
+	if nid != "":
+		var note := rival.note_node(nid)
+		if note != null:
+			var notes: Variant = rival.get("_notes")
+			if notes is Array:
+				var arr := notes as Array
+				for i in range(arr.size() - 1, -1, -1):
+					var entry: Variant = arr[i]
+					if entry is Dictionary and (entry as Dictionary).get("node") == note:
+						arr.remove_at(i)
+			note.queue_free()
+
+func _find_pei_stub() -> Node3D:
+	for n in get_nodes_in_group("enemy"):
+		if n is Node3D and str(n.get("enemy_id")) == "pei_hanlu":
+			return n as Node3D
+	return null
+
+func _find_blocked_spot_near(center: Vector2, box: AABB, sampler: Callable) -> Dictionary:
+	var cy := _ground_at(center.x, center.y)
+	var obstacles := QuestOutcomes.obstacle_boxes(main, terrain, Vector3(center.x, cy, center.y), 14.0)
+	for r_v in [0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0]:
+		for k in 24:
+			var ang := float(k) * TAU / 24.0
+			var c := center + Vector2(cos(ang), sin(ang)) * float(r_v)
+			var xf := QuestOutcomes.seated_transform(c.x, c.y, 0.0, box, sampler)
+			var wb := QuestOutcomes.transformed_aabb(box, xf)
+			for ob in obstacles:
+				if QuestOutcomes.boxes_overlap(wb, ob, 0.0):
+					return {"found": true, "spot": c}
+	return {"found": false, "spot": Vector2.INF}
+
+func _test_clear_placement_ac1() -> void:
+	var props_ok := 0
+	for flag in OUTCOME_FLAGS.keys():
+		var f := str(flag)
+		_set_flag(f)
+		await frames(2)
+		var prop := outcomes.active_prop(f)
+		if prop == null:
+			check(false, "%s spawns for the clear-spot test" % f)
+			continue
+		var pos0 := prop.global_position
+		var report := QuestOutcomes.prop_clear_report(main, terrain, prop)
+		var coll := _static_overlaps(prop)
+		var vis := _visual_overlaps(prop)
+		var sight := _physics_sight_dirs(prop)
+		check(int(report.overlaps) == 0 and coll == 0 and vis == 0,
+			"%s stands clear of colliders and rock/ruin/prop meshes (box overlaps %d, colliders %d, meshes %d)" % [f, int(report.overlaps), coll, vis])
+		check(int(report.sight_dirs) > 0 and sight > 0,
+			"%s is reachable with clear line of sight from 3 m at eye height (sight dirs report %d, physics %d)" % [f, int(report.sight_dirs), sight])
+		print("  %s at (%.2f, %.2f, %.2f) kind=%s" % [f, pos0.x, pos0.y, pos0.z, str(OUTCOME_FLAGS[flag])])
+		_clear_flag(f)
+		await frames(1)
+		_set_flag(f)
+		await frames(2)
+		var prop2 := outcomes.active_prop(f)
+		check(prop2 != null and prop2.global_position.distance_to(pos0) <= 0.001,
+			"%s respawns at the same deterministic spot" % f)
+		_clear_flag(f)
+		await frames(1)
+		if bool(report.ok) and coll == 0 and vis == 0 and sight > 0 and int(report.overlaps) == 0:
+			props_ok += 1
+	check(props_ok == OUTCOME_FLAGS.size(), "all %d outcome props stand in the open in the real world" % OUTCOME_FLAGS.size())
+
+	var stub := _find_pei_stub()
+	check(stub != null, "a Pei Hanlu stand-in is present for the rival mark test")
+	var marks_ok := 0
+	for flag in RIVAL_MARKS.keys():
+		var f := str(flag)
+		_set_flag(f)
+		rival._apply_outcome(f)
+		await frames(2)
+		var mark := rival.marker_for(f)
+		if mark == null:
+			check(false, "%s spawns a rival mark for the clear-spot test" % f)
+			_clear_flag(f)
+			continue
+		var pos0 := mark.global_position
+		var report := QuestOutcomes.prop_clear_report(main, terrain, mark)
+		var coll := _static_overlaps(mark)
+		var vis := _visual_overlaps(mark)
+		var sight := _physics_sight_dirs(mark)
+		check(int(report.overlaps) == 0 and coll == 0 and vis == 0,
+			"%s mark stands clear of colliders and rock/ruin/prop meshes (box overlaps %d, colliders %d, meshes %d)" % [f, int(report.overlaps), coll, vis])
+		check(int(report.sight_dirs) > 0 and sight > 0,
+			"%s mark is reachable with clear line of sight from 3 m at eye height (sight dirs report %d, physics %d)" % [f, int(report.sight_dirs), sight])
+		print("  %s at (%.2f, %.2f, %.2f) kind=%s" % [f, pos0.x, pos0.y, pos0.z, str(RIVAL_MARKS[flag])])
+		if stub != null:
+			var dm := Vector2(pos0.x, pos0.z).distance_to(Vector2(stub.global_position.x, stub.global_position.z))
+			check(dm <= 5.0, "%s mark stays at the duel site (%.1f m from Pei)" % [f, dm])
+		_clear_rival_outcome(f)
+		await frames(1)
+		rival._apply_outcome(f)
+		await frames(2)
+		var mark2 := rival.marker_for(f)
+		check(mark2 != null and mark2.global_position.distance_to(pos0) <= 0.001,
+			"%s mark is rebuilt at the same deterministic spot" % f)
+		_clear_rival_outcome(f)
+		_clear_flag(f)
+		await frames(1)
+		if bool(report.ok) and coll == 0 and vis == 0 and sight > 0 and int(report.overlaps) == 0:
+			marks_ok += 1
+	check(marks_ok == RIVAL_MARKS.size(), "both rival marks stand in the open in the real world")
+
+	# A blocked preferred spot near The Old Weirs must search nearby deterministically.
+	var box := AABB(Vector3(-0.5, 0.0, -0.5), Vector3(1.0, 1.0, 1.0))
+	var sampler := QuestOutcomes.terrain_sampler(terrain)
+	var prefer := _find_blocked_spot_near(Story.site_base(main, "The Old Weirs"), box, sampler).get("spot", Vector2.INF) as Vector2
+	check(prefer != Vector2.INF, "found a blocked preferred spot near The Old Weirs to test the search")
+	if prefer != Vector2.INF:
+		var xf1 := QuestOutcomes.place_transform(main, terrain, prefer, box, 0.0, QuestOutcomes.MAX_SEARCH_RADIUS, 0.0)
+		var xf2 := QuestOutcomes.place_transform(main, terrain, prefer, box, 0.0, QuestOutcomes.MAX_SEARCH_RADIUS, 0.0)
+		check(xf1.origin.distance_to(xf2.origin) <= 0.001, "a blocked preferred spot resolves to the same spot deterministically")
+		var moved := Vector2(xf1.origin.x, xf1.origin.z).distance_to(prefer)
+		var probe := Node3D.new()
+		outcomes.add_child(probe)
+		probe.global_transform = xf1
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(1.0, 1.0, 1.0)
+		mi.mesh = bm
+		mi.position = Vector3(0.0, 0.5, 0.0)
+		probe.add_child(mi)
+		var rep := QuestOutcomes.prop_clear_report(main, terrain, probe)
+		check(moved > 0.05 and int(rep.overlaps) == 0 and int(rep.sight_dirs) > 0,
+			"a blocked data spot searches nearby to an open spot (moved %.2f m, overlaps %d, sight dirs %d)" % [moved, int(rep.overlaps), int(rep.sight_dirs)])
+		probe.queue_free()
+		await frames(1)
 
 # ---------------------------------------------------------------- AC-4: dialogue freezes damage
 
