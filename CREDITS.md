@@ -1,5 +1,13 @@
 # Credits
 
+## Scenery scans
+
+CC0 from [Poly Haven](https://polyhaven.com/), fetched by `tools/fetch_assets.py`; files and checksums are pinned in `tools/cc0_pins.json`.
+
+- `rock_08` (carved stone): https://polyhaven.com/a/rock_08
+- `fir_sapling`: https://polyhaven.com/a/fir_sapling
+- `fir_sapling_medium`: https://polyhaven.com/a/fir_sapling_medium
+
 ## Item and spell art
 
 All downloaded item models, item textures and spell fx glyphs are CC0. The files are pinned in `assets/items/SOURCES.json`.
