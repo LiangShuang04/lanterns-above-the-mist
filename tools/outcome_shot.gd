@@ -21,7 +21,9 @@ const RIVAL_FLAGS := [
 const CAM_DISTANCE := 3.0
 const CAM_ELEVATIONS := [0.35, 0.6, 0.9, 1.2]
 const CAM_CLEARANCE := 0.35
-const PLAYER_NEAR := 2.0
+const CAM_SIDES := 24
+const CAM_RADIUS := 0.25
+const PLAYER_BEHIND := 2.5
 const MAX_LOADING_FRAMES := 300
 
 class PeiStub extends Node3D:
@@ -44,6 +46,7 @@ class PeiStub extends Node3D:
 		pass
 
 var failures := 0
+var main: Node3D
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -112,27 +115,97 @@ func _find_pei() -> Node3D:
 			return n as Node3D
 	return null
 
+func _target_points(box: AABB) -> Array[Vector3]:
+	var c := box.get_center()
+	var out: Array[Vector3] = [c]
+	out.append(Vector3(c.x, box.end.y - 0.05, c.z))
+	out.append(Vector3(c.x - box.size.x * 0.3, maxf(box.position.y + 0.15, c.y), c.z - box.size.z * 0.3))
+	return out
+
+func _camera_point_clear(pos: Vector3, obstacles: Array[AABB]) -> bool:
+	var r := CAM_RADIUS
+	var body := AABB(pos - Vector3(r, r, r), Vector3(r * 2.0, r * 2.0, r * 2.0))
+	for ob in obstacles:
+		if QuestOutcomes.boxes_overlap(body, ob, 0.0):
+			return false
+	return true
+
+## Picks the side around the prop with the clearest view: the camera stays above the
+## ground and outside every obstacle box, and as many prop sample points as possible are
+## visible along straight segments. Ties prefer the side facing the world centre.
+func _choose_camera(origin: Vector3, box: AABB, terrain: Terrain3D, obstacles: Array[AABB], sampler: Callable) -> Dictionary:
+	var targets := _target_points(box)
+	var toward := Vector2(-origin.x, -origin.z)
+	if toward.length() < 0.2:
+		toward = Vector2(1.0, 0.0)
+	toward = toward.normalized()
+	var best_pos := Vector3.INF
+	var best_dir := Vector3(1.0, 0.0, 1.25).normalized()
+	var best_score := -1.0
+	for k in CAM_SIDES:
+		var ang := float(k) * TAU / float(CAM_SIDES)
+		var dir_h := Vector2(cos(ang), sin(ang))
+		var bias := dir_h.dot(toward)
+		for el_v in CAM_ELEVATIONS:
+			var dir := Vector3(dir_h.x, float(el_v), dir_h.y).normalized()
+			var try_pos := origin + dir * CAM_DISTANCE
+			var ground := _ground_at(terrain, try_pos.x, try_pos.z)
+			if try_pos.y < ground + CAM_CLEARANCE:
+				continue
+			if not _camera_point_clear(try_pos, obstacles):
+				continue
+			var clear := 0
+			for tp in targets:
+				if QuestOutcomes.segment_clear(try_pos, tp, sampler, obstacles):
+					clear += 1
+			var score := float(clear) * 10.0 + bias
+			if score > best_score:
+				best_score = score
+				best_pos = try_pos
+				best_dir = dir
+	if best_pos == Vector3.INF:
+		best_pos = origin + Vector3.UP * CAM_DISTANCE
+	return {"pos": best_pos, "dir": best_dir, "clear": best_score >= 10.0, "score": best_score}
+
+func _quiet_world(main: Node3D, player: Node3D) -> void:
+	for raw in main.find_children("*", "CanvasLayer", true, false):
+		(raw as CanvasLayer).visible = false
+	for group in ["npc", "enemy"]:
+		for raw in get_nodes_in_group(group):
+			if raw is Node3D:
+				(raw as Node3D).visible = false
+	var inter := player.get_node_or_null("Interactor")
+	if inter != null:
+		inter.set_physics_process(false)
+		inter.set_process_unhandled_input(false)
+		inter.set_process(false)
+	var model := player.get_node_or_null("Model") as Node3D
+	if model != null:
+		model.visible = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
 func _shoot(out_dir: String, shot_name: String, prop: Node3D, cam: Camera3D, terrain: Terrain3D, player: Node3D) -> bool:
 	if prop == null or not is_instance_valid(prop):
 		print("FAIL: %s prop is missing" % shot_name)
 		failures += 1
 		return false
 	var origin := prop.global_position
-	var dir_h := Vector3(1.0, 0.0, 1.25).normalized()
-	_place_player(terrain, player, origin - dir_h * PLAYER_NEAR, dir_h)
+	var box := QuestOutcomes.transformed_aabb(QuestOutcomes.local_aabb(prop), prop.global_transform)
+	var obstacles := QuestOutcomes.obstacle_boxes(main, terrain, origin, CAM_DISTANCE + 6.0)
+	var sampler := QuestOutcomes.terrain_sampler(terrain)
+	var pick := _choose_camera(origin, box, terrain, obstacles, sampler)
+	var cam_pos: Vector3 = pick["pos"]
+	var dir: Vector3 = pick["dir"]
+	var dir_h := Vector3(dir.x, 0.0, dir.z)
+	if dir_h.length() < 0.01:
+		dir_h = Vector3(1.0, 0.0, 1.25)
+	dir_h = dir_h.normalized()
+	_place_player(terrain, player, origin + dir_h * (CAM_DISTANCE + PLAYER_BEHIND), -dir_h)
 	await _frames(3)
-	var cam_pos := origin + Vector3.UP * CAM_DISTANCE
-	for el in CAM_ELEVATIONS:
-		var dir := Vector3(dir_h.x, float(el), dir_h.z).normalized()
-		var try_pos := origin + dir * CAM_DISTANCE
-		var ground := _ground_at(terrain, try_pos.x, try_pos.z)
-		if try_pos.y >= ground + CAM_CLEARANCE:
-			cam_pos = try_pos
-			break
 	cam.global_position = cam_pos
 	cam.current = true
-	var box := QuestOutcomes.local_aabb(prop)
-	var centre := origin + Vector3(0.0, clampf(box.size.y * 0.45, 0.3, 1.2), 0.0)
+	var centre := box.get_center()
+	centre.y = maxf(centre.y, _ground_at(terrain, origin.x, origin.z) + 0.35)
 	cam.look_at(centre, Vector3.UP)
 	for i in 4:
 		cam.current = true
@@ -149,7 +222,13 @@ func _shoot(out_dir: String, shot_name: String, prop: Node3D, cam: Camera3D, ter
 		print("FAIL: save_png %s error %d" % [path, err])
 		failures += 1
 		return false
-	print("shot %s (camera %.2f m from prop, %dx%d)" % [path, cam.global_position.distance_to(origin), img.get_width(), img.get_height()])
+	var report := QuestOutcomes.prop_clear_report(main, terrain, prop)
+	var los_clear := bool(report.get("ok", false)) and bool(pick.get("clear", false))
+	print("shot %s (camera %.2f m from prop, %dx%d, line of sight clear=%s, sight dirs %d, obstacles %d)" % [
+		path, cam.global_position.distance_to(origin), img.get_width(), img.get_height(),
+		"yes" if los_clear else "NO", int(report.get("sight_dirs", 0)), int(report.get("obstacles", 0))])
+	if not los_clear:
+		failures += 1
 	return true
 
 func _find_open_spot(main: Node3D, terrain: Terrain3D) -> Vector3:
@@ -171,7 +250,7 @@ func _run() -> void:
 			gs.set("save_dir", out_dir.path_join("_saves"))
 		if gs.has_method("reset_progress"):
 			gs.call("reset_progress")
-	var main := load(MAIN_SCENE).instantiate() as Node3D
+	main = load(MAIN_SCENE).instantiate() as Node3D
 	root.add_child(main)
 	current_scene = main
 	await _frames(20)
@@ -196,6 +275,7 @@ func _run() -> void:
 		barks.set("auto_enabled", false)
 	if "invulnerable" in player:
 		player.set("invulnerable", true)
+	_quiet_world(main, player)
 	outcomes.refresh()
 	var cam := Camera3D.new()
 	cam.name = "OutcomeShotCamera"
