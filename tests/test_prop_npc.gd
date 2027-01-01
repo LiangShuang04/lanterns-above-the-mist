@@ -21,7 +21,7 @@ func check(condition: bool, message: String) -> void:
 
 func _initialize() -> void:
 	call_deferred("_run")
-	create_timer(60.0).timeout.connect(func():
+	create_timer(120.0).timeout.connect(func():
 		push_error("Prop NPC test suite timed out")
 		quit(1)
 	)
@@ -81,6 +81,7 @@ func _run() -> void:
 	await _shared_between_npcs()
 	await _placed_and_shaped()
 	await _story_npcs()
+	await _dresser_leaves_accessories()
 	print("Result: %d failure(s)" % failures)
 	quit(0 if failures == 0 else 1)
 
@@ -111,6 +112,8 @@ func _dressed_materials() -> void:
 	var dressed := 0
 	var own_metal := 0
 	var flat := 0
+	var tagged := 0
+	var surfaces := 0
 	for acc_name in ["Hat", "HairAccessory", "Beard", "Prop"]:
 		var acc := npc.find_child(acc_name, true, false)
 		check(acc != null, "accessory node %s exists" % acc_name)
@@ -120,10 +123,13 @@ func _dressed_materials() -> void:
 			if mi.mesh == null:
 				continue
 			for si in mi.mesh.get_surface_count():
+				surfaces += 1
 				var ov := mi.get_surface_override_material(si) as BaseMaterial3D
 				if ov == null:
 					flat += 1
 					continue
+				if ov.has_meta(Npc.ACCESSORY_META):
+					tagged += 1
 				var rn := ov.resource_name.to_lower()
 				check(not bad_lib.has(rn), "%s surface %d does not use the tread metal scan (%s)" % [acc_name, si, rn])
 				if rn.begins_with("bronze_") or rn.begins_with("iron_"):
@@ -139,6 +145,7 @@ func _dressed_materials() -> void:
 	check(flat == 0, "every accessory surface has scan-based material (flat %d)" % flat)
 	check(dressed >= 4, "cloth/hair/leather/wood surfaces dressed by the material library (%d)" % dressed)
 	check(own_metal >= 1, "bronze/iron fittings use the rust-metal material, not tread plate (%d)" % own_metal)
+	check(surfaces > 0 and tagged == surfaces, "every accessory surface material carries %s (%d/%d)" % [Npc.ACCESSORY_META, tagged, surfaces])
 	(npc.get_parent() as Node).queue_free()
 
 func _shared_between_npcs() -> void:
@@ -161,6 +168,21 @@ func _shared_between_npcs() -> void:
 			if mesh_a == null or mesh_b == null or mesh_a.get_instance_id() != mesh_b.get_instance_id():
 				all_shared = false
 	check(checked >= 4 and all_shared, "two NPCs with the same look share the model mesh resources (%d meshes)" % checked)
+	var mats_shared := true
+	var mats_checked := 0
+	for acc_name in ["Hat", "HairAccessory", "Beard", "Prop"]:
+		var ca := _mesh_nodes(a.find_child(acc_name, true, false))
+		var cb := _mesh_nodes(b.find_child(acc_name, true, false))
+		for i in mini(ca.size(), cb.size()):
+			if ca[i].mesh == null or cb[i].mesh == null:
+				continue
+			for si in mini(ca[i].mesh.get_surface_count(), cb[i].mesh.get_surface_count()):
+				var ma := ca[i].get_surface_override_material(si)
+				var mb := cb[i].get_surface_override_material(si)
+				mats_checked += 1
+				if ma == null or mb == null or ma.get_instance_id() != mb.get_instance_id():
+					mats_shared = false
+	check(mats_checked >= 4 and mats_shared, "two NPCs with the same look share their accessory materials (%d surfaces)" % mats_checked)
 	check(a.get_node_or_null("Visual/Hat") != null and b.get_node_or_null("Visual/Hat") != null, "accessories stay under Visual/Hat as before")
 	(a.get_parent() as Node).queue_free()
 	(b.get_parent() as Node).queue_free()
@@ -264,3 +286,64 @@ func _story_npcs() -> void:
 		check(npc.is_in_group("npc"), "%s: npc stays in group npc" % dname)
 		check(npc.get_node_or_null("Visual") != null and npc.find_child("NameTag", true, false) != null, "%s: visual and name tag unchanged" % dname)
 		(npc.get_parent() as Node).queue_free()
+
+func _snapshot_accessories(npc: Npc) -> Dictionary:
+	var snap := {}
+	for acc_name in ["Hat", "HairAccessory", "Beard", "Prop"]:
+		var acc := npc.find_child(acc_name, true, false) as Node3D
+		if acc == null:
+			continue
+		for mi in _mesh_nodes(acc):
+			if mi.mesh == null:
+				continue
+			for si in mi.mesh.get_surface_count():
+				var ov := mi.get_surface_override_material(si)
+				snap["%s|%d|%d" % [acc_name, mi.get_instance_id(), si]] = ov.get_instance_id() if ov != null else 0
+	return snap
+
+func _dresser_leaves_accessories() -> void:
+	var main := load("res://scenes/main.tscn").instantiate() as Node3D
+	root.add_child(main)
+	current_scene = main
+	for i in 40:
+		await process_frame
+	check(main.get_node_or_null("ModelDresser") is ModelDresser, "world installs a ModelDresser")
+	var story := get_nodes_in_group("npc")
+	var story_surfaces := 0
+	var story_tagged := 0
+	for n in story:
+		if not main.is_ancestor_of(n) or not (n is Npc):
+			continue
+		var npc := n as Npc
+		for acc_name in ["Hat", "HairAccessory", "Beard", "Prop"]:
+			var acc := npc.find_child(acc_name, true, false) as Node3D
+			if acc == null:
+				continue
+			for mi in _mesh_nodes(acc):
+				if mi.mesh == null:
+					continue
+				for si in mi.mesh.get_surface_count():
+					story_surfaces += 1
+					var ov := mi.get_surface_override_material(si)
+					if ov != null and ov.has_meta(Npc.ACCESSORY_META):
+						story_tagged += 1
+	check(story_surfaces > 0 and story_tagged == story_surfaces, "in-game story NPC accessory materials carry %s and survive the dresser (%d/%d surfaces)" % [Npc.ACCESSORY_META, story_tagged, story_surfaces])
+
+	var extra := _make_npc("prop_dresser_test", {"hat": "cap", "hair": "bun", "beard": true, "prop": "lantern"})
+	var holder := extra.get_parent() as Node
+	holder.remove_child(extra)
+	main.add_child(extra)
+	var before := _snapshot_accessories(extra)
+	check(before.size() > 0, "extra NPC has accessory surfaces to watch (%d)" % before.size())
+	for i in 8:
+		await process_frame
+	check(extra.has_meta(ModelDresser.META_DONE), "world dresser processed the extra NPC")
+	var after := _snapshot_accessories(extra)
+	var unchanged := before.size() == after.size() and before.size() > 0
+	for k in before:
+		if not after.has(k) or int(after[k]) != int(before[k]):
+			unchanged = false
+	check(unchanged, "dresser leaves every accessory surface override instance unchanged (%d surfaces)" % before.size())
+	holder.queue_free()
+	main.queue_free()
+	await process_frame
