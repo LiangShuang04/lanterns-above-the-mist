@@ -1,8 +1,9 @@
 shader_type spatial;
 render_mode blend_add, unshaded, cull_disabled, depth_draw_never, shadows_disabled;
 
-uniform vec3 tint : source_color = vec3(0.78, 0.68, 1.0);
-uniform float intensity = 4.8;
+uniform vec3 tint : source_color = vec3(0.66, 0.58, 1.0);
+uniform float intensity = 7.0;
+uniform float afterglow = 1.0;
 
 float hash(float n) {
 	return fract(sin(n) * 43758.5453);
@@ -16,11 +17,15 @@ float vnoise(float x) {
 }
 
 void fragment() {
-	float edge = pow(clamp(1.0 - abs(UV.x - 0.5) * 2.0, 0.0, 1.0), 1.7);
-	float flow = vnoise(UV.y * 16.0 - TIME * 26.0);
-	float core = pow(edge, 3.0);
-	float flick = 0.78 + 0.22 * sin(TIME * 80.0 + UV.y * 24.0);
-	vec3 col = mix(tint, vec3(1.0), core);
-	ALBEDO = col * intensity * (0.72 + 0.42 * flow) * flick;
-	ALPHA = clamp(edge * (0.55 + 0.45 * flow) * flick, 0.0, 1.0);
+	float x = abs(UV.x - 0.5) * 2.0;
+	float edge = clamp(1.0 - x, 0.0, 1.0);
+	float core = pow(edge, 6.0);
+	float halo = pow(edge, 1.7);
+	float flow = vnoise(UV.y * 9.0 - TIME * 34.0);
+	float flick = 0.84 + 0.16 * sin(TIME * 74.0 + UV.y * 18.0);
+	vec3 col = mix(tint, vec3(1.0), clamp(core * 1.4 + 0.18, 0.0, 1.0));
+	float a = (core * 1.5 + halo * 0.45) * (0.78 + 0.22 * flow) * flick;
+	float ag = clamp(afterglow, 0.0, 1.0);
+	ALBEDO = col * intensity;
+	ALPHA = clamp(a * ag, 0.0, 1.0);
 }
