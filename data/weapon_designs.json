@@ -4,7 +4,7 @@
     "hold": "two_hand",
     "impact": "flesh",
     "length": 1.2,
-    "notes": "A two-handed vermilion flame spirit lance: crimson silk grip and tassel, black lacquer shaft, bronze flame-crown socket, glowing spirit-flame core and a jade ring.",
+    "notes": "Emberwick Lance: dark ash shaft with worn grain streaks, leather-and-cord grips at both hands, bronze butt ferrule, mid band and socket, a charred cloth wick bound with two glowing ember spirit seams, and a dark forged iron lance blade with a bright worn steel ridge.",
     "parts": [
       {
         "color": "#a3262b",
@@ -279,7 +279,7 @@
     "hold": "two_hand",
     "impact": "flesh",
     "length": 1.4,
-    "notes": "A jade-crystal spear: blue silk grips, lacquer shaft, gold bound jade socket, translucent jade crystal blade and glowing spirit-teal edge inlay.",
+    "notes": "Mistglass Spear: slender dark ash shaft with worn grain streaks, dark leather-and-cord grips at both hands, bronze butt ferrule, spirit-teal band and ringed socket, and an asymmetric pale grey-green mistglass splinter blade with two lit facets and a dim teal spirit vein.",
     "parts": [
       {
         "color": "#2e5fa3",
@@ -532,7 +532,7 @@
     "hold": "one_hand",
     "impact": "wood",
     "length": 0.62,
-    "notes": "A short jade gourd mace: blue silk grip and gold tassel, lacquer handle, bronze collar, glowing spirit-gold band and a double gourd head of polished jade and gold.",
+    "notes": "Smith's Hand-hammer: dark ash haft with worn grain streaks, cord-wrapped leather grip, bronze butt cap, collar and top cap, a chamfered forged iron cross-peen head with a worn steel face plate and peen edge, and small ember spirit inlay on the cheeks and peen.",
     "parts": [
       {
         "color": "#2e4f6e",
@@ -763,7 +763,7 @@
     "hold": "two_hand",
     "impact": "metal",
     "length": 0.87,
-    "notes": "A two-handed dragon-gourd great hammer: crimson and gold silk grips, lacquer haft, bronze head block with gold striking faces, jade band, spirit-flame core and a hanging tassel.",
+    "notes": "Stonebreaker Sledge: long dark ash haft with leather-and-cord grips, a banded bronze socket with three steel rings and a small ember stud, a chamfered dented mid-grey forged steel head with flared bright worn faces, bronze cheek straps and rivets.",
     "parts": [
       {
         "color": "#8f2228",
@@ -1038,7 +1038,7 @@
     "hold": "one_hand",
     "impact": "flesh",
     "length": 0.62,
-    "notes": "A bronze-ring broad sabre: crimson silk grip and gold tassel, bronze guard with jade stud, spirit-teal fuller and a clean forged steel dao blade.",
+    "notes": "Butcher's Cleaver: heavy broad kitchen cleaver with a thick spine and curved sharp edge on a mid-grey forged steel lofted blade, dark patina collar and thin dark fuller, an aged bronze socket with jade bosses and a small ember stud, dark leather cord grip over an iron bar haft and a bronze butt cap.",
     "parts": [
       {
         "color": "#a3262b",
@@ -1269,7 +1269,7 @@
     "hold": "one_hand",
     "impact": "flesh",
     "length": 0.7,
-    "notes": "A bronze tiger-tooth mace: lacquer shaft, blue silk grip and gold tassel, jade head plate and spirit-gold inlay between two forged steel fangs.",
+    "notes": "Bronze Bell-clapper: dark wooden haft with worn grain streaks, leather-and-cord grip, steel butt cap, bronze ferrule and collar, ember spirit band, a flared bronze bell-mouth clapper weight with a patinated bronze bulb, worn steel rim and a bronze suspension loop.",
     "parts": [
       {
         "color": "#2e4f6e",
@@ -1500,7 +1500,7 @@
     "hold": "one_hand",
     "impact": "flesh",
     "length": 0.8,
-    "notes": "A bronze crescent axe: red lacquer haft, crimson silk grip and gold tassel, jade pommel, spirit-gold collar and a broad steel crescent with bronze poll.",
+    "notes": "Tidefire Axe: long dark wooden haft with leather-and-cord grip, bronze butt cap and bands, a ribbed bronze collar under an iron socket with jade bosses and a small ember stud, a symmetric crescent blade in mid-grey forged steel with two sharp horn tips, concave sides from socket to tip and a convex cutting edge, a thin dark fuller, a bronze poll and an iron back spike.",
     "parts": [
       {
         "color": "#8f2228",
@@ -1753,7 +1753,7 @@
     "hold": "two_hand",
     "impact": "metal",
     "length": 0.88,
-    "notes": "A two-handed mountain-splitting bronze maul: blue silk grip, lacquer haft, gold bands, jade face block, forged steel spike and a glowing spirit-gold band.",
+    "notes": "Stair-spike Maul: long ironwood haft with leather-and-cord grips, banded bronze socket with three steel rings, a chamfered dented mid-grey forged steel head with a bright worn maul face, a four-sided steel spike peen, bronze cheek straps with stair-bolt studs and a small ember stud.",
     "parts": [
       {
         "color": "#2e4f6e",
@@ -2028,7 +2028,7 @@
     "hold": "one_hand",
     "impact": "flesh",
     "length": 0.6,
-    "notes": "A short bronze gourd mace: red lacquer shaft, crimson silk grip and tassel, jade ring and a golden capped double gourd head with a spirit-gold inlay.",
+    "notes": "Ironwood Cudgel: gnarled dark ironwood club with a heavy knotted head and lighter worn wood knots, leather-and-cord grip, bronze ferrule and top band, steel butt cap, and a small ember spirit eye ringed in bronze.",
     "parts": [
       {
         "color": "#8f2228",
@@ -2281,7 +2281,7 @@
     "hold": "two_hand",
     "impact": "flesh",
     "length": 1.5,
-    "notes": "A two-handed three-tine bronze fork: blue silk grips and crimson tassel, lacquer shaft, gold crossbar, jade centre boss and three forged steel prongs with a spirit-teal collar.",
+    "notes": "Three-tine Trident: long dark ash shaft with worn grain streaks, leather-and-cord grips at both hands, bronze butt ferrule, spirit-iron band and collar, a forged iron yoke with three square forged iron tines, worn steel points and a bronze yoke band.",
     "parts": [
       {
         "color": "#2e4f6e",
@@ -2644,7 +2644,7 @@
     "hold": "one_hand",
     "impact": "flesh",
     "length": 0.5,
-    "notes": "A jade-hilted ring-pommel sabre: blue silk cord grip and gold tassel, bronze guard with jade stud, spirit-teal fuller and a broad polished steel dao blade.",
+    "notes": "Patinated Cleaver: curved iron dao blade lofted in mid-grey forged steel that widens toward a clipped tip, with a curved sharp edge, dark patina collar and thin dark fuller, an aged bronze guard with a jade stud, dark leather cord-wrapped grip with a cord tail, and a bronze ring pommel.",
     "parts": [
       {
         "color": "#2e4f6e",
@@ -2853,7 +2853,7 @@
     "hold": "one_hand",
     "impact": "flesh",
     "length": 0.63,
-    "notes": "A flying jian sword: blue silk grip with crimson tassel, bronze winged guard with jade pin, gold collar, spirit-teal blade inlay and a long straight double-edged steel jian blade.",
+    "notes": "Tarnished Swiftblade: long slender jian blade lofted in mid-grey forged steel with a diamond cross-section, parallel edges for the first four fifths of its length and a clean point over the last fifth, a dark patina collar, an aged bronze winged guard with a jade pin, a tarnished gold collar, charcoal cord-wrapped leather grip with a muted russet tassel and a bronze pommel with a jade bead.",
     "parts": [
       {
         "color": "#2e4f6e",
@@ -3062,7 +3062,7 @@
     "hold": "two_hand",
     "impact": "flesh",
     "length": 1.4,
-    "notes": "A two-handed phoenix-feather spear: crimson grip, gold silk off-hand wrap, lacquer shaft, gold-bound bronze socket, flame-shaped spirit inlay and two swept bronze feather guards.",
+    "notes": "Weir-hunter's Spear: long dark ash shaft with worn grain streaks, oilcloth-and-cord wraps at both grips, bronze butt ferrule, ringed socket and ember spirit band, and a forged iron leaf blade with a worn bright steel ridge.",
     "parts": [
       {
         "color": "#8f2228",
@@ -3403,7 +3403,7 @@
     "hold": "one_hand",
     "impact": "flesh",
     "length": 0.68,
-    "notes": "A crimson silk war fan: lacquered handle, jade pivot with spirit-gold gem, bronze guard ring and gilded bronze ribs over a red silk fan leaf.",
+    "notes": "Pathfinder Hatchet: dark wooden haft with leather-and-cord grip and cord tail, bronze pommel cap and bands, a bearded axe head in mid-grey forged steel with two sharp horn tips, concave beard toward the haft and a convex cutting edge, a thin dark fuller, jade boss, bronze poll with patina hammer face and a small ember stud.",
     "parts": [
       {
         "color": "#8f2228",
@@ -3612,7 +3612,7 @@
     "hold": "one_hand",
     "impact": "flesh",
     "length": 0.26,
-    "notes": "A short jade fang dagger: blue silk wrap, bronze pommel and guard, jade guard stud, spirit-teal inlay and a bright forged steel clip blade.",
+    "notes": "Wick-knife: short clean drop-point blade lofted in mid-grey forged steel, narrower than its aged bronze bolster, with a sharp tapered edge and dark patina base, a jade stud and a small ember stud on the bolster, dark leather cord-wrapped grip, bronze pommel cap and an iron lanyard ring.",
     "parts": [
       {
         "color": "#2e4f6e",

@@ -20,6 +20,8 @@ var _shown_room := -1
 var _shown_count := -1
 
 func _ready() -> void:
+	# Own pause mode so the talk guard still runs while the player is frozen for a dialogue.
+	process_mode = Node.PROCESS_MODE_PAUSABLE
 	player = get_parent() as CharacterBody3D
 	var hud := CanvasLayer.new()
 	hud.layer = 5
@@ -47,6 +49,9 @@ func _label(hud: Control, y: float) -> Label:
 	return l
 
 func _physics_process(delta: float) -> void:
+	if _blocked():
+		_clear_target_and_prompt()
+		return
 	var best := _nearest()
 	if best != target:
 		if is_instance_valid(target):
@@ -60,6 +65,31 @@ func _physics_process(delta: float) -> void:
 	if _toast_t > 0.0:
 		_toast_t = maxf(0.0, _toast_t - delta)
 		toast.modulate.a = clampf(_toast_t / 0.4, 0.0, 1.0)
+
+func _blocked() -> bool:
+	if _talk_open():
+		return true
+	return player == null or not is_instance_valid(player) or not player.can_process()
+
+func _clear_target_and_prompt() -> void:
+	if is_instance_valid(target):
+		target.highlight(false)
+	target = null
+	if _shown_target != null or _shown_room != -1 or _shown_count != -1 or (prompt != null and prompt.text != ""):
+		_shown_target = null
+		_shown_room = -1
+		_shown_count = -1
+		if prompt != null:
+			prompt.text = ""
+
+## True while a dialogue (or note) is open: E goes to the dialogue, nothing to pick up.
+func _talk_open() -> bool:
+	if not is_inside_tree():
+		return false
+	for n in get_tree().get_nodes_in_group("dialogue_ui"):
+		if n is CanvasLayer and (n as CanvasLayer).visible and n.has_method("is_open") and bool(n.call("is_open")):
+			return true
+	return false
 
 ## The prompt text is rebuilt only when what it says changes (target, count, room).
 func _update_prompt() -> void:
@@ -103,6 +133,8 @@ func _nearest() -> Pickup:
 
 ## Reach (if the body can), then take as many as fit. Returns how many were taken.
 func take(p: Pickup) -> int:
+	if _talk_open():
+		return 0
 	busy = true
 	if player.has_method("reach_for"):
 		var arrived := [false]

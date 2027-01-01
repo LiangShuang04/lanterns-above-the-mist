@@ -97,6 +97,14 @@ func seconds(t: float) -> void:
 
 func _run() -> void:
 	root.size = Vector2i(1280, 720)
+	var temp_poi := "user://test_hud_map_poi.cfg"
+	if FileAccess.file_exists(temp_poi):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(temp_poi))
+	Discoveries.default_cfg_path = temp_poi
+	var temp_travel := "user://test_hud_map_travel.cfg"
+	if FileAccess.file_exists(temp_travel):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(temp_travel))
+	FastTravel.default_cfg_path = temp_travel
 	var fake_state := _node(FAKE_STATE, "GameState")
 	var fake_vitals := _node(FAKE_VITALS, "Vitals")
 	var spells := _node(FAKE_SPELLS, "Spells")
@@ -233,10 +241,30 @@ func _run() -> void:
 	var ruin_at: Vector2 = site.ruins[0]
 	var near_at := Vector3(ruin_at.x + 6.0, 0, ruin_at.y)
 	near_at.y = terrain.data.get_height(near_at) + 0.1
+	# Teleporting here also enters the undiscovered "The Tide Lanterns" region, so the
+	# FastTravel region banner appears a few frames later and holds our ENTERING banner
+	# (hud._banner_blocked). The banner must stay held while that blocker is visible and
+	# show once it is gone; wait on both states with a frame limit, never a fixed delay.
+	var travel: FastTravel = main.get_node("MapData").get("travel") as FastTravel
 	player.global_position = near_at
 	lm.update()
-	await process_frame
-	check(lm.current == "Shardgate Market" and hud.banner.visible and hud.banner_site.text == "Shardgate Market", "ENTERING banner shows display name '%s' (current '%s')" % [hud.banner_site.text, lm.current])
+	var blocked_seen := await _wait_condition(func() -> bool: return travel != null and travel.banner != null and travel.banner.visible, 600)
+	check(blocked_seen, "map region banner appears at the site (the blocker for the ENTERING banner)")
+	var held := not hud.banner.visible
+	var shown_while_blocked := hud.banner.visible
+	var waited := 0
+	while blocked_seen and travel.banner.visible and waited < 900:
+		await physics_frame
+		waited += 1
+		if travel.banner.visible and hud.banner.visible:
+			held = false
+			shown_while_blocked = true
+	check(blocked_seen and held, "ENTERING banner is held while the map banner is visible (blocker=%s, shown while blocked=%s)" % [str(blocked_seen), str(shown_while_blocked)])
+	var shown := await _wait_condition(func() -> bool: return not travel.banner.visible and hud.banner.visible and hud.banner_site.text == "Shardgate Market", 900)
+	var banner_ok := lm.current == "Shardgate Market" and shown and hud.banner_site.text == "Shardgate Market"
+	if not banner_ok:
+		print("ENTERING banner state: %s" % _blocker_report(hud))
+	check(banner_ok, "ENTERING banner shows display name '%s' once the blocker is gone (current '%s', blocked=%s)" % [hud.banner_site.text, lm.current, str(travel.banner.visible)])
 	check(hud.compass.marks.any(func(m): return m.name == "Shardgate Market") and not hud.compass.marks.any(func(m): return m.name == "Depot Ticket Yard"), "Compass shows display names, not old site names")
 	player.global_position = Vector3(0, terrain.data.get_height(Vector3.ZERO) + 0.1, 0)
 	lm.update()
@@ -263,8 +291,54 @@ func _run() -> void:
 	if fresh:
 		fresh.queue_free()
 	await frames(5)
+	for path in [temp_map, temp_poi, temp_travel, "user://test_hud_missing_name_map.json"]:
+		if FileAccess.file_exists(path):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	FastTravel.default_cfg_path = FastTravel.PROD_CFG
+	Discoveries.default_cfg_path = Discoveries.PROD_CFG
 	print("Result: %d failure(s)" % failures)
 	quit(0 if failures == 0 else 1)
+
+func _wait_condition(cond: Callable, max_frames: int) -> bool:
+	for i in range(max_frames):
+		if cond.call():
+			return true
+		await physics_frame
+	return cond.call()
+
+func _blocker_report(hud: Hud) -> String:
+	var parts: Array[String] = []
+	parts.append("banner.visible=%s held=%s active=%s top='%s' site='%s' rect=%s" % [str(hud.banner.visible), str(hud.get("_banner_held")), str(hud.get("_banner_active")), hud.banner_top.text, hud.banner_site.text, str(hud.banner.get_global_rect())])
+	var world := hud.get_parent()
+	var md := world.get_node_or_null("MapData") if world else null
+	if md != null:
+		for key in ["travel", "discoveries"]:
+			var owner = md.get(key)
+			if owner != null and is_instance_valid(owner):
+				var b = owner.get("banner")
+				if b is CanvasItem:
+					var ci := b as CanvasItem
+					parts.append("%s.banner visible=%s in_tree=%s" % [key, str(ci.visible), str(ci.is_visible_in_tree())])
+				else:
+					parts.append("%s.banner=null" % key)
+			else:
+				parts.append("%s=null" % key)
+	else:
+		parts.append("MapData=null")
+	if world != null:
+		var prog: Node = null
+		for c in world.get_children():
+			if c is ProgressionHud:
+				prog = c
+				break
+		if prog != null:
+			var lbl = prog.get("breakthrough_label")
+			if lbl is Control:
+				var c2 := lbl as Control
+				parts.append("breakthrough(%s) visible=%s in_tree=%s text='%s' rect=%s intersects=%s" % [prog.name, str(c2.visible), str(c2.is_visible_in_tree()), str((lbl as Label).text), str(c2.get_global_rect()), str(hud.banner.get_global_rect().intersects(c2.get_global_rect()))])
+		else:
+			parts.append("ProgressionHud=missing")
+	return ", ".join(parts)
 
 func _design_rect(c: Control, root: UiRoot) -> Rect2:
 	var g := c.get_global_rect()
