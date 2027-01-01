@@ -2,7 +2,8 @@
 # stone plinth with a lotus collar, a tapered timber post bound by two carved stone
 # collars and four cloud-scroll brackets, a fluted lotus bowl holding the beacon pearl
 # (added separately in code), and a four-ribbed stone lantern crown with upturned eaves.
-# Z-up, metres, ground at z=0. Footprint 0.86 m, top 2.725 m.
+# Z-up, metres, ground at z=0; the plinth foot runs down to z=-0.06 so it sinks into the
+# ground, top at 2.725 m. Footprint 0.86 m.
 smooth(35)
 
 # ---- material helpers (names drive Materials.dress) ----
@@ -24,8 +25,10 @@ def _sq(h, p=0.7, n=10) = [((h if cos(i*2*pi/n) >= 0 else -h)*abs(cos(i*2*pi/n))
 # 1. plinth: chipped round stone base, footprint 0.86 m, height 0.18 m
 # =====================================================================
 _plinth = loft([
-    (0.000, _ring(0.400, 12)),
-    (0.018, _ring(0.422, 12)),
+    (-0.060, _ring(0.408, 12)),
+    (-0.045, _ring(0.428, 12)),
+    (0.000, _ring(0.432, 12)),
+    (0.018, _ring(0.426, 12)),
     (0.060, _ring(0.428, 12)),
     (0.130, _ring(0.424, 12)),
     (0.162, _ring(0.404, 12)),
