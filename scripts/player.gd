@@ -181,6 +181,17 @@ var land_clip_clock := 0.0
 var land_clip_strength := 0.0
 var jump_clip_local := {}
 var last_clip_state := ""
+const LOOK_YAW_LIMIT := deg_to_rad(70.0)
+const LOOK_PITCH_LIMIT := deg_to_rad(35.0)
+const LOOK_BEHIND := deg_to_rad(110.0)
+const LOOK_NECK_SHARE := 0.4
+const LOOK_EPSILON := 0.0001
+var _look_point := Vector3.ZERO
+var _look_active := false
+var _look_weight_speed := 0.0
+var _look_weight := 0.0
+var _look_yaw := 0.0
+var _look_pitch := 0.0
 
 func _ready() -> void:
 	body = model.get_child(0)
@@ -926,6 +937,7 @@ func _animate(delta: float, speed: float) -> void:
 	_combat_pose(targets, delta)
 	if flight and flight.active:
 		flight.pose(targets, delta)
+	_update_look(targets, delta)
 	for n in parts:
 		var p: Node3D = parts[n]
 		var rest: Transform3D = rests[n]
@@ -1524,6 +1536,69 @@ func hit_react(from: Vector3, strength: float) -> void:
 		attack_clock = -1.0
 		cast_clock = -1.0
 		_set_state("idle")
+
+func look_at_point(point: Vector3, weight_speed := 4.0) -> void:
+	_look_point = point
+	_look_weight_speed = maxf(weight_speed, 0.0) if not is_nan(weight_speed) else 0.0
+	_look_active = true
+
+func clear_look() -> void:
+	_look_active = false
+
+func _look_point_local() -> Vector3:
+	if not parts.has("head") or not (parts["head"] is Node3D):
+		return Vector3(0, 0, -1)
+	var head: Node3D = parts["head"]
+	var parent := head.get_parent() as Node3D
+	if parent == null:
+		return Vector3(0, 0, -1)
+	var rest: Transform3D = rests.get("head", head.transform)
+	var neutral := parent.global_transform * rest
+	var to_point := _look_point - neutral.origin
+	if not to_point.is_finite():
+		return Vector3.ZERO
+	return neutral.basis.inverse() * to_point
+
+func _look_target_angles() -> Vector2:
+	var d := _look_point_local()
+	if not d.is_finite() or d.length() <= LOOK_EPSILON:
+		return Vector2.ZERO
+	var horiz := Vector2(d.x, d.z).length()
+	var raw_yaw := atan2(-d.x, -d.z)
+	if absf(raw_yaw) > LOOK_BEHIND:
+		return Vector2.ZERO
+	var yaw := clampf(raw_yaw, -LOOK_YAW_LIMIT, LOOK_YAW_LIMIT)
+	var pitch := clampf(atan2(d.y, maxf(horiz, LOOK_EPSILON)), -LOOK_PITCH_LIMIT, LOOK_PITCH_LIMIT)
+	return Vector2(yaw, pitch)
+
+func _update_look(targets: Dictionary, delta: float) -> void:
+	var target_weight := 1.0 if _look_active else 0.0
+	if _look_weight_speed > 0.0 and delta > 0.0:
+		_look_weight = move_toward(_look_weight, target_weight, _look_weight_speed * delta)
+		var ease_factor := 1.0 - exp(-_look_weight_speed * delta)
+		var goal := _look_target_angles() if _look_active else Vector2.ZERO
+		_look_yaw = lerp_angle(_look_yaw, goal.x, ease_factor)
+		_look_pitch = lerpf(_look_pitch, goal.y, ease_factor)
+	else:
+		# weight_speed <= 0: no easing; keep the current pose without producing NaN.
+		_look_weight = clampf(_look_weight if _look_weight == _look_weight else 0.0, 0.0, 1.0)
+		if not _look_active:
+			_look_weight = 0.0
+	if not _look_active and _look_weight <= 0.0:
+		_look_yaw = 0.0
+		_look_pitch = 0.0
+	if _look_weight <= 0.0:
+		return
+	if not _look_yaw == _look_yaw or not _look_pitch == _look_pitch:
+		_look_yaw = 0.0
+		_look_pitch = 0.0
+	var yaw_w := _look_yaw * _look_weight
+	var pitch_w := _look_pitch * _look_weight
+	var neck_share := LOOK_NECK_SHARE if parts.has("neck") else 0.0
+	if parts.has("neck") and targets.has("neck"):
+		targets["neck"] = (targets["neck"] as Vector3) + Vector3(pitch_w * neck_share, yaw_w * neck_share, 0.0)
+	if targets.has("head"):
+		targets["head"] = (targets["head"] as Vector3) + Vector3(pitch_w * (1.0 - neck_share), yaw_w * (1.0 - neck_share), 0.0)
 
 func _combat_step(delta: float) -> void:
 	if state == "cast":
