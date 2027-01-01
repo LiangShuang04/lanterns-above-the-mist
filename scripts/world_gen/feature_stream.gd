@@ -3,8 +3,12 @@ extends Node3D
 ## karst peaks) around a followed node, with StaticBody3D collision and session-persistent
 ## clear_around().
 ##
-## Units: metres, world (logical) coordinates, Y up. This node must sit at the world origin
-## with an identity transform (cell nodes are placed at cell * CELL_SIZE).
+## Units: metres, logical world coordinates (same space as ground.gd's features and edits:
+## base_height_at(x, z), cell_features() pos, clear_around() pos). Cell nodes and collision
+## are placed in physical world space through ground.logical_to_world(), and the followed
+## node's physical global_position is mapped back with ground.world_to_logical(); when
+## ground.origin_shift changes, loaded cell nodes are re-positioned to stay on the terrain.
+## This node must sit at the world origin with an identity transform.
 ## Threading: setup(), follow(), clear_around() and all queries are main-thread only.
 ## Cell building is spread over frames in _process() under FRAME_BUDGET_MS per frame.
 ## Readiness: is_idle() query plus the `idle` and `cell_built(cell)` signals.
@@ -18,6 +22,7 @@ const CELL_SIZE := 128.0
 const LOAD_RADIUS := 2
 const ORIGIN_CLEAR_RADIUS := 60.0
 const FRAME_BUDGET_MS := 0.5
+const MAX_STAGES_PER_FRAME := 64
 
 const ROCK_CLUSTERS_PER_CELL := 3
 const ROCKS_PER_CLUSTER_MIN := 3
@@ -56,6 +61,7 @@ const STAGE_DONE := 8
 class _KarstTask:
 	extends RefCounted
 	var mesh: Mesh = null
+	var shape: Shape3D = null
 	var spots: Array = []
 
 class _Job:
@@ -91,6 +97,8 @@ var _jobs: Dictionary = {}
 var _orphan_tasks: Array[int] = []
 var _queue: Array[Vector2i] = []
 var _cleared: Array[Dictionary] = []
+var _origin_shift := Vector3i.ZERO
+var _has_origin_shift := false
 
 var _rock_mesh: Mesh = null
 var _pine_mesh: Mesh = null
@@ -106,6 +114,9 @@ var _total_work_ms := 0.0
 var _frames_worked := 0
 var _cells_built := 0
 var _features_built := 0
+var _stages_done := 0
+var _max_stages_per_frame := 0
+var tasks_waited := 0
 
 func _ready() -> void:
 	set_process(true)
@@ -119,21 +130,26 @@ func setup(ground: Node, seed_value: int) -> void:
 	_clear_all_cells()
 	_cleared.clear()
 	_build_caches()
+	_has_origin_shift = _ground != null and is_instance_valid(_ground) and "origin_shift" in _ground
+	_origin_shift = _current_origin_shift()
 	_focus_cell = Vector2i(0x7fffffff, 0)
 	_active = _follow != null and is_instance_valid(_follow)
 
-## Follow a node; cells within LOAD_RADIUS (Chebyshev) of its cell stay loaded.
+## Follow a node; cells within LOAD_RADIUS (Chebyshev) of its logical cell stay loaded.
 func follow(node: Node3D) -> void:
 	_follow = node
 	_active = node != null and is_instance_valid(node)
 	_focus_cell = Vector2i(0x7fffffff, 0)
+	_sync_origin()
 	if _active:
 		var pos: Vector3 = node.global_position if node.is_inside_tree() else node.position
-		_focus_cell = _cell_of(pos.x, pos.z)
+		var logical := _to_logical(pos)
+		_focus_cell = _cell_of(logical.x, logical.z)
 		_refresh_cells()
 
-## Remove every feature overlapping the XZ circle (pos.x, pos.z, radius) and keep it gone
-## for the rest of the session (survives cell unload/reload).
+## Remove every feature overlapping the logical XZ circle (pos.x, pos.z, radius) and keep
+## it gone for the rest of the session (survives cell unload/reload). pos is in logical
+## coordinates (same space as base_height_at and cell_features()).
 func clear_around(pos: Vector3, radius: float) -> void:
 	if radius <= 0.0:
 		return
@@ -159,7 +175,7 @@ func is_idle() -> bool:
 	if not _queue.is_empty():
 		return false
 	if _follow != null and is_instance_valid(_follow):
-		var pos: Vector3 = _follow.global_position
+		var pos: Vector3 = _to_logical(_follow.global_position)
 		if _cell_of(pos.x, pos.z) != _focus_cell:
 			return false
 	return true
@@ -194,6 +210,8 @@ func stats() -> Dictionary:
 		"frames_worked": _frames_worked,
 		"cells_built": _cells_built,
 		"features_built": _features_built,
+		"stages_done": _stages_done,
+		"max_stages_per_frame": _max_stages_per_frame,
 		"loaded_cells": _loaded.size(),
 		"pending_cells": _queue.size(),
 		"cleared_areas": _cleared.size(),
@@ -206,6 +224,8 @@ func reset_stats() -> void:
 	_frames_worked = 0
 	_cells_built = 0
 	_features_built = 0
+	_stages_done = 0
+	_max_stages_per_frame = 0
 
 func _build_caches() -> void:
 	_rock_mesh = Scenery._fallback_rock_mesh(world_seed + 401, 1.0, 0.55)
@@ -229,8 +249,9 @@ func _build_caches() -> void:
 	_karst_mat.set_shader_parameter("moss_scale", 0.24)
 
 func _process(_delta: float) -> void:
+	_sync_origin()
 	if _follow != null and is_instance_valid(_follow):
-		var pos: Vector3 = _follow.global_position
+		var pos: Vector3 = _to_logical(_follow.global_position)
 		var fc := _cell_of(pos.x, pos.z)
 		if fc != _focus_cell:
 			_focus_cell = fc
@@ -242,6 +263,7 @@ func _process(_delta: float) -> void:
 	var budget_usec := int(FRAME_BUDGET_MS * 1000.0)
 	var waiting: Array[Vector2i] = []
 	var count := _queue.size()
+	var frame_stages := 0
 	for _i in count:
 		if _queue.is_empty():
 			break
@@ -254,14 +276,18 @@ func _process(_delta: float) -> void:
 			waiting.append(cell)
 			continue
 		_run_stage(job)
+		frame_stages += 1
+		_stages_done += 1
 		if job.stage >= STAGE_DONE:
 			_finish_job(job)
 		else:
 			_queue.append(cell)
-		if Time.get_ticks_usec() - t0 >= budget_usec:
+		if frame_stages >= MAX_STAGES_PER_FRAME or Time.get_ticks_usec() - t0 >= budget_usec:
 			break
 	for c in waiting:
 		_queue.append(c)
+	if frame_stages > _max_stages_per_frame:
+		_max_stages_per_frame = frame_stages
 	var elapsed_ms := float(Time.get_ticks_usec() - t0) / 1000.0
 	_last_frame_ms = elapsed_ms
 	_total_work_ms += elapsed_ms
@@ -270,6 +296,23 @@ func _process(_delta: float) -> void:
 		_max_frame_ms = elapsed_ms
 	if _queue.is_empty():
 		emit_signal("idle")
+
+# Wait for every unfinished WorkerThreadPool task this node started before leaving the
+# tree, so no task slot or worker points at a freed FeatureStream.
+func _exit_tree() -> void:
+	for cell in _jobs:
+		var job: _Job = _jobs[cell]
+		if job.karst_task_id >= 0:
+			WorkerThreadPool.wait_for_task_completion(job.karst_task_id)
+			job.karst_task_id = -1
+			tasks_waited += 1
+		job.karst_task = null
+	_jobs.clear()
+	_queue.clear()
+	for id in _orphan_tasks:
+		WorkerThreadPool.wait_for_task_completion(id)
+		tasks_waited += 1
+	_orphan_tasks.clear()
 
 # Karst meshes built on worker threads whose cell was unloaded before finishing must
 # still be awaited so their task slots are released.
@@ -286,6 +329,48 @@ func _reap_orphan_tasks() -> void:
 
 func _cell_of(x: float, z: float) -> Vector2i:
 	return Vector2i(int(floor(x / CELL_SIZE)), int(floor(z / CELL_SIZE)))
+
+# ---------------------------------------------------------------- logical <-> physical
+func _current_origin_shift() -> Vector3i:
+	if _ground != null and is_instance_valid(_ground) and "origin_shift" in _ground:
+		return Vector3i(_ground.get("origin_shift"))
+	return Vector3i.ZERO
+
+func _to_logical(p: Vector3) -> Vector3:
+	if _ground != null and is_instance_valid(_ground) and _ground.has_method("world_to_logical"):
+		return _ground.call("world_to_logical", p)
+	return p
+
+func _to_world(p: Vector3) -> Vector3:
+	if _ground != null and is_instance_valid(_ground) and _ground.has_method("logical_to_world"):
+		return _ground.call("logical_to_world", p)
+	return p
+
+func _cell_origin(cell: Vector2i) -> Vector3:
+	return Vector3(float(cell.x) * CELL_SIZE, 0.0, float(cell.y) * CELL_SIZE)
+
+func _cell_physical(cell: Vector2i) -> Vector3:
+	return _to_world(_cell_origin(cell))
+
+## Re-position every loaded/building cell node when ground.origin_shift changes, so
+## scenery and its collision stay on the (re-positioned) terrain after a floating-origin
+## shift. The logical cell data itself never changes.
+func _sync_origin() -> void:
+	if _ground == null or not is_instance_valid(_ground):
+		return
+	var cur := _current_origin_shift()
+	if _has_origin_shift and cur == _origin_shift:
+		return
+	_has_origin_shift = "origin_shift" in _ground
+	_origin_shift = cur
+	for cell in _loaded:
+		var node: Node3D = _loaded[cell] as Node3D
+		if node != null and is_instance_valid(node):
+			node.position = _cell_physical(cell)
+	for cell in _jobs:
+		var job: _Job = _jobs[cell]
+		if job.node != null and is_instance_valid(job.node):
+			job.node.position = _cell_physical(cell)
 
 func _cell_seed(cell: Vector2i) -> int:
 	var h: int = (world_seed * 374761393 + cell.x * 668265263 + cell.y * 1442695041 + 1013904223) & 0x7fffffff
@@ -338,7 +423,7 @@ func _refresh_cells() -> void:
 func _enqueue_cell(cell: Vector2i) -> void:
 	var node := Node3D.new()
 	node.name = "Cell_%d_%d" % [cell.x, cell.y]
-	node.position = Vector3(float(cell.x) * CELL_SIZE, 0.0, float(cell.y) * CELL_SIZE)
+	node.position = _cell_physical(cell)
 	node.set_meta("cell", cell)
 	add_child(node)
 	var job := _Job.new()
@@ -661,8 +746,13 @@ func _karst_finish(job: _Job) -> void:
 	mi.position = Vector3(lx, hy, lz)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	job.node.add_child(mi)
-	var shape_y := hy + (h - 4.0) * 0.5
-	job.karst_shapes.append([Vector3(lx, shape_y, lz), br * 0.85, h + 4.0])
+	# Exact mesh collision: follows the flared foot and the narrow irregular crown, so the
+	# player neither walks into the flared foot nor stands on a wider cylinder cap in air.
+	var shape: Shape3D = task.shape
+	if shape == null:
+		shape = task.mesh.create_trimesh_shape()
+		task.shape = shape
+	job.karst_shapes.append([Vector3(lx, hy, lz), 0.0, 0.0, shape])
 	job.features.append({"kind": "karst", "pos": Vector3(ox + lx, hy, oz + lz), "radius": br})
 	_features_built += 1
 	var spots := task.spots
@@ -716,9 +806,14 @@ func _add_shapes(body: StaticBody3D, kind: String, entries: Array) -> void:
 		var center: Vector3 = e[0]
 		var radius: float = e[1]
 		var height: float = e[2]
-		var shape := CylinderShape3D.new()
-		shape.radius = radius
-		shape.height = maxf(height, 0.2)
+		var shape: Shape3D = null
+		if e.size() >= 4 and e[3] is Shape3D:
+			shape = e[3] as Shape3D
+		else:
+			var cyl := CylinderShape3D.new()
+			cyl.radius = radius
+			cyl.height = maxf(height, 0.2)
+			shape = cyl
 		var cs := CollisionShape3D.new()
 		cs.name = "%sShape_%d" % [kind, i]
 		cs.shape = shape

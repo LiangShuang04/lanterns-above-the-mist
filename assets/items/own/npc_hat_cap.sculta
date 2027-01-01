@@ -1,0 +1,24 @@
+# npc_cap_hat - original woven straw travel hat (conical bamboo-sheaf hat): layered woven
+# cone seated on the head (crown encloses the skull top, inner circlet hugs the hair),
+# darker underside, radial bamboo ribs, bound rim, cord band and bronze finial.
+# Z-up, metres, placed at the NPC head (Godot space: sculta (x, -z, y)).
+smooth(50)
+def straw(mesh) = mesh | mat("cloth_hat", color=(0.72, 0.62, 0.36), roughness=0.90)
+def straw_dark(mesh) = mesh | mat("cloth_hat_dark", color=(0.52, 0.43, 0.24), roughness=0.92)
+def rib(mesh) = mesh | mat("wood_hat_rib", color=(0.55, 0.44, 0.24), roughness=0.78)
+def rope(mesh) = mesh | mat("cloth_accent_hat", color=(0.60, 0.13, 0.09), roughness=0.88)
+def brass(mesh) = mesh | mat("bronze_hat_finial", color=(0.52, 0.36, 0.16), metallic=0.8, roughness=0.45)
+def _ring(rx, ry, cx, cy, z, phase, amp, n=22) = [(cx + (rx + amp * sin(i * 2 * pi / n * 7 + z * 30 + phase)) * cos(i * 2 * pi / n), cy + (ry + amp * sin(i * 2 * pi / n * 7 + z * 30 + phase)) * sin(i * 2 * pi / n)) for i in range(n)]
+# outer woven cone: brim at brow height, apex just above the crown
+_crown = straw(loft([(z, _ring(rx, ry, 0, cy, z, 0.0, 0.0025)) for (z, rx, ry, cy) in [(1.688, 0.252, 0.247, -0.004), (1.700, 0.244, 0.239, -0.004), (1.718, 0.202, 0.198, -0.004), (1.740, 0.146, 0.143, -0.004), (1.764, 0.094, 0.092, -0.004), (1.784, 0.052, 0.051, -0.004), (1.798, 0.022, 0.022, -0.004), (1.806, 0.007, 0.007, -0.004)]]))
+# underside: brim inner face rising to a circlet that hugs the hair/head top (no gap)
+_under = straw_dark(loft([(z, _ring(rx, ry, 0, cy, z, 1.0, 0.002, 20)) for (z, rx, ry, cy) in [(1.684, 0.236, 0.231, -0.004), (1.694, 0.230, 0.225, -0.004), (1.712, 0.160, 0.157, -0.004), (1.728, 0.082, 0.081, -0.004), (1.760, 0.066, 0.065, -0.004), (1.788, 0.026, 0.026, -0.004)]]))
+_rim = straw_dark(torus(0.250, 0.009, segs=22, rings=5) | scale(1.0, 0.98, 1.0) | move(0, -0.004, 1.690))
+# radial ribs following the outer slope (8 spokes)
+def _rib_points(a) = [(0.244 * cos(a), -0.004 + 0.239 * sin(a), 1.694), (0.190 * cos(a), -0.004 + 0.186 * sin(a), 1.720), (0.136 * cos(a), -0.004 + 0.133 * sin(a), 1.746), (0.080 * cos(a), -0.004 + 0.078 * sin(a), 1.774), (0.030 * cos(a), -0.004 + 0.030 * sin(a), 1.798)]
+_ribs = rib(union([tube(_rib_points(i * pi / 4 + 0.2), r=0.004, segs=6) for i in range(8)]))
+# bound cord band low on the cone and a knotted tie with two tails at the back
+_band = rope(torus(0.238, 0.006, segs=22, rings=4) | scale(1.0, 0.98, 1.0) | move(0, -0.004, 1.704))
+_knot = rope(union([ellipsoid(0.018, 0.013, 0.014, at=(0.0, -0.246, 1.700), segs=8, rings=4), tube([(0.0, -0.246, 1.694), (0.018, -0.250, 1.655), (0.012, -0.252, 1.625)], r=0.0045, segs=6), tube([(0.0, -0.246, 1.694), (-0.016, -0.248, 1.658), (-0.010, -0.244, 1.632)], r=0.0045, segs=6)]))
+_finial = brass(union([sphere(0.018, segs=10, rings=5) | scale(1, 1, 0.85) | move(0, -0.004, 1.814), cyl(0.012, 0.014, segs=10, at=(0, -0.004, 1.802))]))
+cap = union([_crown, _under, _rim, _ribs, _band, _knot, _finial]) | decimate(ratio=0.36)
