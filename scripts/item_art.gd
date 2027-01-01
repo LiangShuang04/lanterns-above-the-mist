@@ -19,6 +19,12 @@ const VIEW_FADE := 10.0
 ## keeps the scan grain readable on hand-sized props.
 const OWN_DIR := "res://assets/items/own/"
 const OWN_MAT_SCALE := 3.0
+## Baked aged-paper textures for the note models (tools/bake_paper.gd, from the CC0
+## ambientCG Paper001/Paper003 scans): applied to the note paper surfaces only.
+const PAPER_ALBEDO := "res://assets/items/paper/paper_aged_albedo.png"
+const PAPER_NORMAL := "res://assets/items/paper/paper_fibre_normal.png"
+const PAPER_MATS: Array[String] = ["cloth_paper", "cloth_paper_flap", "cloth_map_paper", "cloth_map_roll", "cloth_page_paper"]
+const PAPER_TILE := 0.11
 ## The library's bronze/iron use the metal_plate scan (diamond tread: looks like wicker
 ## on small props, see AMENDMENTS.md), so own bronze/iron surfaces use rusty_metal_02
 ## with low normal strength instead.
@@ -37,6 +43,9 @@ static var _story_models: Dictionary = {}
 static var _own_metals: Dictionary = {}
 static var _rust_grey: Dictionary = {}
 static var _fine_noise: ImageTexture
+static var _paper_loaded := false
+static var _paper_albedo: Texture2D
+static var _paper_normal: Texture2D
 
 static func _load() -> void:
 	if _loaded:
@@ -128,6 +137,8 @@ static func story_note_node(note_id: String, target := 0.36) -> Node3D:
 				mat = (src_mat as StandardMaterial3D).duplicate() as StandardMaterial3D
 			else:
 				mat = StandardMaterial3D.new()
+			if str(e.get("tint", "")) == "":
+				_apply_paper(mat, mat.resource_name)
 			if tint != "":
 				mat.albedo_color = Color.html(tint)
 			if e.has("metal"):
@@ -557,6 +568,46 @@ static func _shared_material(src: Material, model_key: String, part_key: int, su
 	_materials[key] = m
 	return m
 
+static func _is_paper_material(mat_name: String) -> bool:
+	return PAPER_MATS.has(mat_name)
+
+static func _load_paper() -> void:
+	if _paper_loaded:
+		return
+	_paper_loaded = true
+	if ResourceLoader.exists(PAPER_ALBEDO):
+		_paper_albedo = load(PAPER_ALBEDO) as Texture2D
+	if ResourceLoader.exists(PAPER_NORMAL):
+		_paper_normal = load(PAPER_NORMAL) as Texture2D
+
+## Baked aged-tan paper albedo + fibre normal on a note paper material (the scans are
+## tiled in object space like the Materials library's own-model materials).
+static func _apply_paper(mat: StandardMaterial3D, mat_name: String) -> void:
+	if mat == null or not _is_paper_material(mat_name):
+		return
+	_load_paper()
+	if _paper_albedo == null:
+		return
+	mat.albedo_texture = _paper_albedo
+	mat.albedo_color = Color.WHITE
+	mat.metallic = 0.0
+	mat.metallic_texture = null
+	mat.roughness = 0.94
+	mat.roughness_texture = null
+	mat.normal_enabled = _paper_normal != null
+	mat.normal_texture = _paper_normal
+	mat.normal_scale = 0.6
+	mat.uv1_triplanar = true
+	mat.uv1_world_triplanar = false
+	mat.uv1_triplanar_sharpness = 4.0
+	mat.uv1_scale = Vector3.ONE / PAPER_TILE
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	mat.rim_enabled = false
+	mat.clearcoat_enabled = false
+	mat.detail_enabled = false
+	mat.backlight_enabled = false
+	mat.subsurf_scatter_enabled = false
+
 ## Dresses an own-model surface with the project material library by material name
 ## (leather_*, cloth_*, wood_*, stone_* -> Materials; bronze_*/iron_* -> the own rust
 ## metal below). Returns null for unmatched names or when the item entry overrides the
@@ -581,6 +632,9 @@ static func _own_material(src: Material, e: Dictionary) -> StandardMaterial3D:
 	if lib is BaseMaterial3D:
 		var copy := _standard_copy(lib as BaseMaterial3D)
 		copy.resource_name = mat_name
+		if _is_paper_material(mat_name):
+			_apply_paper(copy, mat_name)
+			return copy
 		if kind == "leather":
 			# AMENDMENTS: pouches must read matte, never glossy like plastic.
 			copy.roughness = maxf(0.9, copy.roughness)

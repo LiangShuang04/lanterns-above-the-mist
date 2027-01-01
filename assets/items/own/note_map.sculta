@@ -1,19 +1,41 @@
-# note_map - original partly unrolled mountain map: flat sheet, a rolled end and painted route lines.
-# Z-up, metres, ground at z=0.
+# note_map - original partly unrolled mountain map: thin curled aged-paper sheet with dark worn edges, a rolled end with dark end bands, flat ink route strokes, short handwritten labels and a flat red landmark cross.
+# Z-up, metres, ground at z=0. Paper and edges are named for the Materials library (cloth_*); map_ink and map_mark stay flat matte.
 smooth(35)
-def paper(mesh) = mesh | mat("map_paper", color=(0.80, 0.75, 0.60), metallic=0.0, roughness=0.92)
-def roll(mesh) = mesh | mat("map_roll", color=(0.66, 0.61, 0.47), metallic=0.0, roughness=0.93)
-def ink(mesh) = mesh | mat("map_ink", color=(0.17, 0.15, 0.13), metallic=0.0, roughness=0.85)
-def mark(mesh) = mesh | mat("map_mark", color=(0.62, 0.16, 0.12), metallic=0.0, roughness=0.70)
-_sheet = paper(box(0.150, 0.170, 0.006, at=(0, 0.020, 0.003)))
-_roll = roll(cyl(0.030, 0.180, segs=20, axis=x, at=(0, -0.092, 0.030)))
-_strokes = union([
-  ink(box(0.006, 0.070, 0.002, at=(-0.036, 0.034, 0.0065), rot=(0, 0, 22))),
-  ink(box(0.006, 0.055, 0.002, at=(0.008, 0.024, 0.0065), rot=(0, 0, -48))),
-  ink(box(0.030, 0.006, 0.002, at=(0.032, -0.020, 0.0065), rot=(0, 0, 12)))
-])
-_cross = union([
-  mark(box(0.024, 0.005, 0.002, at=(0.040, 0.056, 0.0065), rot=(0, 0, 45))),
-  mark(box(0.024, 0.005, 0.002, at=(0.040, 0.056, 0.0065), rot=(0, 0, -45)))
-])
-map = union([_sheet, _roll, _strokes, _cross])
+def paper(mesh) = mesh | mat("cloth_map_paper", color=(0.69, 0.565, 0.385), metallic=0.0, roughness=0.94)
+def edge(mesh) = mesh | mat("cloth_map_edge", color=(0.40, 0.33, 0.24), metallic=0.0, roughness=0.95)
+def roll(mesh) = mesh | mat("cloth_map_roll", color=(0.62, 0.50, 0.34), metallic=0.0, roughness=0.94)
+def ink(mesh) = mesh | mat("map_ink", color=(0.17, 0.14, 0.11), metallic=0.0, roughness=0.90)
+def mark(mesh) = mesh | mat("map_mark", color=(0.62, 0.16, 0.12), metallic=0.0, roughness=0.75)
+def lrp(a, b, t) = a + (b - a) * t
+def zs(x, y) = 0.0019 + 0.8 * (y - 0.020) * (y - 0.020) + 0.10 * x * x
+def grid(xs, ys, dz) = [[(x, y, zs(x, y) + dz) for x in xs] for y in ys]
+def zx(x, y) = lrp(zs(-0.073, y), zs(0.0, y), (x + 0.073) / 0.073) if x <= 0.0 else lrp(zs(0.0, y), zs(0.073, y), x / 0.073)
+def zf(x, y) = lrp(zx(x, -0.073), zx(x, -0.02), (y + 0.073) / 0.053) if y <= -0.02 else (lrp(zx(x, -0.02), zx(x, 0.04), (y + 0.02) / 0.06) if y <= 0.04 else lrp(zx(x, 0.04), zx(x, 0.103), (y - 0.04) / 0.063))
+def sx(x) = -0.0073 if x <= 0.0 else 0.0073
+def sy(y) = -0.1064 if y <= -0.02 else (-0.016 if y <= 0.04 else 0.0824)
+def c_(a) = cos(a * pi / 180)
+def s_(a) = sin(a * pi / 180)
+def su(x, y, a) = sx(x) * c_(a) + sy(y) * s_(a)
+def sv(x, y, a) = -sx(x) * s_(a) + sy(y) * c_(a)
+def stroke(len, wid, x, y, ang) = ink(box(len, wid, 0.0009, at=(x, y, zf(x, y) + 0.0021), rot=(sv(x, y, ang) * 57.2958, -su(x, y, ang) * 57.2958, ang)))
+def redstroke(len, wid, x, y, ang) = mark(box(len, wid, 0.0009, at=(x, y, zf(x, y) + 0.0021), rot=(sv(x, y, ang) * 57.2958, -su(x, y, ang) * 57.2958, ang)))
+_sheet = edge(sheet(grid([-0.075, 0.0, 0.075], [-0.075, -0.02, 0.04, 0.105], 0.0), t=0.0034))
+_face = paper(sheet(grid([-0.073, 0.0, 0.073], [-0.073, -0.02, 0.04, 0.103], 0.0010), t=0.0018))
+_roll = roll(cyl(0.030, 0.171, segs=24, axis=x, at=(0, -0.092, 0.030)))
+_end_a = edge(cyl(0.030, 0.0045, segs=24, axis=x, at=(-0.08775, -0.092, 0.030)))
+_end_b = edge(cyl(0.030, 0.0045, segs=24, axis=x, at=(0.08775, -0.092, 0.030)))
+_s1 = stroke(0.030, 0.0028, -0.048, -0.030, 62)
+_s2 = stroke(0.042, 0.0032, -0.026, -0.006, 28)
+_s3 = stroke(0.020, 0.0026, 0.000, 0.010, -15)
+_s4 = stroke(0.048, 0.0034, 0.008, 0.036, 74)
+_s5 = stroke(0.036, 0.0030, 0.030, 0.062, 40)
+_s6 = stroke(0.024, 0.0024, 0.052, 0.078, -8)
+_l1 = stroke(0.030, 0.0034, 0.026, -0.022, 0)
+_l2 = stroke(0.022, 0.0028, 0.032, -0.014, 0)
+_l3 = stroke(0.034, 0.0032, -0.042, 0.058, 0)
+_l4 = stroke(0.020, 0.0026, -0.048, 0.066, 0)
+_c1 = redstroke(0.016, 0.0024, 0.044, 0.004, 45)
+_c2 = redstroke(0.016, 0.0024, 0.044, 0.004, -45)
+_rolls = union([_roll, _end_a, _end_b])
+_flat = union([_sheet, _face, _s1, _s2, _s3, _s4, _s5, _s6, _l1, _l2, _l3, _l4, _c1, _c2])
+map = union([_rolls, _flat])

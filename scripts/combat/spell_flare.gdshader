@@ -33,7 +33,9 @@ void fragment() {
 	// Wide hot core (FWHM ~0.73 of the quad width: ~0.25 m at the 0.34 m cast glow) with a soft halo.
 	float core = exp(-pow(d / 0.82, 3.0));
 	float n = noise(p * 3.5 + vec2(TIME * 2.2, -TIME * 1.7));
-	float a = (soft * soft * 0.32 + core * 0.86) * (0.92 + 0.08 * n);
-	ALBEDO = mix(tint, vec3(1.0), clamp(core * 0.92, 0.0, 1.0)) * intensity;
+	float a = (soft * soft * 0.4 + core * 0.88) * (0.92 + 0.08 * n);
+	// Keep the element hue (orange fire, not white): only the very centre warms slightly.
+	vec3 hot = tint + vec3(0.18, 0.28, 0.14) * clamp(core, 0.0, 1.0);
+	ALBEDO = mix(tint, hot, clamp(core, 0.0, 1.0)) * intensity;
 	ALPHA = clamp(a * fade, 0.0, 0.95);
 }

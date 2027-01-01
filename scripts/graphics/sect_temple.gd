@@ -594,17 +594,21 @@ func _build_dais_and_columns() -> void:
 	dais.position = dais_position
 	add_child(dais)
 
-	# three shallow stone slab steps with a recessed ring joint at each riser base, mossy
-	# rim, bronze studs and a central censer
+	# three shallow slab steps: each disc is split into radial slabs with real gaps over a
+	# recessed dark stone backing (like the paving), plus a recessed ring joint at each riser
+	# base, mossy rim, bronze studs and a central censer
 	var radii := [3.0, 2.4, 1.8]
 	var layers := ["stone_dark", "stone", "stone"]
+	var sectors := [10, 8, 6]
+	var yaws := [0.0, 0.21, 0.11]
 	for i in radii.size():
 		var r: float = radii[i]
 		var y0 := gy - 0.12 + float(i) * 0.16
+		var top := y0 + 0.16
+		var slab_y0 := y0
 		if i > 0:
 			var rd := r - JOINT_DEPTH
 			_cyl("stone_dark", Vector3(spot.x, y0, spot.y), Vector3(spot.x, y0 + 0.028, spot.y), rd, rd, 28, false)
-			_cyl(String(layers[i]), Vector3(spot.x, y0 + 0.028, spot.y), Vector3(spot.x, y0 + 0.16, spot.y), r, r * 0.99, 28, true)
 			slab_joints.append({
 				"type": "ring",
 				"center": Vector3(spot.x, y0 + 0.014, spot.y),
@@ -613,8 +617,8 @@ func _build_dais_and_columns() -> void:
 				"sides": 28,
 			})
 			joint_count += 1
-		else:
-			_cyl(String(layers[i]), Vector3(spot.x, y0, spot.y), Vector3(spot.x, y0 + 0.16, spot.y), r, r * 0.99, 28, true)
+			slab_y0 = y0 + 0.028
+		_slab_disc(String(layers[i]), spot, slab_y0, top - slab_y0, r, int(sectors[i]), SLAB_GAP, float(yaws[i]), i)
 	_moss_clumps(spot.x, spot.y, gy, 3.04, 24, 0.22)
 	_place_coins(spot, gy)
 	# centre bronze disc with a beveled raised rim, then the censer
@@ -742,7 +746,8 @@ func _place_column(cols: Node3D, index: int, p: Vector2, h: float) -> void:
 	# square plinth with a mossy foot
 	_box("stone_dark", Vector3(p.x, gy + 0.04, p.y), Vector3(0.95, 0.3, 0.95), _rng.randf_range(-0.12, 0.12))
 	_moss_clumps(p.x, p.y, gy, 0.58, 6, 0.15)
-	# shaft built as stacked drums with recessed dark joints (real geometry, never texture)
+	# shaft built as stacked drums with chipped edges at the recessed dark joints; one or two
+	# drums are turned and shifted a few cm and the last drum ends in a broken irregular top
 	var lean_a := _rng.randf() * TAU
 	var lean := _rng.randf_range(0.0, 0.08)
 	var dir := Vector3(cos(lean_a), 0.0, sin(lean_a))
@@ -752,28 +757,53 @@ func _place_column(cols: Node3D, index: int, p: Vector2, h: float) -> void:
 	var r1 := 0.29
 	var axis_v := top - base
 	var length := axis_v.length()
+	var axis_d := axis_v / maxf(length, 0.0001)
 	var n_drums := maxi(1, int(round(length / 0.62)))
-	var joints: Array[Vector3] = []
 	var marker_pos := Vector3(p.x, gy, p.y)
+	var shifts: Array[Vector3] = []
+	var yaws_d: Array[float] = []
+	var shift_first := _rng.randi_range(0, n_drums - 1)
+	var shift_second := -1
+	if n_drums > 1 and _rng.randf() < 0.5:
+		shift_second = (shift_first + 1) % n_drums
+	for i in n_drums:
+		yaws_d.append(_rng.randf_range(0.18, TAU - 0.18))
+		if i == shift_first or i == shift_second:
+			var sa := _rng.randf() * TAU
+			shifts.append(Vector3(cos(sa), 0.0, sin(sa)) * _rng.randf_range(0.012, 0.022))
+		else:
+			shifts.append(Vector3.ZERO)
+	var joints: Array[Vector3] = []
+	var drums_meta: Array[Dictionary] = []
 	for i in n_drums:
 		var ta := length * float(i) / float(n_drums)
 		var tb := length * float(i + 1) / float(n_drums)
 		var is_last := i == n_drums - 1
 		var end_a := ta if i == 0 else ta + JOINT_HALF
 		var end_b := tb if is_last else tb - JOINT_HALF
-		var pa := base + axis_v * (end_a / length)
-		var pb := base + axis_v * (end_b / length)
+		var sh := shifts[i]
+		var pa := base + axis_v * (end_a / length) + sh
+		var pb := base + axis_v * (end_b / length) + sh
 		var ra := lerpf(r0, r1, end_a / length)
 		var rb := lerpf(r0, r1, end_b / length)
-		_cyl("stone", pa, pb, ra, rb, 14, true)
+		_drum("stone", pa, pb, ra, rb, 14, yaws_d[i], i > 0, not is_last, true, not is_last)
+		drums_meta.append({
+			"index": i,
+			"center": base + axis_v * ((ta + tb) * 0.5 / length) + sh - marker_pos,
+			"yaw": yaws_d[i],
+			"shift": sh,
+			"radius": (ra + rb) * 0.5,
+		})
 		if not is_last:
 			var rj := lerpf(r0, r1, tb / length)
-			var ga := base + axis_v * ((tb - JOINT_HALF) / length)
-			var gb := base + axis_v * ((tb + JOINT_HALF) / length)
+			var mean_sh := (sh + shifts[i + 1]) * 0.5
+			var ga := base + axis_v * ((tb - JOINT_HALF) / length) + mean_sh
+			var gb := base + axis_v * ((tb + JOINT_HALF) / length) + mean_sh
 			_cyl("stone_dark", ga, gb, rj - JOINT_DEPTH, rj - JOINT_DEPTH, 14, false)
-			joints.append(base + axis_v * (tb / length) - marker_pos)
+			joints.append(base + axis_v * (tb / length) + mean_sh - marker_pos)
 			joint_count += 1
 	marker.set_meta("joints", joints)
+	marker.set_meta("drums", drums_meta)
 	# carved band rings between the drum joints
 	for frac in [0.10, 0.90]:
 		var f := float(frac)
@@ -781,19 +811,20 @@ func _place_column(cols: Node3D, index: int, p: Vector2, h: float) -> void:
 		var axis := (top - base).normalized()
 		var rb0 := lerpf(r0, r1, f)
 		_cyl("stone_dark", c, c + axis * 0.12, rb0 + 0.035, rb0 + 0.02, 14, true)
-	# jagged broken top: an offset shard
-	var shard_dir := Vector3(cos(lean_a + 1.9), 0.0, sin(lean_a + 1.9))
-	var shard_top := top + shard_dir * 0.22 + Vector3.UP * 0.18
-	_cyl("stone", top - Vector3(0, 0.04, 0), shard_top, 0.28, 0.12, 10, true)
-	# fallen drums on the ground, each two half-drums meeting at a recessed dark groove
+	# jagged broken irregular top on the last drum (tilted, chipped fracture, not a flat cut)
+	var top_center := base + axis_v + shifts[n_drums - 1]
+	_broken_top("stone", top_center, axis_d, r1, 14, lean_a + yaws_d[n_drums - 1])
+	# fallen drums on the ground, each two half-drums meeting at a chipped recessed dark groove
 	for k in 2:
 		var da := _rng.randf() * TAU
 		var dp := Vector2(p.x, p.y) + Vector2(cos(da), sin(da)) * _rng.randf_range(0.95, 1.35)
 		var dg := _ground(dp.x, dp.y)
 		var ax := Vector3(cos(da + 1.4), _rng.randf_range(-0.1, 0.1), sin(da + 1.4)).normalized()
 		var mid := Vector3(dp.x, dg + 0.28, dp.y)
-		_cyl("stone", mid - ax * 0.337, mid - ax * JOINT_HALF, 0.325, 0.32, 12, true)
-		_cyl("stone", mid + ax * JOINT_HALF, mid + ax * 0.337, 0.32, 0.315, 12, true)
+		var fyaw0 := _rng.randf() * TAU
+		var fyaw1 := _rng.randf() * TAU
+		_drum("stone", mid - ax * 0.337, mid - ax * JOINT_HALF, 0.325, 0.32, 12, fyaw0, false, true, true, true)
+		_drum("stone", mid + ax * JOINT_HALF, mid + ax * 0.337, 0.32, 0.315, 12, fyaw1, true, false, true, true)
 		_cyl("stone_dark", mid - ax * JOINT_HALF, mid + ax * JOINT_HALF, 0.32 - JOINT_DEPTH, 0.32 - JOINT_DEPTH, 12, false)
 		joint_count += 1
 		_moss_clumps(dp.x, dp.y, dg, 0.4, 3, 0.11)
@@ -1001,6 +1032,168 @@ func _cyl(kind: String, p0: Vector3, p1: Vector3, r0: float, r1: float, sides :=
 			for i in sides:
 				var j := (i + 1) % sides
 				_tri_n(kind, p1, ring1[i], ring1[j], d)
+
+## Depth of the chipped rim at angle a around a drum edge: a few deterministic wedge chips
+## (3-16 mm deep) keyed to the drum's yaw so a turned drum shows a different chipped pattern.
+func _chip_profile(angle: float, yaw: float) -> float:
+	var depth := 0.003
+	var chips := [
+		[0.0, 0.013, 0.34],
+		[2.15, 0.011, 0.27],
+		[4.05, 0.009, 0.23],
+		[5.3, 0.007, 0.20],
+	]
+	for c in chips:
+		var d := wrapf(angle + yaw - float(c[0]), -PI, PI)
+		var w := float(c[2])
+		depth += float(c[1]) * exp(-(d * d) / (w * w))
+	return minf(depth, 0.016)
+
+## A drum of the shaft (or a fallen half-drum): a tapered cylinder with a chamfered, chipped
+## rim at each end that meets a joint. Chips are geometry (radial variation around the rim),
+## so the joints read as chipped edges rather than clean machined cuts.
+func _drum(kind: String, p0: Vector3, p1: Vector3, r0: float, r1: float, sides: int, yaw: float, chip_lo: bool, chip_hi: bool, cap_lo: bool, cap_hi: bool) -> void:
+	var axis := p1 - p0
+	var length := axis.length()
+	if length < 0.0001:
+		return
+	var d := axis / length
+	var helper := Vector3.UP if absf(d.y) < 0.9 else Vector3.RIGHT
+	var u := d.cross(helper).normalized()
+	var v := d.cross(u).normalized()
+	var cham := minf(0.028, length * 0.15)
+	var ts: Array[float] = [0.0, cham, length - cham, length]
+	var rings: Array = []
+	for li in 4:
+		var t: float = ts[li]
+		var rr := lerpf(r0, r1, t / length)
+		var ring: Array[Vector3] = []
+		for i in sides:
+			var a := TAU * float(i) / float(sides)
+			var dirv := u * cos(a) + v * sin(a)
+			var rad := rr
+			if li == 0 and chip_lo:
+				rad -= _chip_profile(a, yaw)
+			elif li == 3 and chip_hi:
+				rad -= _chip_profile(a, yaw)
+			ring.append(p0 + d * t + dirv * rad)
+		rings.append(ring)
+	for li in 3:
+		var pr: Array = rings[li]
+		var qr: Array = rings[li + 1]
+		for i in sides:
+			var j := (i + 1) % sides
+			var a0 := TAU * float(i) / float(sides)
+			var a1 := TAU * float(j) / float(sides)
+			var n0 := u * cos(a0) + v * sin(a0)
+			var n1 := u * cos(a1) + v * sin(a1)
+			var n0p: Vector3 = n0
+			var n1p: Vector3 = n1
+			if li == 0 or li == 2:
+				var tilt := 0.55 if li == 0 else -0.55
+				n0p = (n0 + d * tilt).normalized()
+				n1p = (n1 + d * tilt).normalized()
+			var hint := (n0 + n1).normalized()
+			_smooth_tri(kind, pr[i], n0p, pr[j], n1p, qr[j], n1, hint)
+			_smooth_tri(kind, pr[i], n0p, qr[j], n1, qr[i], n0, hint)
+	if cap_lo and r0 > 0.001:
+		var ring0: Array = rings[0]
+		for i in sides:
+			var j := (i + 1) % sides
+			_tri_n(kind, p0, ring0[i], ring0[j], -d)
+	if cap_hi and r1 > 0.001:
+		var ring3: Array = rings[3]
+		for i in sides:
+			var j := (i + 1) % sides
+			_tri_n(kind, p1, ring3[i], ring3[j], d)
+
+## Broken irregular top of a snapped column: a tilted jagged fracture (heights vary around
+## the rim, with one sharp notch) closed by rough facets, never a flat chopped cap.
+func _broken_top(kind: String, center: Vector3, axis: Vector3, radius: float, sides: int, seed_angle: float) -> void:
+	var d := axis.normalized()
+	var helper := Vector3.UP if absf(d.y) < 0.9 else Vector3.RIGHT
+	var u := d.cross(helper).normalized()
+	var v := d.cross(u).normalized()
+	var base_pts: Array[Vector3] = []
+	var rim: Array[Vector3] = []
+	var rim_n: Array[Vector3] = []
+	var heights: Array[float] = []
+	var fracture := seed_angle + 0.9
+	for i in sides:
+		var a := TAU * float(i) / float(sides)
+		var dirv := u * cos(a) + v * sin(a)
+		var jag := 0.5 + 0.5 * sin(a * 3.0 + seed_angle * 2.3)
+		var jag2 := 0.5 + 0.5 * sin(a * 7.0 - seed_angle * 1.7)
+		var slope := 0.5 + 0.5 * cos(a - fracture)
+		var hh := 0.015 + 0.05 * jag + 0.03 * jag2 + 0.15 * slope * slope
+		var nd := absf(wrapf(a - fracture - 1.1, -PI, PI))
+		if nd < 0.6:
+			hh -= 0.07 * (1.0 - nd / 0.6)
+		hh = maxf(0.0, hh)
+		heights.append(hh)
+		var rad := radius * (0.95 + 0.04 * jag2)
+		base_pts.append(center + dirv * rad)
+		rim.append(center + dirv * rad + d * hh)
+		rim_n.append((dirv + d * 0.25).normalized())
+	for i in sides:
+		var j := (i + 1) % sides
+		var hint := (rim_n[i] + rim_n[j]).normalized()
+		_smooth_tri(kind, base_pts[i], rim_n[i], base_pts[j], rim_n[j], rim[j], rim_n[j], hint)
+		_smooth_tri(kind, base_pts[i], rim_n[i], rim[j], rim_n[j], rim[i], rim_n[i], hint)
+	var max_h := 0.0
+	for hh in heights:
+		max_h = maxf(max_h, hh)
+	var peak := center + d * (max_h * 0.8)
+	for i in sides:
+		var j := (i + 1) % sides
+		_tri_n(kind, peak, rim[i], rim[j], d)
+
+## One dais step as radial slabs: a recessed dark backing disc under stone wedge slabs with
+## real angular gaps between them (same construction as the paving), recorded in slab_joints
+## as "radial" entries.
+func _slab_disc(kind: String, spot: Vector2, y0: float, height: float, radius: float, sectors: int, gap: float, yaw_offset: float, layer: int) -> void:
+	var yt := y0 + height
+	var backing_top := yt - 0.03
+	_cyl("stone_dark", Vector3(spot.x, y0, spot.y), Vector3(spot.x, backing_top, spot.y), radius - 0.004, radius - 0.004, 28, true)
+	var gap_ang := clampf(gap / maxf(radius, 0.3), 0.004, 0.12)
+	var sector := TAU / float(sectors)
+	var step := TAU / 48.0
+	var center_b := Vector3(spot.x, y0, spot.y)
+	var center_t := Vector3(spot.x, yt, spot.y)
+	for k in sectors:
+		var a0 := yaw_offset + float(k) * sector + gap_ang * 0.5
+		var a1 := yaw_offset + float(k + 1) * sector - gap_ang * 0.5
+		var m := maxi(2, int(ceil((a1 - a0) / step)))
+		var top_pts: Array[Vector3] = []
+		var bot_pts: Array[Vector3] = []
+		for q in m + 1:
+			var a := lerpf(a0, a1, float(q) / float(m))
+			var dirv := Vector3(cos(a), 0.0, sin(a))
+			top_pts.append(center_t + dirv * radius)
+			bot_pts.append(center_b + dirv * radius)
+		for q in m:
+			_tri_n(kind, center_t, top_pts[q], top_pts[q + 1], Vector3.UP)
+			var am := lerpf(a0, a1, (float(q) + 0.5) / float(m))
+			var nrm := Vector3(cos(am), 0.0, sin(am))
+			_quad(kind, bot_pts[q], bot_pts[q + 1], top_pts[q + 1], top_pts[q], nrm)
+		var tangent0 := Vector3(-sin(a0), 0.0, cos(a0))
+		_quad(kind, center_b, bot_pts[0], top_pts[0], center_t, -tangent0)
+		var tangent1 := Vector3(-sin(a1), 0.0, cos(a1))
+		_quad(kind, center_b, bot_pts[m], top_pts[m], center_t, tangent1)
+		var gap_a := fposmod(yaw_offset + float(k + 1) * sector, TAU)
+		slab_joints.append({
+			"type": "radial",
+			"center": Vector3(spot.x, backing_top, spot.y),
+			"angle": gap_a,
+			"radius": radius,
+			"gap": gap,
+			"gap_ang": gap_ang,
+			"top": yt,
+			"backing": backing_top,
+			"layer": layer,
+			"sectors": sectors,
+		})
+		joint_count += 1
 
 ## Smooth lathe surface around local +Y. profile is Vector2(radius, height) running around
 ## the outside from bottom to top; points on the axis close the shape.

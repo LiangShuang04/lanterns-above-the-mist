@@ -522,3 +522,14 @@ Pack animals for the beast comparison in `assets/models/animals_q/`.
   with `tools/import_animals_q.gd` as `.glb`; only the six animals used by `data/beast_pack.json`
   are imported. Their flat pack colours are replaced in game by our own fur/hide materials.
 
+## Motion capture and hero model
+
+### Motion capture clips — our own recordings
+
+- Files: `data/anim/mocap/*`
+- Performances: our own videos, generated with Google Flow
+- 3D skeletons extracted with NVIDIA GEM-X — code under Apache 2.0, model weights under the NVIDIA Open Model License
+
+### Hero body shape — our own drawings
+
+- Image-to-3D from our own drawings with Direct3D-V3 (MIT)
