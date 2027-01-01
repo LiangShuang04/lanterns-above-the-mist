@@ -206,6 +206,7 @@ var _look_yaw := 0.0
 var _look_pitch := 0.0
 
 func _ready() -> void:
+	add_to_group("player")
 	body = model.get_child(0)
 	for n in ["pelvis", "thigh_l", "thigh_r", "shin_l", "shin_r", "foot_l", "foot_r", "torso", "head", "arm_l", "arm_r", "fore_l", "fore_r", "hand_l", "hand_r", "backpack", "scarf"]:
 		var node := body.find_child(n, true, false) as Node3D
