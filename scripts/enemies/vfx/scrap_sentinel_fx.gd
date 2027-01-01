@@ -12,6 +12,8 @@ const FREE_DEATH := 2.6
 const FREE_SPARK := 0.6
 const PALE := Color(0.84, 0.82, 0.74)
 const JADE := Color(0.36, 0.92, 0.68)
+const PALE_WARN := Color(0.588, 0.574, 0.518)
+const JADE_WARN := Color(0.252, 0.644, 0.476)
 const DEEP_JADE := Color(0.12, 0.44, 0.34)
 const DUST := Color(0.74, 0.70, 0.62, 0.55)
 const STONE_SHADE := Color(0.55, 0.53, 0.48)
@@ -323,29 +325,29 @@ static func _add_light(root: Node3D, pos: Vector3, radius: float, tint: Color, d
 
 static func _lane_mark(root: Node3D, terrain: Terrain3D, origin: Vector3, dir: Vector3, duration: float) -> void:
 	var half := LANE_WIDTH * 0.5
-	_add_mesh(root, "ColumnToppleFill", _ribbon_mesh(terrain, origin, dir, 0.0, half, 0.35, LANE_LENGTH, 0.0), PALE, 0.32, 1, origin + dir * 0.35, dir, LANE_LENGTH, half, true, duration)
-	_add_mesh(root, "ColumnToppleRimL", _ribbon_mesh(terrain, origin, dir, -half, 0.07, 0.35, LANE_LENGTH, 0.02), JADE, 0.95)
-	_add_mesh(root, "ColumnToppleRimR", _ribbon_mesh(terrain, origin, dir, half, 0.07, 0.35, LANE_LENGTH, 0.02), JADE, 0.95)
+	_add_mesh(root, "ColumnToppleFill", _ribbon_mesh(terrain, origin, dir, 0.0, half, 0.35, LANE_LENGTH, 0.0), PALE_WARN, 0.32, 1, origin + dir * 0.35, dir, LANE_LENGTH, half, true, duration)
+	_add_mesh(root, "ColumnToppleRimL", _ribbon_mesh(terrain, origin, dir, -half, 0.07, 0.35, LANE_LENGTH, 0.02), JADE_WARN, 0.95)
+	_add_mesh(root, "ColumnToppleRimR", _ribbon_mesh(terrain, origin, dir, half, 0.07, 0.35, LANE_LENGTH, 0.02), JADE_WARN, 0.95)
 	var end_center := origin + dir * (0.35 + LANE_LENGTH)
 	var right := Vector3(-dir.z, 0.0, dir.x)
-	_add_mesh(root, "ColumnToppleEnd", _ribbon_mesh(terrain, end_center, right, 0.0, 0.09, -half, LANE_WIDTH + 0.18, 0.02), JADE, 0.95)
+	_add_mesh(root, "ColumnToppleEnd", _ribbon_mesh(terrain, end_center, right, 0.0, 0.09, -half, LANE_WIDTH + 0.18, 0.02), JADE_WARN, 0.95)
 	_add_mesh(root, "ColumnToppleSeam", _ribbon_mesh(terrain, origin, dir, 0.0, 0.05, 0.5, LANE_LENGTH - 0.4, 0.02), DEEP_JADE, 0.75)
 	_pulse_alpha(root, 0.32, 0.55, duration)
 
 static func _ring_mark(root: Node3D, terrain: Terrain3D, origin: Vector3, duration: float) -> void:
-	_add_mesh(root, "PlinthStampFill", _disc_mesh(terrain, origin, RING_START, RING_REACH, 0.0), PALE, 0.30, 3, origin, Vector3.FORWARD, RING_REACH, RING_REACH, true, duration)
-	_add_mesh(root, "PlinthStampRim", _disc_mesh(terrain, origin, RING_REACH - 0.16, RING_REACH, 0.02), JADE, 0.95)
-	_add_mesh(root, "PlinthStampInner", _disc_mesh(terrain, origin, RING_START, RING_START + 0.08, 0.02), JADE, 0.7)
+	_add_mesh(root, "PlinthStampFill", _disc_mesh(terrain, origin, RING_START, RING_REACH, 0.0), PALE_WARN, 0.30, 3, origin, Vector3.FORWARD, RING_REACH, RING_REACH, true, duration)
+	_add_mesh(root, "PlinthStampRim", _disc_mesh(terrain, origin, RING_REACH - 0.16, RING_REACH, 0.02), JADE_WARN, 0.95)
+	_add_mesh(root, "PlinthStampInner", _disc_mesh(terrain, origin, RING_START, RING_START + 0.08, 0.02), JADE_WARN, 0.7)
 	_add_mesh(root, "PlinthStampHub", _disc_mesh(terrain, origin, 0.0, RING_START, 0.0), DEEP_JADE, 0.45)
 	_pulse_alpha(root, 0.30, 0.52, duration)
 
 static func _arc_mark(root: Node3D, terrain: Terrain3D, origin: Vector3, dir: Vector3, duration: float) -> void:
-	_add_mesh(root, "LintelSweepFill", _sector_mesh(terrain, origin, dir, 0.25, SWEEP_RADIUS, SWEEP_ARC, 0.0), PALE, 0.30, 2, origin, dir, SWEEP_RADIUS, deg_to_rad(SWEEP_ARC) * 0.5, true, duration)
-	_add_mesh(root, "LintelSweepRim", _sector_mesh(terrain, origin, dir, SWEEP_RADIUS * 0.93, SWEEP_RADIUS, SWEEP_ARC, 0.02), JADE, 0.95)
+	_add_mesh(root, "LintelSweepFill", _sector_mesh(terrain, origin, dir, 0.25, SWEEP_RADIUS, SWEEP_ARC, 0.0), PALE_WARN, 0.30, 2, origin, dir, SWEEP_RADIUS, deg_to_rad(SWEEP_ARC) * 0.5, true, duration)
+	_add_mesh(root, "LintelSweepRim", _sector_mesh(terrain, origin, dir, SWEEP_RADIUS * 0.93, SWEEP_RADIUS, SWEEP_ARC, 0.02), JADE_WARN, 0.95)
 	var half := deg_to_rad(SWEEP_ARC) * 0.5
 	for side in [-1.0, 1.0]:
 		var edge_dir := dir.rotated(Vector3.UP, half * float(side))
-		_add_mesh(root, "LintelSweepEdge%s" % ("L" if side < 0.0 else "R"), _ribbon_mesh(terrain, origin, edge_dir, 0.0, 0.06, 0.3, SWEEP_RADIUS - 0.3, 0.02), JADE, 0.95)
+		_add_mesh(root, "LintelSweepEdge%s" % ("L" if side < 0.0 else "R"), _ribbon_mesh(terrain, origin, edge_dir, 0.0, 0.06, 0.3, SWEEP_RADIUS - 0.3, 0.02), JADE_WARN, 0.95)
 	for i in 5:
 		var t := (float(i) / 4.0 - 0.5) * SWEEP_ARC
 		var crack_dir := dir.rotated(Vector3.UP, deg_to_rad(t))
