@@ -71,6 +71,9 @@ const GESTURE_PARTS := {
 	"warm_hands": ["torso", "head", "arm_l", "arm_r"],
 	"tail_sway": ["tail"],
 }
+## Human-only gestures: beasts (faction "beast") never perform these, whatever arm parts
+## their model happens to expose (quadruped forelegs are still named arm_l/arm_r).
+const HUMAN_GESTURES := ["warm_hands"]
 
 static var content := {}
 
@@ -229,6 +232,8 @@ func _begin_next(e: Node3D) -> void:
 	_begin(e, candidates[index], _gesture(candidates[index]))
 
 func _available(e: Node3D, gesture: String, cfg: Dictionary, build: String) -> bool:
+	if gesture in HUMAN_GESTURES and _is_beast(e):
+		return false
 	var builds: Variant = cfg.get("builds")
 	if builds is Array and not (build in (builds as Array)):
 		return false
@@ -377,6 +382,17 @@ func _build_of(e: Node3D) -> String:
 		if body_v is Dictionary:
 			return str((body_v as Dictionary).get("build", "humanoid"))
 	return "humanoid"
+
+func _is_beast(e: Node3D) -> bool:
+	var faction_v: Variant = e.get("faction")
+	if faction_v is String and str(faction_v) == "beast":
+		return true
+	var data_v: Variant = e.get("data")
+	if data_v is Dictionary:
+		var faction_data: Variant = (data_v as Dictionary).get("faction")
+		if faction_data is String and str(faction_data) == "beast":
+			return true
+	return false
 
 func _on_state_changed(_source: Node, state_value: String) -> void:
 	if state_value != "idle":

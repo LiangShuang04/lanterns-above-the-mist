@@ -1,81 +1,165 @@
-# Glazeback Pangolin ("pangolin") — an original cultivation-world spirit beast, v2.
-# Silhouette: strongly arched back humped at the hips, small long pointed head carried
-# LOW (no neck, no chest bulk), a huge thick tail as long as the body tapering to the
-# ground, short bowed legs with very large curved digging claws. Overlapping pointed
-# shingle scales (thick pyramids, embedded, tip pointing rearward) cover head-top, back,
-# flanks and tail completely; warm grey-brown hide shows only on belly and face. Gold
-# kintsugi seams and leaking jade spirit light cross the glaze. Z-up metres, +Y forward.
-# Hump ~1.1 m, ~3.1 m nose to tail tip. Articulated parts with explicit pivots:
-# torso, head, thigh_l/r (forelegs), shin_l/r (hind legs), tail, weak_point.
+# Glazeback Pangolin ("pangolin") v4 — story 028: plain grey-brown hide, dark wet eyes
+# set into the head, clearer snout with nostrils, dull horn scales with varied size/wear
+# and jade only at the plate edges. One smooth-unioned closed hide body split into the
+# articulated parts the game animates, with shingle plates seated into the hide and a
+# raised dorsal crest. Z-up, metres, +Y forward. ~1.1 m tall, ~3.1 m nose to tail.
 smooth(55)
-
+def _sa(a, b, r) = a | smooth_add(b, r, 0.03)
+def _ball(r, x, y, z) = ellipsoid(r, r, r, at=(x, y, z))
 def _lerp(a, b, t) = a + (b - a) * t
-def _frac(y, y0, y1) = (y - y0) / (y1 - y0)
+def _frac(v, a, b) = (v - a) / (b - a)
 
-# arched hull table (piecewise over y): rx half-width, ry half-height, cy centre height
-def _rx(y) = _lerp(0.14, 0.28, _frac(y, 0.75, 0.47)) if y > 0.47 else (_lerp(0.28, 0.33, _frac(y, 0.47, 0.05)) if y > 0.05 else (_lerp(0.33, 0.33, _frac(y, 0.05, -0.35)) if y > -0.35 else (_lerp(0.33, 0.30, _frac(y, -0.35, -0.70)) if y > -0.70 else _lerp(0.30, 0.26, _frac(y, -0.70, -0.85)))))
-def _ry(y) = _lerp(0.11, 0.24, _frac(y, 0.75, 0.47)) if y > 0.47 else (_lerp(0.24, 0.28, _frac(y, 0.47, 0.05)) if y > 0.05 else (_lerp(0.28, 0.30, _frac(y, 0.05, -0.35)) if y > -0.35 else (_lerp(0.30, 0.30, _frac(y, -0.35, -0.70)) if y > -0.70 else _lerp(0.30, 0.27, _frac(y, -0.70, -0.85)))))
-def _cy(y) = _lerp(0.46, 0.56, _frac(y, 0.75, 0.47)) if y > 0.47 else (_lerp(0.56, 0.62, _frac(y, 0.47, 0.05)) if y > 0.05 else (_lerp(0.62, 0.68, _frac(y, 0.05, -0.35)) if y > -0.35 else (_lerp(0.68, 0.72, _frac(y, -0.35, -0.70)) if y > -0.70 else _lerp(0.72, 0.70, _frac(y, -0.70, -0.85)))))
-def _top(x, y) = _cy(y) + _ry(y) * (1 - (x * x) / (_rx(y) * _rx(y))) ** 0.5
+# measured hide top (metres) at x = 0 / 0.14 / 0.26 for every plate row
+def _z0(y) = _lerp(0.860, 0.890, _frac(y, 0.50, 0.38)) if y > 0.38 else (_lerp(0.890, 0.895, _frac(y, 0.38, 0.26)) if y > 0.26 else (_lerp(0.895, 0.889, _frac(y, 0.26, 0.14)) if y > 0.14 else (_lerp(0.889, 0.903, _frac(y, 0.14, 0.02)) if y > 0.02 else (_lerp(0.903, 0.942, _frac(y, 0.02, -0.10)) if y > -0.10 else (_lerp(0.942, 0.983, _frac(y, -0.10, -0.22)) if y > -0.22 else (_lerp(0.983, 1.001, _frac(y, -0.22, -0.34)) if y > -0.34 else (_lerp(1.001, 1.001, _frac(y, -0.34, -0.46)) if y > -0.46 else (_lerp(1.001, 0.983, _frac(y, -0.46, -0.58)) if y > -0.58 else (_lerp(0.983, 0.955, _frac(y, -0.58, -0.70)) if y > -0.70 else (_lerp(0.955, 0.927, _frac(y, -0.70, -0.82)) if y > -0.82 else 0.927))))))))))
+def _z14(y) = _lerp(0.842, 0.872, _frac(y, 0.50, 0.38)) if y > 0.38 else (_lerp(0.872, 0.874, _frac(y, 0.38, 0.26)) if y > 0.26 else (_lerp(0.874, 0.871, _frac(y, 0.26, 0.14)) if y > 0.14 else (_lerp(0.871, 0.874, _frac(y, 0.14, 0.02)) if y > 0.02 else (_lerp(0.874, 0.910, _frac(y, 0.02, -0.10)) if y > -0.10 else (_lerp(0.910, 0.951, _frac(y, -0.10, -0.22)) if y > -0.22 else (_lerp(0.951, 0.972, _frac(y, -0.22, -0.34)) if y > -0.34 else (_lerp(0.972, 0.971, _frac(y, -0.34, -0.46)) if y > -0.46 else (_lerp(0.971, 0.950, _frac(y, -0.46, -0.58)) if y > -0.58 else (_lerp(0.950, 0.933, _frac(y, -0.58, -0.70)) if y > -0.70 else (_lerp(0.933, 0.900, _frac(y, -0.70, -0.82)) if y > -0.82 else 0.900))))))))))
+def _z26(y) = _lerp(0.761, 0.802, _frac(y, 0.50, 0.38)) if y > 0.38 else (_lerp(0.802, 0.804, _frac(y, 0.38, 0.26)) if y > 0.26 else (_lerp(0.804, 0.800, _frac(y, 0.26, 0.14)) if y > 0.14 else (_lerp(0.800, 0.796, _frac(y, 0.14, 0.02)) if y > 0.02 else (_lerp(0.796, 0.828, _frac(y, 0.02, -0.10)) if y > -0.10 else (_lerp(0.828, 0.864, _frac(y, -0.10, -0.22)) if y > -0.22 else (_lerp(0.864, 0.889, _frac(y, -0.22, -0.34)) if y > -0.34 else (_lerp(0.889, 0.886, _frac(y, -0.34, -0.46)) if y > -0.46 else (_lerp(0.886, 0.858, _frac(y, -0.46, -0.58)) if y > -0.58 else (_lerp(0.858, 0.823, _frac(y, -0.58, -0.70)) if y > -0.70 else (_lerp(0.823, 0.791, _frac(y, -0.70, -0.82)) if y > -0.82 else 0.791))))))))))
+def _top(x, y) = _lerp(_z0(y), _z14(y), abs(x) / 0.14) if abs(x) <= 0.14 else (_lerp(_z14(y), _z26(y), (abs(x) - 0.14) / 0.12) if abs(x) <= 0.26 else _z26(y))
 
-def _ring(rx, ry, cx, cy, z) = [(cx + (rx + 0.005*sin(i*2*pi/20*3 + z*23)) * cos(i*2*pi/20), cy + (ry + 0.004*sin(i*2*pi/20*4 + z*17)) * sin(i*2*pi/20)) for i in range(20)]
+# ---- smooth-unioned flesh: torso, neck, skull, jaw, tail and four bent legs ----
+_belly = ellipsoid(0.30, 0.56, 0.255, at=(0, 0.00, 0.60))
+_shoulders = ellipsoid(0.315, 0.36, 0.285, at=(0, 0.34, 0.60))
+_hips = ellipsoid(0.30, 0.42, 0.32, at=(0, -0.40, 0.69))
+_rump = ellipsoid(0.26, 0.28, 0.26, at=(0, -0.74, 0.66))
+_neck = ellipsoid(0.155, 0.26, 0.16, at=(0, 0.66, 0.54))
+_skull = ellipsoid(0.125, 0.17, 0.125, at=(0, 0.90, 0.52))
+_snout = ellipsoid(0.064, 0.135, 0.060, at=(0, 0.985, 0.470))
+_snout_tip = ellipsoid(0.052, 0.050, 0.044, at=(0, 1.062, 0.468))
+_nose_bridge = ellipsoid(0.040, 0.095, 0.030, at=(0, 0.985, 0.515))
+_jaw = ellipsoid(0.058, 0.145, 0.038, at=(0, 0.945, 0.397))
+_tail = sweep(ellipse2d(0.175, 0.16, segs=16),
+              bezier([(0,-0.82,0.68),(0,-1.14,0.57),(0,-1.62,0.35),(0,-2.16,0.13)], segs=18),
+              scales=[1.0, 0.86, 0.62, 0.22], cap="round", up=(0,0,1))
 
-# ---- torso: arched hide hull (stations nose->rump laid along -y, snout end at +0.75) ----
-_bodyloft = loft([(z, _ring(rxz, ryz, 0, cyz, z)) for (z, rxz, ryz, cyz) in [(0.00, 0.14, 0.11, 0.46), (0.28, 0.28, 0.24, 0.56), (0.70, 0.33, 0.28, 0.62), (1.10, 0.33, 0.30, 0.68), (1.45, 0.30, 0.30, 0.72), (1.60, 0.26, 0.27, 0.70)]])
-_body = _bodyloft | rot(90, 0, 0) | move(0, 0.75, 0) | deform("noise", amount=0.006, scale=0.15, seed=7) | mat("hide", color=(0.44, 0.38, 0.31), roughness=0.9)
+# forelegs: shoulder -> elbow (bowed out) -> wrist (forward) -> paw
+_fl_l = ellipsoid(0.13, 0.15, 0.14, at=(-0.27, 0.45, 0.48))
+_fe_l = ellipsoid(0.10, 0.11, 0.11, at=(-0.35, 0.41, 0.29))
+_fw_l = ellipsoid(0.085, 0.095, 0.10, at=(-0.31, 0.50, 0.13))
+_fp_l = ellipsoid(0.105, 0.13, 0.055, at=(-0.30, 0.56, 0.065))
+_fl_r = ellipsoid(0.13, 0.15, 0.14, at=(0.27, 0.45, 0.48))
+_fe_r = ellipsoid(0.10, 0.11, 0.11, at=(0.35, 0.41, 0.29))
+_fw_r = ellipsoid(0.085, 0.095, 0.10, at=(0.31, 0.50, 0.13))
+_fp_r = ellipsoid(0.105, 0.13, 0.055, at=(0.30, 0.56, 0.065))
 
-# ---- overlapping pointed shingle scales (thick 5-sided pyramids, tip to the rear) ----
-def _scale(x, y, s, dz, yaw) = cone(0.115*s, 0.007*s, 0.09*s, segs=5) | scale(0.95, 1.35, 1.0) | rot(32, yaw, 0) | move(x, y, _top(x, y) - 0.02 + dz) | mat("glaze", color=(0.62, 0.76, 0.66), roughness=0.28)
-_rows_all = [0.52, 0.40, 0.24, 0.08, -0.08, -0.24, -0.40, -0.56, -0.70, -0.84]
-_rows_flank = [0.24, 0.08, -0.08, -0.24, -0.40, -0.56]
-_scales_top = union([_scale(cx, y, 1.0, 0.0, 13 if cx > 0 else -13) for y in _rows_all for cx in [0, 0.15, -0.15]])
-_scales_flank = union([_scale(0.24*sx, y, 1.05, -0.01, 38*sx) for y in _rows_flank for sx in [1, -1]])
+# hind legs: hip -> knee (forward) -> hock (back) -> paw
+_hl_l = ellipsoid(0.13, 0.15, 0.15, at=(-0.25, -0.58, 0.55))
+_hk_l = ellipsoid(0.10, 0.115, 0.11, at=(-0.30, -0.46, 0.35))
+_hh_l = ellipsoid(0.075, 0.09, 0.09, at=(-0.30, -0.63, 0.21))
+_hp_l = ellipsoid(0.105, 0.13, 0.055, at=(-0.30, -0.57, 0.07))
+_hl_r = ellipsoid(0.13, 0.15, 0.15, at=(0.25, -0.58, 0.55))
+_hk_r = ellipsoid(0.10, 0.115, 0.11, at=(0.30, -0.46, 0.35))
+_hh_r = ellipsoid(0.075, 0.09, 0.09, at=(0.30, -0.63, 0.21))
+_hp_r = ellipsoid(0.105, 0.13, 0.055, at=(0.30, -0.57, 0.07))
 
-# ---- gold kintsugi seams riding the scale crowns, jade light leaking beside them ----
-_seam1 = tube([(-0.24, 0.36, _top(-0.24, 0.36) - 0.01), (-0.06, 0.20, _top(-0.06, 0.20) + 0.04), (0.12, 0.05, _top(0.12, 0.05) + 0.035), (0.27, -0.10, _top(0.27, -0.10) - 0.01)], r=0.014) | mat("accent_gold", color=(0.88, 0.68, 0.20), metallic=0.9, roughness=0.28)
-_seam2 = tube([(0.26, -0.42, _top(0.26, -0.42) - 0.01), (0.06, -0.54, _top(0.06, -0.54) + 0.04), (-0.14, -0.66, _top(-0.14, -0.66) + 0.035), (-0.28, -0.76, _top(-0.28, -0.76) - 0.01)], r=0.013) | mat("accent_gold", color=(0.88, 0.68, 0.20), metallic=0.9, roughness=0.28)
-_leaks = union([icosphere(0.022, subdiv=0, at=(-0.06, 0.20, _top(-0.06, 0.20) + 0.055)), icosphere(0.020, subdiv=0, at=(0.06, -0.54, _top(0.06, -0.54) + 0.055)), icosphere(0.018, subdiv=0, at=(-0.30, 0.05, _cy(0.05) + 0.10))]) | mat("emit_jade", color=(0.35, 0.95, 0.62), emissive=(0.35, 0.95, 0.62), roughness=0.30)
+_flesh = _sa(_belly, _shoulders, 0.09)
+_flesh = _sa(_flesh, _hips, 0.10)
+_flesh = _sa(_flesh, _rump, 0.08)
+_flesh = _sa(_flesh, _neck, 0.07)
+_flesh = _sa(_flesh, _skull, 0.045)
+_flesh = _sa(_flesh, _snout, 0.035)
+_flesh = _sa(_flesh, _snout_tip, 0.022)
+_flesh = _sa(_flesh, _nose_bridge, 0.028)
+_flesh = _sa(_flesh, _jaw, 0.02)
+_flesh = _sa(_flesh, _tail, 0.06)
+_flesh = _sa(_flesh, _fl_l, 0.07) | smooth_add(_fe_l, 0.05, 0.03)
+_flesh = _sa(_flesh, _fw_l, 0.045) | smooth_add(_fp_l, 0.035, 0.03)
+_flesh = _sa(_flesh, _fl_r, 0.07) | smooth_add(_fe_r, 0.05, 0.03)
+_flesh = _sa(_flesh, _fw_r, 0.045) | smooth_add(_fp_r, 0.035, 0.03)
+_flesh = _sa(_flesh, _hl_l, 0.07) | smooth_add(_hk_l, 0.05, 0.03)
+_flesh = _sa(_flesh, _hh_l, 0.045) | smooth_add(_hp_l, 0.035, 0.03)
+_flesh = _sa(_flesh, _hl_r, 0.07) | smooth_add(_hk_r, 0.05, 0.03)
+_flesh = _sa(_flesh, _hh_r, 0.045) | smooth_add(_hp_r, 0.035, 0.03)
+_flesh = _flesh | deform("noise", amount=0.006, scale=0.13, seed=11) | mat("hide", color=(0.50, 0.44, 0.35), roughness=0.86)
 
-torso = union([_body, _scales_top, _scales_flank, _seam1, _seam2, _leaks]) | decimate(ratio=0.55) | pivot((0, 0, 0.62))
+# ---- region solids for splitting the one hide into animated parts (overlapping joints) ----
+def _r_arm(sx) = union([_ball(0.20, sx*0.27, 0.45, 0.47), _ball(0.17, sx*0.31, 0.43, 0.38), _ball(0.14, sx*0.35, 0.41, 0.29)])
+def _r_forelow(sx) = union([_ball(0.14, sx*0.35, 0.41, 0.29), _ball(0.15, sx*0.31, 0.50, 0.13), _ball(0.16, sx*0.30, 0.56, 0.065)])
+def _r_thigh(sx) = union([_ball(0.20, sx*0.25, -0.58, 0.54), _ball(0.17, sx*0.28, -0.52, 0.44), _ball(0.14, sx*0.30, -0.46, 0.35)])
+def _r_hindlow(sx) = union([_ball(0.14, sx*0.30, -0.46, 0.35), _ball(0.15, sx*0.30, -0.57, 0.21), _ball(0.16, sx*0.30, -0.57, 0.07)])
 
-# ---- head: small, long, pointed, carried low; glaze cap on the skull top ----
-_skull = ellipsoid(0.13, 0.17, 0.13, at=(0, 0.85, 0.52)) | decimate(ratio=0.14) | mat("hide", color=(0.46, 0.40, 0.33), roughness=0.9)
-_snout = cone(0.085, 0.018, 0.34, segs=10) | rot(-104, 0, 0) | move(0, 0.90, 0.48) | mat("hide", color=(0.48, 0.42, 0.35), roughness=0.9)
-_jaw = ellipsoid(0.08, 0.13, 0.05, at=(0, 0.84, 0.435)) | decimate(ratio=0.14) | mat("hide", color=(0.42, 0.36, 0.29), roughness=0.95)
-_eyes = union([icosphere(0.028, subdiv=0, at=(-0.10, 0.90, 0.56)), icosphere(0.028, subdiv=0, at=(0.10, 0.90, 0.56))]) | mat("emit_jade", color=(0.35, 0.95, 0.62), emissive=(0.35, 0.95, 0.62), roughness=0.30)
-def _scaleh(x, y, z, yaw) = cone(0.07, 0.005, 0.055, segs=5) | scale(0.95, 1.3, 1.0) | rot(32, yaw, 0) | move(x, y, z) | mat("glaze", color=(0.62, 0.76, 0.66), roughness=0.28)
-_cap = union([_scaleh(0, 0.84, 0.635, 0), _scaleh(0.068, 0.775, 0.615, 20), _scaleh(-0.068, 0.775, 0.615, -20), _scaleh(0, 1.02, 0.545, 0), _scaleh(0, 0.66, 0.60, 0)])
-head = union([_skull, _snout, _jaw, _eyes, _cap]) | pivot((0, 0.78, 0.55))
+_r_torso = union([box(0.64, 1.66, 0.52, at=(0, -0.16, 0.80)),
+                  box(0.58, 1.66, 0.56, at=(0, -0.16, 0.50)),
+                  _ball(0.18, -0.27, 0.45, 0.47), _ball(0.18, 0.27, 0.45, 0.47),
+                  _ball(0.18, -0.25, -0.58, 0.54), _ball(0.18, 0.25, -0.58, 0.54),
+                  _ball(0.18, 0, 0.60, 0.56), _ball(0.17, 0, -0.80, 0.63)])
+_r_neck = union([box(0.34, 0.34, 0.42, at=(0, 0.72, 0.54)), _ball(0.17, 0, 0.60, 0.56), _ball(0.14, 0, 0.80, 0.53)])
+_r_head = union([box(0.34, 0.50, 0.36, at=(0, 0.94, 0.49)), _ball(0.14, 0, 0.80, 0.53)])
+_r_tail = union([box(0.42, 1.42, 0.96, at=(0, -1.50, 0.46)), _ball(0.17, 0, -0.80, 0.63)])
 
-# ---- tail: huge, thick, as long as the body, tapering to the ground, fully scaled ----
-_tailsweep = sweep(ellipse2d(0.17, 0.15, segs=16),
-                   bezier([(0,-0.68,0.72),(0,-1.10,0.50),(0,-1.55,0.28),(0,-1.98,0.10)], segs=18),
-                   scales=[1.0, 0.82, 0.55, 0.10], cap="round", up=(0,0,1)) | mat("hide", color=(0.44, 0.38, 0.31), roughness=0.9)
-def _tscale(x, y, z, s, yaw) = cone(0.10*s, 0.006*s, 0.078*s, segs=5) | scale(0.95, 1.3, 1.0) | rot(35, yaw, 0) | move(x, y, z) | mat("glaze", color=(0.62, 0.76, 0.66), roughness=0.28)
-# stations hand-evaluated on the tail bezier: plate rows top + both flanks, shrinking
-_tailplates = union([_tscale(0, -0.96, 0.671, 1.0, 0), _tscale(0.125, -0.96, 0.576, 0.9, 55), _tscale(-0.125, -0.96, 0.576, 0.9, -55),
-                     _tscale(0, -1.20, 0.529, 0.9, 0), _tscale(0.105, -1.20, 0.459, 0.8, 55), _tscale(-0.105, -1.20, 0.459, 0.8, -55),
-                     _tscale(0, -1.43, 0.390, 0.75, 0), _tscale(0.075, -1.43, 0.345, 0.65, 55), _tscale(-0.075, -1.43, 0.345, 0.65, -55),
-                     _tscale(0, -1.67, 0.251, 0.6, 0), _tscale(0.045, -1.67, 0.236, 0.5, 55), _tscale(-0.045, -1.67, 0.236, 0.5, -55),
-                     _tscale(0, -1.88, 0.136, 0.45, 0)])
-tail = union([_tailsweep, _tailplates]) | decimate(ratio=0.7) | pivot((0, -0.68, 0.72))
+# ---- seated shingle plates, crest, seams, leaks ----
+def _rowtop(x, z0, z14, z26) = _lerp(z0, z14, abs(x) / 0.14) if abs(x) <= 0.14 else (_lerp(z14, z26, (abs(x) - 0.14) / 0.12) if abs(x) <= 0.26 else z26)
+def _plate(x, y, z, s, yaw, tilt=34) = cone(0.11*s, 0.012*s, 0.16*s, segs=6) | scale(0.95, 1.35, 1.0) | rot(tilt, yaw, 0) | move(x, y, z) | mat("glaze", color=(0.47, 0.41, 0.32), roughness=0.86)
+def _crest_plate(y, z0, s) = cone(0.11*s, 0.012*s, 0.20*s, segs=5) | scale(0.55, 1.55, 1.0) | rot(24, 0, 0) | move(0, y, z0 - 0.02*s) | mat("glaze", color=(0.47, 0.41, 0.32), roughness=0.86)
+def _tplate(x, y, z, s, yaw) = cone(0.10*s, 0.011*s, 0.16*s, segs=6) | scale(0.95, 1.35, 1.0) | rot(36, yaw, 0) | move(x, y, z) | mat("glaze", color=(0.47, 0.41, 0.32), roughness=0.86)
 
-# ---- weak_point: soft pale belly + throat pads veined with jade light ----
+# row scale gives every plate row its own size (worn small plates next to fresh large ones)
+_rows = [(0.50, 0.860, 0.842, 0.761, 0.86), (0.38, 0.890, 0.872, 0.802, 1.12), (0.26, 0.895, 0.874, 0.804, 0.92),
+         (0.14, 0.889, 0.871, 0.800, 1.16), (0.02, 0.903, 0.874, 0.796, 0.90), (-0.10, 0.942, 0.910, 0.828, 1.10),
+         (-0.22, 0.983, 0.951, 0.864, 0.95), (-0.34, 1.001, 0.972, 0.889, 1.18), (-0.46, 1.001, 0.971, 0.886, 0.88),
+         (-0.58, 0.983, 0.950, 0.858, 1.14), (-0.70, 0.955, 0.933, 0.823, 0.90), (-0.82, 0.927, 0.900, 0.791, 1.08)]
+_crest_s = [0.95, 1.05, 1.12, 1.22, 1.32, 1.45, 1.40, 1.30, 1.20, 1.08, 0.98, 0.86]
+_torso_top = union([_plate(x, y, _rowtop(x, z0, z14, z26) - 0.025 * s, s * (1.0 if x < 0 else 0.92), (12 if x < 0 else -12), 32 + 6 * (s - 1.0)) for (y, z0, z14, z26, s) in _rows for x in [-0.14, 0.14]])
+_torso_flank = union([_plate(0.26*sx, y, _rowtop(0.26*sx, z0, z14, z26) - 0.025 * s, 0.86 * s, 36*sx, 34 + 4 * (s - 1.0)) for (y, z0, z14, z26, s) in _rows for sx in [-1, 1] if y < 0.30 and y > -0.74])
+_torso_crest = union([_crest_plate(0.34, 0.893, 0.98), _crest_plate(0.20, 0.892, 1.08), _crest_plate(0.06, 0.897, 1.20), _crest_plate(-0.08, 0.932, 1.28), _crest_plate(-0.22, 0.983, 1.42), _crest_plate(-0.36, 1.001, 1.45), _crest_plate(-0.50, 0.994, 1.38), _crest_plate(-0.64, 0.970, 1.24), _crest_plate(-0.78, 0.939, 1.08)])
+_torso_plates = union([_torso_top, _torso_flank, _torso_crest])
+
+_neck_plates = union([_plate(0, 0.62, 0.800 - 0.025*0.62, 0.62, 0, 32), _plate(0.075, 0.62, 0.790 - 0.025*0.55, 0.55, 18, 32), _plate(-0.075, 0.62, 0.790 - 0.025*0.55, 0.55, -18, 32),
+    _plate(0, 0.74, 0.714 - 0.025*0.62, 0.62, 0, 32), _plate(0.065, 0.74, 0.706 - 0.025*0.55, 0.55, 18, 32), _plate(-0.065, 0.74, 0.706 - 0.025*0.55, 0.55, -18, 32)])
+_head_cap = union([_plate(0, 0.88, 0.656 - 0.025*0.62, 0.62, 0, 30), _plate(0.062, 0.80, 0.672 - 0.025*0.6, 0.6, 20, 32), _plate(-0.062, 0.80, 0.672 - 0.025*0.6, 0.6, -20, 32), _plate(0, 1.00, 0.612 - 0.025*0.55, 0.55, 0, 30), _plate(0, 0.94, 0.638 - 0.025*0.5, 0.5, 0, 30)])
+
+_tail_plates = union([
+    _tplate(0, -0.96, 0.855 - 0.025, 1.0, 0), _tplate(0.13, -0.96, 0.840 - 0.0225, 0.9, 50), _tplate(-0.13, -0.96, 0.840 - 0.0225, 0.9, -50),
+    _tplate(0, -1.21, 0.681 - 0.023, 0.92, 0), _tplate(0.10, -1.21, 0.662 - 0.021, 0.85, 50), _tplate(-0.10, -1.21, 0.662 - 0.021, 0.85, -50),
+    _tplate(0, -1.45, 0.565 - 0.019, 0.75, 0), _tplate(0.08, -1.45, 0.548 - 0.018, 0.72, 50), _tplate(-0.08, -1.45, 0.548 - 0.018, 0.72, -50),
+    _tplate(0, -1.69, 0.434 - 0.015, 0.6, 0), _tplate(0.06, -1.69, 0.408 - 0.014, 0.55, 50), _tplate(-0.06, -1.69, 0.408 - 0.014, 0.55, -50),
+    _tplate(0, -1.89, 0.322 - 0.0125, 0.5, 0), _tplate(0, -1.98, 0.262 - 0.01, 0.4, 0)])
+
+_seam1 = tube([(0.27, 0.34, _z26(0.34) - 0.012), (0.275, 0.14, _z26(0.14) - 0.012), (0.27, -0.06, _z26(-0.06) - 0.012), (0.26, -0.26, _z26(-0.26) - 0.012)], r=0.015) | mat("accent_gold", color=(0.88, 0.68, 0.20), metallic=0.9, roughness=0.28)
+_seam2 = tube([(-0.27, -0.30, _z26(-0.30) - 0.012), (-0.275, -0.46, _z26(-0.46) - 0.012), (-0.265, -0.62, _z26(-0.62) - 0.012), (-0.25, -0.78, _z26(-0.78) - 0.012)], r=0.014) | mat("accent_gold", color=(0.88, 0.68, 0.20), metallic=0.9, roughness=0.28)
+_leaks = union([icosphere(0.013, subdiv=0, at=(0.20, 0.32, _z14(0.32) - 0.035)),
+                icosphere(0.012, subdiv=0, at=(-0.20, 0.08, _z14(0.08) - 0.035)),
+                icosphere(0.012, subdiv=0, at=(0.20, -0.28, _z14(-0.28) - 0.035)),
+                icosphere(0.011, subdiv=0, at=(-0.20, -0.52, _z14(-0.52) - 0.035)),
+                icosphere(0.012, subdiv=0, at=(0.07, 0.20, _z14(0.20) - 0.030)),
+                icosphere(0.011, subdiv=0, at=(-0.07, -0.40, _z14(-0.40) - 0.030))]) | mat("emit_jade", color=(0.35, 0.95, 0.62), emissive=(0.35, 0.95, 0.62), roughness=0.30)
+
+# ---- head details: dark wet eyes set into sockets, nostrils and dull horn teeth ----
+_eyes = union([icosphere(0.017, subdiv=1, at=(-0.100, 0.966, 0.552)), icosphere(0.017, subdiv=1, at=(0.100, 0.966, 0.552))]) | mat("eye_dark", color=(0.035, 0.030, 0.026), roughness=0.08)
+_lids = union([tube([(-0.080, 0.950, 0.566), (-0.100, 0.964, 0.574), (-0.108, 0.986, 0.560)], r=0.010),
+               tube([(0.080, 0.950, 0.566), (0.100, 0.964, 0.574), (0.108, 0.986, 0.560)], r=0.010),
+               tube([(-0.078, 0.956, 0.532), (-0.098, 0.970, 0.529), (-0.106, 0.984, 0.538)], r=0.008),
+               tube([(0.078, 0.956, 0.532), (0.098, 0.970, 0.529), (0.106, 0.984, 0.538)], r=0.008)]) | decimate(ratio=0.4) | mat("hide", color=(0.48, 0.42, 0.33), roughness=0.86)
+_nostrils = union([ellipsoid(0.012, 0.012, 0.009, at=(-0.022, 1.088, 0.498)), ellipsoid(0.012, 0.012, 0.009, at=(0.022, 1.088, 0.498))]) | decimate(ratio=0.35) | mat("nostril_dark", color=(0.045, 0.038, 0.032), roughness=0.40)
+def _tooth(x, y, z, s) = cone(0.013*s, 0.002*s, 0.05*s, segs=5) | rot(176, 0, 0) | move(x, y, z) | mat("bone", color=(0.58, 0.50, 0.39), roughness=0.82)
+_teeth = union([_tooth(0.052, 0.99, 0.432, 0.95), _tooth(-0.052, 0.99, 0.432, 0.95), _tooth(0.042, 1.03, 0.432, 0.8), _tooth(-0.042, 1.03, 0.432, 0.8), _tooth(0.03, 1.06, 0.43, 0.6), _tooth(-0.03, 1.06, 0.43, 0.6)])
+
+# ---- curved digging claws for the lower leg parts ----
+def _claw(x, y, s, turn) = sweep(ellipse2d(0.042*s, 0.034*s, segs=8),
+    bezier([(x, y - 0.03, 0.10), (x + turn*0.025, y + 0.07, 0.135), (x + turn*0.045, y + 0.17, 0.075), (x + turn*0.06, y + 0.25, 0.02)], segs=10),
+    scales=[1.0, 0.85, 0.5, 0.12], cap="round", up=(0,0,1)) | mat("bone", color=(0.58, 0.50, 0.39), roughness=0.82)
+def _claws(x, y, s) = union([_claw(x - 0.062, y, s*0.9, -1), _claw(x, y + 0.02, s, 0), _claw(x + 0.062, y, s*0.9, 1)])
+_claws_fl = _claws(-0.30, 0.56, 1.0)
+_claws_fr = _claws(0.30, 0.56, 1.0)
+_claws_hl = _claws(-0.30, -0.57, 0.88)
+_claws_hr = _claws(0.30, -0.57, 0.88)
+
+# ---- weak point: soft lighter belly/throat pads; jade veins stay dark until a skill ----
 _pad = union([ellipsoid(0.15, 0.19, 0.075, at=(0, 0.50, 0.325)) | rot(12, 0, 0) | decimate(ratio=0.15),
-              ellipsoid(0.10, 0.13, 0.055, at=(0, 0.70, 0.38)) | rot(16, 0, 0) | decimate(ratio=0.15)]) | mat("skin", color=(0.74, 0.68, 0.56), roughness=0.9)
+              ellipsoid(0.10, 0.13, 0.055, at=(0, 0.70, 0.38)) | rot(16, 0, 0) | decimate(ratio=0.15)]) | mat("skin", color=(0.74, 0.62, 0.47), roughness=0.9)
 _veins = union([tube([(-0.08, 0.44, 0.29), (0.00, 0.50, 0.405), (0.08, 0.56, 0.29)], r=0.009),
                 tube([(0.06, 0.46, 0.28), (0.00, 0.52, 0.40), (-0.06, 0.58, 0.28)], r=0.007)]) | mat("emit_jade", color=(0.35, 0.95, 0.62), emissive=(0.35, 0.95, 0.62), roughness=0.30)
 _heart = icosphere(0.028, subdiv=1, at=(0, 0.50, 0.395)) | mat("emit_jade", color=(0.45, 1.0, 0.70), emissive=(0.45, 1.0, 0.70), roughness=0.25)
 weak_point = union([_pad, _veins, _heart]) | pivot((0, 0.50, 0.33))
 
-# ---- legs: short, bowed, huge curved digging claws ----
-def _claw(x, y, z, s, yaw) = cone(0.048*s, 0.004*s, 0.24*s, segs=5) | rot(-62, yaw, 0) | move(x, y, z) | mat("bone", color=(0.62, 0.55, 0.40), roughness=0.85)
-def _claws(x, y, s) = union([_claw(x - 0.055, y + 0.055, 0.12, 0.85*s, -9), _claw(x, y + 0.07, 0.13, 1.2*s, 0), _claw(x + 0.055, y + 0.055, 0.12, 0.85*s, 9)])
-def _paw(x, y, s) = ellipsoid(0.095*s, 0.12*s, 0.05*s, at=(x, y + 0.02, 0.07)) | decimate(ratio=0.14) | mat("hide", color=(0.40, 0.34, 0.27), roughness=0.95)
-def _leg(x, y, s, top) = union([loft([(z, _ring(rxz, ryz, cxz, cyz, z)) for (z, rxz, ryz, cxz, cyz) in [(0.05, 0.085*s, 0.10*s, x*0.92, y), (0.05 + (top-0.05)*0.33, 0.095*s, 0.11*s, x*1.12, y), (0.05 + (top-0.05)*0.66, 0.10*s, 0.115*s, x*1.05, y), (top, 0.105*s, 0.12*s, x, y*0.97)]]) | decimate(ratio=0.5) | mat("hide", color=(0.42, 0.36, 0.29), roughness=0.92), _paw(x, y, s), _claws(x, y, s)])
-
-# thigh_l/r are the forelegs (shoulder pivot), shin_l/r the hind legs (hip pivot)
-thigh_l = _leg(-0.26, 0.45, 1.00, 0.48) | pivot((-0.26, 0.45, 0.46))
-thigh_r = _leg( 0.26, 0.45, 1.00, 0.48) | pivot(( 0.26, 0.45, 0.46))
-shin_l = _leg(-0.24, -0.58, 0.90, 0.50) | pivot((-0.24, -0.58, 0.42))
-shin_r = _leg( 0.24, -0.58, 0.90, 0.50) | pivot(( 0.24, -0.58, 0.42))
+# ---- split the one hide body into animated parts (overlaps hide the joint cuts) ----
+torso = _flesh | intersect(_r_torso) | decimate(ratio=0.55) | add(_torso_plates) | add(_seam1) | add(_seam2) | add(_leaks) | pivot((0, 0, 0.62))
+neck = _flesh | intersect(_r_neck) | decimate(ratio=0.6) | add(_neck_plates) | pivot((0, 0.60, 0.56))
+head = _flesh | intersect(_r_head) | decimate(ratio=0.6) | add(_head_cap) | add(_lids) | add(_eyes) | add(_nostrils) | add(_teeth) | pivot((0, 0.80, 0.53))
+tail = _flesh | intersect(_r_tail) | decimate(ratio=0.55) | add(_tail_plates) | pivot((0, -0.80, 0.63))
+arm_l = _flesh | intersect(_r_arm(-1)) | decimate(ratio=0.6) | pivot((-0.27, 0.45, 0.47))
+arm_r = _flesh | intersect(_r_arm(1)) | decimate(ratio=0.6) | pivot((0.27, 0.45, 0.47))
+fore_l = _flesh | intersect(_r_forelow(-1)) | decimate(ratio=0.6) | add(_claws_fl) | pivot((-0.35, 0.41, 0.29))
+fore_r = _flesh | intersect(_r_forelow(1)) | decimate(ratio=0.6) | add(_claws_fr) | pivot((0.35, 0.41, 0.29))
+thigh_l = _flesh | intersect(_r_thigh(-1)) | decimate(ratio=0.6) | pivot((-0.25, -0.58, 0.54))
+thigh_r = _flesh | intersect(_r_thigh(1)) | decimate(ratio=0.6) | pivot((0.25, -0.58, 0.54))
+shin_l = _flesh | intersect(_r_hindlow(-1)) | decimate(ratio=0.6) | add(_claws_hl) | pivot((-0.30, -0.46, 0.35))
+shin_r = _flesh | intersect(_r_hindlow(1)) | decimate(ratio=0.6) | add(_claws_hr) | pivot((0.30, -0.46, 0.35))

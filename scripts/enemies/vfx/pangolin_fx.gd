@@ -13,6 +13,10 @@ const JADE_BRIGHT := Color(0.55, 1.0, 0.75)
 const GOLD := Color(0.92, 0.74, 0.26)
 const CELADON := Color(0.62, 0.78, 0.68)
 const DUST := Color(0.72, 0.68, 0.58, 0.45)
+const EYE_GLINT := Color(0.32, 0.85, 0.58)
+const EYE_GLINT_ENERGY := 0.45
+const UNDER_LIGHT_ENERGY := 0.85
+const UNDER_LIGHT_RANGE := 2.8
 
 static func death(parent: Node3D, at: Transform3D) -> Node3D:
 	var root := Node3D.new()
@@ -37,8 +41,6 @@ static func death(parent: Node3D, at: Transform3D) -> Node3D:
 	tw.tween_property(light, "light_energy", 0.0, 1.4).set_ease(Tween.EASE_OUT)
 	_hurl_shards(root)
 	_limp_tail(parent)
-	_flicker_veins_out(parent, root)
-	_flicker_eyes_out(parent, root)
 	tree.create_timer(FREE_DEATH).timeout.connect(root.queue_free)
 	return root
 
@@ -52,6 +54,7 @@ static func telegraph(model: Node3D, attack: String, duration: float) -> Node3D:
 	var tree := root.get_tree()
 	if tree:
 		Game.sfx({"roll": "beast_growl", "sweep": "swing_light", "slam": "swing_heavy"}.get(attack, "beast_growl"), model.global_position)
+	skill_state(model, "windup")
 	match attack:
 		"roll":
 			_tuck_torso(root, torso, duration)
@@ -66,6 +69,16 @@ static func telegraph(model: Node3D, attack: String, duration: float) -> Node3D:
 		tree.create_timer(maxf(duration, 0.1)).timeout.connect(root.queue_free)
 	return root
 
+## State hook from WastelandEnemy: faint green eye glint only while charging (windup),
+## green under-light only while it uses a skill (windup/attack/recover), all off otherwise.
+static func skill_state(model: Node3D, state_name: String) -> void:
+	if model == null or not is_instance_valid(model):
+		return
+	_set_eye_glint(model, state_name == "windup")
+	_set_under_light(model, state_name in ["windup", "attack", "recover"])
+	if state_name == "dead":
+		weak_point_glow(model, false)
+
 static func weak_point_glow(model: Node3D, exposed: bool) -> void:
 	var part := model.find_child("weak_point", true, false) as Node3D
 	if part == null:
@@ -78,15 +91,13 @@ static func weak_point_glow(model: Node3D, exposed: bool) -> void:
 		light.omni_range = 3.2
 		light.shadow_enabled = false
 		light.position = Vector3.ZERO
+		light.light_energy = 0.0
+		light.visible = false
 		part.add_child(light)
-	var target := 2.4 if exposed else 0.5
-	light.visible = true
-	if light.is_inside_tree():
-		light.create_tween().tween_property(light, "light_energy", target, 0.25)
-	else:
-		light.light_energy = target
-	for mesh_instance in part.find_children("*", "MeshInstance3D", true, false):
-		_glow_surfaces(mesh_instance as MeshInstance3D, exposed)
+	var target := 2.4 if exposed else 0.0
+	_fade_light(light, target, 0.25, exposed)
+	for mesh_instance in _part_meshes(part):
+		_glow_surfaces(mesh_instance, exposed)
 
 static func hit_spark(parent: Node3D, point: Vector3, on_weak_point: bool) -> Node3D:
 	var root := Node3D.new()
@@ -113,6 +124,85 @@ static func hit_spark(parent: Node3D, point: Vector3, on_weak_point: bool) -> No
 	return root
 
 # ---- helpers ----
+
+static func _part_meshes(part: Node3D) -> Array:
+	var out: Array = []
+	if part is MeshInstance3D:
+		out.append(part as MeshInstance3D)
+	for node in part.find_children("*", "MeshInstance3D", true, false):
+		out.append(node as MeshInstance3D)
+	return out
+
+static func _fade_light(light: OmniLight3D, target: float, duration: float, keep_visible: bool) -> void:
+	if light == null:
+		return
+	var previous: Variant = null
+	if light.has_meta("fade_tween"):
+		previous = light.get_meta("fade_tween")
+	if previous is Tween and (previous as Tween).is_valid():
+		(previous as Tween).kill()
+	if keep_visible or target > 0.0:
+		light.visible = true
+	if light.is_inside_tree():
+		var tw := light.create_tween()
+		tw.tween_property(light, "light_energy", target, duration).set_ease(Tween.EASE_OUT)
+		if not keep_visible:
+			tw.tween_callback(light.hide)
+		light.set_meta("fade_tween", tw)
+	else:
+		light.light_energy = target
+		if not keep_visible:
+			light.visible = false
+
+## Eye surfaces dressed by BeastSkin (or the raw eye_dark material before skinning).
+static func _eye_entries(model: Node3D) -> Array:
+	var out: Array = []
+	if model == null:
+		return out
+	for node in model.find_children("*", "MeshInstance3D", true, false):
+		var mesh_instance := node as MeshInstance3D
+		if mesh_instance == null or mesh_instance.mesh == null:
+			continue
+		for index in mesh_instance.mesh.get_surface_count():
+			var over := mesh_instance.get_surface_override_material(index) as StandardMaterial3D
+			if over != null and over.has_meta("beast_skin_slot") and str(over.get_meta("beast_skin_slot")) == "eye":
+				out.append(over)
+				continue
+			var source := mesh_instance.mesh.surface_get_material(index) as StandardMaterial3D
+			if source == null or not "eye" in source.resource_name.to_lower() or "eyes" in source.resource_name.to_lower():
+				continue
+			if over == null and not source.emission_enabled:
+				over = source.duplicate() as StandardMaterial3D
+				over.resource_name = "pangolin_eye_runtime"
+				mesh_instance.set_surface_override_material(index, over)
+				out.append(over)
+	return out
+
+static func _set_eye_glint(model: Node3D, on: bool) -> void:
+	for mat in _eye_entries(model):
+		var eye := mat as StandardMaterial3D
+		if eye == null:
+			continue
+		eye.emission_enabled = on
+		eye.emission = EYE_GLINT
+		eye.emission_energy_multiplier = EYE_GLINT_ENERGY if on else 0.0
+
+static func _set_under_light(model: Node3D, on: bool) -> void:
+	var light := model.find_child("PangolinUnderLight", true, false) as OmniLight3D
+	if light == null:
+		if not on:
+			return
+		light = OmniLight3D.new()
+		light.name = "PangolinUnderLight"
+		light.light_color = JADE
+		light.omni_range = UNDER_LIGHT_RANGE
+		light.omni_attenuation = 1.6
+		light.shadow_enabled = false
+		light.light_energy = 0.0
+		light.visible = false
+		light.position = Vector3(0.0, 0.16, -0.42)
+		model.add_child(light)
+	_fade_light(light, UNDER_LIGHT_ENERGY if on else 0.0, 0.22, on)
 
 static func _part_local(model: Node3D, part: Node3D, offset: Vector3) -> Vector3:
 	if part:
@@ -162,7 +252,14 @@ static func _raise_claws(root: Node3D, model: Node3D, duration: float) -> void:
 	if not root.is_inside_tree():
 		return
 	var half := maxf(duration, 0.3) / 2.0
-	for side in ["thigh_l", "thigh_r"]:
+	var side_list: Array[String] = []
+	if model.find_child("arm_l", true, false) != null:
+		side_list.append("arm_l")
+		side_list.append("arm_r")
+	else:
+		side_list.append("thigh_l")
+		side_list.append("thigh_r")
+	for side in side_list:
 		var leg := model.find_child(side, true, false) as Node3D
 		if leg == null:
 			continue
@@ -237,62 +334,21 @@ static func _limp_tail(parent: Node3D) -> void:
 	tw.tween_property(tail, "rotation:x", tail.rotation.x + 0.35, 0.9).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
 	tw.parallel().tween_property(tail, "position:y", tail.position.y - 0.06, 0.9)
 
-static func _flicker_veins_out(parent: Node3D, root: Node3D) -> void:
-	var weak_point := parent.find_child("weak_point", true, false) as Node3D
-	if weak_point == null or not weak_point.is_inside_tree():
-		return
-	for mesh_instance in weak_point.find_children("*", "MeshInstance3D", true, false):
-		_flicker_surfaces(mesh_instance as MeshInstance3D, root)
-
-static func _flicker_eyes_out(parent: Node3D, root: Node3D) -> void:
-	var head := parent.find_child("head", true, false) as Node3D
-	if head == null or not head.is_inside_tree():
-		return
-	var light := OmniLight3D.new()
-	light.light_color = JADE
-	light.omni_range = 2.0
-	light.light_energy = 1.4
-	light.shadow_enabled = false
-	head.add_child(light)
-	light.position = Vector3(0, 0.05, 0)
-	var tw := root.create_tween()
-	tw.tween_property(light, "light_energy", 0.1, 1.1).set_trans(Tween.TRANS_SINE)
-	tw.tween_callback(light.queue_free)
-	for mesh_instance in head.find_children("*", "MeshInstance3D", true, false):
-		_flicker_surfaces(mesh_instance as MeshInstance3D, root)
-
-static func _flicker_surfaces(mesh_instance: MeshInstance3D, root: Node3D) -> void:
-	if mesh_instance == null or mesh_instance.mesh == null:
-		return
-	for si in mesh_instance.mesh.get_surface_count():
-		var base := mesh_instance.get_surface_override_material(si) as StandardMaterial3D
-		if base == null:
-			base = mesh_instance.mesh.surface_get_material(si) as StandardMaterial3D
-		if base == null or not "emit_jade" in String(base.resource_name):
-			continue
-		var dark: StandardMaterial3D = base.duplicate()
-		dark.emission_energy_multiplier = 0.0
-		mesh_instance.set_surface_override_material(si, dark)
-		var tw := root.create_tween()
-		for i in 4:
-			tw.tween_callback(dark.set.bind("emission_energy_multiplier", 2.6 if i % 2 == 0 else 0.0))
-			tw.tween_interval(0.12 + i * 0.08)
-		tw.tween_callback(dark.set.bind("emission_energy_multiplier", 0.0))
-
 static func _glow_surfaces(mesh_instance: MeshInstance3D, exposed: bool) -> void:
 	if mesh_instance == null or mesh_instance.mesh == null:
 		return
 	for si in mesh_instance.mesh.get_surface_count():
 		var existing := mesh_instance.get_surface_override_material(si) as StandardMaterial3D
 		if existing and existing.has_meta("pangolin_glow"):
-			existing.emission_energy_multiplier = 2.8 if exposed else 0.9
+			existing.emission_enabled = exposed
+			existing.emission_energy_multiplier = 2.8 if exposed else 0.0
 			continue
 		var base := mesh_instance.mesh.surface_get_material(si) as StandardMaterial3D
 		if base == null or not "emit_jade" in String(base.resource_name):
 			continue
 		var dup: StandardMaterial3D = base.duplicate()
 		dup.set_meta("pangolin_glow", true)
-		dup.emission_enabled = true
 		dup.emission = JADE
-		dup.emission_energy_multiplier = 2.8 if exposed else 0.9
+		dup.emission_enabled = exposed
+		dup.emission_energy_multiplier = 2.8 if exposed else 0.0
 		mesh_instance.set_surface_override_material(si, dup)
