@@ -195,6 +195,7 @@ func _ready() -> void:
 			mesh_instance.mesh = tinted_mesh(mesh_instance.mesh)
 			mesh_instance.material_override = material
 			visuals.append(mesh_instance)
+	BeastSkin.apply(self)
 	flash_overlay = ShaderMaterial.new()
 	flash_overlay.shader = preload("res://scripts/enemies/hit_flash.gdshader")
 	flash_overlay.set_shader_parameter("hit_flash", 0.0)

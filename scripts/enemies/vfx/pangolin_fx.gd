@@ -162,7 +162,8 @@ static func _raise_claws(root: Node3D, model: Node3D, duration: float) -> void:
 	if not root.is_inside_tree():
 		return
 	var half := maxf(duration, 0.3) / 2.0
-	for side in ["thigh_l", "thigh_r"]:
+	var sides: Array[String] = ["arm_l", "arm_r"] if model.find_child("arm_l", true, false) != null else ["thigh_l", "thigh_r"]
+	for side in sides:
 		var leg := model.find_child(side, true, false) as Node3D
 		if leg == null:
 			continue

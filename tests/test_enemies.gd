@@ -234,6 +234,7 @@ func _run() -> void:
 	await quest_spawn_tests(main)
 	await roster_tests(main, player, nav)
 	await beast_tests(main, player, nav)
+	await pangolin_tests(main, player, nav)
 	await attack_tests(main, player, nav)
 	await material_tests(main, player, nav)
 	await fight_readability_tests(main, player, nav)
@@ -1382,6 +1383,205 @@ func beast_tests(main: Node3D, player: CharacterBody3D, _nav: EnemyNavigation) -
 	check(all_ok, "Every enemy type spawns and animates without rig errors")
 	check(rig_ok, "Neck, tail and weak_point parts stay attached under the rig")
 	player.global_position = Vector3(0, 0.1, 0)
+
+func pangolin_tests(main: Node3D, player: CharacterBody3D, nav: EnemyNavigation) -> void:
+	var def := type_def("pangolin")
+	var terrain := main.get_node("Terrain") as Terrain3D
+	var at := terrain_point(main, 3.0, -4.0)
+	player.global_position = terrain_point(main, 3.0, -1.0)
+	var actor := spawn_typed_actor(main, player, nav, def, "pangolin_body#0")
+	actor.global_position = at
+	actor.set_physics_process(false)
+	await frames(2)
+	var required: Array[String] = ["torso", "neck", "head", "tail", "weak_point", "arm_l", "arm_r", "fore_l", "fore_r", "thigh_l", "thigh_r", "shin_l", "shin_r"]
+	var missing: Array = []
+	for part_name in required:
+		if actor.model.find_child(part_name, true, false) == null:
+			missing.append(part_name)
+	check(missing.is_empty(), "Story 026 AC-1/2: pangolin body has every animated part %s (missing %s)" % [str(required), str(missing)])
+	var expected_parents := {
+		"neck": "torso", "head": "neck", "tail": "torso",
+		"arm_l": "torso", "arm_r": "torso", "fore_l": "arm_l", "fore_r": "arm_r",
+		"shin_l": "thigh_l", "shin_r": "thigh_r",
+	}
+	var parents_ok := true
+	for child_name in expected_parents:
+		var child := actor.model.find_child(child_name, true, false) as Node3D
+		var parent := actor.model.find_child(str(expected_parents[child_name]), true, false) as Node3D
+		parents_ok = parents_ok and child != null and parent != null and child.get_parent() == parent
+	for root_child in ["thigh_l", "thigh_r"]:
+		var leg_root := actor.model.find_child(root_child, true, false) as Node3D
+		var leg_parent: Node = leg_root.get_parent() if leg_root != null else null
+		parents_ok = parents_ok and leg_root != null and (leg_parent == actor.model or (leg_parent != null and leg_parent.get_parent() == actor.model))
+	var weak := actor.model.find_child("weak_point", true, false) as Node3D
+	parents_ok = parents_ok and weak != null and (weak.get_parent() == actor.parts.get("torso") or weak.get_parent() == actor.parts.get("neck"))
+	check(parents_ok, "Story 026 AC-2: all pangolin parts stay attached under the rig hierarchy")
+	var expected_pivots := {
+		"arm_l": Vector3(-0.27, 0.47, -0.45), "fore_l": Vector3(-0.35, 0.29, -0.41),
+		"thigh_l": Vector3(-0.25, 0.54, 0.58), "shin_l": Vector3(-0.30, 0.35, 0.46),
+		"neck": Vector3(0.0, 0.56, -0.60), "head": Vector3(0.0, 0.53, -0.80),
+		"tail": Vector3(0.0, 0.63, 0.80), "torso": Vector3(0.0, 0.62, 0.0),
+	}
+	var pivots_ok := true
+	var model_inverse := actor.model.global_transform.affine_inverse()
+	for part_name in expected_pivots:
+		var part := actor.model.find_child(part_name, true, false) as Node3D
+		if part == null:
+			pivots_ok = false
+			continue
+		var model_pos: Vector3 = model_inverse * part.global_position
+		if model_pos.distance_to(expected_pivots[part_name]) > 0.03:
+			pivots_ok = false
+			print("  pivot %s at %s expected %s" % [part_name, str(model_pos), str(expected_pivots[part_name])])
+	check(pivots_ok, "Story 026 AC-2: pangolin joints pivot at the shoulder/elbow/hip/knee/neck/head/tail pivots")
+	var box := model_local_aabb(actor.model, actor.model)
+	var size := box.size
+	check(absf(size.x - 0.86) <= 0.12 and absf(size.y - 1.10) <= 0.12 and absf(size.z - 3.10) <= 0.15, "Story 026 AC-2: pangolin keeps its size (%.2f x %.2f x %.2f m, was 0.77 x 1.05 x 3.10)" % [size.x, size.y, size.z])
+	check(absf(float(def.body.height) - 1.1) < 0.001 and actor.max_health == float(def.health) and actor.behaviour == str(def.behaviour) and actor.enemy_id == "pangolin", "Story 026 AC-2: pangolin hitbox data, health and behaviour are unchanged")
+	check(weak != null and weak.global_position.distance_to(actor.global_position + Vector3(0.0, 0.33, -0.50)) < 0.12, "Story 026 AC-2: weak_point stays at the belly/throat pads")
+	# Joint overlap: every articulated joint has hide from both parts around its pivot so the cuts stay hidden.
+	var joint_pairs := [
+		["torso", "arm_l", Vector3(-0.27, 0.47, -0.45)], ["arm_l", "fore_l", Vector3(-0.35, 0.29, -0.41)],
+		["torso", "thigh_l", Vector3(-0.25, 0.54, 0.58)], ["thigh_l", "shin_l", Vector3(-0.30, 0.35, 0.46)],
+		["torso", "neck", Vector3(0.0, 0.56, -0.60)], ["neck", "head", Vector3(0.0, 0.53, -0.80)],
+		["torso", "tail", Vector3(0.0, 0.63, 0.80)],
+	]
+	var overlap_ok := true
+	for joint in joint_pairs:
+		var p: Vector3 = joint[2]
+		for part_name in [joint[0], joint[1]]:
+			var part := actor.model.find_child(str(part_name), true, false) as Node3D
+			var part_box := model_local_aabb(actor.model, part)
+			var margin := 0.04
+			if part_box.position.x > p.x - margin or part_box.end.x < p.x + margin or part_box.position.y > p.y - margin or part_box.end.y < p.y + margin or part_box.position.z > p.z - margin or part_box.end.z < p.z + margin:
+				overlap_ok = false
+				print("  joint %s/%s part %s box %s around %s" % [str(joint[0]), str(joint[1]), str(part_name), str(part_box), str(p)])
+	check(overlap_ok, "Story 026 AC-2: every leg/neck/head/tail joint overlaps around its pivot (cuts hidden inside the hide)")
+	# Procedural leg motion drives the parts.
+	var before_transforms := {}
+	var leg_parts: Array[String] = ["arm_l", "fore_l", "thigh_l", "shin_l", "arm_r", "fore_r", "thigh_r", "shin_r", "head", "neck", "tail"]
+	for part_name in leg_parts:
+		before_transforms[part_name] = (actor.model.find_child(part_name, true, false) as Node3D).transform
+	var move_speed := float(def.get("move_speed", 4.0))
+	for i in 8:
+		actor.animate(0.05, move_speed * 0.05 * 0.9)
+	var moved_count := 0
+	for part_name in leg_parts:
+		if (actor.model.find_child(part_name, true, false) as Node3D).transform != before_transforms[part_name]:
+			moved_count += 1
+	check(moved_count >= 8, "Story 026 AC-2: the existing procedural gait animates the new leg parts (%d of %d parts moved)" % [moved_count, leg_parts.size()])
+	# AC-3: BeastSkin on this beast only; wet stone-grey hide, scale cell plates, moss, emissive + weak_point untouched.
+	var skin := _beast_skin_surfaces(actor)
+	var hide_count := 0
+	var scale_count := 0
+	var leg_hide_count := 0
+	var hide_ok := true
+	var scale_ok := true
+	var emissive_ok := true
+	var weak_ok := true
+	for entry in skin:
+		var over: Material = entry["override"]
+		var source: StandardMaterial3D = entry["source"]
+		var slot := str(entry["slot"])
+		var mesh_instance := entry["mesh"] as MeshInstance3D
+		if weak != null and (mesh_instance == weak or weak.is_ancestor_of(mesh_instance)):
+			if over is ShaderMaterial and (over as ShaderMaterial).resource_name.begins_with("beastskin_"):
+				weak_ok = false
+			continue
+		if slot == "hide":
+			hide_count += 1
+			var path_str := str(actor.model.get_path_to(mesh_instance))
+			if "arm_" in path_str or "fore_" in path_str or "thigh_" in path_str or "shin_" in path_str:
+				leg_hide_count += 1
+			if over is ShaderMaterial:
+				var sm := over as ShaderMaterial
+				hide_ok = hide_ok and sm.resource_name == "beastskin_hide" and float(sm.get_shader_parameter("roughness_base")) >= 0.68 and float(sm.get_shader_parameter("specular_amount")) <= 0.15 and float(sm.get_shader_parameter("moss_amount")) > 0.0
+				var tint: Color = sm.get_shader_parameter("tint_color")
+				hide_ok = hide_ok and tint.s <= 0.22
+			else:
+				hide_ok = false
+		elif slot == "scale":
+			scale_count += 1
+			scale_ok = scale_ok and over is ShaderMaterial and (over as ShaderMaterial).resource_name == "beastskin_scale"
+		if source != null:
+			var lname := source.resource_name.to_lower()
+			if source.emission_enabled or "emit" in lname or "eye" in lname or "lens" in lname:
+				if over is ShaderMaterial and (over as ShaderMaterial).resource_name.begins_with("beastskin_"):
+					emissive_ok = false
+	check(hide_count > 0 and hide_ok, "Story 026 AC-3: hide uses the wet stone-grey BeastSkin shader (%d hide surfaces, rough >= 0.68, low spec, low-sat tint, moss)" % hide_count)
+	check(leg_hide_count > 0, "Story 026 AC-3: leg hide surfaces get the same BeastSkin detail as the body (%d leg hide surfaces)" % leg_hide_count)
+	check(scale_count > 0 and scale_ok, "Story 026 AC-3: plates use the BeastSkin scale cell pattern (%d plate surfaces)" % scale_count)
+	check(emissive_ok and weak_ok, "Story 026 AC-3: emissive parts and weak_point surfaces are untouched by BeastSkin")
+	var other := spawn_typed_actor(main, player, nav, type_def("slagtusk"), "pangolin_skin_other#0")
+	other.global_position = terrain_point(main, -4.0, -4.0)
+	other.set_physics_process(false)
+	await frames(1)
+	var other_ok := true
+	for entry in _beast_skin_surfaces(other):
+		var over: Material = entry["override"]
+		if over is ShaderMaterial and (over as ShaderMaterial).resource_name.begins_with("beastskin_"):
+			other_ok = false
+	check(other_ok, "Story 026 AC-3: BeastSkin is not applied to other beasts (slagtusk unchanged)")
+	other.free()
+	# AC-2: 20 pangolins stay within the 0.3 ms/frame budget.
+	var pack: Array = []
+	var base := terrain_point(main, 45.0, 30.0)
+	for i in 20:
+		var a := spawn_typed_actor(main, player, nav, def, "pangolin_perf#%d" % i)
+		a.global_position = base + Vector3(float(i % 5) * 0.8, 0.0, float(i / 5) * 0.8)
+		a.set_physics_process(false)
+		a.sense_clock = 999.0
+		a.can_see_player = false
+		pack.append(a)
+	await frames(2)
+	var baseline_ms := measure_enemy_work([])
+	var active_ms := measure_enemy_work(pack)
+	var overhead := active_ms - baseline_ms
+	print("Pangolin perf: 20 enemies %.3f ms/frame (baseline %.3f ms/frame)" % [active_ms, baseline_ms])
+	check(overhead <= 0.3, "Story 026 AC-2: 20 pangolins add <= 0.3 ms/frame (%.3f ms)" % overhead)
+	for a in pack:
+		a.free()
+	actor.free()
+	player.global_position = Vector3(0, 0.1, 0)
+	Game.vitals().reset()
+	await frames(1)
+
+func _beast_skin_surfaces(actor: WastelandEnemy) -> Array:
+	var out: Array = []
+	for node in actor.model.find_children("*", "MeshInstance3D", true, false):
+		var mesh_instance := node as MeshInstance3D
+		if mesh_instance == null or mesh_instance.mesh == null:
+			continue
+		for index in mesh_instance.mesh.get_surface_count():
+			var source := mesh_instance.mesh.surface_get_material(index) as StandardMaterial3D
+			var over := mesh_instance.get_surface_override_material(index)
+			out.append({"mesh": mesh_instance, "index": index, "source": source, "override": over, "slot": BeastSkin.slot_for(source) if source != null else ""})
+	return out
+
+func model_local_aabb(model_root: Node3D, part: Node3D) -> AABB:
+	var inverse := model_root.global_transform.affine_inverse()
+	var has := false
+	var result := AABB()
+	var meshes: Array = []
+	if part is MeshInstance3D:
+		meshes.append(part)
+	meshes.append_array(part.find_children("*", "MeshInstance3D", true, false))
+	for node in meshes:
+		var mesh_instance := node as MeshInstance3D
+		if mesh_instance == null or mesh_instance.mesh == null:
+			continue
+		var relative: Transform3D = inverse * mesh_instance.global_transform
+		for si in mesh_instance.mesh.get_surface_count():
+			var arrays := mesh_instance.mesh.surface_get_arrays(si)
+			var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			for v in verts:
+				var p: Vector3 = relative * v
+				if not has:
+					result = AABB(p, Vector3.ZERO)
+					has = true
+				else:
+					result = result.expand(p)
+	return result
 
 func type_def(id: String) -> Dictionary:
 	for entry in type_definitions():
