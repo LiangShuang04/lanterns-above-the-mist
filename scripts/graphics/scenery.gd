@@ -98,9 +98,9 @@ func _process(delta: float) -> void:
 		if spring_water_mat:
 			spring_water_mat.set_shader_parameter("night", night)
 		if spring_light:
-			spring_light.light_energy = lerpf(0.25, 2.6, night)
+			spring_light.light_energy = lerpf(0.10, 1.8, night)
 		if spring_mote_mat:
-			spring_mote_mat.albedo_color = Color(lerpf(0.55, 0.9, night), 1.0, lerpf(0.8, 0.95, night), 0.9)
+			spring_mote_mat.albedo_color = Color(lerpf(0.45, 0.9, night), lerpf(0.85, 1.0, night), lerpf(0.75, 0.95, night), lerpf(0.55, 0.9, night))
 		for pm in _peak_mats:
 			if pm is ShaderMaterial:
 				(pm as ShaderMaterial).set_shader_parameter("night", night)
@@ -508,6 +508,7 @@ func _build_spring(terrain: Terrain3D, rects: Array[Rect2]) -> Vector3:
 		# dig a basin: the pool floor sits below the lowest surrounding ground, the bank rises
 		# back to the original terrain over a short rocky slope between 2.2 and 3.4 m
 		var basin_water := best_rim - 0.22
+		# (water_y is declared after the branch; keep the basin height in its own name here)
 		for x in range(floori(best.x - 4.4), ceili(best.x + 4.4) + 1):
 			for z in range(floori(best.y - 4.4), ceili(best.y + 4.4) + 1):
 				var ang := atan2(float(z) - best.y, float(x) - best.x)
@@ -521,8 +522,10 @@ func _build_spring(terrain: Terrain3D, rects: Array[Rect2]) -> Vector3:
 				var cut := lerpf(floor_y, h_orig, smoothstep(2.2, 3.4, d))
 				if cut < h_orig - 0.002:
 					terrain.data.set_height(p3, cut)
-		# the cut bank is steeper than the ground GroundPaint saw: repaint its layers
+		# the cut bank is steeper than the ground GroundPaint saw: repaint its layers, then
+		# darken the wet bank and moss at the waterline so the basin reads damp, not dusty
 		GroundPaint.paint_region(terrain, rects, best, 5.0)
+		_paint_wet_bank(terrain, best, basin_water)
 		terrain.data.update_maps()
 		terrain.set_meta("scenery_spring", [best.x, best.y, best_rim])
 	var water_y := best_rim - 0.22
@@ -546,10 +549,14 @@ func _build_spring(terrain: Terrain3D, rects: Array[Rect2]) -> Vector3:
 	add_child(spring)
 	spring.position = spring_position
 
+	# the pool plane is sized to tuck under the bank all the way round, so the visible
+	# shoreline is where the terrain crosses the water surface (soft depth fade in the
+	# shader) and never the square mesh edge or a painted circle
+	var extent := _spring_water_extent(terrain, best, water_y)
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(SPRING_RADIUS * 2.0, SPRING_RADIUS * 2.0)
-	plane.subdivide_width = 18
-	plane.subdivide_depth = 18
+	plane.size = Vector2(extent * 2.0, extent * 2.0)
+	plane.subdivide_width = 28
+	plane.subdivide_depth = 28
 	var wmat := ShaderMaterial.new()
 	wmat.shader = load("res://shaders/spring_water.gdshader")
 	wmat.set_shader_parameter("centre", Vector2(spring_position.x, spring_position.z))
@@ -558,8 +565,8 @@ func _build_spring(terrain: Terrain3D, rects: Array[Rect2]) -> Vector3:
 	wmat.set_shader_parameter("refraction", 0.02)
 	wmat.set_shader_parameter("ripple_strength", 1.2)
 	wmat.set_shader_parameter("normal_scale", 0.30)
-	wmat.set_shader_parameter("shallow_color", Color(0.05, 0.22, 0.17))
-	wmat.set_shader_parameter("deep_color", Color(0.006, 0.055, 0.065))
+	wmat.set_shader_parameter("shallow_color", Color(0.06, 0.24, 0.18))
+	wmat.set_shader_parameter("deep_color", Color(0.006, 0.065, 0.050))
 	wmat.set_shader_parameter("foam_color", Color(0.86, 0.94, 0.90))
 	wmat.set_shader_parameter("absorption", Vector3(2.6, 0.95, 1.25))
 	wmat.set_shader_parameter("foam", 0.8)
@@ -569,6 +576,14 @@ func _build_spring(terrain: Terrain3D, rects: Array[Rect2]) -> Vector3:
 	wmat.set_shader_parameter("roughness", 0.06)
 	wmat.set_shader_parameter("glow", 0.5)
 	wmat.set_shader_parameter("glow_color", Color(0.30, 0.95, 0.80))
+	# shared water uniforms (same names as the world team's scripts/world_gen/water.gdshader)
+	wmat.set_shader_parameter("depth_fade_m", 1.0)
+	wmat.set_shader_parameter("shore_softness_m", 0.30)
+	wmat.set_shader_parameter("ripple_scale", 1.0)
+	wmat.set_shader_parameter("ripple_speed", 1.0)
+	wmat.set_shader_parameter("fresnel_strength", 1.0)
+	wmat.set_shader_parameter("glow_strength", 0.5)
+	wmat.set_shader_parameter("wave_offset", Vector2.ZERO)
 	# two seamless noise normal maps scrolled in the shader for the moving ripples
 	var noise_specs := [[SEED + 71, 0.018, 4.0], [SEED + 72, 0.031, 3.4]]
 	var noise_tex := []
@@ -816,6 +831,7 @@ func _build_spring(terrain: Terrain3D, rects: Array[Rect2]) -> Vector3:
 		spout.rotation.y = atan2(fall_dir.x, fall_dir.y)
 		spout.scale = Vector3(1.15, 0.85, 1.0)
 	fall_holder.add_child(spout)
+	_add_spring_pebbles_and_moss(spring, terrain, best, water_y, fall_dir)
 	# ferns tucked round the rocks are placed by _build_ferns; motes + glow here
 	var motes := GPUParticles3D.new()
 	motes.name = "Motes"
@@ -913,6 +929,160 @@ static func _pool_bed_mesh(seed_value: int, radius: float) -> ArrayMesh:
 		prev = row
 	st.index()
 	return st.commit()
+
+## Radius the pool surface must reach to tuck under the bank all the way round: the
+## farthest point where the terrain is still below the waterline, plus a margin so the
+## depth fade (not the mesh edge) closes the shoreline.
+static func _spring_water_extent(terrain: Terrain3D, best: Vector2, water_y: float) -> float:
+	var max_r := SPRING_RADIUS
+	if terrain != null and terrain.data != null:
+		for i in 72:
+			var a := TAU * float(i) / 72.0
+			var last_below := 0.0
+			var above_run := 0.0
+			var r := 1.0
+			while r <= 6.5:
+				var h := terrain.data.get_height(Vector3(best.x + cos(a) * r, 0.0, best.y + sin(a) * r))
+				if h < water_y + 0.05:
+					last_below = r
+					above_run = 0.0
+				else:
+					above_run += 0.15
+					if above_run > 0.8:
+						break
+				r += 0.15
+			max_r = maxf(max_r, last_below + 0.65)
+	return clampf(max_r, SPRING_RADIUS, 7.0)
+
+## Darkens the terrain colour map around the basin (wet bank and bed) and tints moss at
+## the damp rim just above the waterline, so the shore reads wet rather than dusty.
+static func _paint_wet_bank(terrain: Terrain3D, best: Vector2, water_y: float) -> void:
+	if terrain == null or terrain.data == null:
+		return
+	var data := terrain.data
+	var noise := FastNoiseLite.new()
+	noise.seed = SEED + 91
+	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	noise.frequency = 0.55
+	noise.fractal_octaves = 2
+	for wx in range(floori(best.x - 4.6), ceili(best.x + 4.6) + 1):
+		for wz in range(floori(best.y - 4.6), ceili(best.y + 4.6) + 1):
+			if wx < -64 or wx > 63 or wz < -64 or wz > 63:
+				continue
+			var d := Vector2(wx, wz).distance_to(best)
+			var wob := 0.25 * noise.get_noise_2d(wx, wz)
+			if d > 4.4 + wob:
+				continue
+			var p3 := Vector3(wx, 0.0, wz)
+			var dh := data.get_height(p3) - water_y
+			if dh < -0.75 or dh > 0.85:
+				continue
+			var n := noise.get_noise_2d(wx * 1.7 + 3.0, wz * 1.7 - 5.0) * 0.5 + 0.5
+			var wet := (1.0 - smoothstep(0.05, 0.70, dh)) * (0.65 + 0.45 * n)
+			wet = clampf(wet, 0.0, 1.0)
+			var c: Color = data.get_color(p3)
+			var dark := 1.0 - 0.42 * wet
+			var r := c.r * dark
+			var g := c.g * dark
+			var b := c.b * dark
+			var moss := smoothstep(0.42, 0.80, n) * smoothstep(-0.05, 0.18, dh) * (1.0 - smoothstep(0.45, 0.85, dh))
+			r = lerpf(r, r * 0.70, moss * 0.55)
+			g = lerpf(g, g * 1.02, moss * 0.55)
+			b = lerpf(b, b * 0.62, moss * 0.55)
+			data.set_color(p3, Color(clampf(r, 0.0, 1.0), clampf(g, 0.0, 1.0), clampf(b, 0.0, 1.0), c.a))
+
+## Rounded pebbles half sunk along the waterline and flattened moss clumps on the damp
+## bank, one MultiMesh each (two draw calls, distance-cut) so the rim reads as a real
+## natural shore whether or not the CC0 rock scans are installed.
+static func _add_spring_pebbles_and_moss(spring: Node3D, terrain: Terrain3D, best: Vector2, water_y: float, fall_dir: Vector2) -> void:
+	if spring == null or terrain == null or terrain.data == null:
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = SEED + 23
+	var pebble_mesh := SphereMesh.new()
+	pebble_mesh.radius = 0.5
+	pebble_mesh.height = 0.72
+	pebble_mesh.radial_segments = 8
+	pebble_mesh.rings = 4
+	var pebble_xf: Array[Transform3D] = []
+	var pebble_col: Array[Color] = []
+	for i in 140:
+		if pebble_xf.size() >= 42:
+			break
+		var a := rng.randf() * TAU
+		var rr := rng.randf_range(1.15, 3.15)
+		var wp := Vector2(best.x + cos(a) * rr, best.y + sin(a) * rr)
+		var gy := terrain.data.get_height(Vector3(wp.x, 0.0, wp.y))
+		if absf(gy - water_y) > 0.24:
+			continue
+		if fall_dir.dot(Vector2(cos(a), sin(a))) > 0.93 and rr > 1.25:
+			continue
+		var sc := rng.randf_range(0.09, 0.22)
+		var yaw := rng.randf() * TAU
+		var sy := rng.randf_range(0.45, 0.75)
+		var pos := Vector3(wp.x - best.x, gy - water_y + sc * 0.72 * sy * 0.16, wp.y - best.y)
+		var basis := Basis(Vector3.UP, yaw).scaled(Vector3(sc, sc * sy, sc * rng.randf_range(0.75, 1.15)))
+		pebble_xf.append(Transform3D(basis, pos))
+		var tone := rng.randf_range(0.30, 0.56)
+		var warm := rng.randf_range(0.0, 0.08)
+		pebble_col.append(Color(tone + warm, tone + warm * 0.4, tone - 0.03))
+	_spring_multimesh(spring, "Pebbles", pebble_mesh, pebble_xf, pebble_col, _boulder_material(), 48.0)
+
+	var moss_mesh := SphereMesh.new()
+	moss_mesh.radius = 0.5
+	moss_mesh.height = 0.34
+	moss_mesh.radial_segments = 10
+	moss_mesh.rings = 4
+	var moss_xf: Array[Transform3D] = []
+	var moss_col: Array[Color] = []
+	for i in 90:
+		if moss_xf.size() >= 22:
+			break
+		var a := rng.randf() * TAU
+		var rr := rng.randf_range(1.6, 3.4)
+		var wp := Vector2(best.x + cos(a) * rr, best.y + sin(a) * rr)
+		var gy := terrain.data.get_height(Vector3(wp.x, 0.0, wp.y))
+		var dh := gy - water_y
+		if dh < 0.02 or dh > 0.55:
+			continue
+		var sc := rng.randf_range(0.18, 0.42)
+		var yaw := rng.randf() * TAU
+		var pos := Vector3(wp.x - best.x, dh - 0.02 + sc * 0.34 * 0.12, wp.y - best.y)
+		var basis := Basis(Vector3.UP, yaw).scaled(Vector3(sc, sc * rng.randf_range(0.35, 0.6), sc * rng.randf_range(0.75, 1.1)))
+		moss_xf.append(Transform3D(basis, pos))
+		var g := rng.randf_range(0.55, 0.85)
+		moss_col.append(Color(g * 0.66, g, g * 0.44))
+	var moss_mat := StandardMaterial3D.new()
+	moss_mat.albedo_texture = _stone_texture()
+	moss_mat.uv1_triplanar = true
+	moss_mat.uv1_scale = Vector3(2.0, 2.0, 2.0)
+	moss_mat.vertex_color_use_as_albedo = true
+	moss_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	moss_mat.roughness = 1.0
+	moss_mat.metallic_specular = 0.2
+	_spring_multimesh(spring, "Moss", moss_mesh, moss_xf, moss_col, moss_mat, 42.0)
+
+static func _spring_multimesh(parent: Node3D, node_name: String, mesh: Mesh, xfs: Array[Transform3D], cols: Array[Color], mat: Material, range_end: float) -> MultiMeshInstance3D:
+	if parent == null or mesh == null or xfs.is_empty():
+		return null
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = mesh
+	mm.instance_count = xfs.size()
+	for i in xfs.size():
+		mm.set_instance_transform(i, xfs[i])
+		mm.set_instance_color(i, cols[i])
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = node_name
+	mmi.multimesh = mm
+	mmi.material_override = mat
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.visibility_range_end = range_end
+	mmi.visibility_range_end_margin = 6.0
+	mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+	parent.add_child(mmi)
+	return mmi
 
 # ------------------------------------------------------------------ bamboo
 
