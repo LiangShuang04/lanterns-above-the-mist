@@ -33,6 +33,9 @@ const BLOCKS_PATH := "res://data/world_gen/blocks.json"
 const TEX_DIR := "res://assets/polyhaven/textures"
 const SCHEMA_VERSION := 1
 const GENERATOR_ID := "world_gen_graph_v5_weathered_landforms"
+## Slots from older generator ids. They are never loaded or deleted by the default
+## world: old saves stay untouched on disk under their own names.
+const LEGACY_SLOTS := ["prototype_misty_v4"]
 const TERRAIN_SHADER := "res://scripts/world_gen/ground_terrain.gdshader"
 const VOXEL_FOLIAGE_SHADER := "res://scripts/world_gen/voxel_foliage.gdshader"
 const WIND_FOLIAGE_SHADER := "res://shaders/foliage_wind.gdshader"
@@ -167,7 +170,10 @@ const SMOOTH_REPLAY_RETRY_MS := 500
 const SMOOTH_REPLAY_MAX_ATTEMPTS := 8
 
 var world_seed: int = 1337
-var slot: String = "default"
+var slot: String = ""
+## True when configure() or a direct slot assignment was made explicitly, so the
+## prototype default-slot fixup never overrides a caller's choice (e.g. a test slot).
+var slot_explicit: bool = false
 var initial_origin: Vector3i = Vector3i.ZERO
 var origin_shift: Vector3i = Vector3i.ZERO
 ## Test hook: set before add_child to a Callable returning a VoxelGraphFunction (or
@@ -223,9 +229,21 @@ var _pine_xz_factor := 1.0
 var feature_stream: Node = null
 var nav_tiles: Node = null
 
-func configure(p_seed: int, p_slot: String = "default", p_origin: Vector3i = Vector3i.ZERO) -> void:
+## Default save slot, derived from GENERATOR_ID so a generator change always starts
+## a fresh world instead of refusing the previous generator's save.
+static func default_slot() -> String:
+	return "prototype_misty_" + GENERATOR_ID
+
+func reset_default_slot() -> void:
+	slot = default_slot()
+
+func configure(p_seed: int, p_slot: String = "", p_origin: Vector3i = Vector3i.ZERO) -> void:
 	world_seed = p_seed
-	slot = p_slot
+	if p_slot != "":
+		slot = p_slot
+		slot_explicit = true
+	else:
+		slot = default_slot()
 	initial_origin = p_origin
 
 func is_usable() -> bool:
@@ -238,10 +256,13 @@ func last_save_error() -> String:
 	return _last_save_error
 
 func _ready() -> void:
+	if slot == "":
+		slot = default_slot()
 	origin_shift = initial_origin
 	_build_noises()
 	_ensure_stream_dir()
 	_load_blocks()
+	_notice_legacy_slots()
 	_load_or_create_metadata()
 	if not _usable:
 		return
@@ -553,6 +574,21 @@ func blocks_db_path() -> String:
 func meta_path() -> String:
 	return "%s/%s_meta.json" % [STREAM_DIR, _safe_slot()]
 
+## When running on the derived default slot, say clearly (log) that any save under an
+## older generator's slot was left untouched, so nobody mistakes a fresh world for it.
+func _notice_legacy_slots() -> void:
+	if slot != default_slot():
+		return
+	for legacy in LEGACY_SLOTS:
+		var old_slot: String = legacy
+		if old_slot == slot:
+			continue
+		var old_meta := "%s/%s_meta.json" % [STREAM_DIR, old_slot]
+		if FileAccess.file_exists(old_meta):
+			var msg := "old save '%s' left untouched on disk; starting fresh default slot '%s'" % [old_slot, _safe_slot()]
+			print("world_gen: " + msg)
+			push_warning("world_gen: " + msg)
+
 func _refuse(reason: String) -> void:
 	_usable = false
 	_data_error = reason
@@ -576,7 +612,7 @@ func _load_or_create_metadata() -> void:
 			_refuse("slot '%s' schema %d is incompatible with %d" % [_safe_slot(), schema, SCHEMA_VERSION])
 			return
 		if generator != GENERATOR_ID:
-			_refuse("slot '%s' generator '%s' is incompatible with '%s'" % [_safe_slot(), generator, GENERATOR_ID])
+			_refuse("slot '%s' generator '%s' is incompatible with '%s'; the old save is left untouched on disk — use the default slot '%s' or another slot" % [_safe_slot(), generator, GENERATOR_ID, default_slot()])
 			return
 		if saved_seed != world_seed:
 			_refuse("slot '%s' was created with seed %d, current seed is %d; use a matching seed or another slot" % [_safe_slot(), saved_seed, world_seed])
