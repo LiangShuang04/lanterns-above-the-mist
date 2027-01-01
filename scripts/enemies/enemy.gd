@@ -348,6 +348,7 @@ func _enter_state_effects(next: String) -> void:
 			_reset_attack_state()
 			bark("attack")
 			on_windup(current_attack, windup_duration())
+	_fx_call("skill_state", [model, next])
 
 func transition(next: String) -> void:
 	if not state_nodes.has(next):

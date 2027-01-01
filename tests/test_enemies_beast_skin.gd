@@ -69,6 +69,72 @@ func surface_overrides(actor: WastelandEnemy) -> Array:
 			out.append({"mesh": mesh_instance, "index": index, "source": source, "override": over, "slot": BeastSkin.slot_for(source) if source != null else ""})
 	return out
 
+func rest_local_transform(actor: WastelandEnemy, node: Node3D) -> Transform3D:
+	var t := Transform3D.IDENTITY
+	var current: Node = node
+	while current != null and current != actor.model:
+		if current is Node3D:
+			var local: Transform3D = (current as Node3D).transform
+			if current.has_meta("rest"):
+				local = current.get_meta("rest") as Transform3D
+			t = local * t
+		current = current.get_parent()
+	return t
+
+func surface_points(actor: WastelandEnemy, mesh_instance: MeshInstance3D, index: int) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	if mesh_instance == null or mesh_instance.mesh == null:
+		return out
+	var arrays := mesh_instance.mesh.surface_get_arrays(index)
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var rel := rest_local_transform(actor, mesh_instance)
+	for v in verts:
+		out.append(rel * v)
+	return out
+
+func points_aabb(points: PackedVector3Array) -> AABB:
+	if points.is_empty():
+		return AABB()
+	var box := AABB(points[0], Vector3.ZERO)
+	for p in points:
+		box = box.expand(p)
+	return box
+
+func triangle_area_stats(mesh_instance: MeshInstance3D, index: int) -> Dictionary:
+	if mesh_instance == null or mesh_instance.mesh == null:
+		return {"mean": 0.0, "cv": 0.0}
+	var arrays := mesh_instance.mesh.surface_get_arrays(index)
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var count := indices.size() if not indices.is_empty() else verts.size()
+	var areas: Array[float] = []
+	for i in range(0, count - 2, 3):
+		var i0 := indices[i] if not indices.is_empty() else i
+		var i1 := indices[i + 1] if not indices.is_empty() else i + 1
+		var i2 := indices[i + 2] if not indices.is_empty() else i + 2
+		var a := verts[i0]
+		var b := verts[i1]
+		var c := verts[i2]
+		areas.append(0.5 * (b - a).cross(c - a).length())
+	if areas.is_empty():
+		return {"mean": 0.0, "cv": 0.0}
+	var mean := 0.0
+	for area in areas:
+		mean += area
+	mean /= float(areas.size())
+	var variance := 0.0
+	for area in areas:
+		variance += (area - mean) * (area - mean)
+	variance /= float(areas.size())
+	return {"mean": mean, "cv": sqrt(variance) / maxf(mean, 0.000001)}
+
+func _eye_surfaces(actor: WastelandEnemy) -> Array:
+	var out: Array = []
+	for entry in surface_overrides(actor):
+		if str(entry["slot"]) == "eye":
+			out.append(entry["override"])
+	return out
+
 func _checks() -> void:
 	var scene := load("res://scenes/main.tscn").instantiate() as Node3D
 	root.add_child(scene)
@@ -90,6 +156,20 @@ func _checks() -> void:
 	var weak := hound.model.find_child("weak_point", true, false) as Node3D
 	var hide_count := 0
 	var scale_count := 0
+	var eye_ok := true
+	var eye_count := 0
+	var nostril_ok := true
+	var nostril_count := 0
+	var scale_horn_ok := true
+	var fold_shader_ok := false
+	var eye_points := PackedVector3Array()
+	var nostril_points := PackedVector3Array()
+	var head_hide_points := PackedVector3Array()
+	var torso_glaze_points := PackedVector3Array()
+	var torso_jade_points := PackedVector3Array()
+	var head_jade_count := 0
+	var scale_mesh: MeshInstance3D = null
+	var scale_index := -1
 	for entry in surfaces:
 		var over: Material = entry["override"]
 		var source: StandardMaterial3D = entry["source"]
@@ -107,23 +187,164 @@ func _checks() -> void:
 			else:
 				var sm := over as ShaderMaterial
 				var tint: Color = sm.get_shader_parameter("tint_color")
-				var ok_hide := sm.resource_name == "beastskin_hide" and float(sm.get_shader_parameter("roughness_base")) >= 0.68 and float(sm.get_shader_parameter("specular_amount")) <= 0.15 and float(sm.get_shader_parameter("moss_amount")) > 0.0 and tint.s <= 0.22
+				var belly: Color = sm.get_shader_parameter("belly_color")
+				var ok_hide := sm.resource_name == "beastskin_hide" and float(sm.get_shader_parameter("roughness_base")) >= 0.68 and float(sm.get_shader_parameter("specular_amount")) <= 0.15 and float(sm.get_shader_parameter("moss_amount")) <= 0.0 and tint.s <= 0.36 and tint.v >= 0.45 and tint.r > tint.g and tint.g > tint.b and belly.get_luminance() >= tint.get_luminance() * 1.35 and float(sm.get_shader_parameter("bump_strength")) >= 1.5 and float(sm.get_shader_parameter("back_darken")) >= 0.90
 				if not ok_hide:
-					print("  hide bad: name=%s rough=%s spec=%s moss=%s tint=%s" % [sm.resource_name, str(sm.get_shader_parameter("roughness_base")), str(sm.get_shader_parameter("specular_amount")), str(sm.get_shader_parameter("moss_amount")), str(tint)])
+					print("  hide bad: name=%s rough=%s spec=%s moss=%s tint=%s belly=%s" % [sm.resource_name, str(sm.get_shader_parameter("roughness_base")), str(sm.get_shader_parameter("specular_amount")), str(sm.get_shader_parameter("moss_amount")), str(tint), str(belly)])
 				hide_ok = hide_ok and ok_hide
+			if str(mesh_node.name) == "head":
+				head_hide_points.append_array(surface_points(hound, mesh_node as MeshInstance3D, int(entry["index"])))
 		elif slot == "scale":
 			scale_count += 1
 			if not (over is ShaderMaterial) or (over as ShaderMaterial).resource_name != "beastskin_scale":
 				scale_ok = false
+			else:
+				var sm := over as ShaderMaterial
+				var tint: Color = sm.get_shader_parameter("tint_color")
+				var horn := sm.resource_name == "beastskin_scale" and float(sm.get_shader_parameter("roughness_base")) >= 0.80 and float(sm.get_shader_parameter("specular_amount")) <= 0.18 and float(sm.get_shader_parameter("moss_amount")) <= 0.0 and tint.s <= 0.40 and tint.v <= 0.55 and tint.r >= tint.g and tint.g >= tint.b
+				if source != null:
+					var src_col := source.albedo_color
+					horn = horn and src_col.v <= 0.50 and src_col.s <= 0.42 and src_col.r >= src_col.g and src_col.g >= src_col.b and source.roughness >= 0.80
+				if not horn:
+					print("  scale not dull horn: tint=%s src=%s rough=%s" % [str(tint), str(source.albedo_color if source != null else Color.WHITE), str(source.roughness if source != null else -1.0)])
+				scale_horn_ok = scale_horn_ok and horn
+			if scale_mesh == null:
+				scale_mesh = mesh_node as MeshInstance3D
+				scale_index = int(entry["index"])
+			if str(mesh_node.name) == "torso":
+				torso_glaze_points.append_array(surface_points(hound, mesh_node as MeshInstance3D, int(entry["index"])))
+		elif slot == "eye":
+			eye_count += 1
+			var eye := over as StandardMaterial3D
+			var eye_ok_one := eye != null and eye.resource_name == "beastskin_eye" and eye.albedo_color.v <= 0.12 and eye.roughness <= 0.12 and eye.clearcoat_enabled and not eye.emission_enabled
+			if not eye_ok_one:
+				print("  eye bad: %s" % str(eye))
+			if eye_ok_one and str(mesh_node.name) == "head":
+				eye_points.append_array(surface_points(hound, mesh_node as MeshInstance3D, int(entry["index"])))
+			else:
+				eye_ok = false
+		elif slot == "dark":
+			nostril_count += 1
+			var dark := over as StandardMaterial3D
+			var nostril_one := dark != null and dark.resource_name == "beastskin_dark" and dark.albedo_color.v <= 0.12
+			if source == null or not "nostril" in source.resource_name.to_lower():
+				nostril_one = false
+			if not nostril_one:
+				print("  nostril bad: %s" % str(dark))
+			nostril_ok = nostril_ok and nostril_one
+			nostril_points.append_array(surface_points(hound, mesh_node as MeshInstance3D, int(entry["index"])))
 		if source != null:
 			var nm := source.resource_name.to_lower()
-			if source.emission_enabled or "emit" in nm or "eye" in nm or "lens" in nm:
+			if "emit_jade" in nm and str(mesh_node.name) == "head":
+				head_jade_count += 1
+			if source.emission_enabled or "emit" in nm or "test_emissive" in nm or "lens" in nm:
 				if over is ShaderMaterial and (over as ShaderMaterial).resource_name.begins_with("beastskin_"):
 					emissive_ok = false
-	check(hide_count > 0 and hide_ok, "AC-3: pangolin hide is the wet stone-grey BeastSkin shader (%d hide surfaces, rough >= 0.68, low spec, moss uniform, low-sat tint)" % hide_count)
-	check(scale_count > 0 and scale_ok, "AC-3: pangolin plates use the BeastSkin scale cell shader (%d scale surfaces)" % scale_count)
-	check(emissive_ok, "AC-3: emissive pangolin surfaces are untouched by BeastSkin")
+	check(hide_count > 0 and hide_ok, "AC-1: hide is daylight grey-brown with no green/pale mottle (%d hide surfaces, low-sat warm tint, moss 0, distinctly lighter tan belly, visible folds)" % hide_count)
+	var shader_src := FileAccess.get_file_as_string("res://scripts/enemies/beast_skin.gdshader").to_lower()
+	fold_shader_ok = "fold" in shader_src and "skin folds" in shader_src
+	check(fold_shader_ok, "AC-1: hide shader has skin-fold ridges (no mottle)")
+	check(scale_count > 0 and scale_ok, "AC-4: plates use the BeastSkin scale cell shader (%d plate surfaces)" % scale_count)
+	check(scale_count > 0 and scale_horn_ok, "AC-4: scales are dull horn (warm low-sat tint, matte, no moss/jade green)")
+	var scale_cv := 0.0
+	if scale_mesh != null and scale_index >= 0:
+		scale_cv = float(triangle_area_stats(scale_mesh, scale_index)["cv"])
+	print("SCALE size variation cv=%.3f" % scale_cv)
+	check(scale_cv >= 0.22, "AC-4: scale plates vary in size (triangle area cv %.3f)" % scale_cv)
+	check(eye_count > 0 and eye_ok, "AC-2: eyes are dark wet non-emissive material on the head (%d eye surfaces)" % eye_count)
+	var eye_box := points_aabb(eye_points)
+	var head_box := points_aabb(head_hide_points)
+	var eye_small := eye_points.size() > 0 and eye_box.size.y <= 0.07 and eye_box.size.z <= 0.07 and eye_box.size.x <= 0.28 and eye_box.position.x <= -0.08 and eye_box.end.x >= 0.08
+	var eye_set_in := head_hide_points.size() > 0 and maxf(absf(eye_box.position.x), absf(eye_box.end.x)) <= maxf(absf(head_box.position.x), absf(head_box.end.x)) + 0.004 and eye_box.position.y > head_box.position.y and eye_box.end.y < head_box.end.y and eye_box.position.z > head_box.position.z and eye_box.end.z < head_box.end.z
+	check(eye_small and eye_set_in, "AC-2: eyes are small and set into the head (eye %s in head %s)" % [str(eye_box), str(head_box)])
+	var snout_long := head_hide_points.size() > 0 and head_box.position.z <= -1.08 and head_box.size.z >= 0.42
+	var nostril_box := points_aabb(nostril_points)
+	var nostril_two_sides := nostril_points.size() > 0 and nostril_box.position.x < -0.02 and nostril_box.end.x > 0.02 and nostril_box.position.z <= -1.03 and nostril_box.size.x <= 0.09 and nostril_box.size.y <= 0.06 and nostril_box.size.z <= 0.07
+	check(nostril_count > 0 and nostril_ok and snout_long and nostril_two_sides, "AC-3: clearer forward snout with two dark nostrils (head z-min %.2f, nostrils %s)" % [head_box.position.z, str(nostril_box)])
+	# Jade leaks only at plate edges on the torso; none on the head.
+	for entry in surfaces:
+		var source: StandardMaterial3D = entry["source"]
+		var mesh_node := entry["mesh"] as Node
+		if source != null and "emit_jade" in source.resource_name.to_lower() and str(mesh_node.name) == "torso":
+			torso_jade_points.append_array(surface_points(hound, mesh_node as MeshInstance3D, int(entry["index"])))
+	var jade_max_y := -INF
+	for p in torso_jade_points:
+		jade_max_y = maxf(jade_max_y, p.y)
+	var jade_at_edges := torso_jade_points.size() > 0 and jade_max_y <= 0.99
+	var edge_dist := 0.0
+	if jade_at_edges and torso_glaze_points.size() > 0:
+		var worst := 0.0
+		for jp in torso_jade_points:
+			var best := INF
+			for gp in torso_glaze_points:
+				var d := jp.distance_squared_to(gp)
+				if d < best:
+					best = d
+					if best <= 0.0036:
+						break
+			worst = maxf(worst, sqrt(best))
+		edge_dist = worst
+		jade_at_edges = worst <= 0.06
+	check(jade_at_edges and head_jade_count == 0, "AC-4: jade leaks sit only at plate edges on the torso (max up %.2f, edge dist %.3f) and none on the head" % [jade_max_y, edge_dist])
+	check(emissive_ok, "AC-2: no always-on emissive surface is touched by BeastSkin")
 	check(weak_ok and weak != null, "AC-3: weak_point surfaces are untouched by BeastSkin")
+	# AC-2: eye glint only while charging, green under-light only while using a skill, off at rest.
+	var glint_ok := true
+	for e in _eye_surfaces(hound):
+		var eye_mat := e as StandardMaterial3D
+		glint_ok = glint_ok and eye_mat != null and not eye_mat.emission_enabled and eye_mat.emission_energy_multiplier <= 0.0
+	var rest_light := hound.model.find_child("PangolinUnderLight", true, false) as OmniLight3D
+	var rest_light_off := rest_light == null or not rest_light.visible or rest_light.light_energy <= 0.001
+	PangolinFx.skill_state(hound.model, "windup")
+	var windup_ok := true
+	for e in _eye_surfaces(hound):
+		var eye_mat := e as StandardMaterial3D
+		windup_ok = windup_ok and eye_mat != null and eye_mat.emission_enabled and eye_mat.emission_energy_multiplier > 0.0 and eye_mat.emission_energy_multiplier <= 0.8 and eye_mat.emission.g > eye_mat.emission.r and eye_mat.emission.g > eye_mat.emission.b
+	var lit := hound.model.find_child("PangolinUnderLight", true, false) as OmniLight3D
+	var lit_ok := lit != null and lit.visible and lit.light_color.g > lit.light_color.r and lit.light_color.g > lit.light_color.b
+	PangolinFx.skill_state(hound.model, "attack")
+	var attack_glint_off := true
+	for e in _eye_surfaces(hound):
+		var eye_mat := e as StandardMaterial3D
+		attack_glint_off = attack_glint_off and eye_mat != null and not eye_mat.emission_enabled
+	var attack_light := hound.model.find_child("PangolinUnderLight", true, false) as OmniLight3D
+	var attack_light_on := attack_light != null and attack_light.visible
+	PangolinFx.skill_state(hound.model, "chase")
+	await frames(20)
+	var off_light := hound.model.find_child("PangolinUnderLight", true, false) as OmniLight3D
+	var off_ok := off_light == null or not off_light.visible or off_light.light_energy <= 0.01
+	var chase_glint_off := true
+	for e in _eye_surfaces(hound):
+		var eye_mat := e as StandardMaterial3D
+		chase_glint_off = chase_glint_off and eye_mat != null and not eye_mat.emission_enabled
+	check(glint_ok and rest_light_off and windup_ok and lit_ok and attack_glint_off and attack_light_on and off_ok and chase_glint_off, "AC-2: faint green eye glint only while charging (windup), green under-light only while using a skill (windup/attack), both off at rest/chase")
+	# AC-2: weak point jade is dark at rest on the real pangolin (weak_point.exposed after:roll).
+	var p_at := at + Vector3(2.6, 0.0, 2.0)
+	p_at.y = float(terrain.data.get_height(p_at)) + 0.05
+	var pangolin_actor := spawn_actor(scene, "pangolin", "skin_test_pangolin#0", p_at, true)
+	await frames(2)
+	var pw := pangolin_actor.model.find_child("weak_point", true, false) as Node3D
+	var weak_dark := pw != null and true
+	if pw != null:
+		var glow_light := pw.find_child("WeakPointGlow", true, false) as OmniLight3D
+		weak_dark = (glow_light == null or not glow_light.visible or glow_light.light_energy <= 0.001)
+		var pw_meshes: Array = [pw]
+		pw_meshes.append_array(pw.find_children("*", "MeshInstance3D", true, false))
+		for node in pw_meshes:
+			var mi := node as MeshInstance3D
+			if mi == null or mi.mesh == null:
+				continue
+			for si in mi.mesh.get_surface_count():
+				var mat := mi.get_surface_override_material(si) as StandardMaterial3D
+				if mat != null and mat.has_meta("pangolin_glow"):
+					weak_dark = weak_dark and not mat.emission_enabled and mat.emission_energy_multiplier <= 0.001
+	PangolinFx.weak_point_glow(pangolin_actor.model, true)
+	var weak_lit := false
+	if pw != null:
+		var glow_light := pw.find_child("WeakPointGlow", true, false) as OmniLight3D
+		weak_lit = glow_light != null and glow_light.visible
+	check(weak_dark and weak_lit, "AC-2: weak point jade under-glow is dark at rest and lights only when a skill exposes it")
+	pangolin_actor.free()
 	# Other beasts are not touched.
 	var other := spawn_actor(scene, "heron", "skin_test_heron#0", at + Vector3(4.0, 0.0, 0.0), true)
 	var other_ok := true

@@ -68,11 +68,13 @@ float fbm3(vec3 p) {
 }
 
 // One staggered grid of overlapping plates. Returns (height, per-plate value, worn rim, groove).
+// Each plate cell gets its own radius and chipped wear so scale size and wear vary.
 vec4 scale_proj(vec2 uv, float s) {
 	vec2 cell = floor(uv);
 	float d1 = 8.0;
 	float d2 = 8.0;
 	float id = 0.0;
+	float radius = 0.56;
 	for (int j = -1; j <= 1; j++) {
 		for (int i = -1; i <= 1; i++) {
 			vec2 c = cell + vec2(float(i), float(j));
@@ -83,18 +85,20 @@ vec4 scale_proj(vec2 uv, float s) {
 				d2 = d1;
 				d1 = d;
 				id = hash21(c + s);
+				radius = mix(0.40, 0.60, hash21(c + s * 3.7 + 11.0));
 			} else if (d < d2) {
 				d2 = d;
 			}
 		}
 	}
-	float dome = 1.0 - smoothstep(0.05, 0.58, d1);
+	float dome = 1.0 - smoothstep(0.05, radius, d1);
 	float edge = d2 - d1;
 	float groove = 1.0 - smoothstep(0.0, 0.10, edge);
-	float worn = smoothstep(0.36, 0.54, d1) * (1.0 - smoothstep(0.57, 0.72, d1));
-	worn *= 0.5 + 0.5 * vnoise3(vec3(uv * 1.3, s * 2.1));
-	float value = mix(0.78, 1.20, id);
-	return vec4(dome, value, worn, groove);
+	float worn = smoothstep(radius * 0.62, radius * 0.92, d1) * (1.0 - smoothstep(radius * 0.97, radius * 1.22, d1));
+	worn *= 0.45 + 0.55 * vnoise3(vec3(uv * 1.3, s * 2.1));
+	float chip = smoothstep(0.60, 0.86, vnoise3(vec3(uv * 2.3 + id * 4.0, s * 3.3)));
+	float value = mix(0.74, 1.22, id) * (1.0 - chip * 0.12);
+	return vec4(dome * (1.0 - chip * 0.35), value, worn, groove);
 }
 
 vec4 pattern(vec3 p, vec3 n, float s) {
@@ -140,14 +144,15 @@ vec4 pattern(vec3 p, vec3 n, float s) {
 		float tone = mix(0.78, 1.20, smoothstep(0.28, 0.72, strands * 0.65 + fine * 0.35));
 		return vec4(h, tone, 0.0, ridge);
 	}
-	float wr = fbm3(p * 0.95 + sv);
-	float ridge = 1.0 - abs(2.0 * wr - 1.0);
-	float fine = fbm3(p * 3.4 + sv * 1.8);
-	float pores = smoothstep(0.32, 0.02, vnoise3(p * 6.4 + sv * 2.6));
-	float h = ridge * 0.65 + fine * 0.34 - pores * 0.7;
-	float mott = fbm3(p * 0.42 + sv * 0.7) * 0.72 + fine * 0.28;
-	float tone = mix(0.80, 1.16, smoothstep(0.28, 0.72, mott));
-	return vec4(h, tone, pores, ridge);
+	// Plain grey-brown hide: large directional skin folds wrapping the body, fine pores, flat tone (no mottle).
+	float fold_noise = fbm3(vec3(p.x * 0.38, p.y * 0.38, p.z * 0.75) + sv * 0.6);
+	float folds = 1.0 - abs(2.0 * fold_noise - 1.0);
+	float fold_ridge = smoothstep(0.40, 0.92, folds);
+	float fine = fbm3(p * 3.0 + sv * 1.8);
+	float pores = smoothstep(0.34, 0.04, vnoise3(p * 6.0 + sv * 2.6));
+	float h = folds * 0.68 + fine * 0.18 - pores * 0.5;
+	float tone = mix(0.94, 1.06, smoothstep(0.30, 0.70, fine));
+	return vec4(h, tone, pores, fold_ridge);
 }
 
 void vertex() {
@@ -181,12 +186,17 @@ void fragment() {
 	if (slot_kind == 2) {
 		float worn = clamp(pat.z, 0.0, 1.0);
 		float groove = clamp(pat.w, 0.0, 1.0);
-		vec3 worn_col = mix(tint_color, vec3(0.60, 0.62, 0.61), 0.55) * 1.06;
+		vec3 worn_col = mix(tint_color, vec3(0.62, 0.54, 0.42), 0.55) * 1.06;
 		base = mix(base, worn_col, worn * 0.55);
-		base *= mix(0.42, 1.0, 1.0 - groove);
+		base *= mix(0.58, 1.0, 1.0 - groove);
 		roughness = clamp(roughness_base + worn * 0.05 + groove * 0.05, 0.0, 1.0);
 		crease = groove;
-	} else if (slot_kind == 0 || slot_kind == 1) {
+	} else if (slot_kind == 0) {
+		base *= mix(0.96, 1.06, smoothstep(-0.10, 0.45, h0));
+		base *= mix(0.92, 1.0, clamp(pat.w, 0.0, 1.0));
+		roughness = clamp(roughness_base + pat.z * 0.02, 0.0, 1.0);
+		crease = clamp(1.0 - pat.w, 0.0, 1.0);
+	} else if (slot_kind == 1) {
 		base *= mix(0.66, 1.08, smoothstep(-0.18, 0.55, h0));
 		base *= mix(0.78, 1.0, 1.0 - clamp(pat.z, 0.0, 1.0));
 		roughness = clamp(roughness_base + pat.z * 0.03, 0.0, 1.0);

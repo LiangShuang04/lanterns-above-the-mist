@@ -1470,7 +1470,7 @@ func pangolin_tests(main: Node3D, player: CharacterBody3D, nav: EnemyNavigation)
 		if (actor.model.find_child(part_name, true, false) as Node3D).transform != before_transforms[part_name]:
 			moved_count += 1
 	check(moved_count >= 8, "Story 026 AC-2: the existing procedural gait animates the new leg parts (%d of %d parts moved)" % [moved_count, leg_parts.size()])
-	# AC-3: BeastSkin on this beast only; wet stone-grey hide, scale cell plates, moss, emissive + weak_point untouched.
+	# AC-1/4: BeastSkin on this beast only; plain grey-brown hide (no green/pale mottle), dull horn scales, eye/nostril untouched.
 	var skin := _beast_skin_surfaces(actor)
 	var hide_count := 0
 	var scale_count := 0
@@ -1479,6 +1479,10 @@ func pangolin_tests(main: Node3D, player: CharacterBody3D, nav: EnemyNavigation)
 	var scale_ok := true
 	var emissive_ok := true
 	var weak_ok := true
+	var eye_count := 0
+	var nostril_count := 0
+	var face_ok := true
+	var eye_mats: Array = []
 	for entry in skin:
 		var over: Material = entry["override"]
 		var source: StandardMaterial3D = entry["source"]
@@ -1495,23 +1499,57 @@ func pangolin_tests(main: Node3D, player: CharacterBody3D, nav: EnemyNavigation)
 				leg_hide_count += 1
 			if over is ShaderMaterial:
 				var sm := over as ShaderMaterial
-				hide_ok = hide_ok and sm.resource_name == "beastskin_hide" and float(sm.get_shader_parameter("roughness_base")) >= 0.68 and float(sm.get_shader_parameter("specular_amount")) <= 0.15 and float(sm.get_shader_parameter("moss_amount")) > 0.0
 				var tint: Color = sm.get_shader_parameter("tint_color")
-				hide_ok = hide_ok and tint.s <= 0.22
+				var belly: Color = sm.get_shader_parameter("belly_color")
+				hide_ok = hide_ok and sm.resource_name == "beastskin_hide" and float(sm.get_shader_parameter("roughness_base")) >= 0.68 and float(sm.get_shader_parameter("specular_amount")) <= 0.15 and float(sm.get_shader_parameter("moss_amount")) <= 0.0 and float(sm.get_shader_parameter("back_darken")) >= 0.90 and float(sm.get_shader_parameter("bump_strength")) >= 1.5
+				hide_ok = hide_ok and tint.s <= 0.36 and tint.v >= 0.45 and tint.r > tint.g and tint.g > tint.b and belly.get_luminance() >= tint.get_luminance() * 1.35
 			else:
 				hide_ok = false
 		elif slot == "scale":
 			scale_count += 1
-			scale_ok = scale_ok and over is ShaderMaterial and (over as ShaderMaterial).resource_name == "beastskin_scale"
+			if over is ShaderMaterial and (over as ShaderMaterial).resource_name == "beastskin_scale":
+				var sm := over as ShaderMaterial
+				var tint: Color = sm.get_shader_parameter("tint_color")
+				scale_ok = scale_ok and float(sm.get_shader_parameter("roughness_base")) >= 0.80 and float(sm.get_shader_parameter("moss_amount")) <= 0.0 and tint.s <= 0.40 and tint.v <= 0.55 and tint.r >= tint.g and tint.g >= tint.b
+			else:
+				scale_ok = false
+		elif slot == "eye":
+			eye_count += 1
+			var eye := over as StandardMaterial3D
+			eye_mats.append(eye)
+			face_ok = face_ok and eye != null and eye.albedo_color.v <= 0.12 and eye.roughness <= 0.12 and not eye.emission_enabled
+		elif slot == "dark":
+			nostril_count += 1
+			var dark := over as StandardMaterial3D
+			face_ok = face_ok and dark != null and dark.albedo_color.v <= 0.12
 		if source != null:
 			var lname := source.resource_name.to_lower()
-			if source.emission_enabled or "emit" in lname or "eye" in lname or "lens" in lname:
+			if source.emission_enabled or "emit" in lname or "lens" in lname:
 				if over is ShaderMaterial and (over as ShaderMaterial).resource_name.begins_with("beastskin_"):
 					emissive_ok = false
-	check(hide_count > 0 and hide_ok, "Story 026 AC-3: hide uses the wet stone-grey BeastSkin shader (%d hide surfaces, rough >= 0.68, low spec, low-sat tint, moss)" % hide_count)
-	check(leg_hide_count > 0, "Story 026 AC-3: leg hide surfaces get the same BeastSkin detail as the body (%d leg hide surfaces)" % leg_hide_count)
-	check(scale_count > 0 and scale_ok, "Story 026 AC-3: plates use the BeastSkin scale cell pattern (%d plate surfaces)" % scale_count)
-	check(emissive_ok and weak_ok, "Story 026 AC-3: emissive parts and weak_point surfaces are untouched by BeastSkin")
+	check(hide_count > 0 and hide_ok, "Story 028 AC-1: hide is plain grey-brown with no green/pale mottle (%d hide surfaces, low-sat warm tint, moss 0, lighter belly)" % hide_count)
+	check(leg_hide_count > 0, "Story 028 AC-1: leg hide surfaces get the same BeastSkin detail as the body (%d leg hide surfaces)" % leg_hide_count)
+	check(scale_count > 0 and scale_ok, "Story 028 AC-4: plates are dull horn columns in the BeastSkin scale cell shader (%d plate surfaces)" % scale_count)
+	check(eye_count > 0 and nostril_count > 0 and face_ok, "Story 028 AC-2/3: dark wet eyes and nostrils are dressed (eye %d, nostril %d surfaces)" % [eye_count, nostril_count])
+	check(emissive_ok and weak_ok, "Story 028 AC-2: always-on emissive parts and weak_point surfaces are untouched by BeastSkin")
+	# AC-2: eye glint only while charging, green under-light only while using a skill, off at rest.
+	var rest_light := actor.model.find_child("PangolinUnderLight", true, false) as OmniLight3D
+	var rest_ok: bool = (rest_light == null or not rest_light.visible or rest_light.light_energy <= 0.001) and _eyes_off(eye_mats)
+	PangolinFx.skill_state(actor.model, "windup")
+	var windup_glint := _eyes_glint(eye_mats)
+	var lit := actor.model.find_child("PangolinUnderLight", true, false) as OmniLight3D
+	var windup_ok: bool = windup_glint and lit != null and lit.visible and lit.light_color.g > lit.light_color.r and lit.light_color.g > lit.light_color.b
+	PangolinFx.skill_state(actor.model, "attack")
+	var attack_ok: bool = _eyes_off(eye_mats) and lit != null and lit.visible
+	PangolinFx.skill_state(actor.model, "chase")
+	await frames(20)
+	var chase_ok: bool = _eyes_off(eye_mats) and (lit == null or not lit.visible or lit.light_energy <= 0.01)
+	check(rest_ok and windup_ok and attack_ok and chase_ok, "Story 028 AC-2: faint eye glint only while charging and green under-light only while using a skill (off at rest/chase)")
+	actor.begin_attack("sweep")
+	actor._physics_process(1.0 / 60.0)
+	var hook_ok: bool = actor.state == "windup" and _eyes_glint(eye_mats)
+	PangolinFx.skill_state(actor.model, "chase")
+	check(hook_ok, "Story 028 AC-2: WastelandEnemy state hook turns the eye glint on in windup")
 	var other := spawn_typed_actor(main, player, nav, type_def("slagtusk"), "pangolin_skin_other#0")
 	other.global_position = terrain_point(main, -4.0, -4.0)
 	other.set_physics_process(false)
@@ -1557,6 +1595,26 @@ func _beast_skin_surfaces(actor: WastelandEnemy) -> Array:
 			var over := mesh_instance.get_surface_override_material(index)
 			out.append({"mesh": mesh_instance, "index": index, "source": source, "override": over, "slot": BeastSkin.slot_for(source) if source != null else ""})
 	return out
+
+func _eyes_off(eye_mats: Array) -> bool:
+	if eye_mats.is_empty():
+		return false
+	for mat in eye_mats:
+		var eye := mat as StandardMaterial3D
+		if eye == null or eye.emission_enabled or eye.emission_energy_multiplier > 0.0:
+			return false
+	return true
+
+func _eyes_glint(eye_mats: Array) -> bool:
+	if eye_mats.is_empty():
+		return false
+	for mat in eye_mats:
+		var eye := mat as StandardMaterial3D
+		if eye == null or not eye.emission_enabled or eye.emission_energy_multiplier <= 0.0 or eye.emission_energy_multiplier > 0.8:
+			return false
+		if eye.emission.g <= eye.emission.r or eye.emission.g <= eye.emission.b:
+			return false
+	return true
 
 func model_local_aabb(model_root: Node3D, part: Node3D) -> AABB:
 	var inverse := model_root.global_transform.affine_inverse()

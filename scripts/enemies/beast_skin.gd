@@ -14,14 +14,18 @@ static var _shader: Shader = preload("res://scripts/enemies/beast_skin.gdshader"
 
 const SLOT_IDS := {"hide": 0, "fur": 1, "scale": 2, "stone": 3, "bone": 4}
 const SLOT_SETTINGS := {
-	"hide": {"detail": 8.0, "bump": 1.35, "rough": 0.74, "spec": 0.10, "back": 0.80, "belly": 1.28, "belly_mix": 0.22, "moss": 0.8},
-	"fur": {"detail": 9.0, "bump": 1.4, "rough": 0.86, "spec": 0.10, "back": 0.80, "belly": 1.25, "belly_mix": 0.2, "moss": 0.75},
-	"scale": {"detail": 8.5, "bump": 1.45, "rough": 0.86, "spec": 0.14, "back": 0.88, "belly": 1.15, "belly_mix": 0.12, "moss": 0.75},
-	"stone": {"detail": 6.5, "bump": 1.0, "rough": 0.90, "spec": 0.12, "back": 0.86, "belly": 1.15, "belly_mix": 0.1, "moss": 0.7},
-	"bone": {"detail": 8.5, "bump": 0.8, "rough": 0.82, "spec": 0.14, "back": 0.88, "belly": 1.15, "belly_mix": 0.1, "moss": 0.25},
+	"hide": {"detail": 6.5, "bump": 2.0, "rough": 0.82, "spec": 0.08, "back": 0.96, "belly": 1.52, "belly_mix": 0.55, "moss": 0.0},
+	"fur": {"detail": 9.0, "bump": 1.4, "rough": 0.86, "spec": 0.10, "back": 0.80, "belly": 1.25, "belly_mix": 0.2, "moss": 0.0},
+	"scale": {"detail": 8.5, "bump": 1.5, "rough": 0.86, "spec": 0.12, "back": 0.98, "belly": 1.10, "belly_mix": 0.08, "moss": 0.0},
+	"stone": {"detail": 6.5, "bump": 1.0, "rough": 0.90, "spec": 0.12, "back": 0.86, "belly": 1.15, "belly_mix": 0.1, "moss": 0.0},
+	"bone": {"detail": 8.5, "bump": 0.8, "rough": 0.82, "spec": 0.14, "back": 0.96, "belly": 1.10, "belly_mix": 0.08, "moss": 0.0},
 }
+const BELLY_COLOR := Color(0.78, 0.66, 0.50)
+const EYE_COLOR := Color(0.035, 0.030, 0.026)
+const EYE_GLINT := Color(0.32, 0.85, 0.58)
+const DARK_COLOR := Color(0.045, 0.038, 0.032)
 
-const SKIP_WORDS := ["emit", "eye", "lens", "glow", "spirit", "core", "light", "rune", "veil", "silk", "petal", "glass"]
+const SKIP_WORDS := ["emit", "lens", "glow", "spirit", "core", "light", "rune", "veil", "silk", "petal", "glass"]
 const SCALE_WORDS := ["scale", "glaze", "shell", "carapace"]
 const FUR_WORDS := ["fur", "mane", "plume", "hair", "feather", "ruff", "frill", "bristle"]
 const STONE_WORDS := ["stone", "obsidian", "rock", "basalt", "slab"]
@@ -64,9 +68,8 @@ static func apply_mesh(mesh_instance: MeshInstance3D, data: Dictionary) -> int:
 			continue
 		var tint := source.albedo_color
 		var accent_slot := "accent" in source.resource_name.to_lower()
-		var palette_key := "accent" if accent_slot else "color"
-		if body.has(palette_key):
-			tint = tint.lerp(Color(str(body.get(palette_key))), 0.10)
+		if accent_slot and body.has("accent") and slot != "eye" and slot != "dark":
+			tint = tint.lerp(Color(str(body.get("accent"))), 0.10)
 		tint = _vary_tint(tint, slot, source.resource_name, data)
 		var seed := _seed_for(slot, source.resource_name, data)
 		mesh_instance.set_surface_override_material(index, material_for(slot, tint, seed))
@@ -80,6 +83,10 @@ static func slot_for(source: StandardMaterial3D) -> String:
 	var material_name := source.resource_name.to_lower()
 	if source.emission_enabled and source.emission_energy_multiplier > 0.0:
 		return ""
+	if "nostril" in material_name:
+		return "dark"
+	if "eye" in material_name and not "eyes" in material_name:
+		return "eye"
 	if _has_any(material_name, SKIP_WORDS):
 		return ""
 	if source.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or source.albedo_color.a < 0.98:
@@ -107,10 +114,25 @@ static func slot_for(source: StandardMaterial3D) -> String:
 		return "scale"
 	return ""
 
-static func material_for(slot: String, tint: Color, seed := 0.0) -> ShaderMaterial:
+static func material_for(slot: String, tint: Color, seed := 0.0) -> Material:
+	if slot == "eye":
+		return eye_material()
+	if slot == "dark":
+		var dark_key := "dark|%.4f,%.4f,%.4f" % [tint.r, tint.g, tint.b]
+		if _cache.has(dark_key):
+			return _cache[dark_key] as Material
+		var dark := StandardMaterial3D.new()
+		dark.resource_name = "beastskin_dark"
+		dark.albedo_color = DARK_COLOR
+		dark.roughness = 0.62
+		dark.metallic = 0.0
+		dark.metallic_specular = 0.2
+		dark.set_meta("beast_skin_slot", "dark")
+		_cache[dark_key] = dark
+		return dark
 	var key := "%s|%.4f,%.4f,%.4f|%.2f" % [slot, tint.r, tint.g, tint.b, seed]
 	if _cache.has(key):
-		return _cache[key] as ShaderMaterial
+		return _cache[key] as Material
 	var settings: Dictionary = SLOT_SETTINGS.get(slot, SLOT_SETTINGS["hide"])
 	var mat := ShaderMaterial.new()
 	mat.shader = _shader
@@ -125,12 +147,29 @@ static func material_for(slot: String, tint: Color, seed := 0.0) -> ShaderMateri
 	mat.set_shader_parameter("back_darken", float(settings["back"]))
 	mat.set_shader_parameter("belly_pale", float(settings["belly"]))
 	mat.set_shader_parameter("belly_mix", float(settings["belly_mix"]))
-	mat.set_shader_parameter("belly_color", Color(0.74, 0.76, 0.75))
-	mat.set_shader_parameter("moss_color", Color(0.18, 0.24, 0.15))
-	mat.set_shader_parameter("moss_amount", float(settings.get("moss", 0.85)))
+	mat.set_shader_parameter("belly_color", BELLY_COLOR)
+	mat.set_shader_parameter("moss_color", Color(0.24, 0.21, 0.17))
+	mat.set_shader_parameter("moss_amount", float(settings.get("moss", 0.0)))
 	mat.set_meta("beast_skin_slot", slot)
 	_cache[key] = mat
 	return mat
+
+## Per-enemy dark wet eye material: kept out of the cache so only the charging beast glints.
+static func eye_material() -> StandardMaterial3D:
+	var eye := StandardMaterial3D.new()
+	eye.resource_name = "beastskin_eye"
+	eye.albedo_color = EYE_COLOR
+	eye.roughness = 0.07
+	eye.metallic = 0.0
+	eye.metallic_specular = 0.7
+	eye.clearcoat_enabled = true
+	eye.clearcoat = 0.65
+	eye.clearcoat_roughness = 0.04
+	eye.emission_enabled = false
+	eye.emission = EYE_GLINT
+	eye.emission_energy_multiplier = 0.0
+	eye.set_meta("beast_skin_slot", "eye")
+	return eye
 
 static func reset_cache() -> void:
 	_cache.clear()
