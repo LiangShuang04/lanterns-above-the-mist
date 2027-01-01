@@ -41,7 +41,11 @@
     },
     {
       "year": -7,
-      "event": "Mistgrange grows around the old ticket yard where survivors trade herbs, lamp-oil and spirit shards. The Quiet Tide retreats into the fog, still quenching any lantern that is relit."
+      "event": "Mistgrange grows around Shardgate Market at the old ticket terrace, where survivors trade herbs, lamp-oil and spirit shards. The Quiet Tide retreats into the fog, still quenching any lantern that is relit."
+    },
+    {
+      "year": -5,
+      "event": "Stall-keepers at Shardgate Market charter the Shardscale Guild, hanging brass shard-scales from every stall post and trading by the posted scale."
     },
     {
       "year": -2,
@@ -63,7 +67,7 @@
       "id": "tide_lanterns",
       "name": "The Tide Lanterns",
       "site": null,
-      "description": "Nine stone lanterns on nine peaks, each tall as a watchtower, built to govern the ebb of the Mistsea. All nine went dark on the Long Night and only the ninth still holds a guarded ember."
+      "description": "Nine stone lanterns on nine peaks, each tall as a watchtower, built to govern the ebb of the Mistsea. All nine went dark on the Long Night, and the ninth is still guarded by the Warden, The Unstruck Bell."
     },
     {
       "id": "lantern_hall",
@@ -81,31 +85,31 @@
       "id": "mistgrange",
       "name": "Mistgrange",
       "site": null,
-      "description": "A market village of herb gardens, pill huts and guest rooms gathered where the lower paths meet. Survivors trade spirit shards, lamp-oil and news here, and the Mistgrange Compact keeps the gates open to anyone who climbs honestly."
+      "description": "A market village of herb gardens, pill huts and guest rooms gathered where the lower paths meet. Survivors trade spirit shards, lamp-oil and news here, the Shardscale Guild weighs the market's trade at Shardgate Market, and the Mistgrange Compact keeps the gates open to anyone who climbs honestly."
     },
     {
       "id": "shardgate_market",
       "name": "Shardgate Market",
       "site": "Shardgate Market",
-      "description": "The market square at the old ticket terrace, where grower stalls, a pill hut and the shard-changers crowd between cracked pillars. Herbalist Lin's hut stands where tickets were once counted."
+      "description": "The market square at the old ticket terrace, where grower stalls, a pill hut and the shard-changers of the Shardscale Guild crowd between cracked pillars. Herbalist Lin's hut stands where tickets were once counted."
     },
     {
       "id": "pilgrims_rest",
       "name": "Pilgrim's Rest",
       "site": "Pilgrim's Rest",
-      "description": "A raised terrace where pilgrims once waited to watch the nine lanterns kindle. A weathered stele stands among the bench stubs, and travellers still leave rill-mint at its foot."
+      "description": "A raised terrace and old landing where pilgrims once waited to watch the nine lanterns kindle. A weathered stele, the Pilgrim's Stele, stands among the bench stubs, and travellers still leave rill-mint at its foot."
     },
     {
       "id": "tidewatch_terrace",
       "name": "Tidewatch Terrace",
       "site": "Tidewatch Terrace",
-      "description": "The Hall's old watch terrace, where lamp-tenders read the fog and kept the tide ledger. Its cupola wall still stands, and the Quiet Tide's last words are carved into the stone table."
+      "description": "The Hall's old watch terrace, where lamp-tenders read the fog and kept the tide ledger. Its watchtower and cupola wall still stand, and the Quiet Tide's last ledger, the Tidewatch Ledger, lies beneath the cupola wall."
     },
     {
       "id": "old_weirs",
       "name": "The Old Weirs",
       "site": "The Old Weirs",
-      "description": "Stone weirs and sluice gates built to measure the spirit springs. The gates stand open now and the ward-posts around them are thick with Gloomcap Mushrooms and hungry Oil-mire Crawlers."
+      "description": "Stone weirs, sluice gates and a gatehouse built at the head of the high pass to measure the spirit springs. The weir-folk once worked the gates here; now they stand open and the ward-posts around them are thick with Gloomcap Mushrooms and hungry Oil-mire Crawlers, with Crag Reavers camped along the weir road and more Oil-mire Crawlers breeding in the low sumps below."
     },
     {
       "id": "eastwind_shrine",
@@ -147,10 +151,20 @@
       "enemies": []
     },
     {
+      "id": "shardscale_guild",
+      "name": "The Shardscale Guild",
+      "short_name": "Shardscale",
+      "description": "A chartered circle of stall-keepers at Shardgate Market, grown from the shard-changers and named for the brass shard-scales hung from every stall post. The Guild buys and sells by the posted scale, restocks whenever a favour is settled on the mountain, and keeps its own stalls for Herbalist Lin Zhaoyu and the young trader An Xiao.",
+      "belief": "Every shard weighed twice; an open scale and a fair price outlast any feud, and a stall that restocks keeps the market alive through the fog.",
+      "look": "Stall aprons in clay brown and moss green, brass shard-scales hung from the stall posts, and spirit shards counted twice into cloth pouches.",
+      "attitude_to_player": "Warm to any climber who trades by the posted scale; they keep an open stall for the Hall's last carrier and remember every favour settled on the mountain.",
+      "enemies": []
+    },
+    {
       "id": "quiet_tide",
       "name": "The Quiet Tide",
       "short_name": "Quiet Tide",
-      "description": "Lamp-tenders, herb-wives and their descendants who quenched the lanterns on the Long Night. They believe the Tide Lanterns were draining the life of the Mistsea's heart, a gentle spirit beneath the fog, and that the rising sea is the price of ending that harm. A few stragglers still move through the fog, putting out any lamp that is relit, and the fog-drowned husks follow them.",
+      "description": "Lamp-tenders, herb-wives and their descendants who quenched the lanterns on the Long Night. They believe the Tide Lanterns were draining the life of the Mistsea's heart, a gentle spirit beneath the fog, and that the rising sea is the price of ending that harm. A few stragglers still move through the fog, putting out any lamp that is relit, and the fog-drowned husks, smouldering Ember Husks and wandering Fog-swollen, follow them.",
       "belief": "The lanterns burn a living heart to push back the fog; better the sea rise honestly than the peaks live on stolen breath.",
       "look": "Grey-blue wraps soaked in cold water, wicks worn as charms, and hands stained with the pale oil that quenches flame.",
       "attitude_to_player": "Pities you as a loyal carrier of a cruel flame; they will speak to you before they strike, and they will not strike first.",
@@ -308,6 +322,54 @@
     {
       "term": "Beast King",
       "meaning": "One of two ancient beasts that rule the high mist: the Mistsea Ray Sovereign and the Hollow-Antler King, both of the fourth tier."
+    },
+    {
+      "term": "Shardscale Guild",
+      "meaning": "The chartered circle of stall-keepers at Shardgate Market, named for the brass shard-scales hung from every stall post; it trades by the posted scale and restocks whenever a favour is settled on the mountain."
+    },
+    {
+      "term": "Crag Reavers",
+      "meaning": "Bandit cultivators who rob travellers on the high pass and the weir road. They are quick with a blade and take orders from no one, and their chalk mark claims the Old Weirs belong to the Crag."
+    },
+    {
+      "term": "Shard Slingers",
+      "meaning": "Bandits who hurl splinters of mistglass from slings and extort crossing fees from travellers on the old weir road."
+    },
+    {
+      "term": "mistglass",
+      "meaning": "A pale grey-green crystal that hardens where spirit fog condenses on the peaks. It never clouds; Shard Slingers sling splinters of it, and spear-makers tip shafts with it."
+    },
+    {
+      "term": "weir-folk",
+      "meaning": "The families, also called weir-wayfarers, who once worked the sluices and spring-shrines of the Old Weirs and still trade along the weir road."
+    },
+    {
+      "term": "Ember Husk",
+      "meaning": "A traveller lost in the fog whose body still smoulders from within, wandering where the Quiet Tide has passed."
+    },
+    {
+      "term": "Fog-swollen",
+      "meaning": "A person drowned in the Mistsea and swollen with spirit fog, wandering the shrines in a daze where the Quiet Tide has passed."
+    },
+    {
+      "term": "lamp-token",
+      "meaning": "A brass crane-crest token carried by a disciple of Cranecliff Pavilion. By Pavilion custom a disciple who yields a fair bout surrenders it, and with it their voice in Cranecliff's counting."
+    },
+    {
+      "term": "resonance bowl",
+      "meaning": "A bronze sound-bowl on a wooden stand, keyed to carry a voice across a valley. Voices on the resonance bowl post work and prices across the peaks."
+    },
+    {
+      "term": "mistfall",
+      "meaning": "A season of thick fog when the Mistsea surges and the low paths vanish; the mountain counts its waiting in mistfalls."
+    },
+    {
+      "term": "mist-ferry",
+      "meaning": "Boats that once crossed the Mistsea between the peaks, carrying pilgrims and lamp-oil. The last mist-ferry left the old landing at Pilgrim's Rest on the Long Night."
+    },
+    {
+      "term": "Tidewatch Ledger",
+      "meaning": "The Quiet Tide's last record, kept on Tidewatch Terrace beneath the cupola wall, explaining why they quenched the lanterns on the Long Night."
     }
   ],
   "rename_suggestions": [
