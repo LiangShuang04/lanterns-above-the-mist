@@ -252,6 +252,11 @@ func _run() -> void:
 	else:
 		print("  (no fetched carved_stone scan in this worktree: scan-tile checks skipped)")
 
+	# ---- story 025: matte carved stone: roughness >= 0.8 and specular about 0.3 (no sun blow-out)
+	check(mat.roughness >= 0.8, "stone_carved roughness is matte (%.2f >= 0.8)" % mat.roughness)
+	check(absf(mat.metallic_specular - 0.3) <= 0.03, "stone_carved specular is about 0.3 (%.2f)" % mat.metallic_specular)
+	check(mat.roughness_texture == null, "stone_carved roughness is not pulled down by a scan map")
+
 	for mesh_name in ["StoneMesh", "StoneDarkMesh", "StoneMossMesh"]:
 		var mi := _stone_mi(temple, mesh_name)
 		var m2: BaseMaterial3D = null
@@ -375,6 +380,85 @@ func _run() -> void:
 	check(foot_cnt > 10 and foot_sum / maxf(1.0, float(foot_cnt)) > 0.012, "moss at the column feet (mean green %.4f)" % (foot_sum / maxf(1.0, float(foot_cnt))))
 	check(joints_checked >= 3 and joint_ok, "column drums meet at recessed geometric joints (%d joints%s)" % [joints_checked, "" if joint_ok else "; " + joint_msg])
 
+	# ---- story 025: chipped drum joints, turned/shifted drums, broken irregular tops
+	var chip_joints := 0
+	var chip_ok := true
+	var chip_msg := ""
+	var chip_spread_min := 1.0
+	for marker in col_list:
+		var joints: Array = marker.get_meta("joints", [])
+		for j in joints:
+			var jw := marker.to_global(j as Vector3)
+			var r_min := 10.0
+			var r_max := 0.0
+			var r_n := 0
+			for i in sv.size():
+				if absf(sv[i].y - jw.y) <= 0.02:
+					var rr := Vector2(sv[i].x - jw.x, sv[i].z - jw.z).length()
+					if rr > 0.15 and rr < 0.5:
+						r_min = minf(r_min, rr)
+						r_max = maxf(r_max, rr)
+						r_n += 1
+			var spread := (r_max - r_min) if r_n > 0 else 0.0
+			chip_spread_min = minf(chip_spread_min, spread)
+			if r_n >= 20 and spread >= 0.004 and spread <= 0.05:
+				chip_joints += 1
+			else:
+				chip_ok = false
+				chip_msg = "%s joint: n=%d spread=%.4f" % [marker.name, r_n, spread]
+	check(joints_checked >= 3 and chip_ok and chip_joints == joints_checked, "drum joints have chipped edges (radial spread >= 4 mm at %d joints, min %.4f m%s)" % [chip_joints, chip_spread_min, "" if chip_ok else "; " + chip_msg])
+	var shift_ok := true
+	var turned_ok := true
+	var shift_total := 0
+	var shift_msg := ""
+	for marker in col_list:
+		var drums: Array = marker.get_meta("drums", [])
+		var n_shifted := 0
+		var any_turned := false
+		for d in drums:
+			var sh: Vector3 = d.get("shift", Vector3.ZERO)
+			var yaw: float = float(d.get("yaw", 0.0))
+			if sh.length() >= 0.008 and sh.length() <= 0.03:
+				n_shifted += 1
+			if yaw > 0.1 and yaw < TAU - 0.1:
+				any_turned = true
+		shift_total += n_shifted
+		if n_shifted < 1 or n_shifted > 2:
+			shift_ok = false
+			shift_msg = "%s shifted %d" % [marker.name, n_shifted]
+		if not any_turned:
+			turned_ok = false
+	check(shift_ok and shift_total >= col_count, "one or two drums per column are shifted a few cm (%d shifted drums%s)" % [shift_total, "" if shift_ok else "; " + shift_msg])
+	check(turned_ok, "column drums are turned (different yaw per drum)")
+	var top_ok := true
+	var top_msg := ""
+	var top_spread_min := 10.0
+	for marker in col_list:
+		var pos := marker.global_position
+		var h: float = float(marker.get_meta("height", 0.0))
+		var ys: Array[float] = []
+		for i in sv.size():
+			var dx := sv[i].x - pos.x
+			var dz := sv[i].z - pos.z
+			if dx * dx + dz * dz > 0.55 * 0.55:
+				continue
+			var hy := sv[i].y - pos.y
+			if hy >= h + 0.13:
+				ys.append(hy)
+		var ymin := 99.0
+		var ymax := -99.0
+		var unique := {}
+		for yv in ys:
+			ymin = minf(ymin, yv)
+			ymax = maxf(ymax, yv)
+			unique[int(round(yv * 200.0))] = true
+		var spread := (ymax - ymin) if ys.size() > 0 else 0.0
+		top_spread_min = minf(top_spread_min, spread)
+		if ys.size() < 8 or spread < 0.08 or unique.size() < 4:
+			top_ok = false
+			top_msg = "%s top n=%d spread=%.3f levels=%d" % [marker.name, ys.size(), spread, unique.size()]
+	check(col_count >= 3 and top_ok, "broken column tops are irregular, not flat cuts (min height spread %.3f m%s)" % [top_spread_min, "" if top_ok else "; " + top_msg])
+
 	# ---- noisy moss edge on a tall column, and nothing mossy off the north at mid height
 	var edge_flips := 0
 	var edge_mid_bad := 0
@@ -464,6 +548,56 @@ func _run() -> void:
 				slab_ok = false
 				slab_msg = "ring joint at %s: ring_n=%d (sides %d)" % [str(c2), ring_n, sides]
 	check(slab_seams >= 6 and ring_joints >= 2 and slab_ok, "slabs and dais steps meet at geometric joints (%d slab seams, %d ring joints%s)" % [slab_seams, ring_joints, "" if slab_ok else "; " + slab_msg])
+
+	# ---- story 025: dais steps split into radial slabs with gaps over dark backing
+	var radial: Array = []
+	for j in temple.slab_joints:
+		if String(j.get("type", "")) == "radial":
+			radial.append(j)
+	var radial_ok := true
+	var radial_msg := ""
+	var layer_counts := {}
+	for j in radial:
+		var c: Vector3 = j["center"]
+		var r: float = float(j["radius"])
+		var ang: float = float(j["angle"])
+		var ga: float = float(j["gap_ang"])
+		var top: float = float(j["top"])
+		var backing: float = float(j["backing"])
+		var layer := int(j["layer"])
+		layer_counts[layer] = int(layer_counts.get(layer, 0)) + 1
+		if ga < 0.004 or ga > 0.04 or backing >= top - 0.015:
+			radial_ok = false
+			radial_msg = "layer %d bad gap %.4f / backing %.3f vs top %.3f" % [layer, ga, backing, top]
+			continue
+		var stone_in_gap := 0
+		for i in sv.size():
+			if absf(sv[i].y - top) > 0.03:
+				continue
+			var rel := Vector2(sv[i].x - c.x, sv[i].z - c.z)
+			var rr := rel.length()
+			if rr < 0.95 * r or rr > r + 0.02:
+				continue
+			var da := absf(wrapf(rel.angle() - ang, -PI, PI))
+			if da < ga * 0.4:
+				stone_in_gap += 1
+		var dark_near := 0
+		for i in dv.size():
+			if absf(dv[i].y - backing) > 0.012:
+				continue
+			var rel2 := Vector2(dv[i].x - c.x, dv[i].z - c.z)
+			var rr2 := rel2.length()
+			if rr2 < 0.75 * r or rr2 > r + 0.03:
+				continue
+			var da2 := absf(wrapf(rel2.angle() - ang, -PI, PI))
+			if da2 < TAU / 28.0 * 0.6:
+				dark_near += 1
+		if stone_in_gap > 0 or dark_near < 1:
+			radial_ok = false
+			radial_msg = "layer %d radial gap: stone_in_gap=%d dark_near=%d" % [layer, stone_in_gap, dark_near]
+			break
+	check(layer_counts.size() == 3 and int(layer_counts.get(0, 0)) >= 6 and int(layer_counts.get(1, 0)) >= 6 and int(layer_counts.get(2, 0)) >= 6 and radial_ok,
+		"dais steps are split into radial slabs with real gaps over dark backing (layers %s%s)" % [str(layer_counts), "" if radial_ok else "; " + radial_msg])
 	check(temple.joint_count >= col_joint_total + 2 * col_count + 2 and temple.joint_count >= slab_seams + ring_joints,
 		"joints counted for column drums, fallen drums and slabs (%d total)" % temple.joint_count)
 
