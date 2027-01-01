@@ -38,13 +38,6 @@ func take_hit(amount: float, _from: Vector3, force := Vector3.ZERO) -> void:
 	last_impulse = force
 """
 
-const STEP_STUB := """
-extends Node3D
-var steps: Array[float] = []
-func attack_step(distance: float) -> void:
-	steps.append(distance)
-"""
-
 func _initialize() -> void:
 	call_deferred("_run")
 	create_timer(120.0).timeout.connect(func():
@@ -92,8 +85,6 @@ func _run() -> void:
 	await _combo_hook_checks()
 	await _gating_checks()
 	await _pool_checks()
-	await _visual_fx_checks()
-	await _footwork_checks()
 	await _perf_checks()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	Game.inventory().clear()
@@ -119,8 +110,6 @@ func _data_checks() -> void:
 		var f_ok := flying_cost > 0.0 and flying_cd > 0.0 and float(f.get("damage", 0.0)) > 0.0 and max_targets >= 1 and float(f.get("range", 0.0)) > 0.0 and float(f.get("speed", 0.0)) > 0.0 and Color.html_is_valid(str(f.get("color", "")))
 		check(c_ok, "crescent tuning is present and positive (qi %.0f, combo_step 3)" % crescent_cost)
 		check(f_ok, "flying sword tuning is present and positive (qi %.0f, cooldown %.0f, %d targets)" % [flying_cost, flying_cd, max_targets])
-		var fw: Dictionary = parsed.get("footwork", {})
-		check(is_equal_approx(float(fw.get("light", 0.0)), 0.35) and is_equal_approx(float(fw.get("heavy", 0.0)), 0.7), "footwork tuning is in data/sword_arts.json (light 0.35 m, heavy 0.7 m)")
 	check(InputMap.has_action("sword_art"), "input action 'sword_art' is bound")
 	var q := false
 	for ev in InputMap.action_get_events("sword_art"):
@@ -216,7 +205,6 @@ func _clear_effects() -> void:
 		sword_arts._release_sword(w.node, w)
 	sword_arts._swords.clear()
 	sword_arts._fly_cooldown = 0.0
-	sword_arts.clear_fx()
 
 # --- crescent -----------------------------------------------------------------
 
@@ -411,112 +399,6 @@ func _measure(cast: bool) -> float:
 	sword_arts.set_process(true)
 	_clear_effects()
 	return float(total_usec) / float(steps) / 1000.0
-
-# --- impact visuals: ground light, sparks, fading cut mark (AC-2) -------------
-
-func _first_active_cut() -> Decal:
-	for i in sword_arts._cut_left.size():
-		if sword_arts._cut_left[i] > 0.0:
-			return sword_arts._cuts[i] as Decal
-	return null
-
-func _visual_fx_checks() -> void:
-	_clear_effects()
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	Game.vitals().reset()
-	player.global_position = Vector3(0, 0.05, 0)
-	player.velocity = Vector3.ZERO
-	await frames(6)
-	# --- crescent: ground light under the blade, sparks and cut mark on impact
-	var dummy := _make_dummy(_ahead(4.0))
-	var ok := sword_arts.release_crescent(_forward())
-	check(ok and sword_arts.active_crescents() == 1, "crescent released for the impact-visual checks")
-	var glow: Decal = sword_arts._crescents[0].get("glow") if not sword_arts._crescents.is_empty() else null
-	check(glow != null and glow.is_visible_in_tree() and glow.texture_albedo != null and glow.texture_emission != null and glow.emission_energy > 0.0, "the crescent casts a ground light decal while it travels")
-	if glow != null and not sword_arts._crescents.is_empty():
-		var project_y: float = glow.global_position.y - SwordArts.GLOW_HEIGHT * SwordArts.GLOW_LIFT_FRACTION
-		check(project_y < float(sword_arts._crescents[0].pos.y) - 0.2, "the crescent's light lands on the ground under the blade (ground y %.2f)" % project_y)
-	var hit := await wait_until(func(): return dummy.damage_taken > 0.0, 90)
-	check(hit, "a crescent impact lands for the visual checks")
-	check(sword_arts.active_spark_count() >= 1, "crescent impact throws sparks (%d active)" % sword_arts.active_spark_count())
-	check(sword_arts.active_cut_count() >= 1, "crescent impact leaves a fading cut mark (%d active)" % sword_arts.active_cut_count())
-	var cut := _first_active_cut()
-	check(cut != null and cut.visible and cut.texture_albedo != null and cut.global_position.y <= 1.0, "the cut mark is a Decal on the ground with a slash texture")
-	await wait_until(func(): return sword_arts.active_crescents() == 0, 90)
-	if glow != null:
-		check(not glow.is_visible_in_tree(), "the crescent's ground light hides when it expires")
-	var faded := await wait_until(func(): return sword_arts.active_cut_count() == 0, 320)
-	check(faded and (cut == null or not cut.visible), "the cut mark fades out and returns to its pool")
-	_clear_effects()
-	dummy.remove_from_group("enemy")
-	dummy.queue_free()
-	await frames(2)
-	# --- flying sword: ground light while flying, sparks and cut mark on impact
-	var dummy2 := _make_dummy(_ahead(4.0))
-	Game.vitals().reset()
-	check(sword_arts.launch_flying_sword() and sword_arts.active_swords() == 1, "flying sword launched for the impact-visual checks")
-	var sglow: Decal = sword_arts._swords[0].get("glow") if not sword_arts._swords.is_empty() else null
-	check(sglow != null and sglow.is_visible_in_tree() and sglow.emission_energy > 0.0, "the flying sword casts a ground light decal while it flies")
-	var hit2 := await wait_until(func(): return dummy2.damage_taken > 0.0, 120)
-	check(hit2, "a flying-sword impact lands for the visual checks")
-	check(sword_arts.active_spark_count() >= 1, "flying-sword impact throws sparks (%d active)" % sword_arts.active_spark_count())
-	check(sword_arts.active_cut_count() >= 1, "flying-sword impact leaves a fading cut mark (%d active)" % sword_arts.active_cut_count())
-	await wait_until(func(): return sword_arts.active_swords() == 0, 200)
-	if sglow != null:
-		check(not sglow.is_visible_in_tree(), "the flying sword's ground light hides when it returns")
-	_clear_effects()
-	dummy2.remove_from_group("enemy")
-	dummy2.queue_free()
-	await frames(2)
-
-# --- footwork (AC-3) ----------------------------------------------------------
-
-func _make_step_stub(pos: Vector3) -> Node3D:
-	var sc := GDScript.new()
-	sc.source_code = STEP_STUB
-	sc.reload()
-	var stub := Node3D.new()
-	stub.set_script(sc)
-	stub.name = "StepStub"
-	main.add_child(stub)
-	stub.global_position = pos
-	return stub
-
-func _footwork_checks() -> void:
-	check(is_equal_approx(sword_arts.footwork_distance("light"), 0.35) and is_equal_approx(sword_arts.footwork_distance("heavy"), 0.7), "footwork_distance reads data (light %.2f m, heavy %.2f m)" % [sword_arts.footwork_distance("light"), sword_arts.footwork_distance("heavy")])
-	check(is_equal_approx(sword_arts.footwork_distance("unknown"), 0.0), "an unknown swing kind asks for no step")
-	var stub := _make_step_stub(player.global_position + Vector3(3.0, 0.0, 3.0))
-	var stub_arts := SwordArts.attach(stub) as SwordArts
-	check(stub_arts != null and stub_arts != sword_arts, "a second SwordArts attaches to a stub with attack_step")
-	var before := stub.global_position
-	var light_dict := {"kind": "light", "combo": 1}
-	stub.set_meta("combat_attack", light_dict)
-	await frames(3)
-	var steps: Array = stub.get("steps")
-	check(steps.size() == 1 and is_equal_approx(float(steps[0]), 0.35), "the start of a light swing calls attack_step(0.35) once")
-	await frames(3)
-	steps = stub.get("steps")
-	check(steps.size() == 1, "the same swing does not step again on later frames")
-	stub.set_meta("combat_attack", {"kind": "light", "combo": 2})
-	await frames(3)
-	stub.set_meta("combat_attack", {"kind": "heavy", "combo": 1})
-	await frames(3)
-	steps = stub.get("steps")
-	check(steps.size() == 3 and is_equal_approx(float(steps[1]), 0.35) and is_equal_approx(float(steps[2]), 0.7), "each new swing steps once with its own distance (light 0.35, heavy 0.7)")
-	stub.set_meta("combat_attack", {"kind": "kick"})
-	await frames(2)
-	check((stub.get("steps") as Array).size() == 3, "a non-melee kind asks for no step")
-	check(stub.global_position.is_equal_approx(before), "sword arts never moves the body itself")
-	# Real player without attack_step: publishing a swing must not error or move the player.
-	_clear_effects()
-	var p_before := player.global_position
-	player.set_meta("combat_attack", {"kind": "light", "combo": 1})
-	await frames(3)
-	if player.has_meta("combat_attack"):
-		player.remove_meta("combat_attack")
-	check(player.global_position.is_equal_approx(p_before), "without attack_step the player is left untouched")
-	stub.queue_free()
-	await frames(2)
 
 func _perf_checks() -> void:
 	_clear_effects()
