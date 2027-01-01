@@ -216,8 +216,8 @@ static func dress_ruin(body: StaticBody3D, size: Vector3, pillar: bool, mat: Mat
 					st.set_color(Color(0, 0, 0))
 					st.set_uv(Vector2(q.dot(u), q.dot(v)))
 					st.add_vertex(q)
-	# rebar sticking out of the broken top, built into the same mesh (vertex colour red = rust
-	# in the trim sheet), so the ruin stays one draw call
+	# rebar sticking out of the broken top, built into the same mesh (vertex colour red = dark
+	# trim: stone or dull aged bronze), so the ruin stays one draw call
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 77 + index
 	var bar := CylinderMesh.new()
@@ -321,6 +321,21 @@ static func _meshes(slug: String) -> Array:
 					node = node.get_parent()
 				out.append([m.mesh, x])
 			root.free()
+	if ScanLibrary.is_rock(slug):
+		for i in out.size():
+			var src_mesh: Mesh = out[i][0]
+			if src_mesh == null:
+				continue
+			var dry_mesh: Mesh = src_mesh.duplicate() as Mesh
+			if dry_mesh == null:
+				continue
+			for s in dry_mesh.get_surface_count():
+				var mat: Material = src_mesh.surface_get_material(s)
+				if mat == null:
+					mat = dry_mesh.surface_get_material(s)
+				if mat != null:
+					dry_mesh.surface_set_material(s, ScanLibrary.dry_rock(mat))
+			out[i][0] = dry_mesh
 	_mesh_cache[slug] = out
 	return out
 

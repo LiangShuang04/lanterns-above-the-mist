@@ -25,6 +25,8 @@ const DEFAULT_ROOT := "res://assets/megascans"
 const CC0_DEFAULT_ROOT := "res://assets/polyhaven"
 const DEFAULT_SIZE := 2.0
 const TEX_CACHE_LIMIT := 64
+const DRY_ROUGHNESS := 0.85
+const ROCK_WORDS := ["rock", "cliff", "stone", "boulder"]
 const CC0_MODEL_PATHS := ["models/%s/%s_lite.gltf", "models/%s/%s_1k.gltf"]
 const _ALIASES := {"alb_h": "albedo", "nrm_r": "normal", "albedo": "alb_h", "normal": "nrm_r"}
 const _CC0_TEX_NAMES := {
@@ -50,6 +52,7 @@ static var _meshes_cache: Dictionary = {}
 static var _merged_cache: Dictionary = {}
 static var _mat_cache: Dictionary = {}
 static var _cc0_cache: Dictionary = {}
+static var _dry_cache: Dictionary = {}
 
 static func _reset_caches() -> void:
 	_loaded = false
@@ -60,6 +63,7 @@ static func _reset_caches() -> void:
 	_merged_cache = {}
 	_mat_cache = {}
 	_cc0_cache = {}
+	_dry_cache = {}
 
 ## Points the manifest at another directory (tests). The needs table stays the repo's one.
 static func set_root(dir: String) -> void:
@@ -309,6 +313,100 @@ static func model_path(need_or_slug: String, lod := 0) -> String:
 		return ""
 	return _cc0_model_file(slug)
 
+## True for rock scans: the key, its need id, the replaced Poly Haven slug or the CC0 slug
+## contains one of ROCK_WORDS (rock, cliff, stone, boulder).
+static func is_rock(need_or_slug: String) -> bool:
+	_load()
+	var words: Array[String] = [need_or_slug.to_lower()]
+	var id := _need_id(need_or_slug)
+	if id != "":
+		words.append(id.to_lower())
+		var need := _need(id)
+		if not need.is_empty():
+			words.append(String(need.get("replaces", "")).to_lower())
+			words.append(String(need.get("cc0", "")).to_lower())
+	for w in words:
+		if w == "":
+			continue
+		for word in ROCK_WORDS:
+			if w.contains(word):
+				return true
+	return false
+
+## A dry copy of a rock material: no roughness or metallic map, roughness 0.85, metallic 0.
+## ORM materials become StandardMaterial3D, keeping albedo, normal and AO (ORM red channel).
+## Cached per source material; never modifies the source.
+static func dry_rock(mat: Material) -> Material:
+	if mat == null:
+		return null
+	var key := mat.get_instance_id()
+	if _dry_cache.has(key):
+		var cached: Array = _dry_cache[key]
+		if is_same(cached[0], mat):
+			return cached[1] as Material
+	var dry: Material = null
+	if mat is StandardMaterial3D:
+		var sm: StandardMaterial3D = (mat as StandardMaterial3D).duplicate() as StandardMaterial3D
+		sm.roughness_texture = null
+		sm.roughness = DRY_ROUGHNESS
+		sm.metallic = 0.0
+		sm.metallic_texture = null
+		dry = sm
+	elif mat is ORMMaterial3D:
+		dry = _dry_orm(mat as ORMMaterial3D)
+	elif mat is BaseMaterial3D:
+		var bm: BaseMaterial3D = (mat as BaseMaterial3D).duplicate() as BaseMaterial3D
+		bm.roughness = DRY_ROUGHNESS
+		bm.metallic = 0.0
+		dry = bm
+	else:
+		dry = mat
+	_dry_cache[key] = [mat, dry]
+	return dry
+
+static func _dry_orm(src: ORMMaterial3D) -> StandardMaterial3D:
+	var dst := StandardMaterial3D.new()
+	dst.resource_name = src.resource_name
+	dst.albedo_color = src.albedo_color
+	dst.albedo_texture = src.albedo_texture
+	dst.vertex_color_use_as_albedo = src.vertex_color_use_as_albedo
+	dst.cull_mode = src.cull_mode
+	dst.transparency = src.transparency
+	dst.alpha_scissor_threshold = src.alpha_scissor_threshold
+	dst.normal_enabled = src.normal_enabled
+	dst.normal_texture = src.normal_texture
+	dst.normal_scale = src.normal_scale
+	dst.uv1_triplanar = src.uv1_triplanar
+	dst.uv1_world_triplanar = src.uv1_world_triplanar
+	dst.uv1_triplanar_sharpness = src.uv1_triplanar_sharpness
+	dst.uv1_scale = src.uv1_scale
+	dst.uv1_offset = src.uv1_offset
+	dst.texture_filter = src.texture_filter
+	dst.shading_mode = src.shading_mode
+	dst.emission_enabled = src.emission_enabled
+	dst.emission = src.emission
+	dst.emission_energy_multiplier = src.emission_energy_multiplier
+	dst.rim_enabled = src.rim_enabled
+	dst.rim = src.rim
+	dst.rim_tint = src.rim_tint
+	dst.clearcoat_enabled = src.clearcoat_enabled
+	dst.clearcoat = src.clearcoat
+	dst.clearcoat_roughness = src.clearcoat_roughness
+	dst.render_priority = src.render_priority
+	dst.disable_receive_shadows = src.disable_receive_shadows
+	if src.orm_texture != null:
+		dst.ao_enabled = true
+		dst.ao_texture = src.orm_texture
+		dst.ao_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+		dst.ao_light_affect = src.ao_light_affect
+	else:
+		dst.ao_enabled = src.ao_enabled
+	dst.roughness_texture = null
+	dst.roughness = DRY_ROUGHNESS
+	dst.metallic_texture = null
+	dst.metallic = 0.0
+	return dst
+
 ## Scan material (albedo, normal, roughness, ao; an opacity map is folded into the albedo
 ## alpha), else today's Poly Haven textures for the replaced slug, else the fallback, else a
 ## plain material. Never null.
@@ -345,6 +443,8 @@ static func material(need_or_slug: String, fallback: Material = null) -> Materia
 				m.ao_enabled = true
 				m.ao_texture = ao
 			m.resource_name = "scan_%s" % need_or_slug
+			if is_rock(need_or_slug):
+				m = dry_rock(m) as StandardMaterial3D
 			_mat_cache[ck] = m
 			return m
 	var cc0 := _cc0_slug(need_or_slug)
@@ -369,8 +469,11 @@ static func material(need_or_slug: String, fallback: Material = null) -> Materia
 						cm.normal_enabled = true
 						cm.normal_texture = nor
 				cm.resource_name = "cc0_%s" % cc0
-				_mat_cache[ck] = cm
-				return cm
+				var cm_out: Material = cm
+				if is_rock(need_or_slug):
+					cm_out = dry_rock(cm)
+				_mat_cache[ck] = cm_out
+				return cm_out
 	var id := _need_id(need_or_slug)
 	if id != "" and _needs.has(id):
 		var slug := String((_needs[id] as Dictionary).get("replaces", ""))
@@ -391,12 +494,16 @@ static func material(need_or_slug: String, fallback: Material = null) -> Materia
 				(m as BaseMaterial3D).normal_enabled = true
 				(m as BaseMaterial3D).normal_texture = load(nor_path)
 			m.resource_name = "polyhaven_%s" % slug
+			if is_rock(need_or_slug):
+				m = dry_rock(m)
 			_mat_cache[ck] = m
 			return m
 	if fallback != null:
 		return fallback
 	var plain := StandardMaterial3D.new()
 	plain.resource_name = "plain_%s" % need_or_slug
+	if is_rock(need_or_slug):
+		plain = dry_rock(plain) as StandardMaterial3D
 	return plain
 
 ## World-space triplanar scan material for procedural meshes (peaks, ridges, caps): scan
@@ -449,6 +556,10 @@ static func triplanar_material(need_or_slug: String, tint := Color(1, 1, 1), til
 				m = bm
 	if m == null:
 		return null
+	if is_rock(need_or_slug):
+		var dry := dry_rock(m)
+		if dry is BaseMaterial3D:
+			m = dry as BaseMaterial3D
 	var tile := tile_m if tile_m > 0.0 else size_m(need_or_slug)
 	m.albedo_color = tint
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -508,6 +619,16 @@ static func meshes(need_or_slug: String, lod := 0) -> Array:
 						var mats: Array = []
 						for s in mesh.get_surface_count():
 							mats.append((m as MeshInstance3D).get_active_material(s))
+						if is_rock(need_or_slug):
+							for s in mats.size():
+								if mats[s] != null:
+									mats[s] = dry_rock(mats[s] as Material)
+							var dry_mesh: Mesh = mesh.duplicate() as Mesh
+							if dry_mesh != null:
+								for s in dry_mesh.get_surface_count():
+									if s < mats.size() and mats[s] != null:
+										dry_mesh.surface_set_material(s, mats[s] as Material)
+								mesh = dry_mesh
 						var first: Material = mats[0] as Material if not mats.is_empty() else null
 						out.append({"mesh": mesh, "local": x, "material": first, "materials": mats})
 			if node is Node:
@@ -645,7 +766,10 @@ static func _transform(arr: Array, x: Transform3D) -> void:
 			norms[i] = (x.basis * norms[i]).normalized()
 		arr[Mesh.ARRAY_NORMAL] = norms
 	if arr[Mesh.ARRAY_TANGENT] != null:
-		var tans: PackedVector3Array = arr[Mesh.ARRAY_TANGENT]
-		for i in tans.size():
-			tans[i] = x.basis * tans[i]
+		var tans: PackedFloat32Array = arr[Mesh.ARRAY_TANGENT]
+		for i in range(0, tans.size() - 3, 4):
+			var t := (x.basis * Vector3(tans[i], tans[i + 1], tans[i + 2])).normalized()
+			tans[i] = t.x
+			tans[i + 1] = t.y
+			tans[i + 2] = t.z
 		arr[Mesh.ARRAY_TANGENT] = tans
