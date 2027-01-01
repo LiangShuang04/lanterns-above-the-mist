@@ -10,6 +10,13 @@ var failures := 0
 var checks := 0
 var _slot_seq := 0
 
+class StreamStubGround:
+	extends Node3D
+	func base_height_at(x: float, z: float) -> float:
+		return 6.0 + sin(x * 0.02) * 2.0 + cos(z * 0.03) * 1.5
+	func height_at(x: float, z: float) -> float:
+		return base_height_at(x, z)
+
 func check(cond: bool, msg: String) -> void:
 	checks += 1
 	print(("PASS: " if cond else "FAIL: ") + msg)
@@ -605,6 +612,146 @@ func _test_save_safety() -> void:
 	g2.free()
 	await physics_frame
 
+func _await_stream_idle(fs: Node, max_frames: int = 1200) -> bool:
+	for i in range(max_frames):
+		if bool(fs.call("is_idle")):
+			return true
+		await process_frame
+	return bool(fs.call("is_idle"))
+
+## AC-7: feature_stream._exit_tree waits for unfinished WorkerThreadPool tasks.
+func _test_feature_exit_waits() -> void:
+	var host := Node3D.new()
+	root.add_child(host)
+	var stub := StreamStubGround.new()
+	host.add_child(stub)
+	var follower := Node3D.new()
+	host.add_child(follower)
+	var fs: Node3D = load("res://scripts/world_gen/feature_stream.gd").new()
+	host.add_child(fs)
+	fs.call("setup", stub, 4242)
+	fs.call("follow", follower)
+	var captured_tasks := 0
+	for i in range(400):
+		await process_frame
+		var jobs = fs.get("_jobs")
+		if jobs is Dictionary:
+			for cell in (jobs as Dictionary):
+				var job = (jobs as Dictionary)[cell]
+				if job != null and int(job.get("karst_task_id")) >= 0:
+					captured_tasks += 1
+			if captured_tasks > 0:
+				break
+	check(captured_tasks > 0, "feature_stream has an in-flight worker karst task to wait on (%d)" % captured_tasks)
+	var waited_before := int(fs.get("tasks_waited"))
+	fs.call("_exit_tree")
+	var waited_after := int(fs.get("tasks_waited"))
+	var jobs_after = fs.get("_jobs")
+	var orphans_after = fs.get("_orphan_tasks")
+	check(waited_after >= waited_before + 1, "_exit_tree waited for unfinished worker tasks (tasks_waited %d -> %d)" % [waited_before, waited_after])
+	check(jobs_after is Dictionary and (jobs_after as Dictionary).is_empty(), "_exit_tree clears all in-flight jobs")
+	check(orphans_after is Array and (orphans_after as Array).is_empty(), "_exit_tree clears orphan task ids after waiting")
+	# leaving the tree again through queue_free must be a safe no-op
+	host.remove_child(fs)
+	fs.queue_free()
+	host.queue_free()
+	await process_frame
+	await physics_frame
+
+## AC-8: karst collision matches the flared foot and narrow irregular crown (not a
+## straight cylinder at 0.85 of the base).
+func _test_karst_collision() -> void:
+	var host := Node3D.new()
+	root.add_child(host)
+	var stub := StreamStubGround.new()
+	host.add_child(stub)
+	var follower := Node3D.new()
+	host.add_child(follower)
+	var fs: Node3D = load("res://scripts/world_gen/feature_stream.gd").new()
+	host.add_child(fs)
+	fs.call("setup", stub, 1337)
+	fs.call("follow", follower)
+	var idle := await _await_stream_idle(fs)
+	check(idle, "feature_stream idle for karst collision test")
+	await physics_frame
+	await physics_frame
+	var picked := {}
+	for cell in fs.call("loaded_cells"):
+		var node: Node3D = fs.call("cell_node", cell)
+		if node == null:
+			continue
+		for f in fs.call("cell_features", cell):
+			var fd: Dictionary = f
+			if String(fd.get("kind", "")) != "karst":
+				continue
+			var mesh_node := node.get_node_or_null("KarstPeak") as MeshInstance3D
+			var shape_nodes := node.find_children("KarstShape_*", "CollisionShape3D", true, false)
+			if mesh_node != null and not shape_nodes.is_empty():
+				picked = {"cell": cell, "node": node, "feature": fd, "mesh": mesh_node, "shape": shape_nodes[0]}
+				break
+		if not picked.is_empty():
+			break
+	check(not picked.is_empty(), "found a streamed karst peak with mesh and collision")
+	if picked.is_empty():
+		fs.queue_free()
+		host.queue_free()
+		await process_frame
+		return
+	var mesh_node: MeshInstance3D = picked["mesh"]
+	var cs: CollisionShape3D = picked["shape"]
+	var feature: Dictionary = picked["feature"]
+	var cell_node: Node3D = picked["node"]
+	var br := float(feature.get("radius", 1.0))
+	check(cs.shape is ConcavePolygonShape3D, "karst collision shape is exact mesh collision, not a straight cylinder (%s)" % (cs.shape.get_class() if cs.shape != null else "null"))
+	check(cs.position.is_equal_approx(mesh_node.position), "karst collision sits at the mesh origin (%s vs %s)" % [str(cs.position), str(mesh_node.position)])
+	var mesh := mesh_node.mesh
+	var mesh_verts: Array[Vector3] = []
+	if mesh != null and mesh.get_surface_count() > 0:
+		var arrays: Array = mesh.surface_get_arrays(0)
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		for v in verts:
+			mesh_verts.append(v)
+	var mesh_min_y := INF
+	var mesh_max_y := -INF
+	var foot_max_r := 0.0
+	var foot_vertex := Vector3.ZERO
+	for v in mesh_verts:
+		mesh_min_y = minf(mesh_min_y, v.y)
+		mesh_max_y = maxf(mesh_max_y, v.y)
+		if v.y >= -1.0 and v.y <= 2.0:
+			var r := Vector2(v.x, v.z).length()
+			if r > foot_max_r:
+				foot_max_r = r
+				foot_vertex = v
+	check(foot_max_r > 0.85 * br + 0.01, "karst mesh foot flares wider than the old 0.85*base cylinder (max foot radius %.2f m vs 0.85*br %.2f m)" % [foot_max_r, 0.85 * br])
+	var cs_min_y := INF
+	var cs_max_y := -INF
+	if cs.shape is ConcavePolygonShape3D:
+		var faces := (cs.shape as ConcavePolygonShape3D).get_faces()
+		for p in faces:
+			cs_min_y = minf(cs_min_y, p.y)
+			cs_max_y = maxf(cs_max_y, p.y)
+		check(faces.size() >= 3, "karst collision has triangle faces (%d vertices)" % faces.size())
+	check(absf((cs_min_y) - mesh_min_y) < 0.05, "karst collision spans the mesh base (collision min y %.2f vs mesh %.2f)" % [cs_min_y, mesh_min_y])
+	check(absf((cs_max_y) - mesh_max_y) < 0.05 and cs_max_y <= mesh_max_y + 0.01, "karst collision top matches the mesh crown, no cap above it (collision %.2f vs mesh %.2f)" % [cs_max_y, mesh_max_y])
+	# Physics ray horizontally into the flared foot hits outside the old 0.85*br cylinder.
+	var center_phys := cell_node.global_position + mesh_node.position
+	var dir := Vector2(foot_vertex.x, foot_vertex.z).normalized()
+	var y_phys := center_phys.y + foot_vertex.y
+	var start := Vector3(center_phys.x + dir.x * foot_max_r * 2.5, y_phys, center_phys.z + dir.y * foot_max_r * 2.5)
+	var end := Vector3(center_phys.x - dir.x * br * 0.2, y_phys, center_phys.z - dir.y * br * 0.2)
+	var space: PhysicsDirectSpaceState3D = host.get_world_3d().direct_space_state
+	var params := PhysicsRayQueryParameters3D.create(start, end, 1)
+	var hit: Dictionary = space.intersect_ray(params)
+	var hit_radial := 0.0
+	if not hit.is_empty():
+		hit_radial = Vector2(hit.position.x - center_phys.x, hit.position.z - center_phys.z).length()
+	check(not hit.is_empty() and hit_radial > 0.85 * br + 0.01, "physics ray hits the flared foot outside 0.85*base (hit radius %.2f m vs %.2f m)" % [hit_radial, 0.85 * br])
+	fs.queue_free()
+	host.queue_free()
+	await process_frame
+	await physics_frame
+
 func _initialize() -> void:
 	call_deferred("_run")
 
@@ -873,6 +1020,8 @@ func _run() -> void:
 	await _test_prototype()
 	await _test_save_safety()
 	await _test_edit_sounds()
+	await _test_feature_exit_waits()
+	await _test_karst_collision()
 	if checks < 100:
 		failures += 1
 		print("FAIL: only %d checks ran (expected >= 100); a script/parse error aborted a section" % checks)
