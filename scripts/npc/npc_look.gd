@@ -52,6 +52,7 @@ var head_pitch := 0.0
 var idle_bob_y := 0.0
 var talk_weight := 0.0
 var speak_weight := 0.0
+var turn_locked := false
 var _ui: Node
 var _ui_retry := 0.0
 var _speak_line := -1
@@ -78,6 +79,13 @@ func setup(p_body: Node3D, p_visual: Node3D, p_parts: Dictionary, p_base_pose: D
 func is_looking() -> bool:
 	return _looking
 
+func set_turn_locked(locked: bool) -> void:
+	turn_locked = locked
+
+func sync_yaw() -> void:
+	if body != null and is_instance_valid(body):
+		_last_yaw = body.rotation.y
+
 func look_target() -> Vector3:
 	return _body_pos() + Vector3(sin(-_target_yaw), 0.0, -cos(-_target_yaw)) * _distance if body != null else Vector3.ZERO
 
@@ -95,7 +103,7 @@ func update(delta: float, player_pos: Vector3, has_player: bool, dialogue: bool)
 	talk_weight = move_toward(talk_weight, 1.0 if dialogue else 0.0, delta * TALK_BLEND_SPEED)
 	_update_speech(delta, dialogue)
 	# If something else (the routine) rotated the body, adopt its yaw as the new rest yaw.
-	if not is_equal_approx(body.rotation.y, _last_yaw):
+	if not turn_locked and not is_equal_approx(body.rotation.y, _last_yaw):
 		rest_yaw = wrapf(rest_yaw + angle_difference(_last_yaw, body.rotation.y), -PI, PI)
 		_last_yaw = body.rotation.y
 	var yaw_target := 0.0
@@ -106,7 +114,9 @@ func update(delta: float, player_pos: Vector3, has_player: bool, dialogue: bool)
 		_distance = _flat_distance(player_pos)
 		_looking = true
 		var rel := angle_difference(body.rotation.y, _target_yaw)
-		if dialogue:
+		if turn_locked:
+			pass
+		elif dialogue:
 			body.rotation.y = _step_angle(body.rotation.y, _target_yaw, DIALOGUE_TURN_SPEED * delta)
 		else:
 			if absf(rel) > HEAD_YAW_LIMIT:
@@ -117,7 +127,8 @@ func update(delta: float, player_pos: Vector3, has_player: bool, dialogue: bool)
 				body.rotation.y = _step_angle(body.rotation.y, _target_yaw, BODY_TURN_SPEED * delta)
 				if absf(angle_difference(body.rotation.y, _target_yaw)) <= HEAD_COMFORT:
 					_body_turning = false
-		_last_yaw = body.rotation.y
+		if not turn_locked:
+			_last_yaw = body.rotation.y
 		rel = angle_difference(body.rotation.y, _target_yaw)
 		yaw_target = clampf(rel, -HEAD_YAW_LIMIT, HEAD_YAW_LIMIT)
 		var dy := (player_pos.y + PLAYER_CHEST) - (_body_pos().y + HEAD_HEIGHT)
@@ -125,7 +136,7 @@ func update(delta: float, player_pos: Vector3, has_player: bool, dialogue: bool)
 	else:
 		# Out of reach or no player: body and head ease back to rest.
 		_body_turning = false
-		if _looking_back_off():
+		if not turn_locked and _looking_back_off():
 			body.rotation.y = _step_angle(body.rotation.y, rest_yaw, BODY_RETURN_SPEED * delta)
 			_last_yaw = body.rotation.y
 		_distance = INF if not has_player else _flat_distance(player_pos)

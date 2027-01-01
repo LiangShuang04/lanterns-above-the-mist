@@ -521,6 +521,8 @@ func _set_spot(m: Mover, resolved: String) -> void:
 	arrived.emit(m.npc_id, resolved)
 
 func _moving_allowed(m: Mover) -> bool:
+	if m.npc != null and is_instance_valid(m.npc) and m.npc.has_method("is_threatened") and bool(m.npc.call("is_threatened")):
+		return false
 	if _ui != null and is_instance_valid(_ui) and _ui.has_method("is_open") and bool(_ui.call("is_open")):
 		return false
 	if _cinematics != null and is_instance_valid(_cinematics) and _cinematics.has_method("is_active") and bool(_cinematics.call("is_active")):
