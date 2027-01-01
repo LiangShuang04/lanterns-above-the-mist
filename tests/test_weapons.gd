@@ -248,8 +248,8 @@ func _gameplay_checks(main: Node3D) -> void:
 	var saw_trail_active := false
 	var trail_before_active := false
 	var trail_unexpected := false
-	var frames_since_active_end := -1
-	var last_follow_frame := -1
+	var active_end_tick := -1
+	var last_follow_ticks := -1
 	var hit_spawned := false
 	var effect_kind := ""
 	var contact := {"point": null, "kind": ""}
@@ -259,13 +259,17 @@ func _gameplay_checks(main: Node3D) -> void:
 	)
 	for i in 100:
 		await frames(1)
+		var tick := int(Engine.get_physics_frames())
 		var attacking: bool = player.state == "attack"
 		var active_now: bool = bool(combat.call("is_attack_active")) and attacking
+		var follow_ticks := 0
 		if active_now:
 			saw_active = true
-			frames_since_active_end = 0
-		elif saw_active and frames_since_active_end >= 0:
-			frames_since_active_end += 1
+			active_end_tick = -1
+		elif saw_active:
+			if active_end_tick < 0:
+				active_end_tick = tick
+			follow_ticks = tick - active_end_tick + 1
 		if trail and trail.emitting:
 			if not attacking:
 				trail_unexpected = true
@@ -273,8 +277,8 @@ func _gameplay_checks(main: Node3D) -> void:
 				saw_trail_active = true
 			elif not saw_active:
 				trail_before_active = true
-			elif frames_since_active_end >= 0:
-				last_follow_frame = maxi(last_follow_frame, frames_since_active_end)
+			elif active_end_tick >= 0:
+				last_follow_ticks = maxi(last_follow_ticks, follow_ticks)
 		if impacts.active_count() > 0:
 			hit_spawned = true
 			for p in impacts.pool:
@@ -282,9 +286,9 @@ func _gameplay_checks(main: Node3D) -> void:
 					effect_kind = str(p.get_meta("effect_kind"))
 		if i > 20 and not bool(combat.call("is_attack_active")) and combat.pending.is_empty() and impacts.active_count() == 0 and not trail.emitting:
 			break
-	var follow_seconds := last_follow_frame / 60.0 if last_follow_frame >= 0 else -1.0
+	var follow_seconds := last_follow_ticks / float(Engine.physics_ticks_per_second) if last_follow_ticks >= 1 else -1.0
 	check(saw_active and saw_trail_active and not trail_before_active and not trail_unexpected, "Trail emits from active into follow-through while attacking (active=%s, trail=%s, before=%s, outside=%s)" % [saw_active, saw_trail_active, trail_before_active, trail_unexpected])
-	check(last_follow_frame >= 1 and follow_seconds <= 0.15, "Trail follow-through stops within 0.15 s after active ends (%.3f s)" % follow_seconds)
+	check(last_follow_ticks >= 1 and follow_seconds <= 0.15, "Trail follow-through stops within 0.15 s after active ends (%.3f s)" % follow_seconds)
 	check(not trail.emitting, "Trail is not emitting when the swing ends")
 	check(dummy.health < hp_before, "Light attack landed on the dummy (%.0f -> %.0f)" % [hp_before, dummy.health])
 	var toward := player.global_position - dummy.global_position
@@ -702,8 +706,9 @@ func _grip_return_one(player: CharacterBody3D, visuals: WeaponVisuals, combat: N
 	var first_transform := Transform3D.IDENTITY
 	var have_first := false
 	var hold_off_first := false
-	var settled_frame := -1
-	var frames_in_state := 0
+	var settled_ticks := -1
+	var state_entry_tick := -1
+	var state_exit_tick := -1
 	var stayed_main := true
 	var trail_on_blade := true
 	var saw_trail := false
@@ -711,20 +716,23 @@ func _grip_return_one(player: CharacterBody3D, visuals: WeaponVisuals, combat: N
 	var trail: Trail3D = visuals.trail
 	for i in 150:
 		await frames(1)
+		var tick := int(Engine.get_physics_frames())
 		var st := str(player.get("state"))
 		if st != want_state:
-			if frames_in_state > 0:
+			if state_entry_tick >= 0:
+				state_exit_tick = tick
 				break
 			continue
-		frames_in_state += 1
+		if state_entry_tick < 0:
+			state_entry_tick = tick
 		var xf: Transform3D = visuals.weapon.transform
 		if not have_first:
 			have_first = true
 			first_transform = xf
 			hold_off_first = not visuals.hold_active
-		if settled_frame < 0:
+		if settled_ticks < 0:
 			if _grip_distance(xf, main_grip) <= MAIN_GRIP_EPS:
-				settled_frame = frames_in_state
+				settled_ticks = tick - state_entry_tick + 1
 		elif _grip_distance(xf, main_grip) > MAIN_GRIP_EPS:
 			stayed_main = false
 		if not visuals.weapon.scale.is_equal_approx(Vector3.ONE * WeaponVisuals.HELD_SCALE):
@@ -737,11 +745,12 @@ func _grip_return_one(player: CharacterBody3D, visuals: WeaponVisuals, combat: N
 			saw_trail = true
 	var start_near_hang := have_first and _grip_distance(first_transform, hang) < _grip_distance(first_transform, main_grip)
 	check(have_first and start_near_hang and hold_off_first, "%s: leaves the hang and blends toward the main grip (to_hang %.3f < to_main %.3f, hold off=%s)" % [action, _grip_distance(first_transform, hang), _grip_distance(first_transform, main_grip), str(hold_off_first)])
-	var settle_seconds := settled_frame / 60.0 if settled_frame > 0 else -1.0
-	check(settled_frame > 0 and settle_seconds >= HOLD_RETURN_MIN and settle_seconds <= HOLD_RETURN_MAX, "%s: reaches the upright main grip in %.3f s (about 0.08 s)" % [action, settle_seconds])
+	var ticks_per_second := float(Engine.physics_ticks_per_second)
+	var settle_seconds := settled_ticks / ticks_per_second if settled_ticks > 0 else -1.0
+	check(settled_ticks > 0 and settle_seconds >= HOLD_RETURN_MIN and settle_seconds <= HOLD_RETURN_MAX, "%s: reaches the upright main grip in %.3f s (about 0.08 s)" % [action, settle_seconds])
 	check(stayed_main and scale_ok, "%s: stays on WeaponVisuals._grip_transform(false) at HELD_SCALE through the whole %s" % [action, want_state])
 	check(trail_on_blade and (action == "cast" or saw_trail), "%s: swing trail sits on the blade while %s (saw trail=%s)" % [action, want_state, saw_trail])
-	var state_seconds := frames_in_state / 60.0
+	var state_seconds := (state_exit_tick - state_entry_tick) / ticks_per_second if state_entry_tick >= 0 and state_exit_tick >= 0 else -1.0
 	check(absf(state_seconds - expected_time) <= STATE_TIME_SLACK, "%s: %s state lasts %.3f s as before 008 (expected %.3f s)" % [action, want_state, state_seconds, expected_time])
 	# AC-2: back in idle it blends to the hang again.
 	var back := false
