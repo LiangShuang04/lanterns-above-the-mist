@@ -20,12 +20,8 @@ const AREA_SHAPES := ["ring", "projectile", "leap"]
 const MAX_TICKS := 360
 
 ## Known guideline violations, reported to the enemies team in REPORT.md.
-const ALLOW_LIST := {
-	# heavy hit (damage 15) with a 0.45 s windup; data/enemy_types/slagtusk.json:59
-	"slagtusk.tusk_gore": "heavy 15 dmg, windup 0.45 s < 0.6 s (data/enemy_types/slagtusk.json:59)",
-	# heavy hit (damage 22) with a 0.50 s windup; data/enemy_types/petalgill_serpent.json:13
-	"petalgill_serpent.coil_strike": "heavy 22 dmg, windup 0.50 s < 0.6 s (data/enemy_types/petalgill_serpent.json:13)",
-}
+## Empty: every enemy attack now meets the windup guideline measured on fixed ticks.
+const ALLOW_LIST := {}
 
 class SoundSpy:
 	extends Node
