@@ -122,6 +122,15 @@ func _run() -> void:
 	check(grad.get_color(0).a >= 0.8 and grad.get_color(grad.get_point_count() - 1).a <= 0.05,
 		"smear gradient fades softly to transparent")
 
+	# --- Story 018: every smear tint is dark ink (luminance < 0.2), never white
+	var bcol := (bstyle as StyleBoxTexture).modulate_color if bstyle is StyleBoxTexture else Color.WHITE
+	var tcol := hud.tracker_smear.modulate
+	for pair in [["banner", bcol], ["tracker", tcol], ["compass", hud.compass.BG]]:
+		var c: Color = pair[1]
+		check(c.get_luminance() < 0.2, "%s smear tint is dark ink (luminance %.3f < 0.2, alpha %.2f)" % [pair[0], c.get_luminance(), c.a])
+	check(bcol == Color(UiTheme.INK, 0.88), "banner smear is UiTheme.INK at alpha 0.88 (%s)" % str(bcol))
+	check(tcol == Color(UiTheme.INK, 0.80), "tracker smear is UiTheme.INK at alpha 0.80 (%s)" % str(tcol))
+
 	# --- AC-6: toast and subtitle sit above hotbar + spell name, clear of each other
 	var radio_text := _longest(UiTheme.lines("radio_chatter"))
 	var toast_text := "The mist thins and the ward-stones hum along the lantern path."
