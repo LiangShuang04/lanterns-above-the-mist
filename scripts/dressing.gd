@@ -216,8 +216,8 @@ static func dress_ruin(body: StaticBody3D, size: Vector3, pillar: bool, mat: Mat
 					st.set_color(Color(0, 0, 0))
 					st.set_uv(Vector2(q.dot(u), q.dot(v)))
 					st.add_vertex(q)
-	# rebar sticking out of the broken top, built into the same mesh (vertex colour red = rust
-	# in the trim sheet), so the ruin stays one draw call
+	# rebar sticking out of the broken top, built into the same mesh (vertex colour red = dark
+	# trim: stone or dull aged bronze), so the ruin stays one draw call
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 77 + index
 	var bar := CylinderMesh.new()
