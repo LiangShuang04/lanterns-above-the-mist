@@ -128,6 +128,7 @@ func _run() -> void:
 				await _measure(id, shape, slot, dmg, aim, side, dist, dy, HEIGHT_NAMES[hi])
 	print("AIM_TABLE_END")
 	_evaluate(table)
+	_drive_checks()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	Game.inventory().clear()
 	main.queue_free()
@@ -195,6 +196,77 @@ func _evaluate(table: Array) -> void:
 	for id in expected_damage.keys():
 		var e: Dictionary = by_id.get(id, {})
 		check(absf(float(e.get("damage", 0.0)) - float(expected_damage[id])) <= 0.001, "%s keeps its data damage %.0f" % [id, float(expected_damage[id])])
+
+## Fixed-delta drive of SpellCaster._process: a slow 20 Hz frame step and a single 0.2 s hitch
+## must land the same hits and damage as the real-time table (swept hit test).
+func _drive_checks() -> void:
+	print("AIM_STEP fixed-delta checks")
+	for mode in ["slow_0.05", "hitch_0.2"]:
+		var mismatches: Array[String] = []
+		var needle_8_ok := true
+		for cell in rows:
+			var result := _drive_cell(cell, mode)
+			var label := "%s %.0fm %s" % [str(cell.id), cell.dist, cell.height_name]
+			if not bool(result.cast_ok) or int(result.hits) != int(cell.hits) or absf(float(result.damage) - float(cell.damage)) > 0.05:
+				mismatches.append("%s: got %d hits %.2f, table %d hits %.2f" % [label, int(result.hits), float(result.damage), int(cell.hits), float(cell.damage)])
+			if str(cell.shape) == "fan" and is_equal_approx(float(cell.dist), 8.0):
+				if int(result.hits) < NEEDLE_HITS_MIN or int(result.hits) > NEEDLE_HITS_MAX:
+					needle_8_ok = false
+					mismatches.append("%s: %d hits at 8 m (need %d-%d)" % [label, int(result.hits), NEEDLE_HITS_MIN, NEEDLE_HITS_MAX])
+			if mode == "hitch_0.2" and str(cell.shape) == "fan" and is_equal_approx(float(cell.dist), 8.0) and not bool(result.hitch_done):
+				mismatches.append("%s: the 0.2 s hitch was never applied in flight" % label)
+		check(mismatches.is_empty(), "fixed-delta %s: every spell lands the same hits/damage as the real-time table (%d cells)%s" % [mode, rows.size(), "" if mismatches.is_empty() else " — " + ", ".join(mismatches)])
+		check(needle_8_ok, "fixed-delta %s: 2-3 needles still hit one target at 8 m" % mode)
+
+func _drive_cell(cell: Dictionary, mode: String) -> Dictionary:
+	_clear_state()
+	caster.set_process(false)
+	if vfx != null:
+		vfx.set_process(false)
+	var spells := Game.spells()
+	if spells != null:
+		spells.set_process(false)
+	var aim := _aim_dir()
+	dummy.global_position = player.global_position + aim * float(cell.dist) + Vector3.UP * float(cell.height)
+	dummy.set("health", 500.0)
+	dummy.set("max_health", 500.0)
+	dummy.set("hits", 0)
+	dummy.set("damage_taken", 0.0)
+	dummy.set("slowness", 0.0)
+	dummy.set("slow_time", 0.0)
+	Game.vitals().reset()
+	var slot: int = spells.slots.find(str(cell.id)) if spells != null else -1
+	if spells != null:
+		spells.clear_cooldowns()
+	var ok: bool = slot >= 0 and caster.cast(slot, false)
+	var base_dt := 0.05 if mode == "slow_0.05" else 1.0 / 60.0
+	var hitch := mode == "hitch_0.2"
+	var hitch_done := false
+	var guard := 0
+	if ok:
+		while (not caster._pending.is_empty() or not caster._projectiles.is_empty()) and guard < 4000:
+			var dt := base_dt
+			if hitch and not hitch_done and caster._pending.is_empty() and not caster._projectiles.is_empty():
+				if float(caster._projectiles[0].travel) >= 6.0:
+					dt = 0.2
+					hitch_done = true
+			caster._process(dt)
+			if vfx != null:
+				vfx._process(dt)
+			if spells != null and spells.has_method("_process"):
+				spells.call("_process", dt)
+			guard += 1
+	caster.set_process(true)
+	if vfx != null:
+		vfx.set_process(true)
+	if spells != null:
+		spells.set_process(true)
+	return {
+		"cast_ok": ok,
+		"hits": int(dummy.get("hits")),
+		"damage": float(dummy.get("damage_taken")),
+		"hitch_done": hitch_done,
+	}
 
 func _clear_state() -> void:
 	Game.vitals().reset()
