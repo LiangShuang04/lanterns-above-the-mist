@@ -1,10 +1,12 @@
 extends RefCounted
-## Story 014: family attack motions. Key poses and per-frame hand targets live in
-## data/attack_motion.json; this script samples them and poses the player's parts.
+## Story 014/015: family attack motions. Key poses and per-frame hand targets live in
+## data/attack_motion/_<family>.json (shared by the family) and optionally
+## data/attack_motion/<weapon_id>.json (overrides one family member). See
+## scripts/weapons/ATTACK_MOTION.md for the frozen schema.
 ## Spear thrusts point the shaft forward, right hand at the rear grip and the
 ## left hand on the shaft by two-bone IK.
 
-const DATA_PATH := "res://data/attack_motion.json"
+const DATA_ROOT := "res://data/attack_motion"
 const MOVESETS_PATH := "res://data/movesets.json"
 const DESIGNS_PATH := "res://data/weapon_designs.json"
 const IK = preload("res://scripts/character/limb_ik.gd")
@@ -15,16 +17,28 @@ const MIN_LEFT_GRIP := 0.12
 const DEFAULT_SECOND_GRIP := 0.4
 const BISECT_STEPS := 12
 
-static var _data: Dictionary = {}
+## Directory holding _<family>.json and optional <weapon_id>.json files.
+## Tests/tools may point it at another folder (e.g. user://); call reload() after.
+static var data_root := DATA_ROOT
+static var _family_cache: Dictionary = {}
+static var _weapon_cache: Dictionary = {}
 static var _movesets: Dictionary = {}
 static var _designs: Dictionary = {}
 static var _loaded := false
+
+## Clear the cached data files (call after changing data_root).
+static func reload_data() -> void:
+	_family_cache.clear()
+	_weapon_cache.clear()
+	_movesets = {}
+	_designs = {}
+	_loaded = false
+	_ensure_loaded()
 
 static func _ensure_loaded() -> void:
 	if _loaded:
 		return
 	_loaded = true
-	_data = _load_json(DATA_PATH)
 	_movesets = _load_json(MOVESETS_PATH)
 	_designs = _load_json(DESIGNS_PATH)
 
@@ -119,6 +133,56 @@ static func _attack_kind(player: Node) -> String:
 		return ""
 	return kind
 
+static func _family_of(weapon_id: String) -> String:
+	_ensure_loaded()
+	if weapon_id.is_empty():
+		return ""
+	var moveset: Variant = _movesets.get(weapon_id, {})
+	if moveset is Dictionary:
+		return str((moveset as Dictionary).get("archetype", ""))
+	return ""
+
+static func _family_data(family: String) -> Dictionary:
+	if family.is_empty():
+		return {}
+	if _family_cache.has(family):
+		return _family_cache[family] as Dictionary
+	var path := data_root.path_join("_%s.json" % family)
+	var loaded := _load_json(path)
+	_family_cache[family] = loaded
+	return loaded
+
+static func _weapon_data(weapon_id: String) -> Dictionary:
+	if weapon_id.is_empty():
+		return {}
+	if _weapon_cache.has(weapon_id):
+		return _weapon_cache[weapon_id] as Dictionary
+	var path := data_root.path_join("%s.json" % weapon_id)
+	var loaded: Dictionary = {}
+	if FileAccess.file_exists(path):
+		loaded = _load_json(path)
+	_weapon_cache[weapon_id] = loaded
+	return loaded
+
+## Frozen data interface (story 015): the per-weapon file data/attack_motion/<weapon_id>.json
+## wins when it has the requested kind; otherwise the family file
+## data/attack_motion/_<family>.json supplies it. Returns the kind config
+## {"keys": [...]} or {} when none is authored.
+static func config_for(weapon_id: String, kind: String) -> Dictionary:
+	_ensure_loaded()
+	if weapon_id.is_empty() or kind.is_empty():
+		return {}
+	var override := _weapon_data(weapon_id)
+	var from_weapon: Variant = override.get(kind, {})
+	if from_weapon is Dictionary and not (from_weapon as Dictionary).is_empty():
+		return from_weapon as Dictionary
+	var family := str(override.get("family", _family_of(weapon_id)))
+	var family_data := _family_data(family)
+	var from_family: Variant = family_data.get(kind, {})
+	if from_family is Dictionary:
+		return from_family as Dictionary
+	return {}
+
 ## True when the equipped weapon's moveset archetype is "spear".
 static func is_spear(player: Node) -> bool:
 	_ensure_loaded()
@@ -142,16 +206,7 @@ static func _config(player: Node) -> Dictionary:
 	var kind := _attack_kind(player)
 	if kind.is_empty():
 		return {}
-	var families: Variant = _data.get("families", {})
-	if not (families is Dictionary):
-		return {}
-	var family: Variant = (families as Dictionary).get(FAMILY, {})
-	if not (family is Dictionary):
-		return {}
-	var config: Variant = (family as Dictionary).get(kind, {})
-	if config is Dictionary:
-		return config as Dictionary
-	return {}
+	return config_for(_equipped_id(player), kind)
 
 static func _key_state(key: Dictionary) -> Dictionary:
 	var pose_in: Variant = key.get("pose", {})
@@ -424,13 +479,7 @@ static func _key_at(config: Dictionary, t: float) -> Dictionary:
 ## State dictionary at a time relative to contact (diagnostics/tests).
 static func state_at(player: Node, kind: String, relative_t: float) -> Dictionary:
 	_ensure_loaded()
-	var families: Variant = _data.get("families", {})
-	if not (families is Dictionary):
+	var config := config_for(_equipped_id(player), kind)
+	if config.is_empty():
 		return {}
-	var family: Variant = (families as Dictionary).get(FAMILY, {})
-	if not (family is Dictionary):
-		return {}
-	var config: Variant = (family as Dictionary).get(kind, {})
-	if not (config is Dictionary):
-		return {}
-	return _key_at(config as Dictionary, relative_t)
+	return _key_at(config, relative_t)

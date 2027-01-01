@@ -4,7 +4,8 @@ extends SceneTree
 
 const AttackMotion = preload("res://scripts/weapons/attack_motion.gd")
 const MAIN_SCENE := "res://scenes/main.tscn"
-const MOTION_PATH := "res://data/attack_motion.json"
+const MOTION_DIR := "res://data/attack_motion"
+const FAMILY_PATH := "res://data/attack_motion/_spear.json"
 const SPEARS := ["salvaged_spear", "glass_shard_spear", "rebar_trident"]
 const OTHER_WEAPON := "rusty_machete"
 const ATTACK_RECOVER := 0.36
@@ -16,6 +17,19 @@ const STRAIGHT_MAX := 0.06
 const BODY_RADIUS := 0.12
 const GROUND_MARGIN := 0.03
 const PLATFORM_Y := 30.0
+## Story 015 acceptance thresholds.
+const LIGHT_TRAVEL_MIN := 0.6
+const HEAVY_TRAVEL_MIN := 0.9
+const FOOT_MIN_APART := 0.45
+## Ankle clearance may roll a boot a few centimetres when the knee bends; a hop or
+## an authored vertical step offset would exceed this.
+const FOOT_HOP_MAX := 0.07
+const LIGHT_TURN_MIN := 35.0
+const HEAVY_TURN_MIN := 50.0
+const HEAVY_KNEE_MIN := 15.0
+const KNEE_EXTRA_MIN := 8.0
+const STEP_EXTRA_MIN := 0.1
+const FOOT_REST_HEIGHT := 0.235
 
 var failures := 0
 
@@ -38,6 +52,7 @@ func frames(count: int) -> void:
 
 func _run() -> void:
 	_check_data()
+	_check_loader()
 	var main := load(MAIN_SCENE).instantiate() as Node3D
 	root.add_child(main)
 	current_scene = main
@@ -51,18 +66,13 @@ func _run() -> void:
 	quit(0 if failures == 0 else 1)
 
 func _check_data() -> void:
-	check(FileAccess.file_exists(MOTION_PATH), "data/attack_motion.json exists")
-	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(MOTION_PATH)) if FileAccess.file_exists(MOTION_PATH) else null
-	var data: Dictionary = {}
-	if parsed is Dictionary:
-		data = parsed as Dictionary
-	var families: Dictionary = {}
-	if data.get("families") is Dictionary:
-		families = data.get("families") as Dictionary
+	check(FileAccess.file_exists(FAMILY_PATH), "data/attack_motion/_spear.json exists")
+	check(not FileAccess.file_exists("res://data/attack_motion.json"), "spear family data moved out of the old single data/attack_motion.json")
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(FAMILY_PATH)) if FileAccess.file_exists(FAMILY_PATH) else null
 	var spear: Dictionary = {}
-	if families.get("spear") is Dictionary:
-		spear = families.get("spear") as Dictionary
-	check(not spear.is_empty(), "spear family is authored in data/attack_motion.json")
+	if parsed is Dictionary:
+		spear = parsed as Dictionary
+	check(not spear.is_empty() and str(spear.get("family", "")) == "spear", "spear family is authored in data/attack_motion/_spear.json")
 	for kind in ["light", "heavy"]:
 		var config: Dictionary = {}
 		if spear.get(kind) is Dictionary:
@@ -75,6 +85,7 @@ func _check_data() -> void:
 		var has_start := false
 		var pose_ok := true
 		var hand_ok := true
+		var feet_flat := true
 		for raw in keys:
 			var key: Dictionary = raw as Dictionary
 			var t := float(key.get("t", 0.0))
@@ -89,15 +100,62 @@ func _check_data() -> void:
 			var rh: Variant = key.get("r_hand", null)
 			if not (rh is Array) or (rh as Array).size() != 3:
 				hand_ok = false
+			for foot_key in ["step_l", "step_r"]:
+				var step: Variant = key.get(foot_key, null)
+				if not (step is Array) or (step as Array).size() != 3 or absf(float((step as Array)[1])) > 0.001:
+					feet_flat = false
 		var sorted := true
 		for i in range(1, times.size()):
 			if times[i] <= times[i - 1]:
 				sorted = false
 		check(keys.size() >= 4 and sorted and has_contact and has_start, "%s: %d key poses sorted with times relative to contact (start <= -0.2 s, contact at 0)" % [kind, keys.size()])
 		check(pose_ok and hand_ok, "%s: every key has body pose eulers and a 3D rear-hand target" % kind)
+		check(feet_flat, "%s: every key keeps both foot step offsets on the ground (step y = 0)" % kind)
 	var light_cfg: Dictionary = spear.get("light", {}) as Dictionary
 	var heavy_cfg: Dictionary = spear.get("heavy", {}) as Dictionary
 	check(not light_cfg.is_empty() and not heavy_cfg.is_empty() and _config_differs(light_cfg, heavy_cfg), "light and heavy are distinct authored motions")
+
+func _loader_keys(travel_back: float) -> Array:
+	return [
+		{"t": -0.2, "pose": {"pelvis": [0, 0, 0], "torso": [0, 0, 0], "fore_l": [0, 0, 0], "fore_r": [0, 0, 0]}, "r_hand": [0, 1, travel_back]},
+		{"t": 0.0, "pose": {"pelvis": [0, 0, 0], "torso": [0, 0, 0], "fore_l": [0, 0, 0], "fore_r": [0, 0, 0]}, "r_hand": [0, 1, -travel_back]},
+	]
+
+func _check_loader() -> void:
+	# AC-6: per-weapon <weapon_id>.json wins, family _<family>.json is the fallback.
+	var family_cfg := AttackMotion.config_for("salvaged_spear", "light")
+	check(not family_cfg.is_empty() and (family_cfg.get("keys", []) as Array).size() == 5, "family config loads for salvaged_spear light (%d keys)" % (family_cfg.get("keys", []) as Array).size())
+	var base := "user://attack_motion_loader_test"
+	DirAccess.make_dir_recursive_absolute(base)
+	var family_doc := {"version": 1, "family": "spear", "light": {"keys": _loader_keys(3.0)}, "heavy": {"keys": _loader_keys(4.0)}}
+	var weapon_doc := {"version": 1, "family": "spear", "light": {"keys": _loader_keys(9.0)}}
+	var fam_file := FileAccess.open(base.path_join("_spear.json"), FileAccess.WRITE)
+	var ok_fam := fam_file != null
+	if fam_file:
+		fam_file.store_string(JSON.stringify(family_doc))
+		fam_file.close()
+	var wpn_file := FileAccess.open(base.path_join("salvaged_spear.json"), FileAccess.WRITE)
+	var ok_wpn := wpn_file != null
+	if wpn_file:
+		wpn_file.store_string(JSON.stringify(weapon_doc))
+		wpn_file.close()
+	AttackMotion.data_root = base
+	AttackMotion.reload_data()
+	var over := AttackMotion.config_for("salvaged_spear", "light")
+	var over_keys: Array = over.get("keys", []) as Array
+	var over_ok := over_keys.size() == 2 and absf(float(((over_keys[0] as Dictionary).get("r_hand", [0, 0, 0]) as Array)[2]) - 9.0) < 0.001
+	var sibling := AttackMotion.config_for("glass_shard_spear", "light")
+	var sibling_keys: Array = sibling.get("keys", []) as Array
+	var sibling_ok := sibling_keys.size() == 2 and absf(float(((sibling_keys[0] as Dictionary).get("r_hand", [0, 0, 0]) as Array)[2]) - 3.0) < 0.001
+	var heavy_fallback := AttackMotion.config_for("salvaged_spear", "heavy")
+	var heavy_keys: Array = heavy_fallback.get("keys", []) as Array
+	var heavy_ok := heavy_keys.size() == 2 and absf(float(((heavy_keys[0] as Dictionary).get("r_hand", [0, 0, 0]) as Array)[2]) - 4.0) < 0.001
+	AttackMotion.data_root = AttackMotion.DATA_ROOT
+	AttackMotion.reload_data()
+	check(ok_fam and ok_wpn and over_ok, "AC-6: per-weapon <id>.json overrides its own kind")
+	check(sibling_ok, "AC-6: family members without their own file use _<family>.json")
+	check(heavy_ok, "AC-6: a kind absent from the per-weapon file falls back to the family entry")
+	check(AttackMotion.config_for("rusty_machete", "light").is_empty(), "AC-6: non-spear archetype has no spear config")
 
 func _config_differs(a: Dictionary, b: Dictionary) -> bool:
 	var ka: Array = a.get("keys", []) as Array
@@ -216,6 +274,13 @@ func _drive_attack(player: CharacterBody3D, visuals: WeaponVisuals, kind: String
 	var step_l_contact := Vector3.ZERO
 	var step_r_contact := Vector3.ZERO
 	var saw_contact := false
+	var pelvis_fwds: Array[Vector3] = []
+	var torso_fwds: Array[Vector3] = []
+	var left_fwd_contact := 0.0
+	var contact_knee_bend := 0.0
+	var min_sep := INF
+	var foot_ref_y := INF
+	var max_foot_lift := 0.0
 	for idx in times.size():
 		var t: float = times[idx]
 		player.attack_clock = t
@@ -255,7 +320,14 @@ func _drive_attack(player: CharacterBody3D, visuals: WeaponVisuals, kind: String
 		min_ground = minf(min_ground, minf(palm_l.global_position.y, palm_r.global_position.y) - ground_y)
 		var foot_l: Node3D = player.parts["foot_l"]
 		var foot_r: Node3D = player.parts["foot_r"]
-		min_ground = minf(min_ground, minf(foot_l.global_position.y, foot_r.global_position.y) - 0.235 - ground_y)
+		var foot_l_pos := foot_l.global_position
+		var foot_r_pos := foot_r.global_position
+		min_ground = minf(min_ground, minf(foot_l_pos.y, foot_r_pos.y) - FOOT_REST_HEIGHT - ground_y)
+		if foot_ref_y == INF:
+			foot_ref_y = minf(foot_l_pos.y, foot_r_pos.y)
+		max_foot_lift = maxf(max_foot_lift, maxf(absf(foot_l_pos.y - foot_ref_y), absf(foot_r_pos.y - foot_ref_y)))
+		var foot_sep := Vector2(foot_l_pos.x - foot_r_pos.x, foot_l_pos.z - foot_r_pos.z).length()
+		min_sep = minf(min_sep, foot_sep)
 		if not _shaft_clear_of_body(weapon_tf, weapon_len, float(AttackMotion._grip_length(player)), model):
 			body_clear = false
 		if not _palm_clear_of_body(palm_l.global_position, model) or not _palm_clear_of_body(palm_r.global_position, model):
@@ -267,6 +339,8 @@ func _drive_attack(player: CharacterBody3D, visuals: WeaponVisuals, kind: String
 		if t <= contact:
 			tip_points.append(tip)
 			tip_forwards.append(forward_pos)
+			pelvis_fwds.append(_flat_forward((player.parts["pelvis"] as Node3D).global_basis))
+			torso_fwds.append(_flat_forward((player.parts["torso"] as Node3D).global_basis))
 			min_forward = minf(min_forward, forward_pos)
 			if absf(t - contact) < 0.0001:
 				tip_contact = tip
@@ -274,6 +348,8 @@ func _drive_attack(player: CharacterBody3D, visuals: WeaponVisuals, kind: String
 				max_angle = maxf(max_angle, angle)
 				step_l_contact = AttackMotion.foot_offset(player, "l")
 				step_r_contact = AttackMotion.foot_offset(player, "r")
+				left_fwd_contact = (foot_l_pos - foot_r_pos).dot(facing)
+				contact_knee_bend = _knee_bend_deg(player)
 				saw_contact = true
 		min_body_y = minf(min_body_y, (player.body.position.y - base_body_y))
 	var facing := -model.global_basis.z
@@ -283,10 +359,10 @@ func _drive_attack(player: CharacterBody3D, visuals: WeaponVisuals, kind: String
 	var straight_error := 0.0
 	var sideways := 0.0
 	var forward_travel := (tip_contact - tip_start).dot(facing)
+	var windup_index := 0
 	if contact_index >= 0 and tip_points.size() >= 2:
 		# The wind-up is the coiled/drawn-back extreme; from there to contact the tip
 		# must travel forward along a near-straight line.
-		var windup_index := 0
 		var lowest := INF
 		for i in range(0, contact_index + 1):
 			if tip_forwards[i] < lowest:
@@ -304,6 +380,11 @@ func _drive_attack(player: CharacterBody3D, visuals: WeaponVisuals, kind: String
 			if span_len > 0.05:
 				var u := clampf((p - start_p).dot(span) / (span_len * span_len), 0.0, 1.0)
 				straight_error = maxf(straight_error, p.distance_to(start_p + span * u))
+	var pelvis_turn := 0.0
+	var torso_turn := 0.0
+	if contact_index >= 0 and windup_index < pelvis_fwds.size() and contact_index < torso_fwds.size():
+		pelvis_turn = _yaw_delta_deg(pelvis_fwds[windup_index], pelvis_fwds[contact_index])
+		torso_turn = _yaw_delta_deg(torso_fwds[windup_index], torso_fwds[contact_index])
 	# Timing/damage/reach untouched: the player's contact times are still 0.28 / 0.52.
 	var expected_contact := 0.28 if kind == "light" else 0.52
 	check(is_equal_approx(contact, expected_contact), "%s: contact time is unchanged (%.2f s)" % [kind, contact])
@@ -312,10 +393,15 @@ func _drive_attack(player: CharacterBody3D, visuals: WeaponVisuals, kind: String
 	check(right_rear, "%s: right hand is the rear hand and left hand the front hand on the shaft" % kind)
 	check(saw_contact and max_angle <= SHAFT_MAX_ANGLE_DEG, "%s: shaft at contact is within 15 deg of facing (%.2f deg)" % [kind, max_angle])
 	check(contact_forward > 0.5, "%s: spear tip at contact is in front of the player (%.2f m)" % [kind, contact_forward])
-	check(forward_travel > 0.05, "%s: tip moves forward from wind-up to contact (%.3f m)" % [kind, forward_travel])
+	var travel_min := LIGHT_TRAVEL_MIN if kind == "light" else HEAVY_TRAVEL_MIN
+	check(forward_travel >= travel_min, "%s: AC-1 tip travels forward %.3f m from wind-up to contact (>= %.2f m)" % [kind, forward_travel, travel_min])
 	check(sideways < SIDEWAYS_MAX and straight_error < STRAIGHT_MAX, "%s: wind-up to contact tip path is near straight (sideways %.3f m, line error %.3f m)" % [kind, sideways, straight_error])
 	check(min_ground >= -GROUND_MARGIN, "%s: spear, hands and boots stay out of the ground (min %.3f m)" % [kind, min_ground])
 	check(body_clear and hands_clear, "%s: shaft and hands never pass through the body" % kind)
+	var turn_min := LIGHT_TURN_MIN if kind == "light" else HEAVY_TURN_MIN
+	check(pelvis_turn >= turn_min and torso_turn >= turn_min, "%s: AC-3 hips turn %.1f deg and torso turns %.1f deg from wind-up to contact (>= %.0f deg)" % [kind, pelvis_turn, torso_turn, turn_min])
+	check(min_sep >= FOOT_MIN_APART and left_fwd_contact >= FOOT_MIN_APART, "%s: AC-2 bow stance, feet never closer than %.3f m, left foot ahead of right by %.3f m at contact (>= %.2f m)" % [kind, min_sep, left_fwd_contact, FOOT_MIN_APART])
+	check(max_foot_lift <= FOOT_HOP_MAX, "%s: AC-2 feet stay grounded during the step (max ankle rise %.3f m <= %.2f, no hop)" % [kind, max_foot_lift, FOOT_HOP_MAX])
 	player.body.position.y = base_body_y
 	return {
 		"forward_travel": forward_travel,
@@ -325,6 +411,11 @@ func _drive_attack(player: CharacterBody3D, visuals: WeaponVisuals, kind: String
 		"step_l": step_l_contact,
 		"step_r": step_r_contact,
 		"kind": kind,
+		"pelvis_turn": pelvis_turn,
+		"torso_turn": torso_turn,
+		"left_forward": left_fwd_contact,
+		"knee_bend_deg": contact_knee_bend,
+		"min_sep": min_sep,
 	}
 
 func _check_heavy_vs_light(light: Dictionary, heavy: Dictionary) -> void:
@@ -335,7 +426,11 @@ func _check_heavy_vs_light(light: Dictionary, heavy: Dictionary) -> void:
 	check(float(heavy.get("body_drop", 0.0)) < float(light.get("body_drop", 0.0)) - 0.03, "heavy stance is deeper than light (%.3f m vs %.3f m)" % [float(heavy.get("body_drop", 0.0)), float(light.get("body_drop", 0.0))])
 	var light_step: Vector3 = light.get("step_l", Vector3.ZERO)
 	var heavy_step: Vector3 = heavy.get("step_l", Vector3.ZERO)
-	check(heavy_step.z < -0.12 and absf(light_step.z) <= 0.06, "heavy takes a forward lunge step, light does not (heavy z %.2f, light z %.2f)" % [heavy_step.z, light_step.z])
+	check(heavy_step.z < light_step.z - STEP_EXTRA_MIN, "AC-2 heavy steps the left foot further forward than light (heavy z %.2f, light z %.2f)" % [heavy_step.z, light_step.z])
+	check(float(heavy.get("left_forward", 0.0)) > float(light.get("left_forward", 0.0)) + STEP_EXTRA_MIN, "AC-2 heavy bow stance reaches further forward (%.3f m vs %.3f m)" % [float(heavy.get("left_forward", 0.0)), float(light.get("left_forward", 0.0))])
+	var light_knee := float(light.get("knee_bend_deg", 0.0))
+	var heavy_knee := float(heavy.get("knee_bend_deg", 0.0))
+	check(heavy_knee >= HEAVY_KNEE_MIN and heavy_knee > light_knee + KNEE_EXTRA_MIN, "AC-2 heavy bends the front knee %.1f deg, more than light %.1f deg" % [heavy_knee, light_knee])
 	check(float(heavy.get("draw_forward", INF)) < float(light.get("draw_forward", -INF)) - 0.05, "heavy draws the spear back further than light (tip forward %.2f vs %.2f at the draw)" % [float(heavy.get("draw_forward", INF)), float(light.get("draw_forward", -INF))])
 
 func _other_family_checks(player: CharacterBody3D, visuals: WeaponVisuals, inv) -> void:
@@ -403,6 +498,25 @@ func _point_to_shaft_distance(local: Vector3, length: float) -> float:
 func _lateral_offset(delta_point: Vector3, facing: Vector3) -> float:
 	var forward_part := delta_point.dot(facing) * facing
 	return (delta_point - forward_part).length()
+
+func _flat_forward(basis: Basis) -> Vector3:
+	var fwd := basis.z * -1.0
+	fwd.y = 0.0
+	if fwd.length_squared() < 0.000001:
+		return Vector3.FORWARD
+	return fwd.normalized()
+
+func _yaw_delta_deg(a: Vector3, b: Vector3) -> float:
+	return rad_to_deg(absf(atan2(a.x * b.z - a.z * b.x, a.x * b.x + a.z * b.z)))
+
+func _knee_bend_deg(player: CharacterBody3D) -> float:
+	var thigh: Vector3 = (player.parts["thigh_l"] as Node3D).global_position
+	var shin: Vector3 = (player.parts["shin_l"] as Node3D).global_position
+	var foot: Vector3 = (player.parts["foot_l"] as Node3D).global_position
+	var to_thigh := (thigh - shin).normalized()
+	var to_foot := (foot - shin).normalized()
+	var interior := rad_to_deg(acos(clampf(to_thigh.dot(to_foot), -1.0, 1.0)))
+	return 180.0 - interior
 
 func _shaft_clear_of_body(weapon_tf: Transform3D, length: float, grip_len: float, model: Node3D) -> bool:
 	var inv_model := model.global_transform.affine_inverse()

@@ -1,7 +1,7 @@
 extends SceneTree
-## Story 014 attack strips (windowed):
+## Story 014/015 attack strips (windowed):
 ##   godot --path . --script res://tools/attack_strips.gd -- <out_dir> <label> [weapon_id]
-## Saves 8 side-on and 8 over-the-shoulder frames per attack (light, heavy).
+## Saves 8 side-on, 8 over-the-shoulder and 8 front-on frames per attack (light, heavy).
 ## Uses the player's attack_motion hook when player.gd has one; otherwise it
 ## drives AttackMotion itself on the real Player and WeaponVisuals nodes.
 ## Do not run it headless: the capture needs the windowed viewport texture.
@@ -19,10 +19,13 @@ const SETTLE_FRAMES := 14
 const HIP_HEIGHT := 1.15
 const SIDE_FOV := 50.0
 const OTS_FOV := 55.0
+const FRONT_FOV := 50.0
 const SIDE_LOCAL := Vector3(3.6, 1.15, -0.45)
 const SIDE_TARGET := Vector3(0.0, 1.15, -0.45)
 const OTS_LOCAL := Vector3(0.55, 1.65, 2.0)
 const OTS_TARGET := Vector3(0.05, 1.25, -1.2)
+const FRONT_LOCAL := Vector3(0.0, 1.2, -3.4)
+const FRONT_TARGET := Vector3(0.0, 1.15, -0.45)
 const LABEL_CHARS := "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-"
 const SPEAR_IDS := ["salvaged_spear", "glass_shard_spear", "rebar_trident"]
 
@@ -137,8 +140,13 @@ func _run() -> void:
 	ots_cam.name = "AttackStripOtsCamera"
 	ots_cam.fov = OTS_FOV
 	main.add_child(ots_cam)
+	var front_cam := Camera3D.new()
+	front_cam.name = "AttackStripFrontCamera"
+	front_cam.fov = FRONT_FOV
+	main.add_child(front_cam)
 	_place_camera(side_cam, player, SIDE_LOCAL, SIDE_TARGET, SIDE_FOV)
 	_place_camera(ots_cam, player, OTS_LOCAL, OTS_TARGET, OTS_FOV)
+	_place_camera(front_cam, player, FRONT_LOCAL, FRONT_TARGET, FRONT_FOV)
 	await _frames(6)
 
 	var counter := TickCounter.new()
@@ -151,9 +159,9 @@ func _run() -> void:
 		var contact := LIGHT_CONTACT if action == "light" else HEAVY_CONTACT
 		var times := _sample_times(contact)
 		if hooked:
-			saved += await _capture_hooked(main, player, counter, action, contact, times, side_cam, ots_cam, out_dir, label, weapon_id)
+			saved += await _capture_hooked(main, player, counter, action, contact, times, side_cam, ots_cam, front_cam, out_dir, label, weapon_id)
 		else:
-			saved += await _capture_driven(main, player, visuals, action, contact, times, side_cam, ots_cam, out_dir, label, weapon_id)
+			saved += await _capture_driven(main, player, visuals, action, contact, times, side_cam, ots_cam, front_cam, out_dir, label, weapon_id)
 	print("attack_strips: saved %d frames to %s" % [saved, out_dir])
 	quit(0)
 
@@ -176,7 +184,7 @@ func _place_camera(cam: Camera3D, player: CharacterBody3D, local_position: Vecto
 	cam.fov = fov
 	cam.look_at_from_position(xf * local_position, xf * local_target, Vector3.UP)
 
-func _capture_driven(main: Node3D, player: CharacterBody3D, visuals: WeaponVisuals, action: String, contact: float, times: Array[float], side_cam: Camera3D, ots_cam: Camera3D, out_dir: String, label: String, weapon_id: String) -> int:
+func _capture_driven(main: Node3D, player: CharacterBody3D, visuals: WeaponVisuals, action: String, contact: float, times: Array[float], side_cam: Camera3D, ots_cam: Camera3D, front_cam: Camera3D, out_dir: String, label: String, weapon_id: String) -> int:
 	player.set_physics_process(false)
 	player._set_state("idle")
 	player.attack_clock = -1.0
@@ -211,12 +219,17 @@ func _capture_driven(main: Node3D, player: CharacterBody3D, visuals: WeaponVisua
 		await RenderingServer.frame_post_draw
 		if _save(root.get_viewport().get_texture().get_image(), ots_path):
 			saved += 1
+		var front_path := out_dir.path_join("%s_%s_%s_front_%d.png" % [label, weapon_id, action, i + 1])
+		front_cam.make_current()
+		await RenderingServer.frame_post_draw
+		if _save(root.get_viewport().get_texture().get_image(), front_path):
+			saved += 1
 		main.process_mode = Node.PROCESS_MODE_INHERIT
 	side_cam.make_current()
 	player.body.position.y = base_body_y
 	return saved
 
-func _capture_hooked(main: Node3D, player: CharacterBody3D, counter: TickCounter, action: String, contact: float, times: Array[float], side_cam: Camera3D, ots_cam: Camera3D, out_dir: String, label: String, weapon_id: String) -> int:
+func _capture_hooked(main: Node3D, player: CharacterBody3D, counter: TickCounter, action: String, contact: float, times: Array[float], side_cam: Camera3D, ots_cam: Camera3D, front_cam: Camera3D, out_dir: String, label: String, weapon_id: String) -> int:
 	main.process_mode = Node.PROCESS_MODE_INHERIT
 	player.set_physics_process(true)
 	for i in MAX_IDLE_FRAMES:
@@ -248,6 +261,11 @@ func _capture_hooked(main: Node3D, player: CharacterBody3D, counter: TickCounter
 		await RenderingServer.frame_post_draw
 		var ots_path := out_dir.path_join("%s_%s_%s_ots_%d.png" % [label, weapon_id, action, i + 1])
 		if _save(root.get_viewport().get_texture().get_image(), ots_path):
+			saved += 1
+		front_cam.make_current()
+		await RenderingServer.frame_post_draw
+		var front_path := out_dir.path_join("%s_%s_%s_front_%d.png" % [label, weapon_id, action, i + 1])
+		if _save(root.get_viewport().get_texture().get_image(), front_path):
 			saved += 1
 		main.process_mode = Node.PROCESS_MODE_INHERIT
 	side_cam.make_current()
