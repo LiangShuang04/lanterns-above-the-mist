@@ -29,6 +29,8 @@ const CLEAR_HEIGHT := 1.0
 const FRONT_CLEAR := 3.0
 const FRONT_HEIGHTS := [0.9, 1.3, 1.7]
 const MAP_LIMIT := 56.0
+const REF_SEARCH_START := POLL_EVERY
+const REF_SEARCH_MAX := 2.0
 
 class Mover:
 	var npc: Node3D
@@ -53,6 +55,9 @@ var _story: Node
 var _movers: Array[Mover] = []
 var _mover_of := {}
 var _poll_t := 0.0
+var _ref_cooldown := 0.0
+var _ref_interval := REF_SEARCH_START
+var ref_searches := 0
 
 var _world_ref: Node3D
 var _terrain: Terrain3D
@@ -165,28 +170,64 @@ func _ensure_refs() -> void:
 	if _world_ref == null or not is_instance_valid(_world_ref):
 		_world_ref = _world()
 	if _terrain == null or not is_instance_valid(_terrain):
-		_terrain = _find_terrain()
-	if _player == null or not is_instance_valid(_player):
-		if is_inside_tree():
-			_player = get_tree().get_first_node_in_group("player") as Node3D
-			if _player == null:
-				_player = get_tree().root.find_child("Player", true, false) as Node3D
-	if _day_night == null or not is_instance_valid(_day_night):
-		if is_inside_tree():
-			_day_night = get_tree().get_first_node_in_group("DayNight")
-			if _day_night == null:
-				_day_night = get_tree().root.find_child("DayNight", true, false)
-	if _weather == null or not is_instance_valid(_weather):
-		if is_inside_tree():
-			_weather = get_tree().root.find_child("Weather", true, false)
-	if _cinematics == null or not is_instance_valid(_cinematics):
-		if _story != null and is_instance_valid(_story):
-			_cinematics = _story.get_node_or_null("Cinematics")
-		if _cinematics == null and is_inside_tree():
-			_cinematics = get_tree().root.find_child("Cinematics", true, false)
-	if _ui == null or not is_instance_valid(_ui):
-		if is_inside_tree():
+		_terrain = _story_terrain()
+	if is_inside_tree():
+		if _ui == null or not is_instance_valid(_ui):
 			_ui = get_tree().get_first_node_in_group("dialogue_ui")
+		if _player == null or not is_instance_valid(_player):
+			_player = get_tree().get_first_node_in_group("player") as Node3D
+		if _day_night == null or not is_instance_valid(_day_night):
+			_day_night = get_tree().get_first_node_in_group("DayNight")
+	if (_cinematics == null or not is_instance_valid(_cinematics)) and _story != null and is_instance_valid(_story):
+		_cinematics = _story.get_node_or_null("Cinematics")
+	if not _needs_tree_search():
+		_ref_interval = REF_SEARCH_START
+		_ref_cooldown = 0.0
+		return
+	if _ref_cooldown > 0.001:
+		return
+	ref_searches += 1
+	_tree_search()
+	if _needs_tree_search():
+		_ref_cooldown = _ref_interval
+		_ref_interval = minf(_ref_interval * 2.0, REF_SEARCH_MAX)
+	else:
+		_ref_interval = REF_SEARCH_START
+		_ref_cooldown = 0.0
+
+func _story_terrain() -> Terrain3D:
+	if _story != null and is_instance_valid(_story):
+		var t: Variant = _story.get("terrain")
+		if t is Terrain3D:
+			return t as Terrain3D
+	return null
+
+func _needs_tree_search() -> bool:
+	if _terrain == null or not is_instance_valid(_terrain):
+		return true
+	if _player == null or not is_instance_valid(_player):
+		return true
+	if _day_night == null or not is_instance_valid(_day_night):
+		return true
+	if _weather == null or not is_instance_valid(_weather):
+		return true
+	if _cinematics == null or not is_instance_valid(_cinematics):
+		return true
+	return false
+
+func _tree_search() -> void:
+	if not is_inside_tree():
+		return
+	if _terrain == null or not is_instance_valid(_terrain):
+		_terrain = get_tree().root.find_child("Terrain", true, false) as Terrain3D
+	if _player == null or not is_instance_valid(_player):
+		_player = get_tree().root.find_child("Player", true, false) as Node3D
+	if _day_night == null or not is_instance_valid(_day_night):
+		_day_night = get_tree().root.find_child("DayNight", true, false)
+	if _weather == null or not is_instance_valid(_weather):
+		_weather = get_tree().root.find_child("Weather", true, false)
+	if _cinematics == null or not is_instance_valid(_cinematics):
+		_cinematics = get_tree().root.find_child("Cinematics", true, false)
 
 func _world() -> Node3D:
 	if _story != null and is_instance_valid(_story):
@@ -554,8 +595,9 @@ func _poll() -> void:
 			_choose_target(m, key)
 
 func _physics_process(delta: float) -> void:
+	_ref_cooldown = maxf(0.0, _ref_cooldown - delta)
 	_poll_t += delta
-	if _poll_t >= POLL_EVERY:
+	if _poll_t + 0.0001 >= POLL_EVERY:
 		_poll_t = 0.0
 		_poll()
 	if auto_enabled:

@@ -10,6 +10,11 @@ extends StaticBody3D
 const LOCKED_COLOR := Color(1.0, 0.32, 0.20)
 const OPEN_COLOR := Color(0.55, 1.0, 0.78)
 const OPEN_LID_DEG := -105.0
+const LID_OVERSHOOT_DEG := -112.0
+const LID_OPEN_TIME := 0.44
+const LID_SETTLE_TIME := 0.16
+const SEAL_FADE_TIME := 0.28
+const SEAL_DIM_TIME := 0.32
 const PROMPT_LOCKED := "Sealed chest is bound — defeat its guardians"
 const PROMPT_OPEN := "[E]  Open sealed chest"
 
@@ -18,18 +23,28 @@ const CHEST_MODEL_SCALE := 0.8
 const CHEST_MODEL_Y := 0.018
 const MODEL_HINGE_POS := Vector3(0.0, 0.361, -0.251)
 const MODEL_SEAL_POS := Vector3(0.0, 0.34, 0.29)
-const MODEL_LIGHT_POS := Vector3(0.0, 0.71, 0.42)
+const MODEL_LIGHT_POS := Vector3(0.0, 0.52, 0.38)
 const BOX_HINGE_POS := Vector3(0.0, 0.64, 0.29)
 const BOX_SEAL_POS := Vector3(0.0, 0.56, 0.285)
-const BOX_LIGHT_POS := Vector3(0.0, 0.88, 0.46)
+const BOX_LIGHT_POS := Vector3(0.0, 0.74, 0.40)
 const LID_BONE := &"Chest_Top"
 const SEAL_RADIUS := 0.035
-const SEAL_LOCKED_GLOW := 0.8
-const SEAL_OPEN_GLOW := 1.1
-const SEAL_DIM_GLOW := 0.3
+const SEAL_RING_INNER := 0.029
+const SEAL_RING_OUTER := 0.052
+const SEAL_LOCKED_GLOW := 0.55
+const SEAL_OPEN_GLOW := 0.8
+const SEAL_DIM_GLOW := 0.22
+const SEAL_LOCKED_ENERGY := 0.5
+const SEAL_OPEN_ENERGY := 0.75
+const SEAL_DIM_ENERGY := 0.25
+const LIGHT_RANGE := 2.6
 const IRON_TINT := Color(0.35, 0.35, 0.36)
 const IRON_ROUGHNESS := 0.85
 const WOOD_TINT := Color(0.78, 0.80, 0.84)
+## Own bronze for the seal ring: rusty_metal_02 (not the library's metal_plate scan, which
+## is diamond tread plate and reads as wicker on small props); low normal strength.
+const BRONZE_TEX := "res://assets/polyhaven/textures/rusty_metal_02/rusty_metal_02_%s_1k.jpg"
+const BRONZE_TINT := Color(0.92, 0.74, 0.46)
 
 signal opened(cache: SalvageCache)
 
@@ -37,6 +52,7 @@ static var _chest_scene: PackedScene
 static var _chest_scene_checked := false
 static var _wood_mat: StandardMaterial3D
 static var _iron_mat: StandardMaterial3D
+static var _bronze_mat: StandardMaterial3D
 
 var cache_id := ""
 var tier := 1
@@ -48,8 +64,12 @@ var light: OmniLight3D
 var lid_pivot: Node3D
 var _built := false
 var _pulse: Tween
+var _lid_tween: Tween
+var _seal_tween: Tween
 var _lid_skeleton: Skeleton3D
 var _lid_bone := -1
+var _lid_deg := 0.0
+var _pending_loot: Array[Node3D] = []
 
 func _ready() -> void:
 	add_to_group("interactable")
@@ -69,7 +89,7 @@ func _build() -> void:
 		_build_collider()
 	else:
 		_build_boxes()
-	_apply_lamp(LOCKED_COLOR, SEAL_LOCKED_GLOW, 0.75)
+	_apply_lamp(LOCKED_COLOR, SEAL_LOCKED_GLOW, SEAL_LOCKED_ENERGY)
 
 static func _load_chest_scene() -> PackedScene:
 	if _chest_scene_checked:
@@ -194,6 +214,31 @@ func _make_lid_pivot(pos: Vector3) -> Node3D:
 	add_child(pivot)
 	return pivot
 
+## The seal ring's bronze: its own rusty_metal_02 copy (warm bronze tint, fine detail, low
+## normal strength) shared by every cache; deliberately not Materials' bronze/iron (their
+## metal_plate scan is diamond tread plate).
+static func _seal_bronze() -> StandardMaterial3D:
+	if _bronze_mat != null:
+		return _bronze_mat
+	var m := StandardMaterial3D.new()
+	m.resource_name = "SalvageSealBronze"
+	m.albedo_color = BRONZE_TINT
+	m.metallic = 0.85
+	m.roughness = 0.48
+	m.uv1_triplanar = true
+	m.uv1_scale = Vector3(3.0, 3.0, 3.0)
+	var diff := BRONZE_TEX % "diff"
+	if ResourceLoader.exists(diff):
+		m.albedo_texture = load(diff)
+		m.albedo_color = BRONZE_TINT
+	var nor := BRONZE_TEX % "nor_gl"
+	if ResourceLoader.exists(nor):
+		m.normal_enabled = true
+		m.normal_texture = load(nor)
+		m.normal_scale = 0.35
+	_bronze_mat = m
+	return m
+
 func _build_lamp(seal_pos: Vector3, light_pos: Vector3) -> void:
 	lamp_mat = StandardMaterial3D.new()
 	lamp_mat.albedo_color = LOCKED_COLOR
@@ -212,11 +257,23 @@ func _build_lamp(seal_pos: Vector3, light_pos: Vector3) -> void:
 	seal.material_override = lamp_mat
 	seal.position = seal_pos
 	add_child(seal)
+	var ring := MeshInstance3D.new()
+	ring.name = "SealRing"
+	var torus := TorusMesh.new()
+	torus.inner_radius = SEAL_RING_INNER
+	torus.outer_radius = SEAL_RING_OUTER
+	torus.rings = 24
+	torus.ring_segments = 12
+	ring.mesh = torus
+	ring.material_override = _seal_bronze()
+	ring.position = seal_pos + Vector3(0.0, 0.0, 0.004)
+	ring.rotation.x = PI * 0.5
+	add_child(ring)
 	light = OmniLight3D.new()
 	light.name = "LampLight"
 	light.position = light_pos
-	light.omni_range = 4.5
-	light.light_energy = 0.75
+	light.omni_range = LIGHT_RANGE
+	light.light_energy = SEAL_LOCKED_ENERGY
 	light.light_color = LOCKED_COLOR
 	add_child(light)
 
@@ -229,11 +286,27 @@ func _build_collider() -> void:
 	collider.position = Vector3(0, 0.3, 0)
 	add_child(collider)
 
-func _set_lid_open() -> void:
+func _set_lid_angle(deg: float) -> void:
+	_lid_deg = deg
 	if lid_pivot:
-		lid_pivot.rotation.x = deg_to_rad(OPEN_LID_DEG)
+		lid_pivot.rotation.x = deg_to_rad(deg)
 	if _lid_skeleton and _lid_bone >= 0:
-		_lid_skeleton.set_bone_pose_rotation(_lid_bone, Quaternion(Vector3.RIGHT, deg_to_rad(OPEN_LID_DEG)))
+		_lid_skeleton.set_bone_pose_rotation(_lid_bone, Quaternion(Vector3.RIGHT, deg_to_rad(deg)))
+
+func _kill_tweens() -> void:
+	if _lid_tween and _lid_tween.is_valid():
+		_lid_tween.kill()
+	_lid_tween = null
+	if _seal_tween and _seal_tween.is_valid():
+		_seal_tween.kill()
+	_seal_tween = null
+
+## Instant open pose (restoring a saved open chest, or fallback when the tween cannot run).
+func _set_lid_open() -> void:
+	if _lid_tween and _lid_tween.is_valid():
+		_lid_tween.kill()
+	_lid_tween = null
+	_set_lid_angle(OPEN_LID_DEG)
 
 func _apply_lamp(color: Color, glow: float, energy: float) -> void:
 	if lamp_mat:
@@ -244,18 +317,64 @@ func _apply_lamp(color: Color, glow: float, energy: float) -> void:
 		light.light_color = color
 		light.light_energy = energy
 
+## Tween step helper: blends the seal from one state to another by t (0..1).
+func _set_seal_phase(t: float, color_from: Color, color_to: Color, glow_from: float, glow_to: float, energy_from: float, energy_to: float) -> void:
+	_apply_lamp(color_from.lerp(color_to, t), lerpf(glow_from, glow_to, t), lerpf(energy_from, energy_to, t))
+
+## The seal breaks red -> jade over ~0.28 s, then dims to the open glow by ~0.6 s.
+func _animate_seal_open() -> void:
+	if _seal_tween and _seal_tween.is_valid():
+		_seal_tween.kill()
+	_apply_lamp(LOCKED_COLOR, SEAL_LOCKED_GLOW, SEAL_LOCKED_ENERGY)
+	if not is_inside_tree():
+		_apply_lamp(OPEN_COLOR, SEAL_DIM_GLOW, SEAL_DIM_ENERGY)
+		return
+	_seal_tween = create_tween()
+	_seal_tween.tween_method(
+		_set_seal_phase.bind(LOCKED_COLOR, OPEN_COLOR, SEAL_LOCKED_GLOW, SEAL_OPEN_GLOW, SEAL_LOCKED_ENERGY, SEAL_OPEN_ENERGY),
+		0.0, 1.0, SEAL_FADE_TIME).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_seal_tween.tween_method(
+		_set_seal_phase.bind(OPEN_COLOR, OPEN_COLOR, SEAL_OPEN_GLOW, SEAL_DIM_GLOW, SEAL_OPEN_ENERGY, SEAL_DIM_ENERGY),
+		0.0, 1.0, SEAL_DIM_TIME).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+
+## Eases the lid open over LID_OPEN_TIME with a small overshoot that settles over
+## LID_SETTLE_TIME (total ~0.6 s), then reveals the loot.
+func _animate_lid_open() -> void:
+	if _lid_tween and _lid_tween.is_valid():
+		_lid_tween.kill()
+	if not is_inside_tree():
+		_set_lid_angle(OPEN_LID_DEG)
+		_on_lid_opened()
+		return
+	_lid_tween = create_tween()
+	_lid_tween.tween_method(_set_lid_angle, _lid_deg, LID_OVERSHOOT_DEG, LID_OPEN_TIME).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_lid_tween.tween_method(_set_lid_angle, LID_OVERSHOOT_DEG, OPEN_LID_DEG, LID_SETTLE_TIME).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_lid_tween.tween_callback(_on_lid_opened)
+
+func _on_lid_opened() -> void:
+	for pickup in _pending_loot:
+		if not is_instance_valid(pickup):
+			continue
+		pickup.visible = true
+		if is_inside_tree():
+			var tw := pickup.create_tween()
+			tw.tween_property(pickup, "scale", Vector3.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		else:
+			pickup.scale = Vector3.ONE
+	_pending_loot.clear()
+
 ## Called when every guardian is dead. `pulse` plays a short bright flash of the seal.
 func unlock(pulse := true) -> void:
 	if unlocked:
 		return
 	unlocked = true
-	_apply_lamp(OPEN_COLOR, SEAL_OPEN_GLOW, 1.0)
+	_apply_lamp(OPEN_COLOR, SEAL_OPEN_GLOW, SEAL_OPEN_ENERGY)
 	if pulse and is_inside_tree():
 		if _pulse and _pulse.is_valid():
 			_pulse.kill()
 		_pulse = create_tween()
-		_pulse.tween_property(light, "light_energy", 3.2, 0.15)
-		_pulse.tween_property(light, "light_energy", 1.0, 0.55)
+		_pulse.tween_property(light, "light_energy", SEAL_OPEN_ENERGY * 2.4, 0.15)
+		_pulse.tween_property(light, "light_energy", SEAL_OPEN_ENERGY, 0.55)
 
 func is_interactable() -> bool:
 	return unlocked and not is_open
@@ -268,14 +387,21 @@ func prompt() -> String:
 	return PROMPT_OPEN
 
 ## True when the chest was opened and its loot spilled. A chest restored from a save starts
-## open and empty without rolling again.
+## open and empty without rolling again: open pose at once, no animation, no loot.
 func mark_open_empty() -> void:
 	unlocked = true
 	is_open = true
-	_apply_lamp(OPEN_COLOR, SEAL_DIM_GLOW, 0.35)
+	_kill_tweens()
+	for pickup in _pending_loot:
+		if is_instance_valid(pickup):
+			pickup.queue_free()
+	_pending_loot.clear()
+	_apply_lamp(OPEN_COLOR, SEAL_DIM_GLOW, SEAL_DIM_ENERGY)
 	_set_lid_open()
 
-## Opens the chest: spill its tier loot as Pickups around it and play the pickup sound.
+## Opens the chest: the seal fades red -> jade, the lid eases open over ~0.6 s with a small
+## settle, and only then do the rolled Pickups show (they exist in the world hidden from the
+## start so saves, loot contents and the opened signal stay unchanged).
 func open(world: Node3D = null, terrain: Terrain3D = null) -> bool:
 	if is_open or not unlocked:
 		return false
@@ -284,8 +410,6 @@ func open(world: Node3D = null, terrain: Terrain3D = null) -> bool:
 	if terrain == null and world:
 		terrain = world.get_node_or_null("Terrain") as Terrain3D
 	is_open = true
-	_apply_lamp(OPEN_COLOR, SEAL_DIM_GLOW, 0.35)
-	_set_lid_open()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(cache_id + ":loot")
 	var loot := LootTiers.roll(tier, rolls, rng)
@@ -301,6 +425,11 @@ func open(world: Node3D = null, terrain: Terrain3D = null) -> bool:
 				spot.y = terrain.data.get_height(spot)
 			pickup.global_position = spot
 			pickup.rotation.y = rng.randf() * TAU
+			pickup.visible = false
+			pickup.scale = Vector3.ONE * 0.05
+			_pending_loot.append(pickup)
+	_animate_seal_open()
+	_animate_lid_open()
 	Game.sfx("pickup", global_position)
 	opened.emit(self)
 	return true
