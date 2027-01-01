@@ -1,15 +1,27 @@
-# note_torn_page - original page torn from a journal: ragged teeth along one edge and a curled corner.
-# Z-up, metres, ground at z=0.
+# note_torn_page - original page torn from a journal: slightly cupped thick sheet with dark torn edges, ragged teeth, cut corner, curled corner and ink lines.
+# Z-up, metres, ground at z=0. Materials are named for the Materials library (cloth_*).
 smooth(35)
-def paper(mesh) = mesh | mat("page_paper", color=(0.80, 0.75, 0.61), metallic=0.0, roughness=0.94)
-def ink(mesh) = mesh | mat("page_ink", color=(0.22, 0.20, 0.17), metallic=0.0, roughness=0.88)
-_sheet = paper(box(0.120, 0.136, 0.005, at=(0, 0.022, 0.0025)))
-_teeth = union([paper(box(0.019, l, 0.005, at=(x, -0.046 - l * 0.5, 0.0025))) for (x, l) in [(-0.0495, 0.042), (-0.0248, 0.014), (0.000, 0.036), (0.0248, 0.010), (0.0495, 0.030)]])
-_torn = _sheet | cut(box(0.042, 0.038, 0.02, at=(-0.050, 0.088, 0.0), rot=(0, 0, 30)))
-_curl = paper(box(0.062, 0.056, 0.004, at=(0.030, 0.092, 0.0250), rot=(44, 0, 0)))
-_lines = union([
-  ink(box(0.080, 0.004, 0.002, at=(-0.008, 0.046, 0.0065))),
-  ink(box(0.070, 0.004, 0.002, at=(-0.013, 0.030, 0.0065))),
-  ink(box(0.046, 0.004, 0.002, at=(-0.025, 0.014, 0.0065)))
-])
-page = union([_torn, _teeth, _curl, _lines])
+def paper(mesh) = mesh | mat("cloth_page_paper", color=(0.80, 0.75, 0.61), metallic=0.0, roughness=0.94)
+def edge(mesh) = mesh | mat("cloth_page_edge", color=(0.57, 0.52, 0.40), metallic=0.0, roughness=0.95)
+def inkp(mesh) = mesh | mat("cloth_page_ink", color=(0.22, 0.20, 0.17), metallic=0.0, roughness=0.88)
+def zs(x, y) = 0.0052 + 0.25 * (y - 0.022) * (y - 0.022) + 0.18 * x * x
+_xs = [-0.060, -0.048, -0.036, -0.024, -0.012, 0.0, 0.012, 0.024, 0.036, 0.048, 0.060]
+_lens = [0.0, 0.042, 0.0, 0.014, 0.0, 0.036, 0.0, 0.010, 0.0, 0.030, 0.0]
+_xt = [-0.030 + 0.009 * i for i in range(11)]
+_xf = [-0.058 + 0.0116 * i for i in range(11)]
+_lf = [0.0, 0.039, 0.0, 0.013, 0.0, 0.033, 0.0, 0.009, 0.0, 0.028, 0.0]
+_bot = [(_xs[i], -0.046 - _lens[i], zs(_xs[i], -0.046 - _lens[i])) for i in range(11)]
+_m0 = [(x, 0.025, zs(x, 0.025)) for x in _xs]
+_top = [(_xt[i], 0.092, zs(_xt[i], 0.092)) for i in range(11)]
+_base = edge(sheet([_bot, _m0, _top], t=0.010))
+_bf = [(_xf[i], -0.043 - _lf[i], zs(_xf[i], -0.043 - _lf[i]) + 0.0072) for i in range(11)]
+_f0 = [(x, 0.025, zs(x, 0.025) + 0.0072) for x in _xf]
+_tf = [(-0.027 + 0.0087 * i, 0.090, zs(-0.027 + 0.0087 * i, 0.090) + 0.0072) for i in range(11)]
+_face = paper(sheet([_bf, _f0, _tf], t=0.004))
+def zc(x, y) = zs(x, y) + 0.0115 + 0.027 * ((x - 0.012) / 0.049) * ((x - 0.012) / 0.049) * ((y - 0.045) / 0.067) * ((y - 0.045) / 0.067)
+_cg = [[(x, y, zc(x, y)) for x in [0.012, 0.0365, 0.061]] for y in [0.045, 0.112]]
+_curl = paper(sheet(_cg, t=0.004))
+_l1 = inkp(box(0.080, 0.004, 0.003, at=(-0.008, 0.046, 0.0155)))
+_l2 = inkp(box(0.070, 0.004, 0.003, at=(-0.013, 0.030, 0.0154)))
+_l3 = inkp(box(0.046, 0.004, 0.003, at=(-0.025, 0.014, 0.0156)))
+page = union([_base, _face, _curl, _l1, _l2, _l3])
