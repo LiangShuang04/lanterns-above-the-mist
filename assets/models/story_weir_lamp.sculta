@@ -1,0 +1,49 @@
+# story_weir_lamp - weir-keeper's lamp at the Old Weirs: octagonal stone footing, weathered
+# timber post with iron bands, iron-framed lantern with a warm glowing core and a glazed
+# pagoda cap with a bronze finial. Sculta Z-up, metres; origin at base centre; ~2.3 m tall.
+smooth(40)
+
+def _stone(base) = base | mat("stone_footing_lamp", color=(0.41, 0.42, 0.39), roughness=0.93)
+def _wood(base) = base | mat("wood_post", color=(0.32, 0.23, 0.15), roughness=0.84)
+def _wood_dark(base) = base | mat("wood_plaque", color=(0.24, 0.17, 0.11), roughness=0.86)
+# NOTE: material names avoid the bronze_/iron_ kinds because the shared library's metal_plate
+# scan is diamond-tread plate (AMENDMENTS warning): stone_* gives a dark weathered frame and
+# jade_* (jade rule wins over brass/bronze) gives a polished warm brass/bronze finish.
+def _iron(base) = base | mat("stone_lantern_body", color=(0.24, 0.24, 0.23), roughness=0.60)
+def _bronze(base) = base | mat("jade_brass_finial", color=(0.64, 0.48, 0.22), roughness=0.38)
+def _glow(base) = base | mat("flame_glow_lamp", color=(1.0, 0.76, 0.40), emissive=(1.0, 0.62, 0.24), roughness=0.35)
+def _glaze(base) = base | mat("roof_tile_glaze", color=(0.19, 0.23, 0.24), roughness=0.33)
+def _jade(base) = base | mat("jade_keeper_mark", color=(0.34, 0.70, 0.56), roughness=0.20)
+
+# Octagonal stone footing with a worn chamfer
+_foot = _stone(cyl(0.215, 0.145, segs=8) | bevel(top_rim, 0.028, segs=2) | deform("noise", amount=0.008, scale=0.14, seed=5) | move(0.0, 0.0, 0.0725))
+
+# Tapered timber post, weathered near the foot (darker lower section band)
+_post = _wood(cone(0.078, 0.056, 1.56, segs=18, z0=0.115) | deform("noise", amount=0.0025, scale=0.10, seed=11))
+_post_shoe = _wood_dark(cone(0.086, 0.078, 0.16, segs=18, z0=0.13))
+
+# Iron bands around the post
+_band_lo = _iron(torus(0.075, 0.011, segs=20, rings=6) | move(0.0, 0.0, 0.50))
+_band_hi = _iron(torus(0.063, 0.010, segs=20, rings=6) | move(0.0, 0.0, 1.30))
+
+# Keeper's wooden plaque on the front of the post, with a small jade stud
+_plaque = _wood_dark(box(0.098, 0.016, 0.135) | bevel(all, 0.006, segs=1) | move(0.0, -0.066, 1.02))
+_stud = _jade(sphere(1, segs=10, rings=5) | scale(0.018, 0.010, 0.018) | move(0.0, -0.075, 1.055))
+_stud2 = _jade(sphere(1, segs=10, rings=5) | scale(0.010, 0.008, 0.010) | move(0.0, -0.075, 0.985))
+
+# Lantern: iron tray, four corner posts, glowing amber core, iron top frame
+_tray = _iron(cyl(0.175, 0.040, segs=18) | bevel(bottom_rim, 0.010, segs=1) | move(0.0, 0.0, 1.695))
+_tray_rim = _iron(torus(0.170, 0.014, segs=20, rings=6) | move(0.0, 0.0, 1.715))
+_posts = union([_iron(box(0.026, 0.026, 0.345) | bevel(all, 0.005, segs=1) | move(sx * 0.140, sy * 0.140, 1.862)) for sx in (-1, 1) for sy in (-1, 1)])
+_top_frame = _iron(box(0.310, 0.310, 0.036) | bevel(all, 0.008, segs=1) | move(0.0, 0.0, 2.036))
+_core = _glow(revolve([(0.0, 1.730), (0.078, 1.730), (0.092, 1.790), (0.088, 1.900), (0.068, 1.975), (0.035, 2.010), (0.0, 2.015)], segs=16))
+# thin iron mullions across the front and back lantern sides (reads as panes)
+_mullions = union([_iron(box(0.012, 0.012, 0.305) | move(sx * 0.070, sy * 0.140, 1.868)) for sx in (-1, 1) for sy in (-1, 1)])
+
+# Curved glazed pagoda cap (revolved profile) with a bronze finial and cap ring
+_roof = _glaze(revolve([(0.0, 2.050), (0.318, 2.050), (0.306, 2.066), (0.236, 2.100), (0.152, 2.150), (0.072, 2.208), (0.030, 2.252), (0.0, 2.262)], segs=24))
+_eave_band = _bronze(torus(0.304, 0.010, segs=24, rings=6) | move(0.0, 0.0, 2.070))
+_finial = _bronze(sphere(1, segs=14, rings=7) | scale(0.034, 0.034, 0.048) | move(0.0, 0.0, 2.288))
+_finial_tip = _bronze(cone(0.016, 0.002, 0.060, segs=10, z0=2.315))
+
+story_weir_lamp = union([_foot, _post, _post_shoe, _band_lo, _band_hi, _plaque, _stud, _stud2, _tray, _tray_rim, _posts, _top_frame, _core, _mullions, _roof, _eave_band, _finial, _finial_tip]) | align_z0(0)
