@@ -116,6 +116,54 @@ func _gltf_two_mats(s: float) -> String:
 		+ '"min":[0.0,0.0,0.0],"max":[%s,%s,0.0]},'
 		+ '{"bufferView":1,"componentType":5123,"count":3,"type":"SCALAR"}]}') % [b64, data.size(), s, s]
 
+## A one-triangle glTF with normals, tangents, UVs and a textured wet-rock material
+## (arm.png is the metallicRoughness + occlusion map, rough green 0.30).
+func _gltf_textured(s: float) -> String:
+	var sp := StreamPeerBuffer.new()
+	for v in [Vector3.ZERO, Vector3(s, 0, 0), Vector3(0, s, 0)]:
+		sp.put_float(v.x)
+		sp.put_float(v.y)
+		sp.put_float(v.z)
+	for i in 3:
+		sp.put_float(0.0)
+		sp.put_float(0.0)
+		sp.put_float(1.0)
+	for i in 3:
+		sp.put_float(1.0)
+		sp.put_float(0.0)
+		sp.put_float(0.0)
+		sp.put_float(1.0)
+	for uv in [Vector2(0, 0), Vector2(1, 0), Vector2(0, 1)]:
+		sp.put_float(uv.x)
+		sp.put_float(uv.y)
+	sp.put_u16(0)
+	sp.put_u16(1)
+	sp.put_u16(2)
+	var data := sp.get_data_array()
+	var b64 := Marshalls.raw_to_base64(data)
+	return ('{"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],'
+		+ '"nodes":[{"mesh":0,"name":"scan"}],'
+		+ '"images":[{"uri":"arm.png"},{"uri":"diff.png"},{"uri":"nor.png"}],'
+		+ '"samplers":[{"magFilter":9729,"minFilter":9987}],'
+		+ '"textures":[{"sampler":0,"source":0},{"sampler":0,"source":1},{"sampler":0,"source":2}],'
+		+ '"materials":[{"name":"wet_rock","pbrMetallicRoughness":{"baseColorTexture":{"index":1},'
+		+ '"metallicFactor":0.0,"roughnessFactor":0.30,"metallicRoughnessTexture":{"index":0}},'
+		+ '"normalTexture":{"index":2},"occlusionTexture":{"index":0},"doubleSided":true}],'
+		+ '"meshes":[{"primitives":[{"attributes":{"POSITION":0,"NORMAL":1,"TANGENT":2,"TEXCOORD_0":3},'
+		+ '"indices":4,"material":0}]}],'
+		+ '"buffers":[{"uri":"data:application/octet-stream;base64,%s","byteLength":%d}],'
+		+ '"bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":36,"byteStride":12,"target":34962},'
+		+ '{"buffer":0,"byteOffset":36,"byteLength":36,"byteStride":12,"target":34962},'
+		+ '{"buffer":0,"byteOffset":72,"byteLength":48,"byteStride":16,"target":34962},'
+		+ '{"buffer":0,"byteOffset":120,"byteLength":24,"byteStride":8,"target":34962},'
+		+ '{"buffer":0,"byteOffset":144,"byteLength":6,"target":34963}],'
+		+ '"accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3",'
+		+ '"min":[0.0,0.0,0.0],"max":[%s,%s,0.0]},'
+		+ '{"bufferView":1,"componentType":5126,"count":3,"type":"VEC3"},'
+		+ '{"bufferView":2,"componentType":5126,"count":3,"type":"VEC4"},'
+		+ '{"bufferView":3,"componentType":5126,"count":3,"type":"VEC2"},'
+		+ '{"bufferView":4,"componentType":5123,"count":3,"type":"SCALAR"}]}') % [b64, data.size(), s, s]
+
 # ------------------------------------------------------------------ cases
 
 func _cc0_sizes() -> void:
@@ -434,9 +482,9 @@ func _fixtures() -> void:
 	var ms: Array = ScanLibrary.meshes("fern")
 	check(ms.size() == 1 and (ms[0] as Dictionary).has("mesh") and (ms[0] as Dictionary).has("local"), "meshes() returns {mesh, local} for the lod0 gltf")
 	var rm: Material = ScanLibrary.material("rock_surface")
-	check(rm is StandardMaterial3D and (rm as StandardMaterial3D).albedo_texture != null and (rm as StandardMaterial3D).normal_enabled and (rm as StandardMaterial3D).roughness_texture != null and (rm as StandardMaterial3D).ao_enabled, "material() builds a scan material (albedo, normal, roughness, ao)")
+	check(rm is StandardMaterial3D and (rm as StandardMaterial3D).albedo_texture != null and (rm as StandardMaterial3D).normal_enabled and (rm as StandardMaterial3D).ao_enabled and (rm as StandardMaterial3D).roughness_texture == null and is_equal_approx((rm as StandardMaterial3D).roughness, 0.85) and is_zero_approx((rm as StandardMaterial3D).metallic) and (rm as StandardMaterial3D).metallic_texture == null, "material() builds a dry rock scan material (albedo, normal, AO; no roughness/metallic map, roughness 0.85, metallic 0)")
 	var tri_manifest: BaseMaterial3D = ScanLibrary.triplanar_material("rock_surface")
-	check(tri_manifest is StandardMaterial3D and tri_manifest.albedo_texture != null and tri_manifest.normal_enabled and tri_manifest.uv1_triplanar and tri_manifest.uv1_world_triplanar and absf(tri_manifest.uv1_scale.x - 0.5) < 0.001, "triplanar_material uses the manifest scan albedo+normal with uv1_scale 1/size_m (0.5 for 2 m)")
+	check(tri_manifest is StandardMaterial3D and tri_manifest.albedo_texture != null and tri_manifest.normal_enabled and tri_manifest.uv1_triplanar and tri_manifest.uv1_world_triplanar and absf(tri_manifest.uv1_scale.x - 0.5) < 0.001 and tri_manifest.roughness_texture == null and is_equal_approx(tri_manifest.roughness, 0.85) and is_zero_approx(tri_manifest.metallic) and tri_manifest.metallic_texture == null, "triplanar_material uses the manifest scan albedo+normal with uv1_scale 1/size_m (0.5 for 2 m) and renders rock dry")
 	var dm: Material = ScanLibrary.material("moss_patch")
 	check(dm is StandardMaterial3D and (dm as StandardMaterial3D).transparency == BaseMaterial3D.TRANSPARENCY_ALPHA, "material() of a decal is transparent")
 	var da_img: Image = (dm as StandardMaterial3D).albedo_texture.get_image()
@@ -609,7 +657,7 @@ func _cc0() -> void:
 	check(ScanLibrary.texture("forrest_ground_01", "albedo") == null, "cc0: the old forest floor slug no longer resolves a scan")
 	check(ScanLibrary.texture("shrub", "albedo") == null, "cc0: unfetched need texture is null")
 	var wall: Material = ScanLibrary.material("trim_ruin")
-	check(wall is ORMMaterial3D and (wall as BaseMaterial3D).albedo_texture != null and (wall as BaseMaterial3D).normal_enabled and String(wall.resource_name) == "cc0_japanese_stone_wall", "cc0: material() uses the cc0 asset before the old replaces asset")
+	check(wall is StandardMaterial3D and (wall as BaseMaterial3D).albedo_texture != null and (wall as BaseMaterial3D).normal_enabled and String(wall.resource_name) == "cc0_japanese_stone_wall" and (wall as BaseMaterial3D).roughness_texture == null and is_equal_approx((wall as BaseMaterial3D).roughness, 0.85) and is_zero_approx((wall as BaseMaterial3D).metallic) and (wall as BaseMaterial3D).metallic_texture == null and (wall as StandardMaterial3D).ao_enabled and (wall as StandardMaterial3D).ao_texture != null and (wall as StandardMaterial3D).ao_texture_channel == BaseMaterial3D.TEXTURE_CHANNEL_RED, "cc0: material() uses the cc0 asset before the old replaces asset and converts the ORM stone material to a dry StandardMaterial3D (AO from ORM red)")
 	var ground: Material = ScanLibrary.material("ground_forest_high")
 	check(ground is ORMMaterial3D and (ground as BaseMaterial3D).albedo_texture != null, "cc0: material() builds an ORM material from diff/nor/arm")
 	var unfetched: Material = ScanLibrary.material("shrub")
@@ -631,9 +679,9 @@ func _cc0() -> void:
 	# triplanar material for procedural meshes: model-folder textures and surface textures
 	check(ScanLibrary.texture("rock_cliff", "albedo") != null and ScanLibrary.texture("rock_cliff", "normal") != null, "cc0: model-folder textures (rock_cliff -> mountainside) answer texture()")
 	var tri_model: BaseMaterial3D = ScanLibrary.triplanar_material("rock_cliff", Color(0.9, 0.88, 0.85), 12.0)
-	check(tri_model != null and tri_model is ORMMaterial3D and tri_model.albedo_texture != null and tri_model.normal_enabled and tri_model.normal_texture != null and tri_model.uv1_triplanar and tri_model.uv1_world_triplanar and absf(tri_model.uv1_scale.x - 1.0 / 12.0) < 0.001 and tri_model.albedo_color.is_equal_approx(Color(0.9, 0.88, 0.85)), "cc0: triplanar_material(rock_cliff) reads the model-folder albedo+normal, tinted, world triplanar at the given tile metres")
+	check(tri_model != null and tri_model is StandardMaterial3D and tri_model.albedo_texture != null and tri_model.normal_enabled and tri_model.normal_texture != null and tri_model.uv1_triplanar and tri_model.uv1_world_triplanar and absf(tri_model.uv1_scale.x - 1.0 / 12.0) < 0.001 and tri_model.albedo_color.is_equal_approx(Color(0.9, 0.88, 0.85)) and tri_model.roughness_texture == null and is_equal_approx(tri_model.roughness, 0.85) and is_zero_approx(tri_model.metallic) and tri_model.metallic_texture == null and (tri_model as StandardMaterial3D).ao_enabled and (tri_model as StandardMaterial3D).ao_texture != null and (tri_model as StandardMaterial3D).ao_texture_channel == BaseMaterial3D.TEXTURE_CHANNEL_RED, "cc0: triplanar_material(rock_cliff) reads the model-folder albedo+normal, tinted, world triplanar at the given tile metres, dry with AO from ORM red")
 	var tri_surface: BaseMaterial3D = ScanLibrary.triplanar_material("rock_surface")
-	check(tri_surface != null and tri_surface is ORMMaterial3D and tri_surface.albedo_texture != null and tri_surface.normal_texture != null and absf(tri_surface.uv1_scale.x - 0.25) < 0.001, "cc0: triplanar_material(rock_surface) uses the need's size_m tile (4 m -> 0.25)")
+	check(tri_surface != null and tri_surface is StandardMaterial3D and tri_surface.albedo_texture != null and tri_surface.normal_texture != null and absf(tri_surface.uv1_scale.x - 0.25) < 0.001 and tri_surface.roughness_texture == null and is_equal_approx(tri_surface.roughness, 0.85) and is_zero_approx(tri_surface.metallic) and tri_surface.metallic_texture == null, "cc0: triplanar_material(rock_surface) uses the need's size_m tile (4 m -> 0.25) and renders rock dry")
 	check(ScanLibrary.triplanar_material("shrub") == null and ScanLibrary.triplanar_material("snow") == null, "cc0: triplanar_material of an unfetched need is null")
 	# height-band ground scans (snow / dry leaves) come from their needs when fetched
 	check(ScanLibrary.has_scan("snow") == false and ScanLibrary.has_scan("red_leaf_ground") == false, "cc0: snow and red leaf needs are not fetched in this fixture")
@@ -848,11 +896,184 @@ func _same_texture(a: Texture2D, b: Texture2D) -> bool:
 				return false
 	return true
 
+func _dry_rock() -> void:
+	var fx := FIX_ROOT + "/dry"
+	_rm_dir(fx)
+	_mk(fx + "/rock_outcrop")
+	_mk(fx + "/bush_need")
+	_mk(fx + "/rock_panel")
+	_mk(fx + "/moss_panel")
+	for n in ["rock_outcrop", "bush_need"]:
+		_png(fx + "/%s/arm.png" % n, Color(1.0, 0.30, 0.0))
+		_png(fx + "/%s/diff.png" % n, Color(0.5, 0.48, 0.44))
+		_png(fx + "/%s/nor.png" % n, Color(0.5, 0.5, 1.0))
+	_write(fx + "/rock_outcrop/lod0.gltf", _gltf_textured(1.0))
+	_write(fx + "/bush_need/lod0.gltf", _gltf_textured(1.0))
+	for n in ["rock_panel", "moss_panel"]:
+		_png(fx + "/%s/albedo.png" % n, Color(0.5, 0.48, 0.44))
+		_png(fx + "/%s/normal.png" % n, Color(0.5, 0.5, 1.0))
+		_png(fx + "/%s/roughness.png" % n, Color(0.3, 0.3, 0.3))
+		_png(fx + "/%s/ao.png" % n, Color(0.8, 0.8, 0.8))
+	_write(fx + "/manifest.json", JSON.stringify({
+		"rock_outcrop": {"kind": "model", "size_m": 1.0, "files": {"lod0": "rock_outcrop/lod0.gltf"}},
+		"bush_need": {"kind": "model", "size_m": 1.0, "files": {"lod0": "bush_need/lod0.gltf"}},
+		"rock_panel": {"kind": "surface", "size_m": 2.0, "files": {
+			"albedo": "rock_panel/albedo.png", "normal": "rock_panel/normal.png",
+			"roughness": "rock_panel/roughness.png", "ao": "rock_panel/ao.png"}},
+		"moss_panel": {"kind": "surface", "size_m": 2.0, "files": {
+			"albedo": "moss_panel/albedo.png", "normal": "moss_panel/normal.png",
+			"roughness": "moss_panel/roughness.png", "ao": "moss_panel/ao.png"}},
+	}))
+	ScanLibrary.set_root(fx)
+	ScanLibrary.set_cc0_root(FIX_ROOT + "/empty_cc0")
+
+	# --- dry_rock on a StandardMaterial3D: duplicate, maps cleared, source untouched, cached
+	var alb := ScanLibrary.texture("rock_panel", "albedo")
+	var nor := ScanLibrary.texture("rock_panel", "normal")
+	var rough := ScanLibrary.texture("rock_panel", "roughness")
+	var src := StandardMaterial3D.new()
+	src.albedo_color = Color(0.8, 0.7, 0.6)
+	src.albedo_texture = alb
+	src.normal_enabled = true
+	src.normal_texture = nor
+	src.roughness_texture = rough
+	src.roughness = 0.30
+	src.metallic_texture = rough
+	src.metallic = 0.40
+	var d: Material = ScanLibrary.dry_rock(src)
+	var sd := d as StandardMaterial3D
+	check(d != null and not is_same(d, src), "dry_rock: returns a duplicate, not the source material")
+	check(sd != null and sd.roughness_texture == null and is_equal_approx(sd.roughness, 0.85) and is_zero_approx(sd.metallic) and sd.metallic_texture == null, "dry_rock: clears roughness/metallic maps, roughness 0.85, metallic 0")
+	check(sd != null and sd.albedo_texture == alb and sd.albedo_color.is_equal_approx(Color(0.8, 0.7, 0.6)) and sd.normal_enabled and sd.normal_texture == nor, "dry_rock: keeps albedo colour, albedo map and normal map")
+	check(src.roughness_texture == rough and is_equal_approx(src.roughness, 0.30) and src.metallic_texture == rough and is_equal_approx(src.metallic, 0.40), "dry_rock: leaves the source material untouched")
+	check(is_same(ScanLibrary.dry_rock(src), d), "dry_rock: the dry copy is cached per source material")
+
+	# --- dry_rock on an ORMMaterial3D: StandardMaterial3D keeping albedo, normal, AO (orm red)
+	var arm := ScanLibrary.texture("rock_panel", "ao")
+	var o := ORMMaterial3D.new()
+	o.resource_name = "wet_orm"
+	o.albedo_color = Color(0.7, 0.6, 0.5)
+	o.albedo_texture = alb
+	o.normal_enabled = true
+	o.normal_texture = nor
+	o.orm_texture = arm
+	o.roughness = 0.30
+	o.metallic = 0.50
+	o.ao_enabled = true
+	var od := ScanLibrary.dry_rock(o) as StandardMaterial3D
+	check(od != null and not is_same(od, o), "dry_rock: converts an ORM material to StandardMaterial3D (a different resource)")
+	check(od != null and od.albedo_texture == alb and od.albedo_color.is_equal_approx(Color(0.7, 0.6, 0.5)) and od.normal_enabled and od.normal_texture == nor and String(od.resource_name) == "wet_orm", "dry_rock: ORM conversion keeps albedo colour/map, normal map and resource name")
+	check(od != null and od.ao_enabled and od.ao_texture == arm and od.ao_texture_channel == BaseMaterial3D.TEXTURE_CHANNEL_RED, "dry_rock: ORM conversion keeps AO from the orm red channel")
+	check(od != null and od.roughness_texture == null and is_equal_approx(od.roughness, 0.85) and is_zero_approx(od.metallic) and od.metallic_texture == null, "dry_rock: ORM conversion clears roughness/metallic maps, roughness 0.85, metallic 0")
+	check(o is ORMMaterial3D and o.orm_texture == arm and is_equal_approx(o.roughness, 0.30) and is_equal_approx(o.metallic, 0.50), "dry_rock: the ORM source material is untouched")
+
+	# --- material() / triplanar_material(): rock needs dry, non-rock needs untouched, cached
+	var mr := ScanLibrary.material("rock_panel") as StandardMaterial3D
+	check(mr != null and mr.roughness_texture == null and is_equal_approx(mr.roughness, 0.85) and is_zero_approx(mr.metallic) and mr.metallic_texture == null and mr.albedo_texture != null and mr.normal_enabled and mr.ao_enabled, "material(): dries rock needs (roughness 0.85, metallic 0, no roughness/metallic map) and keeps albedo/normal/AO")
+	check(is_same(ScanLibrary.material("rock_panel"), mr), "material(): caches the dry rock material")
+	var mn := ScanLibrary.material("moss_panel") as StandardMaterial3D
+	check(mn != null and mn.roughness_texture != null and not is_equal_approx(mn.roughness, 0.85), "material(): leaves non-rock needs untouched (roughness map kept)")
+	var tr := ScanLibrary.triplanar_material("rock_panel")
+	var trs := tr as StandardMaterial3D
+	check(trs != null and trs.roughness_texture == null and is_equal_approx(trs.roughness, 0.85) and is_zero_approx(trs.metallic) and trs.metallic_texture == null and trs.uv1_triplanar and trs.uv1_world_triplanar and trs.albedo_texture != null and trs.normal_texture != null, "triplanar_material(): dries rock needs and keeps albedo/normal/triplanar")
+	var tn := ScanLibrary.triplanar_material("moss_panel")
+	check(tn != null and tn.roughness_texture != null and not is_equal_approx(tn.roughness, 0.85), "triplanar_material(): leaves non-rock needs untouched (roughness map kept)")
+
+	# --- meshes(): dries the entry material, materials list and mesh surfaces for rock needs
+	var ms: Array = ScanLibrary.meshes("rock_outcrop")
+	check(ms.size() == 1, "meshes(): the textured rock fixture loads one mesh")
+	var entry_ok := false
+	if ms.size() == 1:
+		var e: Dictionary = ms[0]
+		var em := e.get("material") as StandardMaterial3D
+		var emats: Array = e.get("materials", [])
+		var first_mat: StandardMaterial3D = emats[0] as StandardMaterial3D if not emats.is_empty() else null
+		var smesh := e.get("mesh") as Mesh
+		var smat: StandardMaterial3D = smesh.surface_get_material(0) as StandardMaterial3D if smesh != null and smesh.get_surface_count() > 0 else null
+		entry_ok = em != null and first_mat != null and smat != null and is_same(em, first_mat) and is_same(smat, em) \
+			and em.roughness_texture == null and is_equal_approx(em.roughness, 0.85) and is_zero_approx(em.metallic) and em.metallic_texture == null \
+			and em.albedo_texture != null and em.normal_enabled
+	check(entry_ok, "meshes(): rock need entries carry dry materials (entry, materials list and mesh surfaces) with albedo/normal kept")
+	var bms: Array = ScanLibrary.meshes("bush_need")
+	var bush_ok := false
+	if bms.size() == 1:
+		var bmat: Material = bms[0].get("material")
+		if bmat is StandardMaterial3D:
+			var bsm := bmat as StandardMaterial3D
+			bush_ok = bsm.roughness_texture != null or not is_equal_approx(bsm.roughness, 0.85) or bsm.metallic_texture != null
+		elif bmat is ORMMaterial3D:
+			bush_ok = true
+	check(bush_ok, "meshes(): non-rock model materials are left untouched")
+
+	# --- multimesh(): rock needs dry, and tangent arrays survive _merge/_transform
+	var tfs: Array[Transform3D] = [Transform3D.IDENTITY]
+	var mm: Node3D = ScanLibrary.multimesh("rock_outcrop", tfs, 0.0)
+	var mm_dry := false
+	var tangent_ok := false
+	if mm != null and mm.get_child_count() == 1:
+		var mmi := mm.get_child(0) as MultiMeshInstance3D
+		var mmesh: Mesh = mmi.multimesh.mesh if mmi != null and mmi.multimesh != null else null
+		var mmat: Material = mmi.material_override if mmi != null and mmi.material_override != null else null
+		if mmat == null and mmesh != null and mmesh.get_surface_count() > 0:
+			mmat = mmesh.surface_get_material(0)
+		var msm := mmat as StandardMaterial3D
+		mm_dry = msm != null and msm.roughness_texture == null and is_equal_approx(msm.roughness, 0.85) and is_zero_approx(msm.metallic) and msm.metallic_texture == null and msm.albedo_texture != null and msm.normal_enabled
+		if mmesh != null and mmesh.get_surface_count() > 0:
+			var arr := mmesh.surface_get_arrays(0)
+			var tans: PackedFloat32Array = arr[Mesh.ARRAY_TANGENT] if arr[Mesh.ARRAY_TANGENT] != null else PackedFloat32Array()
+			tangent_ok = tans.size() == 12 and absf(tans[0] - 1.0) < 0.001 and absf(tans[3] - 1.0) < 0.001
+	check(mm_dry, "multimesh(): rock needs render dry (merged surface material keeps roughness 0.85, metallic 0, no maps)")
+	check(tangent_ok, "multimesh(): merges a mesh with tangent arrays without crashing (3 tangents, w sign kept)")
+	if mm != null:
+		mm.free()
+
+	# --- _transform(): tangents are 4 floats per vertex, xyz rotated and normalized, w kept
+	var arr2: Array = []
+	arr2.resize(Mesh.ARRAY_MAX)
+	arr2[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3(1, 0, 0), Vector3(0, 1, 0)])
+	arr2[Mesh.ARRAY_NORMAL] = PackedVector3Array([Vector3(0, 0, 1), Vector3(0, 0, 1)])
+	arr2[Mesh.ARRAY_TANGENT] = PackedFloat32Array([1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, -1.0])
+	var xf := Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(3.0, 4.0, 5.0))
+	ScanLibrary._transform(arr2, xf)
+	var vt: PackedVector3Array = arr2[Mesh.ARRAY_VERTEX]
+	var nt: PackedVector3Array = arr2[Mesh.ARRAY_NORMAL]
+	var tg: PackedFloat32Array = arr2[Mesh.ARRAY_TANGENT]
+	var et0 := (xf.basis * Vector3(1, 0, 0)).normalized()
+	var et1 := (xf.basis * Vector3(0, 0, 1)).normalized()
+	var en := (xf.basis * Vector3(0, 0, 1)).normalized()
+	check(tg.size() == 8, "_transform(): keeps tangent arrays as 4 floats per vertex (got %d values)" % tg.size())
+	check(vt[0].is_equal_approx(xf * Vector3(1, 0, 0)) and vt[1].is_equal_approx(xf * Vector3(0, 1, 0)) and nt[0].is_equal_approx(en), "_transform(): transforms vertices and rotates normals")
+	check(Vector3(tg[0], tg[1], tg[2]).is_equal_approx(et0) and absf(tg[3] - 1.0) < 0.001 and Vector3(tg[4], tg[5], tg[6]).is_equal_approx(et1) and absf(tg[7] + 1.0) < 0.001, "_transform(): rotates tangent xyz and keeps the w sign")
+
+	# --- Dressing._meshes(): Poly Haven rock slugs are dried (rock_07 arm green averages 0.30)
+	ScanLibrary.set_root(FIX_ROOT + "/empty")
+	ScanLibrary.set_cc0_root(FIX_ROOT + "/empty_cc0")
+	if ResourceLoader.exists("res://assets/polyhaven/models/rock_07/rock_07_lite.gltf"):
+		Dressing._mesh_cache.clear()
+		var dm: Array = Dressing._meshes("rock_07")
+		var d_ok := not dm.is_empty()
+		for e in dm:
+			var dmesh: Mesh = e[0]
+			if dmesh == null or dmesh.get_surface_count() == 0:
+				d_ok = false
+				continue
+			for s in dmesh.get_surface_count():
+				var ds := dmesh.surface_get_material(s) as StandardMaterial3D
+				if ds == null or ds.roughness_texture != null or not is_equal_approx(ds.roughness, 0.85) or not is_zero_approx(ds.metallic) or ds.metallic_texture != null or ds.albedo_texture == null or not ds.normal_enabled:
+					d_ok = false
+		check(d_ok, "Dressing._meshes(): rock slugs are dried (rock_07: roughness 0.85, metallic 0, no roughness/metallic map)")
+		Dressing._mesh_cache.clear()
+	else:
+		check(true, "Dressing._meshes(): rock_07 CC0 model not fetched in this checkout, check skipped")
+	ScanLibrary.set_root(fx)
+	ScanLibrary.set_cc0_root(FIX_ROOT + "/empty_cc0")
+
 func _run() -> void:
 	_schema()
 	_cc0_sizes()
 	_no_scans()
 	_fixtures()
+	_dry_rock()
 	_no_orphans()
 	_broken()
 	_materials_model_slug()
