@@ -7,6 +7,8 @@ def cloth(mesh) = mesh | mat("cloth_bundle", color=(0.31, 0.34, 0.41), metallic=
 def fold(mesh) = mesh | mat("cloth_fold", color=(0.37, 0.40, 0.47), metallic=0.0, roughness=0.94)
 def knot(mesh) = mesh | mat("cloth_knot", color=(0.34, 0.37, 0.44), metallic=0.0, roughness=0.93)
 def dirt(mesh) = mesh | mat("cloth_dirt", color=(0.22, 0.24, 0.29), metallic=0.0, roughness=0.96)
+# own accent: madder-red cord at the neck and a red cloth tag down the side
+def accent(mesh) = mesh | mat("cloth_madder", color=(0.50, 0.13, 0.11), metallic=0.0, roughness=0.93)
 def _gather(rx, ry, cx, cy, z, amp, n=36) = [(cx + (rx + amp * sin(i * 2 * pi / n * 6 + z * 22) + amp * 0.35 * sin(i * 2 * pi / n * 11 - z * 17)) * cos(i * 2 * pi / n), cy + (ry + amp * sin(i * 2 * pi / n * 6 + z * 22)) * sin(i * 2 * pi / n)) for i in range(n)]
 def _fp(rx, ry, a, z) = [rx * cos(a), ry * sin(a), z]
 def _fold_path(a) = [_fp(0.1469, 0.1178, a, 0.045), _fp(0.1503, 0.1203, a, 0.078), _fp(0.1249, 0.1018, a, 0.108), _fp(0.0798, 0.0693, a, 0.136)]
@@ -25,11 +27,10 @@ _folds = fold(union([tube(_fold_path(a), r=0.0075, segs=6) for a in [10*pi/180, 
 _crease = dirt(torus(0.052, 0.005, segs=28, rings=5) | scale(1.0, 0.91, 0.55) | move(0, 0, 0.154))
 # folded cloth knot: a thick wrap around the neck, two crossed folded lobes and two
 # short uneven cloth ends hanging down on either side
-_wrap = torus(0.038, 0.010, segs=32, rings=8) | scale(1.0, 0.94, 0.72) | rot(8, -6, 0) | move(0.002, 0.0, 0.160)
+_wrap = accent(torus(0.038, 0.010, segs=32, rings=8) | scale(1.0, 0.94, 0.72) | rot(8, -6, 0) | move(0.002, 0.0, 0.160))
 _lobe_a = sphere(1, segs=20, rings=10) | scale(0.036, 0.030, 0.020) | rot(0, 0, 22) | move(0.008, 0.004, 0.174)
 _lobe_b = sphere(1, segs=20, rings=10) | scale(0.030, 0.024, 0.017) | rot(0, 0, -28) | move(-0.018, -0.006, 0.172)
-_end_a = sweep(rect2d(0.030, 0.008), bezier([(0.026, 0.006, 0.175), (0.056, 0.010, 0.171), (0.082, 0.006, 0.156), (0.098, 0.000, 0.138)], segs=10), scales=[1.0, 0.95, 0.8, 0.6], cap="round")
-_end_b = sweep(rect2d(0.026, 0.007), bezier([(-0.024, -0.004, 0.173), (-0.050, -0.012, 0.166), (-0.070, -0.016, 0.156), (-0.080, -0.018, 0.146)], segs=10), scales=[1.0, 0.95, 0.8, 0.65], cap="round")
-_knot = knot(union([_wrap, _lobe_a, _lobe_b, _end_a, _end_b]))
-
+_end_a = accent(sweep(rect2d(0.030, 0.008), bezier([(0.026, 0.006, 0.175), (0.056, 0.010, 0.171), (0.082, 0.006, 0.156), (0.098, 0.000, 0.138)], segs=10), scales=[1.0, 0.95, 0.8, 0.6], cap="round"))
+_end_b = accent(sweep(rect2d(0.026, 0.007), bezier([(-0.024, -0.004, 0.173), (-0.050, -0.012, 0.166), (-0.070, -0.016, 0.156), (-0.080, -0.018, 0.146)], segs=10), scales=[1.0, 0.95, 0.8, 0.65], cap="round"))
+_knot = union([knot(union([_lobe_a, _lobe_b])), accent(_wrap), accent(_end_a), accent(_end_b)])
 bundle = union([_body, _folds, _crease, _knot])
