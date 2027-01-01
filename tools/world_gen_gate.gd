@@ -1,6 +1,6 @@
 extends SceneTree
 ## One-command world performance gate (story 023 + story 024):
-##   godot --path . --script res://tools/world_gen_gate.gd -- <out.json> [full|smoke|fly] [target_m]
+##   godot --path . --script res://tools/world_gen_gate.gd -- <out.json> [full|smoke|fly|fly_smoke] [target_m]
 ## full (default): 1920x1080 window windowed; 3 km physical walk then 3 km sword
 ##   flight on scenes/world_gen/prototype.tscn; writes fps min / average / 1% low,
 ##   worst frame ms, static memory + VRAM start/peak/end, fall/hole/void counts to
@@ -11,6 +11,11 @@ extends SceneTree
 ## fly: only the flight leg, twice from spawn on the same route (same target, optionally
 ##   overridden by the third argument in metres), so slow-frame lists show whether a
 ##   spike repeats at the same place.
+## fly_smoke: short headless flight-only canary from spawn on the same 3000 m route as
+## full/fly (same goal and route margins), time-capped so it covers the karst tower where
+## story 027's flight leg hung (the fly log stalled at about (-90, 72, -831), 836 m along
+## the route) and still finishes quickly; no frame limits, same schema check;
+## stuck/flight-avoidance/abort checks apply.
 ## Every frame > 33 ms is logged (leg time, position, frame ms, Performance monitor
 ## deltas incl. PIPELINE_COMPILATIONS_*, node/object counts and VoxelEngine.get_stats()
 ## task deltas) into legs.<leg>.slow_frames and the top-level slow_frames list.
@@ -21,10 +26,15 @@ extends SceneTree
 const TIMEOUT_SMOKE_S := 85.0
 const TIMEOUT_FULL_S := 1470.0
 const TIMEOUT_FLY_S := 1800.0
+const TIMEOUT_FLY_SMOKE_S := 420.0
 const TARGET_M := 3000.0
 const SMOKE_TARGET_M := 120.0
+## fly_smoke: short headless flight on the full/fly route, time-capped so it covers the
+## karst tower where story 027's flight leg hung (about (-90, 72, -831), 836 m along).
+const FLY_SMOKE_COVER_M := 1000.0
 const LEG_CAP_FULL_S := 690.0
 const LEG_CAP_SMOKE_S := 36.0
+const LEG_CAP_FLY_SMOKE_S := 130.0
 const WINDOW_SIZE := Vector2i(1920, 1080)
 const WARMUP_FRAMES_FULL := 300
 const WARMUP_FRAMES_SMOKE := 20
@@ -34,6 +44,26 @@ const SLOW_FRAME_MS := 33.0
 const FLY_CLEARANCE := 20.0
 const FLY_LOOKAHEAD_M := 450.0
 const FLY_DESIRED_MARGIN := 14.0
+## Stuck tracker (story 027 AC-3): fewer than STUCK_PROGRESS_M of horizontal progress
+## in STUCK_WINDOW_S counts as stuck; the leg aborts (and fails) after STUCK_ABORT_S stuck.
+const STUCK_PROGRESS_M := 5.0
+const STUCK_WINDOW_S := 10.0
+const STUCK_ABORT_S := 30.0
+## Flight obstacle avoidance (story 027 AC-2): a capsule shape-cast ahead of the player
+## (matching the player's collider) looks FLY_PROBE_M metres along the route. An obstacle
+## is flown over when the same cast FLY_MAX_CLIMB_M higher is clear (a low rock, wall or
+## ruin); anything taller (karst towers) is steered around along the clearest of
+## FLY_SIDE_ANGLE_DEG probes. Real input actions only.
+const FLY_PROBE_M := 30.0
+const FLY_SIDE_PROBE_M := 24.0
+const FLY_PROBE_RADIUS := 0.5
+const FLY_PROBE_HEIGHT := 1.8
+const FLY_PROBE_CENTER := 0.9
+const FLY_SIDE_ANGLE_DEG := [36.0, 72.0, 108.0, 144.0]
+const FLY_MAX_CLIMB_M := 12.0
+const FLY_OVER_MARGIN := 2.0
+const FLY_OVER_HOLD_FRAMES := 120
+const FLY_AVOID_HOLD_FRAMES := 40
 ## Qi thresholds for the dismount/remount regen cycle (real fly action taps only).
 const FLY_QI_DISMOUNT := 25.0
 const FLY_QI_REMOUNT := 33.0
@@ -53,6 +83,7 @@ const REQUIRED_FIELDS := [
 	"legs.walk.displacement", "legs.walk.path_length", "legs.walk.seconds",
 	"legs.walk.falls", "legs.walk.holes", "legs.walk.voids",
 	"legs.walk.stuck", "legs.walk.teleports", "legs.walk.deaths", "legs.walk.detours",
+	"legs.walk.aborted", "legs.walk.avoid",
 	"legs.walk.frame_samples", "legs.walk.frame_avg_ms", "legs.walk.frame_worst_ms",
 	"legs.walk.frame_p99_ms", "legs.walk.fps_avg", "legs.walk.fps_min", "legs.walk.fps_low_1pct",
 	"legs.walk.mem_series", "legs.walk.altitude_min", "legs.walk.altitude_max",
@@ -61,6 +92,7 @@ const REQUIRED_FIELDS := [
 	"legs.fly.displacement", "legs.fly.path_length", "legs.fly.seconds",
 	"legs.fly.falls", "legs.fly.holes", "legs.fly.voids",
 	"legs.fly.stuck", "legs.fly.teleports", "legs.fly.deaths", "legs.fly.detours",
+	"legs.fly.aborted", "legs.fly.avoid",
 	"legs.fly.frame_samples", "legs.fly.frame_avg_ms", "legs.fly.frame_worst_ms",
 	"legs.fly.frame_p99_ms", "legs.fly.fps_avg", "legs.fly.fps_min", "legs.fly.fps_low_1pct",
 	"legs.fly.mem_series", "legs.fly.altitude_min", "legs.fly.altitude_max",
@@ -308,23 +340,24 @@ func _run() -> void:
 	var args := OS.get_cmdline_user_args()
 	var out_path: String = args[0] if args.size() > 0 else "user://world_gen_gate_%d.json" % Time.get_ticks_usec()
 	var mode: String = args[1] if args.size() > 1 else "full"
-	if mode != "full" and mode != "smoke" and mode != "fly":
-		print("usage: godot --path . --script res://tools/world_gen_gate.gd -- <out.json> [full|smoke|fly] [target_m]")
-		print("bad mode '%s' (expected full, smoke or fly)" % mode)
+	if mode != "full" and mode != "smoke" and mode != "fly" and mode != "fly_smoke":
+		print("usage: godot --path . --script res://tools/world_gen_gate.gd -- <out.json> [full|smoke|fly|fly_smoke] [target_m]")
+		print("bad mode '%s' (expected full, smoke, fly or fly_smoke)" % mode)
 		quit(2)
 		return
 	var target_override := 0.0
 	if args.size() > 2:
 		var text := String(args[2])
 		if not text.is_valid_float() or float(text) <= 0.0:
-			print("usage: godot --path . --script res://tools/world_gen_gate.gd -- <out.json> [full|smoke|fly] [target_m]")
+			print("usage: godot --path . --script res://tools/world_gen_gate.gd -- <out.json> [full|smoke|fly|fly_smoke] [target_m]")
 			print("bad target '%s' (expected a positive number of metres)" % text)
 			quit(2)
 			return
 		target_override = float(text)
-	var smoke := mode == "smoke"
-	var fly_only := mode == "fly"
-	var timeout_s := TIMEOUT_SMOKE_S if smoke else (TIMEOUT_FLY_S if fly_only else TIMEOUT_FULL_S)
+	var fly_smoke := mode == "fly_smoke"
+	var smoke := mode == "smoke" or fly_smoke
+	var fly_only := mode == "fly" or fly_smoke
+	var timeout_s := TIMEOUT_SMOKE_S if mode == "smoke" else (TIMEOUT_FLY_SMOKE_S if fly_smoke else (TIMEOUT_FLY_S if fly_only else TIMEOUT_FULL_S))
 	create_timer(timeout_s).timeout.connect(func():
 		if not _timed_out:
 			_timed_out = true
@@ -379,10 +412,10 @@ func _run() -> void:
 	print("player settled: on_floor=%s at %s" % [player.is_on_floor(), player.global_position])
 	check(player.is_on_floor(), "the player is simulated and on the terrain before any leg")
 
-	var target := SMOKE_TARGET_M if smoke else TARGET_M
+	var target := SMOKE_TARGET_M if mode == "smoke" else TARGET_M
 	if target_override > 0.0:
 		target = target_override
-	var cap_seconds := LEG_CAP_SMOKE_S if smoke else LEG_CAP_FULL_S
+	var cap_seconds := LEG_CAP_SMOKE_S if mode == "smoke" else (LEG_CAP_FLY_SMOKE_S if fly_smoke else LEG_CAP_FULL_S)
 	var warmup := WARMUP_FRAMES_SMOKE if smoke else WARMUP_FRAMES_FULL
 	_load_monitors()
 	print("slow-frame log: %d Performance monitors, voxel stats %s" % [_monitor_ids.size(), _voxel_status()])
@@ -401,7 +434,7 @@ func _run() -> void:
 	# --- fly leg(s): back to spawn (labelled setup), mount, fly physically --------
 	var fly_runs: Array[Dictionary] = []
 	var mounted := false
-	var run_count := 2 if fly_only else 1
+	var run_count := 1 if fly_smoke else (2 if fly_only else 1)
 	var vitals := root.get_node_or_null("Vitals")
 	for run_index in range(1, run_count + 1):
 		var run_stats: Dictionary = _empty_leg(false, target)
@@ -423,7 +456,7 @@ func _run() -> void:
 		var mount_tag := ("fly run %d" % run_index) if fly_only else "the sword flight"
 		check(run_mounted, "%s mounted (SwordFlight.active true after the fly action; bounds wall=%s ceiling=%s)" % [mount_tag, wall_limit_text, ceiling_text])
 		if run_mounted and not _timed_out:
-			run_stats = await _travel_leg(scene, ground, player, target, cap_seconds, false, warmup, smoke, run_index)
+			run_stats = await _travel_leg(scene, ground, player, target, cap_seconds, false, warmup, smoke and not fly_smoke, run_index)
 			_report_leg("fly" if not fly_only else "fly run %d" % run_index, run_stats, target, smoke)
 			all_samples.append_array(run_stats.frame_series as Array)
 			all_slow.append_array(run_stats.slow_frames as Array)
@@ -515,6 +548,7 @@ func _run() -> void:
 		check(int(walk_stats.teleports) == 0, "walk: no position jumps > 2 m (%d teleports)" % int(walk_stats.teleports))
 		check(int(walk_stats.deaths) == 0, "walk: no deaths (%d)" % int(walk_stats.deaths))
 		check(int(walk_stats.stuck) == 0, "walk: no stuck events (%d)" % int(walk_stats.stuck))
+		check(not bool(walk_stats.aborted), "walk: leg not aborted after %.0f s stuck (aborted=%s)" % [STUCK_ABORT_S, str(walk_stats.aborted)])
 	if not smoke:
 		for i in fly_runs.size():
 			var run_check: Dictionary = fly_runs[i]
@@ -523,9 +557,17 @@ func _run() -> void:
 			check(int(run_check.teleports) == 0, "%s: no position jumps > 2 m (%d)" % [tag, int(run_check.teleports)])
 			check(int(run_check.deaths) == 0, "%s: no deaths (%d)" % [tag, int(run_check.deaths)])
 			check(int(run_check.detours) == 0, "%s: no sidestep/jump detours (%d)" % [tag, int(run_check.detours)])
+			check(int(run_check.stuck) == 0, "%s: no stuck events (%d)" % [tag, int(run_check.stuck)])
+			check(not bool(run_check.aborted), "%s: leg not aborted after %.0f s stuck (aborted=%s)" % [tag, STUCK_ABORT_S, str(run_check.aborted)])
 			check(float(run_check.altitude_min) > 3.0, "%s stayed at least 3 m above terrain (min altitude %.2f m)" % [tag, float(run_check.altitude_min)])
 	else:
 		check(float(fly_stats.altitude_min) > 3.0, "fly stayed at least 3 m above terrain (min altitude %.2f m)" % float(fly_stats.altitude_min))
+		if fly_smoke:
+			var smoke_tag := "fly run 1"
+			check(float(fly_stats.displacement) >= FLY_SMOKE_COVER_M, "%s covered the story 027 tower at 836 m (displacement %.1f m, at least %.0f m in the %.0f s cap)" % [smoke_tag, float(fly_stats.displacement), FLY_SMOKE_COVER_M, cap_seconds])
+			check(int(fly_stats.stuck) == 0, "%s: no stuck events (%d)" % [smoke_tag, int(fly_stats.stuck)])
+			check(not bool(fly_stats.aborted), "%s: leg not aborted after %.0f s stuck (aborted=%s)" % [smoke_tag, STUCK_ABORT_S, str(fly_stats.aborted)])
+			check(int(fly_stats.teleports) == 0 and int(fly_stats.deaths) == 0, "%s: no teleports or deaths (%d, %d)" % [smoke_tag, int(fly_stats.teleports), int(fly_stats.deaths)])
 	if not smoke:
 		var frame_limit_runs: Array = []
 		if not fly_only:
@@ -608,6 +650,7 @@ func _empty_leg(walking: bool, target: float) -> Dictionary:
 		"displacement": 0.0, "path_length": 0.0, "seconds": 0.0,
 		"falls": 0, "holes": 0, "voids": 0, "stuck": 0, "teleports": 0, "deaths": 0,
 		"detours": 0, "detour_events": [],
+		"aborted": false, "aborted_at": 0.0, "avoid": 0, "avoid_events": [],
 		"frame_samples": 0, "frame_avg_ms": 0.0, "frame_worst_ms": 0.0,
 		"frame_p95_ms": 0.0, "frame_p99_ms": 0.0,
 		"fps_avg": 0.0, "fps_min": 0.0, "fps_low_1pct": 0.0,
@@ -624,7 +667,7 @@ func _leg_public(stats: Dictionary) -> Dictionary:
 	return out
 
 func _required_fields_for(mode: String) -> Array:
-	if mode != "fly":
+	if mode != "fly" and mode != "fly_smoke":
 		return REQUIRED_FIELDS
 	var out: Array = []
 	for f in REQUIRED_FIELDS:
@@ -651,6 +694,109 @@ func _missing_fields(data: Dictionary, paths: Array) -> Array:
 		if not _field_present(data, String(path)):
 			out.append(String(path))
 	return out
+
+## Stuck tracker (story 027 AC-3), pure and steppable once per physics frame.
+## Progress is horizontal (XZ): vertical hover/dismount bobbing does not count.
+## state keys: ref (Vector2), ref_t (float), next_t (float), count (int).
+## A stuck event fires when the player has moved < STUCK_PROGRESS_M horizontally in
+## STUCK_WINDOW_S; abort is true once that has lasted STUCK_ABORT_S.
+## Returns {event: bool, abort: bool, count: int, stuck_for: float}.
+static func stuck_track(state: Dictionary, pos: Vector3, t: float) -> Dictionary:
+	if not state.has("ref"):
+		state["ref"] = Vector2(pos.x, pos.z)
+		state["ref_t"] = t
+		state["next_t"] = t + STUCK_WINDOW_S
+		state["count"] = 0
+	var flat := Vector2(pos.x, pos.z)
+	if flat.distance_to(state["ref"] as Vector2) >= STUCK_PROGRESS_M:
+		state["ref"] = flat
+		state["ref_t"] = t
+		state["next_t"] = t + STUCK_WINDOW_S
+	var event := false
+	while t >= float(state["next_t"]):
+		event = true
+		state["count"] = int(state["count"]) + 1
+		state["next_t"] = float(state["next_t"]) + STUCK_WINDOW_S
+	var stuck_for := t - float(state["ref_t"])
+	var abort := stuck_for >= STUCK_ABORT_S
+	return {"event": event, "abort": abort, "count": int(state["count"]), "stuck_for": stuck_for}
+
+## Shape-cast probe (story 027 AC-2) along the horizontal part of `dir` up to `dist`.
+## Returns {distance: float, blocked: bool}; distance is the free travel before the
+## first obstacle (== dist when clear).
+static func _shaped_probe(space: PhysicsDirectSpaceState3D, shape: Shape3D, from: Vector3, dir: Vector3, dist: float, exclude: Array) -> Dictionary:
+	var flat := Vector3(dir.x, 0.0, dir.z)
+	if flat.length_squared() < 0.000001:
+		return {"distance": 0.0, "blocked": true}
+	var d := flat.normalized()
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = shape
+	query.transform = Transform3D(Basis(), from)
+	query.motion = d * dist
+	query.collision_mask = 1
+	query.exclude = exclude
+	var res := space.cast_motion(query)
+	var frac := 1.0
+	if res.size() >= 1:
+		frac = clampf(float(res[0]), 0.0, 1.0)
+	if frac >= 0.999:
+		return {"distance": dist, "blocked": false}
+	return {"distance": dist * frac, "blocked": true}
+
+## Capsule shape-cast clearance (metres) from `from` along `dir` up to `dist`.
+static func _shaped_clearance(space: PhysicsDirectSpaceState3D, shape: Shape3D, from: Vector3, dir: Vector3, dist: float, exclude: Array) -> float:
+	return float(_shaped_probe(space, shape, from, dir, dist, exclude).distance)
+
+## Flight obstacle choice for a blocked forward cast: fly over it when the path
+## FLY_MAX_CLIMB_M higher is clear (climb_m <= FLY_MAX_CLIMB_M), else steer around.
+static func choose_over_or_around(climb_clear: bool, climb_m: float) -> String:
+	if climb_clear and climb_m <= FLY_MAX_CLIMB_M + 0.001:
+		return "over"
+	return "around"
+
+## Wall normal of the body's last move_and_slide contact (horizontal faces only), or
+## Vector3.ZERO when it is not touching a wall. Shape casts that start in contact report
+## clear, so this is what catches a body pinned against a tower.
+static func wall_contact_normal(body: CharacterBody3D) -> Vector3:
+	for i in body.get_slide_collision_count():
+		var n: Vector3 = body.get_slide_collision(i).get_normal()
+		if absf(n.y) < 0.6 and Vector2(n.x, n.z).length() > 0.1:
+			return n
+	return Vector3.ZERO
+
+## Tangent steering along a wall (real input direction): along the wall normal's tangent,
+## keeping the previous avoidance side or the side closest to `steer`.
+static func wall_slide_steer(steer: Vector2, normal: Vector3, previous: Vector2) -> Vector2:
+	var tangent := normal.cross(Vector3.UP)
+	if tangent.length_squared() < 0.0001:
+		tangent = Vector3(steer.y, 0.0, -steer.x)
+	tangent = Vector3(tangent.x, 0.0, tangent.z).normalized()
+	if previous.length_squared() > 0.0001:
+		if tangent.dot(Vector3(previous.x, 0.0, previous.y)) < 0.0:
+			tangent = -tangent
+	elif tangent.dot(Vector3(steer.x, 0.0, steer.y)) < 0.0:
+		tangent = -tangent
+	return Vector2(tangent.x, tangent.z).normalized()
+
+## Pure flight obstacle choice (story 027 AC-2): sides is a list of
+## {dir: Vector2, clear: float} probe results around the route steer. Picks the clearest
+## direction, with a small hysteresis bonus for the previous avoidance side so the
+## flight does not flip-flop around a tower. Returns the chosen unit direction.
+static func pick_side_steer(steer: Vector2, sides: Array, previous: Vector2) -> Vector2:
+	var best: Vector2 = steer
+	var best_score := -INF
+	for entry in sides:
+		var d: Vector2 = entry.get("dir", steer)
+		if d.length_squared() < 0.000001:
+			continue
+		d = d.normalized()
+		var score := float(entry.get("clear", 0.0))
+		if previous.length_squared() > 0.0001 and d.dot(previous.normalized()) > 0.5:
+			score += 1.0
+		if score > best_score:
+			best_score = score
+			best = d
+	return best
 
 ## Wall-clock time with millisecond precision (story 026 AC-2): UNIX seconds from
 ## Time.get_unix_time_from_system, integer epoch ms and an ISO-like UTC datetime string.
@@ -971,7 +1117,14 @@ func _travel_leg(scene: Node, ground: Node, player: CharacterBody3D, target: flo
 	var last_y := player.global_position.y
 	var fall_cooldown := 0
 	var stuck_frames := 0
-	var last_stuck_event := -10000
+	var stuck_state: Dictionary = {}
+	var probe_shape := CapsuleShape3D.new()
+	probe_shape.radius = FLY_PROBE_RADIUS
+	probe_shape.height = FLY_PROBE_HEIGHT
+	var fly_avoid_dir := Vector2.ZERO
+	var fly_avoid_hold := 0
+	var fly_avoid_alt := -INF
+	var fly_avoid_alt_hold := 0
 	var detour_count := 0
 	var maneuver_phase := ""
 	var maneuver_timer := 0
@@ -1010,6 +1163,16 @@ func _travel_leg(scene: Node, ground: Node, player: CharacterBody3D, target: flo
 		var displacement := player.global_position.distance_to(leg_start)
 		stats.displacement = displacement
 		stats.path_length = distance
+		var stuck := stuck_track(stuck_state, pos, elapsed)
+		stats.stuck = int(stuck.count)
+		if bool(stuck.event):
+			(stats.stuck_events as Array).append({"t": elapsed, "at": [pos.x, pos.y, pos.z], "stuck_for": float(stuck.stuck_for), "flying": not walking})
+			print("  stuck: < %.0f m horizontal progress in %.0f s at %s (t=%.1f s, stuck %.0f s%s)" % [STUCK_PROGRESS_M, STUCK_WINDOW_S, pos, elapsed, float(stuck.stuck_for), ", ABORT" if bool(stuck.abort) else ""])
+		if bool(stuck.abort):
+			stats.aborted = true
+			stats.aborted_at = elapsed
+			print("  stuck abort: leg aborted after %.0f s stuck at %s (t=%.1f s)" % [STUCK_ABORT_S, pos, elapsed])
+			break
 		var flying := (not walking) and flight != null and is_instance_valid(flight) and bool(flight.get("active"))
 		var grounded := walking if walking else (not flying and player.is_on_floor())
 		if delta.length() > 2.0:
@@ -1110,11 +1273,6 @@ func _travel_leg(scene: Node, ground: Node, player: CharacterBody3D, target: flo
 					maneuver_phase = "jump"
 					maneuver_timer = 28
 					print("  detour #%d: jump/mantle attempt at %s (t=%.1f s)" % [detour_count, pos, elapsed])
-				if stuck_frames >= 120 and elapsed - float(last_stuck_event) > 10.0:
-					last_stuck_event = elapsed
-					stats.stuck = int(stats.stuck) + 1
-					(stats.stuck_events as Array).append({"t": elapsed, "at": [pos.x, pos.y, pos.z]})
-					print("  stuck: 120 frames of movement with < 2 mm movement at %s (t=%.1f s)" % [pos, elapsed])
 			elif flat_delta >= 0.002 or maneuver_phase == "sidestep":
 				stuck_frames = 0
 		else:
@@ -1135,8 +1293,79 @@ func _travel_leg(scene: Node, ground: Node, player: CharacterBody3D, target: flo
 				if flight.has_method("qi"):
 					q = float(flight.call("qi"))
 				gliding_now = bool(flight.get("gliding"))
+			## --- obstacle avoidance: shape-cast ahead, fly over low obstacles or around ---
+			var pos_center := pos + Vector3.UP * FLY_PROBE_CENTER
+			var exclude: Array = [player.get_rid()]
+			if not route.is_empty():
+				var skips := 0
+				while wp_idx < route.size() - 1 and skips < 8:
+					var wpt: Vector2 = route[wp_idx]
+					var to_wp := wpt - Vector2(pos.x, pos.z)
+					if to_wp.length() >= FLY_PROBE_M:
+						break
+					var wp_dir := Vector3(to_wp.x, 0.0, to_wp.y)
+					if _shaped_clearance(space, probe_shape, pos_center, wp_dir, to_wp.length() + 1.0, exclude) >= to_wp.length():
+						break
+					wp_idx += 1
+					skips += 1
+				if skips > 0:
+					var wpt2: Vector2 = route[wp_idx]
+					var to2 := wpt2 - Vector2(pos.x, pos.z)
+					if to2.length() > 0.05:
+						steer = to2.normalized()
+			var steer3 := Vector3(steer.x, 0.0, steer.y)
+			var fwd := _shaped_probe(space, probe_shape, pos_center, steer3, FLY_PROBE_M, exclude)
+			var wall_normal := wall_contact_normal(player) if flying else Vector3.ZERO
+			var hvel := Vector2(player.velocity.x, player.velocity.z).length()
+			var stalled := flying and hvel < 2.0 and steer.length() > 0.1 and not gliding_now
+			if bool(fwd.blocked) or wall_normal != Vector3.ZERO:
+				if fly_avoid_hold <= 0:
+					var climbing_over := fly_avoid_alt_hold > 0 and pos.y < fly_avoid_alt - 0.5
+					if not climbing_over:
+						if stalled and wall_normal != Vector3.ZERO:
+							var slide_dir := wall_slide_steer(steer, wall_normal, fly_avoid_dir)
+							if slide_dir != steer:
+								fly_avoid_dir = slide_dir
+								fly_avoid_hold = FLY_AVOID_HOLD_FRAMES
+								stats.avoid = int(stats.avoid) + 1
+								(stats.avoid_events as Array).append({"t": elapsed, "mode": "slide", "at": [pos.x, pos.y, pos.z], "normal": [wall_normal.x, wall_normal.y, wall_normal.z], "steer": [steer.x, steer.y], "picked": [slide_dir.x, slide_dir.y]})
+								print("  fly avoid #%d t=%.1f: wall contact at %s (normal %s), sliding steer %s -> %s" % [int(stats.avoid), elapsed, pos, wall_normal, steer, slide_dir])
+						else:
+							var over_from := Vector3(pos.x, pos.y + FLY_MAX_CLIMB_M + FLY_PROBE_CENTER, pos.z)
+							var over_clear := not bool(_shaped_probe(space, probe_shape, over_from, steer3, FLY_PROBE_M, exclude).blocked)
+							if choose_over_or_around(over_clear, FLY_MAX_CLIMB_M) == "over":
+								var target_y := pos.y + FLY_MAX_CLIMB_M + FLY_OVER_MARGIN
+								stats.avoid = int(stats.avoid) + 1
+								(stats.avoid_events as Array).append({"t": elapsed, "mode": "over", "at": [pos.x, pos.y, pos.z], "target_y": target_y, "steer": [steer.x, steer.y]})
+								print("  fly avoid #%d t=%.1f: over obstacle at %s (forward clear %.1f m), climbing to %.1f m, steer %s" % [int(stats.avoid), elapsed, pos, float(fwd.distance), target_y, steer])
+								fly_avoid_alt = target_y
+								climbing_over = true
+							else:
+								var sides: Array = []
+								for deg in FLY_SIDE_ANGLE_DEG:
+									for sgn in [1.0, -1.0]:
+										var cand3 := steer3.rotated(Vector3.UP, deg_to_rad(float(deg)) * sgn)
+										var cand := Vector2(cand3.x, cand3.z).normalized()
+										sides.append({"dir": cand, "clear": _shaped_clearance(space, probe_shape, pos_center, cand3, FLY_SIDE_PROBE_M, exclude)})
+								var picked := pick_side_steer(steer, sides, fly_avoid_dir)
+								if picked != steer:
+									fly_avoid_dir = picked
+									fly_avoid_hold = FLY_AVOID_HOLD_FRAMES
+									stats.avoid = int(stats.avoid) + 1
+									(stats.avoid_events as Array).append({"t": elapsed, "mode": "around", "at": [pos.x, pos.y, pos.z], "forward_clear": float(fwd.distance), "steer": [steer.x, steer.y], "picked": [picked.x, picked.y]})
+									print("  fly avoid #%d t=%.1f: around obstacle at %s (forward clear %.1f m), steer %s -> %s" % [int(stats.avoid), elapsed, pos, float(fwd.distance), steer, picked])
+					if climbing_over:
+						fly_avoid_alt_hold = FLY_OVER_HOLD_FRAMES
+			elif fly_avoid_alt_hold > 0:
+				fly_avoid_alt_hold -= 1
+			else:
+				fly_avoid_alt = -INF
+				fly_avoid_hold = 0
+			if fly_avoid_hold > 0:
+				steer = fly_avoid_dir
+				fly_avoid_hold -= 1
 			var req_y := _required_altitude(ground, fly_profile, wp_idx, pos, steer)
-			var desired_y := req_y + FLY_DESIRED_MARGIN
+			var desired_y := maxf(req_y + FLY_DESIRED_MARGIN, fly_avoid_alt)
 			var on_floor_now := player.is_on_floor()
 			var want_tap := false
 			var want_jump := false

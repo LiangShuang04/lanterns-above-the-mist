@@ -121,10 +121,11 @@ static func bake_contact_shade(terrain: Terrain3D, rects: Array[Rect2], blockers
 
 # ---------------------------------------------------------------- ruins
 
-## The ruin shader is built for a trim sheet (pale stone on the left half of the tile, dark
-## trim on the right for the rebar vertices, roughness/AO from the packed arm map), so it
-## keeps the purpose-built Poly Haven trim sheet even when a wall scan is downloaded: a
-## ScanLibrary wall scan is a plain wall, not a trim sheet, and has no packed arm map.
+## Ruin walls and slabs use the temple's pale carved granite: the carved_stone need (CC0
+## rock_08, 2 m real size) through ScanLibrary, with a pale albedo tint so the mean stays
+## 0.35-0.45. The trim-sheet textures stay bound as the fallback when the scan is not
+## fetched (never swapped for an arbitrary wall scan), and vertex colour red marks the rebar
+## trim so a ruin stays one mesh, one material, one draw call.
 static func ruin_material() -> Material:
 	var path := "res://assets/polyhaven/textures/trim_ruin/trim_ruin_%s.png"
 	if not ResourceLoader.exists(path % "diff"):
@@ -138,7 +139,18 @@ static func ruin_material() -> Material:
 	s.set_shader_parameter("normal_tex", load(path % "nor_gl"))
 	s.set_shader_parameter("arm_tex", load(path % "arm"))
 	s.set_shader_parameter("metres", 2.7)
-	s.set_shader_parameter("tint", Color(0.80, 0.77, 0.72))
+	var stone_alb := ScanLibrary.texture("carved_stone", "albedo")
+	var stone_nor := ScanLibrary.texture("carved_stone", "normal")
+	if stone_alb != null and stone_nor != null:
+		s.set_shader_parameter("stone_albedo", stone_alb)
+		s.set_shader_parameter("stone_normal", stone_nor)
+		var stone_arm := ScanLibrary.texture("carved_stone", "arm")
+		if stone_arm != null:
+			s.set_shader_parameter("stone_arm", stone_arm)
+		s.set_shader_parameter("stone_scan", 1.0)
+		s.set_shader_parameter("scan_metres", ScanLibrary.size_m("carved_stone"))
+	s.set_shader_parameter("tint", Color(0.85, 0.84, 0.82))
+	s.set_shader_parameter("bump", 2.0)
 	return s
 
 ## Level of detail + mesh quantisation for generated meshes: meshoptimizer (inside Godot)
@@ -157,34 +169,46 @@ static func dress_ruin(body: StaticBody3D, size: Vector3, pillar: bool, mat: Mat
 	n.seed = 400 + index
 	n.frequency = 0.55
 	n.fractal_octaves = 2
+	var jitter := FastNoiseLite.new()
+	jitter.seed = 900 + index
+	jitter.frequency = 2.2
 	var h := size.y
 	var break_depth := h * (0.28 if pillar else 0.55)
 	var top := func(x: float, z: float) -> float:
 		var along := (x / maxf(size.x, 0.1) + 0.5)  # walls crumble toward one end
 		var v := clampf(n.get_noise_2d(x * 1.3, z * 1.3) * 0.5 + 0.5, 0.0, 1.0)
 		var b := break_depth * (0.25 + 0.75 * (along if index % 2 == 0 else 1.0 - along)) * smoothstep(0.25, 0.85, v)
-		b = floorf(b / 0.12) * 0.12 + b * 0.25  # broken concrete breaks in steps
+		b = floorf(b / 0.14) * 0.14 + b * 0.16  # broken stone breaks in hard steps
+		var jag := jitter.get_noise_2d(x * 3.7, z * 3.7) * 0.5 + 0.5
+		b += 0.08 * floorf(jag * 3.0) / 3.0 * smoothstep(0.2, 0.8, v)
 		return h * 0.5 - b
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var cell := 0.22
 	var half := size * 0.5
-	var jitter := FastNoiseLite.new()
-	jitter.seed = 900 + index
-	jitter.frequency = 2.2
 	var lean := (0.018 + 0.02 * jitter.get_noise_1d(index * 13.0)) * (1.0 if index % 2 == 0 else -1.0)
 	var shape := func(p: Vector3, nrm: Vector3) -> Vector3:
 		var t: float = top.call(p.x, p.z)
 		p.y = -half.y + (p.y + half.y) * (t + half.y) / h
-		# corners knocked off: the closer to a vertical edge and the higher, the more is gone
-		var ex := 1.0 - smoothstep(0.0, 0.35, half.x - absf(p.x))
-		var ez := 1.0 - smoothstep(0.0, 0.35, half.z - absf(p.z))
-		var bite := ex * ez * clampf(jitter.get_noise_2d(p.y * 1.7, signf(p.x) * 3.0 + signf(p.z) * 7.0) * 0.5 + 0.5, 0.0, 1.0) * smoothstep(-half.y, half.y, p.y)
-		p.x -= signf(p.x) * bite * minf(0.3, half.x * 0.5)
-		p.z -= signf(p.z) * bite * minf(0.3, half.z * 0.5)
+		# broken block corners: a hard 45-degree chamfer slices each vertical corner, its
+		# depth stepped by noise so the silhouette is chipped and angular, never rounded
+		var corner_n := jitter.get_noise_2d(p.y * 2.6 + signf(p.x) * 5.0, signf(p.z) * 9.0 + index) * 0.5 + 0.5
+		var cut := floorf((0.06 + 0.42 * corner_n) / 0.07) * 0.07
+		cut *= smoothstep(-half.y, half.y * 0.6, p.y)
+		var over := (absf(p.x) - half.x) + (absf(p.z) - half.z) + cut
+		if over > 0.0:
+			p.x -= signf(p.x) * over * 0.5
+			p.z -= signf(p.z) * over * 0.5
+		# top edges chipped away in stepped bites just below the broken top
+		var top_bite := smoothstep(t - 0.30, t, p.y) * (jitter.get_noise_2d(p.x * 3.4, p.z * 3.4 + index * 7.0) * 0.5 + 0.5)
+		top_bite = floorf(top_bite * 4.0) / 4.0 * minf(0.14, minf(half.x, half.z) * 0.3)
+		p.x -= signf(p.x) * top_bite * absf(nrm.x)
+		p.z -= signf(p.z) * top_bite * absf(nrm.z)
 		# nothing stands perfectly straight
 		p.x += (p.y + half.y) * lean
-		var chip := jitter.get_noise_3dv(p) * 0.025 + jitter.get_noise_3dv(p * 3.1) * 0.01
+		# crisp angular chips: quantised steps make flat chipped facets instead of a bulge
+		var chip_n := jitter.get_noise_3dv(p * 2.4) * 0.5 + 0.5
+		var chip := (floorf(chip_n * 4.0) / 4.0 - 0.5) * 0.045 + jitter.get_noise_3dv(p * 5.1) * 0.006
 		return p + nrm * chip
 	var faces := [
 		[Vector3(1, 0, 0), Vector3(0, 0, -1), Vector3(0, 1, 0)], [Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 1, 0)],
@@ -212,10 +236,19 @@ static func dress_ruin(body: StaticBody3D, size: Vector3, pillar: bool, mat: Mat
 				var b: Vector3 = grid[j][i + 1]
 				var c: Vector3 = grid[j + 1][i + 1]
 				var d: Vector3 = grid[j + 1][i]
-				for q in [a, c, b, a, d, c]:
-					st.set_color(Color(0, 0, 0))
-					st.set_uv(Vector2(q.dot(u), q.dot(v)))
-					st.add_vertex(q)
+				# hard (per-face) normals: every triangle keeps its own crisp plane normal
+				for tri in [[a, c, b], [a, d, c]]:
+					var p0: Vector3 = tri[0]
+					var p1: Vector3 = tri[1]
+					var p2: Vector3 = tri[2]
+					var fn := (p1 - p0).cross(p2 - p0).normalized()
+					if fn.dot(nrm) < 0.0:
+						fn = -fn
+					for q in tri:
+						st.set_normal(fn)
+						st.set_color(Color(0, 0, 0))
+						st.set_uv(Vector2(q.dot(u), q.dot(v)))
+						st.add_vertex(q)
 	# rebar sticking out of the broken top, built into the same mesh (vertex colour red = dark
 	# trim: stone or dull aged bronze), so the ruin stays one draw call
 	var rng := RandomNumberGenerator.new()
@@ -236,11 +269,12 @@ static func dress_ruin(body: StaticBody3D, size: Vector3, pillar: bool, mat: Mat
 		var arr := bar.get_mesh_arrays()
 		var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 		var uvs: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV]
+		var bar_nrm: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
 		for i in arr[Mesh.ARRAY_INDEX]:
+			st.set_normal((xf.basis * bar_nrm[i]).normalized())
 			st.set_color(Color(1, 0, 0))
 			st.set_uv(uvs[i])
 			st.add_vertex(xf * verts[i])
-	st.generate_normals()
 	st.index()
 	st.generate_tangents()
 	var mi := MeshInstance3D.new()
@@ -250,7 +284,7 @@ static func dress_ruin(body: StaticBody3D, size: Vector3, pillar: bool, mat: Mat
 	var ground := terrain.data.get_height(body.position)
 	mi.set_instance_shader_parameter("base_y", ground)
 	mi.set_instance_shader_parameter("top_y", body.position.y + half.y)
-	mi.set_instance_shader_parameter("shade", 0.82 + 0.06 * (index % 5))
+	mi.set_instance_shader_parameter("shade", 0.95 + 0.025 * (index % 5))
 	mi.set_instance_shader_parameter("warm", 0.8 if index % 3 == 2 else 0.0)
 	# occlusion culling: tall walls hide what stands behind them (inset, below the broken top)
 	if size.y >= 1.8 and maxf(size.x, size.z) >= 2.0:
