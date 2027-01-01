@@ -24,8 +24,6 @@ const STAKE_COUNT := 4
 const REEL_ARC_DEG := 130.0
 const REEL_RADIUS := 3.2
 const SFX := {"straw_gale": "gust", "stake_drop": "construct_whir", "crossbeam_reel": "swing_heavy"}
-const GROUND_SHADER := preload("res://scripts/enemies/vfx/telegraph_ground.gdshader")
-static var _ground_noise: NoiseTexture2D
 
 static func telegraph(model: Node3D, attack: String, duration: float) -> Node3D:
 	var root := Node3D.new()
@@ -39,6 +37,7 @@ static func telegraph(model: Node3D, attack: String, duration: float) -> Node3D:
 	var terrain := _terrain_for(model)
 	var origin := _origin(model)
 	var dir := _facing(model)
+	root.set_meta("ground_duration", duration)
 	var tree := root.get_tree()
 	if tree:
 		Game.sfx(str(SFX.get(attack, "gust")), origin)
@@ -121,6 +120,7 @@ static func death(parent: Node3D, at: Transform3D) -> Node3D:
 	_burst(root, core_at, 30, 1.3, _straw_process(5.2, STRAW), _straw_draw(STRAW))
 	_burst(root, core_at, 18, 1.15, _straw_process(4.0, AMBER), _straw_draw(AMBER))
 	_burst(root, base_at + Vector3(0, 0.3, 0), 22, 1.5, _plank_process(2.8, WOOD), _plank_draw(WOOD))
+	_burst(root, base_at + Vector3(0, 0.35, 0), 20, 1.8, _puff_process(), FxPuffs.puff_mesh(Color(0.62, 0.55, 0.42, 0.42)))
 	var light := OmniLight3D.new()
 	light.light_color = AMBER
 	light.omni_range = 6.0
@@ -200,39 +200,7 @@ static func _ground_y(terrain: Terrain3D, pos: Vector3, fallback: float) -> floa
 
 # ---- ground shapes (world space, drape over terrain) ----
 
-static func _ground_noise_tex() -> NoiseTexture2D:
-	if _ground_noise == null:
-		var n := FastNoiseLite.new()
-		n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-		n.frequency = 0.045
-		n.fractal_type = FastNoiseLite.FRACTAL_FBM
-		n.fractal_octaves = 3
-		var tex := NoiseTexture2D.new()
-		tex.width = 256
-		tex.height = 256
-		tex.seamless = true
-		tex.noise = n
-		_ground_noise = tex
-	return _ground_noise
 
-static func _marker_material(tint: Color, alpha: float, shape := 0, origin := Vector3.ZERO, dir := Vector3.FORWARD, extent := 1.0, half_extent := 1.0, is_fill := false, root: Node3D = null, duration := 0.0) -> ShaderMaterial:
-	var mat := ShaderMaterial.new()
-	mat.shader = GROUND_SHADER
-	mat.set_shader_parameter("tint", tint)
-	mat.set_shader_parameter("base_alpha", alpha)
-	mat.set_shader_parameter("progress", 0.0)
-	mat.set_shader_parameter("shape", shape)
-	mat.set_shader_parameter("origin_xz", Vector2(origin.x, origin.z))
-	var axis := Vector2(dir.x, dir.z)
-	mat.set_shader_parameter("axis_xz", axis.normalized() if axis.length_squared() > 0.0001 else Vector2(0.0, -1.0))
-	mat.set_shader_parameter("extent", maxf(extent, 0.01))
-	mat.set_shader_parameter("half_extent", maxf(half_extent, 0.01))
-	mat.set_shader_parameter("is_fill", 1.0 if is_fill else 0.0)
-	mat.set_shader_parameter("noise_tex", _ground_noise_tex())
-	if root != null and root.is_inside_tree() and duration > 0.0:
-		var tw := root.create_tween()
-		tw.tween_property(mat, "shader_parameter/progress", 1.0, duration).set_trans(Tween.TRANS_LINEAR)
-	return mat
 
 static func _append_tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, terrain: Terrain3D, fallback: float, lift: float) -> void:
 	for p in [a, b, c]:
@@ -303,11 +271,13 @@ static func _disc_mesh(terrain: Terrain3D, center: Vector3, r_inner: float, r_ou
 			_append_tri(st, p00, p11, p10, terrain, fallback, lift)
 	return st.commit()
 
-static func _add_mesh(root: Node3D, node_name: String, mesh: Mesh, tint: Color, alpha: float, shape := 0, origin := Vector3.ZERO, dir := Vector3.FORWARD, extent := 1.0, half_extent := 1.0, is_fill := false, duration := 0.0) -> MeshInstance3D:
+static func _add_mesh(root: Node3D, node_name: String, mesh: Mesh, tint: Color, alpha: float, shape := 0, origin := Vector3.ZERO, dir := Vector3.FORWARD, extent := 1.0, half_extent := 1.0, is_fill := false, duration := 0.0, frost := false) -> MeshInstance3D:
+	if duration <= 0.0 and root != null and root.has_meta("ground_duration"):
+		duration = float(root.get_meta("ground_duration"))
 	var mi := MeshInstance3D.new()
 	mi.name = node_name
 	mi.mesh = mesh
-	mi.material_override = _marker_material(tint, alpha, shape, origin, dir, extent, half_extent, is_fill, root, duration)
+	mi.material_override = GroundMark.material(tint, alpha, shape, origin, dir, extent, half_extent, is_fill, root, duration, frost)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(mi)
 	return mi
@@ -599,23 +569,18 @@ static func _scatter_debris(root: Node3D, parent: Node3D, base_at: Vector3) -> v
 		var cx := root_pos.x + base_at.x + cos(angle) * radius
 		var cz := root_pos.z + base_at.z + sin(angle) * radius
 		var ground_y := _ground_y(terrain, Vector3(cx, 0.0, cz), root_pos.y + base_at.y)
-		var base := Vector3(cx, ground_y + 0.04, cz)
+		var base := Vector3(cx, ground_y + 0.07, cz)
 		var is_plank := i % 3 != 1
 		var mi := MeshInstance3D.new()
 		mi.name = "RailScarecrowDebris%d" % i
-		mi.mesh = _plank_mesh(WOOD if is_plank else STRAW)
-		if is_plank:
-			var height := rng.randf_range(0.5, 1.05)
-			mi.scale = Vector3(rng.randf_range(0.07, 0.11), 0.07, height)
-			mi.rotation = Vector3(rng.randf_range(-0.12, 0.12), rng.randf_range(0.0, TAU), rng.randf_range(-0.12, 0.12))
-			mi.position = base + Vector3(0, 0.05, 0)
-		else:
-			mi.scale = Vector3(0.06, 0.06, rng.randf_range(0.24, 0.4))
-			mi.rotation = Vector3(rng.randf_range(-0.2, 0.2), rng.randf_range(0.0, TAU), rng.randf_range(-0.2, 0.2))
-			mi.position = base + Vector3(0, 0.04, 0)
+		var kind := "wood" if is_plank else "cloth"
+		var tint := WOOD if is_plank else STRAW
+		var size := Vector3(rng.randf_range(0.20, 0.36), 0.06, rng.randf_range(0.35, 0.75)) if is_plank else Vector3(0.10, 0.05, rng.randf_range(0.22, 0.38))
+		mi.mesh = FxPuffs.chipped_mesh(tint, 900 + i, size, kind)
+		mi.rotation = Vector3(rng.randf_range(-0.16, 0.16), rng.randf_range(0.0, TAU), rng.randf_range(-0.16, 0.16))
+		mi.position = base - root_pos
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(mi)
-
 # ---- particles ----
 
 static func _burst(parent: Node3D, pos: Vector3, amount: int, lifetime: float, process: ParticleProcessMaterial, mesh: Mesh) -> GPUParticles3D:
@@ -630,6 +595,19 @@ static func _burst(parent: Node3D, pos: Vector3, amount: int, lifetime: float, p
 	parent.add_child(p)
 	p.emitting = true
 	return p
+
+static func _puff_process() -> ParticleProcessMaterial:
+	var m := ParticleProcessMaterial.new()
+	m.direction = Vector3(0, 1, 0)
+	m.spread = 75.0
+	m.initial_velocity_min = 0.3
+	m.initial_velocity_max = 0.9
+	m.gravity = Vector3(0, 0.15, 0)
+	m.damping_min = 0.6
+	m.damping_max = 1.6
+	m.scale_min = 0.7
+	m.scale_max = 1.4
+	return m
 
 static func _straw_process(speed: float, tint: Color) -> ParticleProcessMaterial:
 	var m := ParticleProcessMaterial.new()
@@ -656,12 +634,7 @@ static func _plank_process(speed: float, tint: Color) -> ParticleProcessMaterial
 	m.angular_velocity_max = 160.0
 	return m
 
-static func _straw_draw(tint: Color) -> BoxMesh:
-	var mesh := _plank_mesh(tint.lightened(0.2))
-	mesh.size = Vector3(0.025, 0.025, 0.12)
-	return mesh
-
-static func _plank_draw(tint: Color) -> BoxMesh:
-	var mesh := _plank_mesh(tint.lightened(0.15))
-	mesh.size = Vector3(0.05, 0.05, 0.2)
-	return mesh
+static func _straw_draw(tint: Color) -> Mesh:
+	return FxPuffs.spark_mesh(tint)
+static func _plank_draw(tint: Color) -> Mesh:
+	return FxPuffs.debris_mesh(tint, Vector2(0.20, 0.11))

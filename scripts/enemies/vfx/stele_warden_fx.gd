@@ -51,9 +51,9 @@ static func death(parent: Node3D, at: Transform3D) -> Node3D:
 		seal_at = Vector3(0, 1.55, 0.27)
 	# Dust cloud bursting out from under the slab and around the stamp seals;
 	# jade sparks and a gold spark burst at the seal; stone chips hurled outward.
-	_burst(root, base_at + Vector3(0, 0.35, 0), 36, 1.5, _dust_mat(), _puff_mesh(STONE_DUST))
-	_burst(root, seal_at, 44, 0.95, _spark_mat(5.0, JADE), _spark_mesh(JADE))
-	_burst(root, seal_at, 18, 0.8, _spark_mat(3.4, PALE), _spark_mesh(PALE))
+	_burst(root, base_at + Vector3(0, 0.35, 0), 36, 1.5, _dust_mat(), FxPuffs.puff_mesh(STONE_DUST))
+	_burst(root, seal_at, 44, 0.95, _spark_mat(5.0, JADE), FxPuffs.spark_mesh(JADE))
+	_burst(root, seal_at, 18, 0.8, _spark_mat(3.4, PALE), FxPuffs.spark_mesh(PALE))
 	_burst(root, seal_at + Vector3(0, -0.4, 0), 16, 1.2, _chip_mat(), _chip_mesh(STONE_CHIP))
 	var light := OmniLight3D.new()
 	light.light_color = JADE
@@ -151,7 +151,7 @@ static func hit_spark(parent: Node3D, point: Vector3, on_weak_point: bool) -> No
 	else:
 		root.position = point
 	var tint := JADE if on_weak_point else PALE
-	_burst(root, Vector3.ZERO, 32 if on_weak_point else 12, 0.4, _spark_mat(6.5 if on_weak_point else 4.0, tint), _spark_mesh(tint))
+	_burst(root, Vector3.ZERO, 32 if on_weak_point else 12, 0.4, _spark_mat(6.5 if on_weak_point else 4.0, tint), FxPuffs.spark_mesh(tint))
 	if on_weak_point:
 		_burst(root, Vector3.ZERO, 8, 0.5, _chip_mat(), _chip_mesh(STONE_CHIP))
 		_spark_ring(root, tint)
@@ -418,40 +418,8 @@ static func _chip_mat() -> ParticleProcessMaterial:
 	m.color = STONE_CHIP
 	return m
 
-static func _puff_mesh(tint: Color) -> SphereMesh:
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.10
-	mesh.height = 0.20
-	mesh.radial_segments = 6
-	mesh.rings = 3
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = tint
-	mesh.material = mat
-	return mesh
-
-static func _spark_mesh(tint: Color) -> SphereMesh:
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.014
-	mesh.height = 0.028
-	mesh.radial_segments = 4
-	mesh.rings = 2
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = tint.lightened(0.3)
-	mesh.material = mat
-	return mesh
-
-static func _chip_mesh(tint: Color) -> BoxMesh:
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3(0.07, 0.05, 0.06)
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = tint
-	mat.roughness = 0.95
-	mesh.material = mat
-	return mesh
-
+static func _chip_mesh(tint: Color) -> Mesh:
+	return FxPuffs.debris_mesh(tint, Vector2(0.10, 0.08))
 static func _make_aura() -> MeshInstance3D:
 	var aura := MeshInstance3D.new()
 	aura.name = "WeakPointAura"
@@ -470,54 +438,10 @@ static func _make_aura() -> MeshInstance3D:
 	return aura
 
 static func _spark_ring(root: Node3D, tint: Color) -> void:
-	var ring := MeshInstance3D.new()
-	ring.name = "HitRing"
-	var mesh := TorusMesh.new()
-	mesh.inner_radius = 0.62
-	mesh.outer_radius = 0.8
-	mesh.rings = 18
-	mesh.ring_segments = 4
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(tint.r, tint.g, tint.b, 0.7)
-	mesh.material = mat
-	ring.mesh = mesh
-	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	ring.rotation = Vector3(0, 0, 0)
-	ring.scale = Vector3(0.3, 0.3, 0.3)
-	root.add_child(ring)
-	if not root.is_inside_tree():
-		return
-	var tw := root.create_tween()
-	tw.set_parallel(true)
-	tw.tween_property(ring, "scale", Vector3(2.0, 2.0, 0.5), 0.35).set_ease(Tween.EASE_OUT)
-	tw.tween_property(mat, "albedo_color:a", 0.0, 0.35)
+	FxPuffs.soft_ring(root, Vector3.ZERO, 0.7, tint, 18, 0.55)
 
 static func _last_seal_ring(root: Node3D, base_at: Vector3) -> void:
-	var ring := MeshInstance3D.new()
-	ring.name = "DeathSealRing"
-	var mesh := TorusMesh.new()
-	mesh.inner_radius = 0.86
-	mesh.outer_radius = 1.0
-	mesh.rings = 28
-	mesh.ring_segments = 4
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(JADE.r, JADE.g, JADE.b, 0.6)
-	mesh.material = mat
-	ring.mesh = mesh
-	ring.position = base_at + Vector3(0, 0.12, 0)
-	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	ring.scale = Vector3(0.5, 0.2, 0.5)
-	root.add_child(ring)
-	if not root.is_inside_tree():
-		return
-	var tw := root.create_tween()
-	tw.tween_property(ring, "scale", Vector3(4.2, 0.3, 4.2), 1.1).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(mat, "albedo_color:a", 0.0, 1.1)
-
+	FxPuffs.soft_ring(root, base_at + Vector3(0, 0.12, 0), 2.1, JADE, 30, 1.2)
 static func _sag_parts(parent: Node3D) -> void:
 	for arm_name in ["arm_l", "arm_r"]:
 		var arm := parent.find_child(arm_name, true, false) as Node3D

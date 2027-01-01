@@ -16,15 +16,13 @@ const DEEP_JADE := Color(0.12, 0.44, 0.34)
 const DUST := Color(0.74, 0.70, 0.62, 0.55)
 const STONE_SHADE := Color(0.55, 0.53, 0.48)
 const MARKER_LIFT := 0.09
-const LANE_LENGTH := 6.5
+const LANE_LENGTH := 8.0
 const LANE_WIDTH := 1.4
 const RING_START := 0.4
 const RING_REACH := 2.4
 const SWEEP_RADIUS := 3.4
 const SWEEP_ARC := 150.0
 const SFX := {"column_topple": "swing_heavy", "plinth_stamp": "hit_metal", "lintel_sweep": "swing_light"}
-const GROUND_SHADER := preload("res://scripts/enemies/vfx/telegraph_ground.gdshader")
-static var _ground_noise: NoiseTexture2D
 
 static func telegraph(model: Node3D, attack: String, duration: float) -> Node3D:
 	var root := Node3D.new()
@@ -39,6 +37,7 @@ static func telegraph(model: Node3D, attack: String, duration: float) -> Node3D:
 	var origin := _origin(model)
 	var dir := _facing(model)
 	var tint := _stone_tint(model)
+	root.set_meta("ground_duration", duration)
 	var tree := root.get_tree()
 	if tree:
 		Game.sfx(str(SFX.get(attack, "swing_heavy")), origin)
@@ -132,8 +131,8 @@ static func death(parent: Node3D, at: Transform3D) -> Node3D:
 			base_at = root.to_local(torso.global_position + Vector3(0, -0.4, 0))
 	# Heavy pale dust billows up and rolls outward from the base, jade cracks race along
 	# the ground, and pale stone slabs drop and settle with a bounce.
-	_burst(root, base_at + Vector3(0, 0.15, 0), 40, 2.2, _dust_process(1.25), _dust_mesh(DUST))
-	_burst(root, base_at + Vector3(0, 0.1, 0), 26, 2.0, _dust_process(2.1), _dust_mesh(DUST))
+	_burst(root, base_at + Vector3(0, 0.15, 0), 40, 2.2, _dust_process(1.25), FxPuffs.puff_mesh(DUST, true))
+	_burst(root, base_at + Vector3(0, 0.1, 0), 26, 2.0, _dust_process(2.1), FxPuffs.puff_mesh(DUST, true))
 	_burst(root, heart_at, 22, 0.9, _chip_process(5.2, JADE), _chip_mesh(JADE))
 	_burst(root, heart_at, 18, 0.85, _chip_process(4.0, PALE), _chip_mesh(PALE))
 	var light := OmniLight3D.new()
@@ -203,39 +202,7 @@ static func _ground_y(terrain: Terrain3D, pos: Vector3, fallback: float) -> floa
 
 # ---- ground shapes (world space, drape over terrain) ----
 
-static func _ground_noise_tex() -> NoiseTexture2D:
-	if _ground_noise == null:
-		var n := FastNoiseLite.new()
-		n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-		n.frequency = 0.045
-		n.fractal_type = FastNoiseLite.FRACTAL_FBM
-		n.fractal_octaves = 3
-		var tex := NoiseTexture2D.new()
-		tex.width = 256
-		tex.height = 256
-		tex.seamless = true
-		tex.noise = n
-		_ground_noise = tex
-	return _ground_noise
 
-static func _marker_material(tint: Color, alpha: float, shape := 0, origin := Vector3.ZERO, dir := Vector3.FORWARD, extent := 1.0, half_extent := 1.0, is_fill := false, root: Node3D = null, duration := 0.0) -> ShaderMaterial:
-	var mat := ShaderMaterial.new()
-	mat.shader = GROUND_SHADER
-	mat.set_shader_parameter("tint", tint)
-	mat.set_shader_parameter("base_alpha", alpha)
-	mat.set_shader_parameter("progress", 0.0)
-	mat.set_shader_parameter("shape", shape)
-	mat.set_shader_parameter("origin_xz", Vector2(origin.x, origin.z))
-	var axis := Vector2(dir.x, dir.z)
-	mat.set_shader_parameter("axis_xz", axis.normalized() if axis.length_squared() > 0.0001 else Vector2(0.0, -1.0))
-	mat.set_shader_parameter("extent", maxf(extent, 0.01))
-	mat.set_shader_parameter("half_extent", maxf(half_extent, 0.01))
-	mat.set_shader_parameter("is_fill", 1.0 if is_fill else 0.0)
-	mat.set_shader_parameter("noise_tex", _ground_noise_tex())
-	if root != null and root.is_inside_tree() and duration > 0.0:
-		var tw := root.create_tween()
-		tw.tween_property(mat, "shader_parameter/progress", 1.0, duration).set_trans(Tween.TRANS_LINEAR)
-	return mat
 
 static func _append_tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, terrain: Terrain3D, fallback: float, lift: float) -> void:
 	for p in [a, b, c]:
@@ -306,11 +273,13 @@ static func _disc_mesh(terrain: Terrain3D, center: Vector3, r_inner: float, r_ou
 			_append_tri(st, p00, p11, p10, terrain, fallback, lift)
 	return st.commit()
 
-static func _add_mesh(root: Node3D, node_name: String, mesh: Mesh, tint: Color, alpha: float, shape := 0, origin := Vector3.ZERO, dir := Vector3.FORWARD, extent := 1.0, half_extent := 1.0, is_fill := false, duration := 0.0) -> MeshInstance3D:
+static func _add_mesh(root: Node3D, node_name: String, mesh: Mesh, tint: Color, alpha: float, shape := 0, origin := Vector3.ZERO, dir := Vector3.FORWARD, extent := 1.0, half_extent := 1.0, is_fill := false, duration := 0.0, frost := false) -> MeshInstance3D:
+	if duration <= 0.0 and root != null and root.has_meta("ground_duration"):
+		duration = float(root.get_meta("ground_duration"))
 	var mi := MeshInstance3D.new()
 	mi.name = node_name
 	mi.mesh = mesh
-	mi.material_override = _marker_material(tint, alpha, shape, origin, dir, extent, half_extent, is_fill, root, duration)
+	mi.material_override = GroundMark.material(tint, alpha, shape, origin, dir, extent, half_extent, is_fill, root, duration, frost)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(mi)
 	return mi
@@ -368,10 +337,6 @@ static func _ring_mark(root: Node3D, terrain: Terrain3D, origin: Vector3, durati
 	_add_mesh(root, "PlinthStampRim", _disc_mesh(terrain, origin, RING_REACH - 0.16, RING_REACH, 0.02), JADE, 0.95)
 	_add_mesh(root, "PlinthStampInner", _disc_mesh(terrain, origin, RING_START, RING_START + 0.08, 0.02), JADE, 0.7)
 	_add_mesh(root, "PlinthStampHub", _disc_mesh(terrain, origin, 0.0, RING_START, 0.0), DEEP_JADE, 0.45)
-	for i in 6:
-		var angle := TAU * float(i) / 6.0
-		var spoke_dir := Vector3(cos(angle), 0.0, sin(angle))
-		_add_mesh(root, "PlinthStampCrack%d" % i, _ribbon_mesh(terrain, origin, spoke_dir, 0.0, 0.07, RING_START + 0.15, RING_REACH - RING_START - 0.35, 0.02), JADE, 0.78)
 	_pulse_alpha(root, 0.30, 0.52, duration)
 
 static func _arc_mark(root: Node3D, terrain: Terrain3D, origin: Vector3, dir: Vector3, duration: float) -> void:
@@ -568,7 +533,7 @@ static func _dust_emitter(root: Node3D, pos: Vector3, duration: float, node_name
 	p.one_shot = false
 	p.explosiveness = 0.0
 	p.process_material = _dust_process(0.65)
-	p.draw_pass_1 = _dust_mesh(DUST)
+	p.draw_pass_1 = FxPuffs.puff_mesh(DUST, true)
 	p.position = pos + Vector3(0, 0.12, 0)
 	p.emitting = true
 	root.add_child(p)
@@ -586,19 +551,6 @@ static func _dust_process(rise: float) -> ParticleProcessMaterial:
 	m.scale_max = 1.5
 	m.color = DUST
 	return m
-
-static func _dust_mesh(tint: Color) -> SphereMesh:
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.085
-	mesh.height = 0.17
-	mesh.radial_segments = 6
-	mesh.rings = 3
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = tint
-	mesh.material = mat
-	return mesh
 
 # ---- death motion: pale slabs, jade cracks, dust ----
 
@@ -635,30 +587,26 @@ static func _jade_cracks(root: Node3D, parent: Node3D, base_at: Vector3) -> void
 	var root_pos := root.global_position
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 67
-	var mat := _marker_material(JADE, 0.9)
+	var tint := _stone_tint(null).lerp(JADE, 0.45)
 	for i in 8:
-		var angle := TAU * float(i) / 8.0 + rng.randf_range(-0.18, 0.18)
-		var length := rng.randf_range(0.9, 1.7)
-		var cx := root_pos.x + base_at.x + cos(angle) * (0.45 + length * 0.5)
-		var cz := root_pos.z + base_at.z + sin(angle) * (0.45 + length * 0.5)
+		var angle := TAU * float(i) / 8.0 + rng.randf_range(-0.35, 0.35)
+		var radius := rng.randf_range(0.7, 1.6)
+		var cx := root_pos.x + base_at.x + cos(angle) * radius
+		var cz := root_pos.z + base_at.z + sin(angle) * radius
 		var ground_y := _ground_y(terrain, Vector3(cx, 0.0, cz), root_pos.y + base_at.y)
 		var crack := MeshInstance3D.new()
 		crack.name = "JadeCrack%d" % i
-		var mesh := BoxMesh.new()
-		mesh.size = Vector3(length, 0.03, 0.075)
-		mesh.material = mat
-		crack.mesh = mesh
-		crack.position = Vector3(cx, ground_y + 0.06, cz) - root_pos
-		crack.rotation.y = -angle
+		var size := Vector3(rng.randf_range(0.20, 0.36), rng.randf_range(0.08, 0.16), rng.randf_range(0.16, 0.30))
+		crack.mesh = FxPuffs.chipped_mesh(tint, 950 + i, size, "stone")
+		crack.position = Vector3(cx, ground_y + size.y * 0.35, cz) - root_pos
+		crack.rotation = Vector3(rng.randf_range(-0.25, 0.25), rng.randf_range(0.0, TAU), rng.randf_range(-0.25, 0.25))
 		crack.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(crack)
 		if not root.is_inside_tree():
 			continue
-		var full := Vector3(length, 0.03, 0.075)
-		crack.scale = Vector3(0.15, 1.0, 0.5)
+		crack.scale = Vector3(0.25, 0.25, 0.25)
 		var tw := crack.create_tween()
-		tw.tween_property(crack, "scale", full / mesh.size, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-
+		tw.tween_property(crack, "scale", Vector3.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 static func _burst(parent: Node3D, pos: Vector3, amount: int, lifetime: float, process: ParticleProcessMaterial, mesh: Mesh) -> GPUParticles3D:
 	var p := GPUParticles3D.new()
 	p.amount = amount
@@ -688,18 +636,8 @@ static func _chip_process(speed: float, tint: Color) -> ParticleProcessMaterial:
 	m.color = tint
 	return m
 
-static func _chip_mesh(tint: Color) -> BoxMesh:
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3(0.045, 0.03, 0.055)
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = tint.lightened(0.2)
-	mat.emission_enabled = true
-	mat.emission = tint
-	mat.emission_energy_multiplier = 0.6
-	mesh.material = mat
-	return mesh
-
+static func _chip_mesh(tint: Color) -> Mesh:
+	return FxPuffs.debris_mesh(tint, Vector2(0.08, 0.06))
 static func _glow_surfaces(mesh_instance: MeshInstance3D, exposed: bool) -> void:
 	if mesh_instance == null or mesh_instance.mesh == null:
 		return

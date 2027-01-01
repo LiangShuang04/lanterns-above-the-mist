@@ -285,6 +285,37 @@ func _run() -> void:
 		Game.vitals().reset()
 	player.global_position = terrain_point(main, 0, 0)
 
+	# --- AC-4 (025): answers a distant caster: column_topple reaches 8 m and lunges closer ---
+	var far_actor := spawn_actor(main, player, nav, def, "ss_far_caster#0")
+	Game.vitals().reset()
+	player.global_position = terrain_point(main, 0, -7.5)
+	far_actor.global_position = terrain_point(main, 0, 0)
+	far_actor.set_physics_process(false)
+	player.set_physics_process(false)
+	player.invulnerable = false
+	var far_before := Game.vitals().health
+	var far_start := far_actor.global_position
+	var caster_start := player.global_position
+	far_actor.begin_attack("column_topple")
+	var far_windup := far_actor.windup_duration()
+	var far_active := far_actor.active_duration()
+	for tick in int(ceil((far_windup + far_active + 0.15) * 60.0)):
+		nav.path_queries = 0
+		nav.sight_queries = 0
+		far_actor._physics_process(1.0 / 60.0)
+	var far_hit := Game.vitals().health < far_before
+	var far_move := far_actor.global_position - far_start
+	var far_dir := (caster_start - far_start)
+	far_dir.y = 0.0
+	far_dir = far_dir.normalized()
+	var toward := far_move.normalized().dot(far_dir) if far_move.length() > 0.1 else 0.0
+	check(far_hit and far_move.length() > 1.0 and toward > 0.5, "AC-4: column_topple reaches a caster at 7.5 m and lunges toward them (hit=%s, moved %.2f m, toward=%.2f)" % [str(far_hit), far_move.length(), toward])
+	if far_actor.active_telegraph != null and is_instance_valid(far_actor.active_telegraph):
+		far_actor.active_telegraph.free()
+	far_actor.free()
+	Game.vitals().reset()
+	player.global_position = terrain_point(main, 0, 0)
+
 	# --- AC-3: own FX class, distinct colour and motion from the borrowed one ---
 	var fx_actor := spawn_actor(main, player, nav, def, "ss_fx#0")
 	fx_actor.global_position = terrain_point(main, 2, 2)
@@ -321,7 +352,7 @@ func _run() -> void:
 				var mi := child as MeshInstance3D
 				if str(mi.name).begins_with("PaleSlab") and mi.mesh is ArrayMesh:
 					pale_slabs += 1
-				elif str(mi.name).begins_with("JadeCrack") and mi.mesh is BoxMesh:
+				elif str(mi.name).begins_with("JadeCrack") and mi.mesh is ArrayMesh:
 					jade_cracks += 1
 			if child is GPUParticles3D and (child as GPUParticles3D).draw_pass_1 is SphereMesh:
 				dust_puffs += 1

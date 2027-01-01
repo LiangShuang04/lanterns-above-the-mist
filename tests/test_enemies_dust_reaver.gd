@@ -251,13 +251,13 @@ func check_telegraph(main: Node3D, player: CharacterBody3D, nav: EnemyNavigation
 					shape_ok = str(tele.get_meta("ground_shape", "")) == str(expected[0]) and tele.find_child(str(expected[1]), true, false) is MeshInstance3D and tele.get_child_count() >= 3
 					palette_ok = true
 					var fill := tele.find_child(str(expected[1]), true, false) as MeshInstance3D
-					var fill_mat: StandardMaterial3D = null
+					var fill_mat: ShaderMaterial = null
 					if fill != null:
-						fill_mat = fill.material_override as StandardMaterial3D
+						fill_mat = fill.material_override as ShaderMaterial
 					if fill_mat == null:
 						palette_ok = false
 					else:
-						var c := fill_mat.albedo_color
+						var c: Color = fill_mat.get_shader_parameter("tint")
 						palette_ok = c.r > c.g and c.g > c.b and c.r > 0.6
 					motion_ok = check_motion_nodes(tele, attack_name)
 					var meshes := tele.find_children("*", "MeshInstance3D", true, false)

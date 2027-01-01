@@ -43,9 +43,9 @@ static func death(parent: Node3D, at: Transform3D) -> Node3D:
 			coal_at = root.to_local(weak_point.global_position + COAL_LOCAL)
 		if torso:
 			body_at = root.to_local(torso.global_position + Vector3(0, -0.9, 0.2))
-	_burst(root, coal_at, 40, 1.3, _spark_mat(5.0, EMBER), _spark_mesh(EMBER))
-	_burst(root, coal_at, 24, 0.9, _spark_mat(4.0, COAL), _spark_mesh(COAL))
-	_burst(root, body_at + Vector3(0, 0.4, 0), 26, 1.8, _ash_mat(1.0), _puff_mesh(ASH))
+	_burst(root, coal_at, 40, 1.3, _spark_mat(5.0, EMBER), FxPuffs.spark_mesh(EMBER))
+	_burst(root, coal_at, 24, 0.9, _spark_mat(4.0, COAL), FxPuffs.spark_mesh(COAL))
+	_burst(root, body_at + Vector3(0, 0.4, 0), 26, 1.8, _ash_mat(1.0), FxPuffs.puff_mesh(ASH))
 	var light := OmniLight3D.new()
 	light.light_color = EMBER
 	light.omni_range = 5.5
@@ -88,7 +88,7 @@ static func telegraph(model: Node3D, attack: String, duration: float) -> Node3D:
 		"rake":
 			_rear_head(root, head, duration)
 			_pulse_light(root, _part_local(model, head, BEAK_LOCAL), 2.2, COAL, duration)
-			_burst(root, _part_local(model, head, BEAK_LOCAL), 10, 0.35, _spark_mat(2.0, GLARE), _spark_mesh(GLARE))
+			_burst(root, _part_local(model, head, BEAK_LOCAL), 10, 0.35, _spark_mat(2.0, GLARE), FxPuffs.spark_mesh(GLARE))
 		"gust":
 			_snap_wings(root, model, duration)
 			_ash_stream(root, _part_local(model, torso, Vector3(0, -0.1, -0.5)))
@@ -129,9 +129,9 @@ static func hit_spark(parent: Node3D, point: Vector3, on_weak_point: bool) -> No
 	else:
 		root.position = point
 	var tint := COAL if on_weak_point else GLARE
-	_burst(root, Vector3.ZERO, 36 if on_weak_point else 14, 0.45, _spark_mat(7.0 if on_weak_point else 4.5, tint), _spark_mesh(tint))
+	_burst(root, Vector3.ZERO, 36 if on_weak_point else 14, 0.45, _spark_mat(7.0 if on_weak_point else 4.5, tint), FxPuffs.spark_mesh(tint))
 	if on_weak_point:
-		_burst(root, Vector3.ZERO, 14, 0.5, _ash_mat(0.8), _puff_mesh(ASH))
+		_burst(root, Vector3.ZERO, 14, 0.5, _ash_mat(0.8), FxPuffs.puff_mesh(ASH))
 	var light := OmniLight3D.new()
 	light.light_color = EMBER if on_weak_point else GLARE
 	light.omni_range = 4.2 if on_weak_point else 2.4
@@ -299,7 +299,7 @@ static func _ember_streak(root: Node3D, pos: Vector3) -> void:
 	p.amount = 24
 	p.lifetime = 0.7
 	p.process_material = _streak_mat()
-	p.draw_pass_1 = _spark_mesh(EMBER)
+	p.draw_pass_1 = FxPuffs.spark_mesh(EMBER)
 	p.position = pos
 	root.add_child(p)
 	p.emitting = true
@@ -310,7 +310,7 @@ static func _ash_stream(root: Node3D, pos: Vector3) -> void:
 	p.amount = 30
 	p.lifetime = 0.7
 	p.process_material = _ash_stream_mat()
-	p.draw_pass_1 = _puff_mesh(ASH)
+	p.draw_pass_1 = FxPuffs.puff_mesh(ASH)
 	p.position = pos
 	root.add_child(p)
 	p.emitting = true
@@ -321,7 +321,7 @@ static func _motes(root: Node3D, pos: Vector3) -> void:
 	p.amount = 16
 	p.lifetime = 0.9
 	p.process_material = _mote_mat()
-	p.draw_pass_1 = _spark_mesh(EMBER)
+	p.draw_pass_1 = FxPuffs.spark_mesh(EMBER)
 	p.position = pos
 	root.add_child(p)
 	p.emitting = true
@@ -405,80 +405,24 @@ static func _mote_mat() -> ParticleProcessMaterial:
 	m.color = EMBER
 	return m
 
-static func _puff_mesh(tint: Color) -> SphereMesh:
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.075
-	mesh.height = 0.15
-	mesh.radial_segments = 6
-	mesh.rings = 3
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = tint
-	mesh.material = mat
-	return mesh
-
-static func _spark_mesh(tint: Color) -> SphereMesh:
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.013
-	mesh.height = 0.026
-	mesh.radial_segments = 4
-	mesh.rings = 2
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = tint.lightened(0.3)
-	mesh.material = mat
-	return mesh
-
 static func _last_ember(root: Node3D, body_at: Vector3) -> void:
-	# The crop coal's last flare: an expanding ember ring that dies with the light.
-	var ring := MeshInstance3D.new()
-	ring.name = "DeathEmberRing"
-	var mesh := TorusMesh.new()
-	mesh.inner_radius = 0.30
-	mesh.outer_radius = 0.36
-	mesh.rings = 24
-	mesh.ring_segments = 4
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(COAL.r, COAL.g, COAL.b, 0.6)
-	mesh.material = mat
-	ring.mesh = mesh
-	ring.position = body_at + Vector3(0, 0.25, 0)
-	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	ring.scale = Vector3(0.5, 0.2, 0.5)
-	root.add_child(ring)
-	if not root.is_inside_tree():
-		return
-	var tw := root.create_tween()
-	tw.tween_property(ring, "scale", Vector3(4.0, 0.4, 4.0), 1.1).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(mat, "albedo_color:a", 0.0, 1.1)
-
+	FxPuffs.soft_ring(root, body_at + Vector3(0, 0.25, 0), 1.6, EMBER, 26, 1.1)
 static func _hurl_feathers(root: Node3D, body_at: Vector3) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 11
 	for i in 6:
 		var feather := MeshInstance3D.new()
-		var quad := BoxMesh.new()
-		quad.size = Vector3(rng.randf_range(0.07, 0.12), 0.006, rng.randf_range(0.03, 0.05))
-		feather.mesh = quad
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = PLUME
-		mat.roughness = 0.95
-		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		feather.material_override = mat
+		feather.mesh = FxPuffs.chipped_mesh(PLUME, 730 + i, Vector3(rng.randf_range(0.12, 0.20), 0.025, rng.randf_range(0.05, 0.09)), "cloth")
 		root.add_child(feather)
 		feather.position = body_at + Vector3(0, 0.6, 0)
-		var landing := body_at + Vector3(rng.randf_range(-0.7, 0.7), rng.randf_range(0.05, 0.3), rng.randf_range(-0.7, 0.7))
+		var landing := body_at + Vector3(rng.randf_range(-0.7, 0.7), rng.randf_range(0.08, 0.3), rng.randf_range(-0.7, 0.7))
 		var spin := Vector3(rng.randf_range(-7.0, 7.0), rng.randf_range(-7.0, 7.0), rng.randf_range(-7.0, 7.0))
 		var tw := root.create_tween()
 		tw.tween_property(feather, "position", landing + Vector3(0, 0.6, 0), 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		tw.parallel().tween_property(feather, "rotation", spin, 1.0)
 		tw.tween_property(feather, "position", landing, 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 		tw.tween_interval(0.6)
-		tw.tween_property(mat, "albedo_color:a", 0.0, 0.5)
-
+		tw.tween_property(feather, "scale", Vector3(0.15, 0.15, 0.15), 0.5)
 static func _sag_wings(parent: Node3D) -> void:
 	# The wings point along +/-x, so a symmetric droop is a z rotation: r falls with -z,
 	# l falls with +z, both tips sag toward the ground like a slumped dead bird.

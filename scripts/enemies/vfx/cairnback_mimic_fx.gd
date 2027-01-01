@@ -43,9 +43,9 @@ static func death(parent: Node3D, at: Transform3D) -> Node3D:
 		var torso := parent.find_child("torso", true, false) as Node3D
 		if torso:
 			base_at = root.to_local(torso.global_position + Vector3(0, -0.4, 0))
-	_burst(root, base_at + Vector3(0, 0.2, 0), 30, 1.8, _dust_mat(1.1), _puff_mesh(DUST))
-	_burst(root, heart_at, 26, 1.2, _spark_mat(5.0, JADE), _spark_mesh(JADE))
-	_burst(root, heart_at, 20, 0.9, _spark_mat(4.2, GOLD), _spark_mesh(GOLD))
+	_burst(root, base_at + Vector3(0, 0.2, 0), 30, 1.8, _dust_mat(1.1), FxPuffs.puff_mesh(DUST))
+	_burst(root, heart_at, 26, 1.2, _spark_mat(5.0, JADE), FxPuffs.spark_mesh(JADE))
+	_burst(root, heart_at, 20, 0.9, _spark_mat(4.2, GOLD), FxPuffs.spark_mesh(GOLD))
 	var light := OmniLight3D.new()
 	light.light_color = GOLD
 	light.omni_range = 5.5
@@ -121,7 +121,7 @@ static func hit_spark(parent: Node3D, point: Vector3, on_weak_point: bool) -> No
 	else:
 		root.position = point
 	var tint := GOLD if on_weak_point else STONE
-	_burst(root, Vector3.ZERO, 36 if on_weak_point else 14, 0.45, _spark_mat(6.5 if on_weak_point else 3.8, tint), _spark_mesh(tint))
+	_burst(root, Vector3.ZERO, 36 if on_weak_point else 14, 0.45, _spark_mat(6.5 if on_weak_point else 3.8, tint), FxPuffs.spark_mesh(tint))
 	var light := OmniLight3D.new()
 	light.light_color = GOLD if on_weak_point else JADE
 	light.omni_range = 4.0 if on_weak_point else 2.2
@@ -267,7 +267,7 @@ static func _fissures(root: Node3D, duration: float) -> void:
 		tw.tween_property(patch, "scale", Vector3(1.2, 0.35, 1.0), 0.15).set_ease(Tween.EASE_OUT)
 
 static func _gather_shards(root: Node3D, duration: float) -> void:
-	var mesh := _spark_mesh(JADE)
+	var mesh := FxPuffs.spark_mesh(JADE)
 	for i in SHARD_SPOTS.size():
 		var shard := MeshInstance3D.new()
 		shard.name = "VolleyShard%d" % i
@@ -341,59 +341,22 @@ static func _dust_mat(rise: float) -> ParticleProcessMaterial:
 	m.color = DUST
 	return m
 
-static func _puff_mesh(tint: Color) -> SphereMesh:
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.09
-	mesh.height = 0.18
-	mesh.radial_segments = 6
-	mesh.rings = 3
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = tint
-	mesh.material = mat
-	return mesh
-
-static func _spark_mesh(tint: Color) -> SphereMesh:
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.014
-	mesh.height = 0.028
-	mesh.radial_segments = 4
-	mesh.rings = 2
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = tint.lightened(0.3)
-	mesh.material = mat
-	return mesh
-
 static func _hurl_slabs(root: Node3D, base_at: Vector3) -> void:
-	# Tumbling rubble chips: squashed irregular spheres, no straight-edged boxes.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 13
 	for i in 6:
 		var slab := MeshInstance3D.new()
-		var rock := SphereMesh.new()
-		rock.radius = 0.05
-		rock.height = 0.1
-		rock.radial_segments = 6
-		rock.rings = 3
-		slab.mesh = rock
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color(0.45, 0.47, 0.41)
-		mat.roughness = 0.95
-		slab.material_override = mat
+		slab.mesh = FxPuffs.chipped_mesh(Color(0.45, 0.47, 0.41), 720 + i, Vector3(rng.randf_range(0.26, 0.42), rng.randf_range(0.10, 0.18), rng.randf_range(0.22, 0.36)), "stone")
 		root.add_child(slab)
 		slab.position = base_at + Vector3(0, 0.5, 0)
-		slab.scale = Vector3(rng.randf_range(1.6, 2.8), rng.randf_range(0.6, 1.0), rng.randf_range(1.4, 2.4))
-		var landing := base_at + Vector3(rng.randf_range(-1.3, 1.3), rng.randf_range(0.06, 0.2), rng.randf_range(-1.3, 1.3))
+		var landing := base_at + Vector3(rng.randf_range(-1.3, 1.3), rng.randf_range(0.08, 0.2), rng.randf_range(-1.3, 1.3))
 		var spin := Vector3(rng.randf_range(-6.0, 6.0), rng.randf_range(-6.0, 6.0), rng.randf_range(-6.0, 6.0))
 		var tw := root.create_tween()
 		tw.tween_property(slab, "position", landing + Vector3(0, 0.5, 0), 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		tw.parallel().tween_property(slab, "rotation", spin, 0.8)
 		tw.tween_property(slab, "position", landing, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 		tw.tween_interval(0.8)
-		tw.tween_property(mat, "albedo_color:a", 0.0, 0.4)
-
+		tw.tween_property(slab, "scale", Vector3(0.25, 0.25, 0.25), 0.4)
 static func _crumble_stack(parent: Node3D) -> void:
 	# The dead cairn slumps: torso sinks and rolls, the capstone tips off its seat,
 	# the shanks splay out from under the settled slabs.

@@ -22,8 +22,8 @@ static func death(parent: Node3D, at: Transform3D) -> Node3D:
 		root.global_transform = at
 	else:
 		root.transform = at
-	_burst(root, Vector3.ZERO, 34, 1.4, _dust_mat(0.8), _puff_mesh(DUST))
-	_burst(root, Vector3(0, 0.1, 0), 24, 0.9, _spark_mat(4.5, JADE), _spark_mesh(JADE))
+	_burst(root, Vector3.ZERO, 34, 1.4, _dust_mat(0.8), FxPuffs.puff_mesh(DUST))
+	_burst(root, Vector3(0, 0.1, 0), 24, 0.9, _spark_mat(4.5, JADE), FxPuffs.spark_mesh(JADE))
 	var light := OmniLight3D.new()
 	light.light_color = JADE_BRIGHT
 	light.omni_range = 6.0
@@ -97,9 +97,9 @@ static func hit_spark(parent: Node3D, point: Vector3, on_weak_point: bool) -> No
 	else:
 		root.position = point
 	var tint := JADE_BRIGHT if on_weak_point else CELADON
-	_burst(root, Vector3.ZERO, 32 if on_weak_point else 12, 0.45, _spark_mat(6.5 if on_weak_point else 3.5, tint), _spark_mesh(tint))
+	_burst(root, Vector3.ZERO, 32 if on_weak_point else 12, 0.45, _spark_mat(6.5 if on_weak_point else 3.5, tint), FxPuffs.spark_mesh(tint))
 	if on_weak_point:
-		_burst(root, Vector3(0, 0.05, 0), 10, 0.5, _dust_mat(0.5), _puff_mesh(DUST))
+		_burst(root, Vector3(0, 0.05, 0), 10, 0.5, _dust_mat(0.5), FxPuffs.puff_mesh(DUST))
 	var light := OmniLight3D.new()
 	light.light_color = tint
 	light.omni_range = 4.0 if on_weak_point else 2.0
@@ -211,58 +211,23 @@ static func _spark_mat(speed: float, tint: Color) -> ParticleProcessMaterial:
 	m.color = tint
 	return m
 
-static func _puff_mesh(tint: Color) -> SphereMesh:
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.06
-	mesh.height = 0.12
-	mesh.radial_segments = 6
-	mesh.rings = 3
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = tint
-	mesh.material = mat
-	return mesh
-
-static func _spark_mesh(tint: Color) -> SphereMesh:
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.014
-	mesh.height = 0.028
-	mesh.radial_segments = 4
-	mesh.rings = 2
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = tint.lightened(0.3)
-	mesh.material = mat
-	return mesh
-
 static func _hurl_shards(root: Node3D) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
 	for i in 6:
 		var shard := MeshInstance3D.new()
-		var mesh := BoxMesh.new()
-		mesh.size = Vector3(rng.randf_range(0.05, 0.1), rng.randf_range(0.02, 0.04), rng.randf_range(0.05, 0.1))
-		shard.mesh = mesh
-		var mat := StandardMaterial3D.new()
-		if i == 2:
-			mat.albedo_color = GOLD
-			mat.metallic = 0.8
-			mat.roughness = 0.35
-		else:
-			mat.albedo_color = CELADON
-			mat.roughness = 0.3
-		shard.material_override = mat
+		var tint := GOLD if i == 2 else CELADON
+		var kind := "jade" if i == 2 else "stone"
+		shard.mesh = FxPuffs.chipped_mesh(tint, 770 + i, Vector3(rng.randf_range(0.12, 0.22), rng.randf_range(0.04, 0.08), rng.randf_range(0.10, 0.18)), kind)
 		root.add_child(shard)
-		var landing := Vector3(rng.randf_range(-1.0, 1.0), rng.randf_range(0.1, 0.4), rng.randf_range(-1.0, 1.0))
+		var landing := Vector3(rng.randf_range(-1.0, 1.0), rng.randf_range(0.06, 0.15), rng.randf_range(-1.0, 1.0))
 		var spin := Vector3(rng.randf_range(-6.0, 6.0), rng.randf_range(-6.0, 6.0), rng.randf_range(-6.0, 6.0))
 		var tw := root.create_tween()
 		tw.tween_property(shard, "position", landing + Vector3(0, 0.6, 0), 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		tw.parallel().tween_property(shard, "rotation", spin, 0.8)
 		tw.tween_property(shard, "position", landing, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 		tw.tween_interval(0.6)
-		tw.tween_property(mat, "albedo_color:a", 0.0, 0.4)
-
+		tw.tween_property(shard, "scale", Vector3(0.2, 0.2, 0.2), 0.4)
 static func _limp_tail(parent: Node3D) -> void:
 	var tail := parent.find_child("tail", true, false) as Node3D
 	if tail == null or not tail.is_inside_tree():

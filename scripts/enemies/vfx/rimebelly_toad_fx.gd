@@ -43,9 +43,9 @@ static func death(parent: Node3D, at: Transform3D) -> Node3D:
 			core_at = root.to_local(weak_point.global_position)
 		if torso:
 			base_at = root.to_local(torso.global_position + Vector3(0, -0.36, 0))
-	_burst(root, core_at, 40, 1.3, _spark_mat(5.5, CYAN), _shard_mesh(CYAN))
-	_burst(root, base_at + Vector3(0, 0.35, 0), 26, 1.7, _mist_mat(1.0), _puff_mesh(MIST))
-	_burst(root, core_at, 20, 0.9, _spark_mat(4.0, RIME), _shard_mesh(RIME))
+	_burst(root, core_at, 40, 1.3, _spark_mat(5.5, CYAN), FxPuffs.spark_mesh(CYAN))
+	_burst(root, base_at + Vector3(0, 0.35, 0), 26, 1.7, _mist_mat(1.0), FxPuffs.puff_mesh(MIST))
+	_burst(root, core_at, 20, 0.9, _spark_mat(4.0, RIME), FxPuffs.spark_mesh(RIME))
 	var light := OmniLight3D.new()
 	light.light_color = CYAN
 	light.omni_range = 5.5
@@ -125,8 +125,8 @@ static func hit_spark(parent: Node3D, point: Vector3, on_weak_point: bool) -> No
 	else:
 		root.position = point
 	var tint := RIME if on_weak_point else Color(0.78, 0.84, 0.86)
-	_burst(root, Vector3.ZERO, 34 if on_weak_point else 14, 0.45, _spark_mat(6.5 if on_weak_point else 4.0, tint), _shard_mesh(tint))
-	_burst(root, Vector3.ZERO, 12 if on_weak_point else 0, 0.5, _mist_mat(0.5), _puff_mesh(MIST))
+	_burst(root, Vector3.ZERO, 34 if on_weak_point else 14, 0.45, _spark_mat(6.5 if on_weak_point else 4.0, tint), FxPuffs.spark_mesh(tint))
+	_burst(root, Vector3.ZERO, 12 if on_weak_point else 0, 0.5, _mist_mat(0.5), FxPuffs.puff_mesh(MIST))
 	var light := OmniLight3D.new()
 	light.light_color = CYAN if on_weak_point else tint
 	light.omni_range = 3.6 if on_weak_point else 2.2
@@ -296,7 +296,7 @@ static func _shiver(root: Node3D, torso: Node3D, duration: float) -> void:
 	tw.tween_property(torso, "position", rest, step)
 
 static func _mist_puff(root: Node3D, pos: Vector3) -> void:
-	_burst(root, pos, 14, 0.7, _mist_mat(0.7), _puff_mesh(MIST))
+	_burst(root, pos, 14, 0.7, _mist_mat(0.7), FxPuffs.puff_mesh(MIST))
 
 static func _burst(parent: Node3D, pos: Vector3, amount: int, lifetime: float, process: ParticleProcessMaterial, mesh: Mesh) -> GPUParticles3D:
 	if amount <= 0:
@@ -339,81 +339,24 @@ static func _mist_mat(rise: float) -> ParticleProcessMaterial:
 	m.color = MIST
 	return m
 
-static func _puff_mesh(tint: Color) -> SphereMesh:
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.09
-	mesh.height = 0.18
-	mesh.radial_segments = 6
-	mesh.rings = 3
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = tint
-	mesh.material = mat
-	return mesh
-
-static func _shard_mesh(tint: Color) -> SphereMesh:
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.016
-	mesh.height = 0.032
-	mesh.radial_segments = 4
-	mesh.rings = 2
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = tint.lightened(0.25)
-	mesh.material = mat
-	return mesh
-
 static func _frost_ring(root: Node3D, base_at: Vector3, radius: float) -> void:
-	# A last frost ring racing outward over the mud as the toad falls.
-	var ring := MeshInstance3D.new()
-	ring.name = "DeathFrostRing"
-	var mesh := TorusMesh.new()
-	mesh.inner_radius = 0.86
-	mesh.outer_radius = 1.0
-	mesh.rings = 32
-	mesh.ring_segments = 6
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(RIME.r, RIME.g, RIME.b, 0.6)
-	mesh.material = mat
-	ring.mesh = mesh
-	ring.position = base_at + Vector3(0, 0.05, 0)
-	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	ring.scale = Vector3(radius * 0.2, 0.2, radius * 0.2)
-	root.add_child(ring)
-	if not root.is_inside_tree():
-		return
-	var tw := root.create_tween()
-	tw.tween_property(ring, "scale", Vector3(radius * 1.4, 0.3, radius * 1.4), 1.1).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(mat, "albedo_color:a", 0.0, 1.1)
-
+	FxPuffs.soft_ring(root, base_at + Vector3(0, 0.1, 0), maxf(radius * 0.65, 0.6), RIME, 28, 1.1)
 static func _hurl_shards(root: Node3D, base_at: Vector3) -> void:
-	# Frozen rime shards tumbling off the body and skittering over the mud.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 11
 	for i in 5:
 		var shard := MeshInstance3D.new()
-		var box := BoxMesh.new()
-		box.size = Vector3(rng.randf_range(0.05, 0.10), rng.randf_range(0.10, 0.20), rng.randf_range(0.05, 0.10))
-		shard.mesh = box
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color(0.62, 0.82, 0.92, 0.85)
-		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		mat.roughness = 0.25
-		shard.material_override = mat
+		shard.mesh = FxPuffs.chipped_mesh(Color(0.62, 0.82, 0.92), 790 + i, Vector3(rng.randf_range(0.09, 0.16), rng.randf_range(0.10, 0.18), rng.randf_range(0.09, 0.16)), "glass")
 		root.add_child(shard)
 		shard.position = base_at + Vector3(0, 0.45, 0)
-		var landing := base_at + Vector3(rng.randf_range(-1.3, 1.3), rng.randf_range(0.03, 0.10), rng.randf_range(-1.3, 1.3))
+		var landing := base_at + Vector3(rng.randf_range(-1.3, 1.3), rng.randf_range(0.06, 0.14), rng.randf_range(-1.3, 1.3))
 		var spin := Vector3(rng.randf_range(-6.0, 6.0), rng.randf_range(-6.0, 6.0), rng.randf_range(-6.0, 6.0))
 		var tw := root.create_tween()
 		tw.tween_property(shard, "position", landing + Vector3(0, 0.55, 0), 0.32).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		tw.parallel().tween_property(shard, "rotation", spin, 0.75)
 		tw.tween_property(shard, "position", landing, 0.42).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 		tw.tween_interval(0.75)
-		tw.tween_property(mat, "albedo_color:a", 0.0, 0.4)
-
+		tw.tween_property(shard, "scale", Vector3(0.2, 0.2, 0.2), 0.4)
 static func _droop(parent: Node3D) -> void:
 	var head := parent.find_child("head", true, false) as Node3D
 	if head == null or not head.is_inside_tree():

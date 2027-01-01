@@ -40,9 +40,9 @@ static func death(parent: Node3D, at: Transform3D) -> Node3D:
 			core_at = root.to_local(weak_point.global_position)
 		if torso:
 			body_at = root.to_local(torso.global_position) + Vector3(0, 0.1, 0)
-	_burst(root, core_at, 30, 1.2, _spark_mat(4.5, JADE), _spark_mesh(JADE))
-	_burst(root, body_at, 40, 1.8, _mist_mat(1.0), _puff_mesh(MIST))
-	_burst(root, body_at, 20, 1.4, _veil_mat(), _puff_mesh(Color(0.88, 0.96, 0.92, 0.35)))
+	_burst(root, core_at, 30, 1.2, _spark_mat(4.5, JADE), FxPuffs.spark_mesh(JADE))
+	_burst(root, body_at, 40, 1.8, _mist_mat(1.0), FxPuffs.puff_mesh(MIST))
+	_burst(root, body_at, 20, 1.4, _veil_mat(), FxPuffs.puff_mesh(Color(0.88, 0.96, 0.92, 0.35)))
 	var light := OmniLight3D.new()
 	light.light_color = JADE
 	light.omni_range = 6.0
@@ -118,10 +118,10 @@ static func hit_spark(parent: Node3D, point: Vector3, on_weak_point: bool) -> No
 	else:
 		root.position = point
 	var tint := JADE if on_weak_point else PALE
-	_burst(root, Vector3.ZERO, 32 if on_weak_point else 12, 0.45, _spark_mat(6.5 if on_weak_point else 4.0, tint), _spark_mesh(tint))
+	_burst(root, Vector3.ZERO, 32 if on_weak_point else 12, 0.45, _spark_mat(6.5 if on_weak_point else 4.0, tint), FxPuffs.spark_mesh(tint))
 	if on_weak_point:
 		# A struck core sheds a puff of loose silk with the sparks.
-		_burst(root, Vector3.ZERO, 12, 0.5, _mist_mat(0.6), _puff_mesh(MIST))
+		_burst(root, Vector3.ZERO, 12, 0.5, _mist_mat(0.6), FxPuffs.puff_mesh(MIST))
 	var light := OmniLight3D.new()
 	light.light_color = tint
 	light.omni_range = 3.8 if on_weak_point else 2.2
@@ -360,31 +360,6 @@ static func _veil_mat() -> ParticleProcessMaterial:
 	m.scale_max = 1.8
 	m.color = Color(0.88, 0.96, 0.92, 0.5)
 	return m
-
-static func _puff_mesh(tint: Color) -> SphereMesh:
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.075
-	mesh.height = 0.15
-	mesh.radial_segments = 6
-	mesh.rings = 3
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = tint
-	mesh.material = mat
-	return mesh
-
-static func _spark_mesh(tint: Color) -> SphereMesh:
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.014
-	mesh.height = 0.028
-	mesh.radial_segments = 4
-	mesh.rings = 2
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = tint.lightened(0.3)
-	mesh.material = mat
-	return mesh
 
 # A dead weaver folds: the leg groups curl inward under the body while the core gutters.
 static func _curl_legs(parent: Node3D) -> void:
