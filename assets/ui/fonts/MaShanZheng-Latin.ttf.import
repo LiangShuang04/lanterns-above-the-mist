@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://c8ocpi4ehi1b1"
-path="res://.godot/imported/Cinzel-Variable.ttf-8f1784909f56515b2dbc89ff90efadef.fontdata"
+uid="uid://dr4etg2era8sx"
+path="res://.godot/imported/MaShanZheng-Latin.ttf-3e57882150f1960993ee8f138f35b625.fontdata"
 
 [deps]
 
-source_file="res://assets/ui/fonts/Cinzel-Variable.ttf"
-dest_files=["res://.godot/imported/Cinzel-Variable.ttf-8f1784909f56515b2dbc89ff90efadef.fontdata"]
+source_file="res://assets/ui/fonts/MaShanZheng-Latin.ttf"
+dest_files=["res://.godot/imported/MaShanZheng-Latin.ttf-3e57882150f1960993ee8f138f35b625.fontdata"]
 
 [params]
 

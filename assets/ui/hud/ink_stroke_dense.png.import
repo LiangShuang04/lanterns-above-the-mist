@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://ofcvwt87a8m4"
-path="res://.godot/imported/checkbox_off.png-59cbd0e3605a72d4cda9178e73d13401.ctex"
+uid="uid://cuojqt1dit2vy"
+path="res://.godot/imported/ink_stroke_dense.png-e72174af2c0931a2934bd7b84d0015bf.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/ui/third_party/crisp_quest/checkbox_off.png"
-dest_files=["res://.godot/imported/checkbox_off.png-59cbd0e3605a72d4cda9178e73d13401.ctex"]
+source_file="res://assets/ui/hud/ink_stroke_dense.png"
+dest_files=["res://.godot/imported/ink_stroke_dense.png-e72174af2c0931a2934bd7b84d0015bf.ctex"]
 
 [params]
 

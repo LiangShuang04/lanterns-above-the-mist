@@ -24,7 +24,35 @@ const HINT_TOP := 18.0
 const HINT_W := 400.0          # top-left corner, clear of the compass (starts at x = 440)
 const BANNER_MAX_W := 540.0    # keeps the top banner clear of the tracker and minimap
 const ROW_W := 240.0
+const BAR_INSET := 5.0
+const BAR_FRAME_ALPHA := 0.42
 const NEED_W := 28.0
+const COMPASS_W := 240.0        # 40 % narrower than the old 400 px slab strip
+const TOAST_BOTTOM := 168.0     # design px above the bottom edge: clear of the hotbar name
+const RADIO_BOTTOM := 108.0     # sits just above the hotbar's spell name
+const TRACKER_PAD := Vector2(14.0, 8.0)   # smear overhang beyond the tracker (>= 10 px sides)
+const TRACKER_PAD_X := 14.0
+const TRACKER_PAD_Y := 6.0
+## Story 022: the vitals ink stroke overhangs the panel; the right overhang clears the
+## 9-slice dry tail so the HP/QI values never sit on the fading brush end.
+const VITALS_PAD_LEFT := 16.0
+const VITALS_PAD_RIGHT := 40.0
+const VITALS_PAD_Y := 10.0
+const SPELL_COST_COLOR := Color(0.82, 0.96, 0.88)
+const SPELL_COST_BADGE := Color(0.035, 0.046, 0.041, 0.94)
+const SPELL_COOLDOWN_COLOR := Color(1.0, 0.96, 0.86)
+const SPELL_OUTLINE_SHADE := Color(0.012, 0.018, 0.016, 0.92)
+## Hotbar text geometry in slot-local design px: the cost sits inside the slot's solid
+## ink, clear of the brushed selected ring; the cooldown number stays centred above it.
+const SPELL_COST_X := Hotbar.SLOT - 32.0
+const SPELL_COST_BASELINE := 45.0
+const SPELL_COST_W := 18.0
+const SPELL_COST_FONT := 11
+const SPELL_COOLDOWN_FONT := 13
+const SPELL_OUTLINE_OFFSETS: Array[Vector2] = [Vector2(-1.2, 0), Vector2(1.2, 0), Vector2(0, -1.2), Vector2(0, 1.2), Vector2(1.0, 1.2)]
+const BANNER_PAD := Vector2(28.0, 8.0)
+const HINT_PAD_X := 8.0
+const HINT_PAD_Y := 5.0
 const QI_COLOR := Color(0.46, 0.76, 0.66)
 ## Pale jade: keeps a spent-qi trail clearly apart from the orange damage trail in both modes.
 const QI_TRAIL := Color(0.82, 0.97, 0.86)
@@ -44,6 +72,30 @@ void fragment() {
 """
 
 var root: UiRoot
+static var _smear_tex: Texture2D
+static var _dense_smear_tex: Texture2D
+
+## The one original ink-wash brush stroke (assets/ui/hud/ink_stroke.png, built by
+## tools/recolor_hud_textures.gd), neutral white and tinted dark ink by each caller.
+## 9-sliced with UiTheme.HUD_STROKE_MARGIN_X/Y so the dry ends never stretch.
+static func smear_texture() -> Texture2D:
+	if _smear_tex == null:
+		var path := UiTheme.HUD_DIR + "ink_stroke.png"
+		if ResourceLoader.exists(path):
+			_smear_tex = load(path) as Texture2D
+	return _smear_tex
+
+## Story 022: the denser wash of the same brush stroke (ink_stroke_dense.png), same
+## 192x48 size and 9-slice margins, behind the vitals block and the weapon panel.
+static func dense_smear_texture() -> Texture2D:
+	if _dense_smear_tex == null:
+		var path := UiTheme.HUD_DIR + "ink_stroke_dense.png"
+		if ResourceLoader.exists(path):
+			_dense_smear_tex = load(path) as Texture2D
+		if _dense_smear_tex == null:
+			_dense_smear_tex = smear_texture()
+	return _dense_smear_tex
+
 var health_bar: DamageBar
 var qi_bar: DamageBar
 var water_bar: ProgressBar
@@ -60,6 +112,7 @@ var realm_label: Label
 var realm_stage: Label
 var progress_bar: ProgressBar
 var vitals_panel: PanelContainer
+var vitals_smear: NinePatchRect
 var hotbar: Hotbar
 var equipment: Control
 var weapon_label: Label
@@ -76,6 +129,7 @@ var banner: Control
 var banner_site: Label
 var banner_top: Label
 var tracker: Control
+var tracker_smear: NinePatchRect
 var tracker_title: Label
 var tracker_step: Label
 var radio: Control
@@ -133,8 +187,8 @@ func _ready() -> void:
 	compass = Compass.new()
 	compass.anchor_left = 0.5
 	compass.anchor_right = 0.5
-	compass.offset_left = -200
-	compass.offset_right = 200
+	compass.offset_left = -COMPASS_W * 0.5
+	compass.offset_right = COMPASS_W * 0.5
 	compass.offset_top = 14
 	compass.offset_bottom = 58
 	root.add_child(compass)
@@ -148,8 +202,11 @@ func _ready() -> void:
 	toast_label = UiTheme.label(root, 17)
 	toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	toast_label.anchor_right = 1.0
-	toast_label.anchor_top = 0.70
-	toast_label.anchor_bottom = 0.70
+	toast_label.anchor_top = 1.0
+	toast_label.anchor_bottom = 1.0
+	toast_label.offset_top = -TOAST_BOTTOM
+	toast_label.offset_bottom = -TOAST_BOTTOM
+	toast_label.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	toast_label.add_theme_constant_override("shadow_offset_y", 2)
 	toast_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
 	toast_label.modulate.a = 0.0
@@ -263,6 +320,12 @@ func _adopt_hint() -> void:
 	hint.reparent(root, false)
 	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hint.clip_text = false
+	var sb := UiTheme.box(Color(UiTheme.INK, 0.62), Color(UiTheme.WARM, 0.35), 1, 0.0, 3)
+	sb.content_margin_left = HINT_PAD_X
+	sb.content_margin_right = HINT_PAD_X
+	sb.content_margin_top = HINT_PAD_Y
+	sb.content_margin_bottom = HINT_PAD_Y
+	hint.add_theme_stylebox_override("normal", sb)
 	hint.grow_horizontal = Control.GROW_DIRECTION_END
 	hint.grow_vertical = Control.GROW_DIRECTION_END
 	root.resized.connect(_fit_hint)
@@ -336,6 +399,7 @@ func _wrap_hint() -> void:
 		_hint_raw = current.replace("\n", " · ")
 	var f := hint.get_theme_font("font")
 	var fs := hint.get_theme_font_size("font_size")
+	var wrap_w := HINT_W - HINT_PAD_X * 2.0
 	var entries := _hint_raw.split(" · ", false)
 	var lines := PackedStringArray()
 	var line := ""
@@ -347,7 +411,7 @@ func _wrap_hint() -> void:
 			line = e
 			continue
 		var cand := line + " · " + e
-		if f.get_string_size(cand, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x <= HINT_W:
+		if f.get_string_size(cand, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x <= wrap_w:
 			line = cand
 		else:
 			lines.append(line)
@@ -377,7 +441,7 @@ func _update_vignette_visible() -> void:
 
 func _panel(anchor_x: float) -> VBoxContainer:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", UiTheme.box(Color(0.09, 0.08, 0.07, 0.62), Color(0.45, 0.38, 0.30, 0.55), 1, 10.0))
+	p.add_theme_stylebox_override("panel", UiTheme.panel_style())
 	p.anchor_left = anchor_x
 	p.anchor_right = anchor_x
 	p.anchor_top = 1.0
@@ -396,6 +460,15 @@ func _panel(anchor_x: float) -> VBoxContainer:
 	return col
 
 func _build_vitals() -> void:
+	vitals_smear = NinePatchRect.new()
+	vitals_smear.texture = dense_smear_texture()
+	vitals_smear.patch_margin_left = UiTheme.HUD_STROKE_MARGIN_X
+	vitals_smear.patch_margin_right = UiTheme.HUD_STROKE_MARGIN_X
+	vitals_smear.patch_margin_top = UiTheme.HUD_STROKE_MARGIN_Y
+	vitals_smear.patch_margin_bottom = UiTheme.HUD_STROKE_MARGIN_Y
+	vitals_smear.modulate = Color(UiTheme.INK, UiTheme.HUD_DENSE_ALPHA)
+	vitals_smear.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(vitals_smear)
 	var stack := VBoxContainer.new()
 	stack.anchor_left = 0.0
 	stack.anchor_right = 0.0
@@ -412,7 +485,7 @@ func _build_vitals() -> void:
 	root.add_child(stack)
 	_build_needs(stack)
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", UiTheme.box(Color(UiTheme.INK, 0.74), Color(UiTheme.BORDER, 0.55), 1, 10.0, 4))
+	panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stack.add_child(panel)
 	vitals_panel = panel
@@ -426,9 +499,14 @@ func _build_vitals() -> void:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 8)
 	realm_box.add_child(head)
-	realm_label = UiTheme.label(head, 14, UiTheme.WARM)
+	realm_label = UiTheme.label(head, 14, Color(0.98, 0.90, 0.68))
+	realm_label.add_theme_font_override("font", UiTheme.heading_font())
+	realm_label.add_theme_color_override("font_outline_color", Color(UiTheme.INK, 0.95))
+	realm_label.add_theme_constant_override("outline_size", 5)
+	realm_label.add_theme_color_override("font_shadow_color", Color(0.01, 0.02, 0.02, 0.85))
+	realm_label.add_theme_constant_override("shadow_outline_size", 2)
 	realm_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	realm_stage = UiTheme.label(head, 11, UiTheme.DIM)
+	realm_stage = UiTheme.label(head, 11, UiTheme.HUD_LABEL)
 	realm_stage.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	realm_stage.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	progress_bar = UiTheme.bar(realm_box, UiTheme.WARM, Vector2(ROW_W + 72.0, 4))
@@ -442,11 +520,32 @@ func _build_vitals() -> void:
 	qi_value = values[1]
 	qi_row = qi_value.get_parent() as HBoxContainer
 	qi_row.visible = false
+	vitals_panel.item_rect_changed.connect(_sync_vitals_smear)
+	vitals_panel.visibility_changed.connect(_sync_vitals_smear)
+	stack.item_rect_changed.connect(_sync_vitals_smear)
+	stack.visibility_changed.connect(_sync_vitals_smear)
+	root.resized.connect(_sync_vitals_smear)
+	_sync_vitals_smear()
+
+## One soft ink brush stroke behind the whole vitals block (realm, HP, QI). Purely a
+## background sibling in the root, so no container above health_bar changes and the
+## layout is untouched when it shows or hides.
+func _sync_vitals_smear() -> void:
+	if vitals_smear == null or vitals_panel == null:
+		return
+	var on := vitals_panel.is_visible_in_tree()
+	vitals_smear.visible = on
+	if not on:
+		return
+	var s := root.scale.x if root.scale.x > 0.0 else 1.0
+	var origin := (vitals_panel.get_global_rect().position - root.global_position) / s
+	vitals_smear.position = origin - Vector2(VITALS_PAD_LEFT, VITALS_PAD_Y)
+	vitals_smear.size = vitals_panel.size + Vector2(VITALS_PAD_LEFT + VITALS_PAD_RIGHT, VITALS_PAD_Y * 2.0)
 
 ## A compact strip above the vitals panel: one chip per need, each visible only when low.
 func _build_needs(stack: VBoxContainer) -> void:
 	needs_panel = PanelContainer.new()
-	needs_panel.add_theme_stylebox_override("panel", UiTheme.box(Color(UiTheme.INK, 0.62), Color(UiTheme.BORDER, 0.42), 1, 6.0, 4))
+	needs_panel.add_theme_stylebox_override("panel", UiTheme.panel_style())
 	needs_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stack.add_child(needs_panel)
 	var row := HBoxContainer.new()
@@ -477,17 +576,37 @@ func _row(col: VBoxContainer, name: String, color: Color, height := 11.0, damage
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	col.add_child(row)
-	var l := UiTheme.label(row, 11, UiTheme.DIM)
+	var l := UiTheme.label(row, 11, UiTheme.HUD_LABEL)
 	l.text = name
 	l.custom_minimum_size.x = 24
+	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var b: ProgressBar
 	if damage:
-		b = UiTheme.damage_bar(row, color, Vector2(ROW_W, height))
+		# A plain Panel (not a PanelContainer): same faint bar-frame stroke, but the first
+		# PanelContainer above health_bar stays vitals_panel (ProgressionHud anchors to it).
+		var frame := Panel.new()
+		var fs := UiTheme.bar_frame_style()
+		fs.modulate_color = Color(1, 1, 1, BAR_FRAME_ALPHA)
+		frame.add_theme_stylebox_override("panel", fs)
+		frame.custom_minimum_size = Vector2(ROW_W, height + BAR_INSET * 2.0)
+		frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(frame)
+		b = UiTheme.damage_bar(frame, color, Vector2(ROW_W - BAR_INSET * 2.0, height))
+		b.anchor_left = 0.0
+		b.anchor_top = 0.0
+		b.anchor_right = 1.0
+		b.anchor_bottom = 1.0
+		b.offset_left = BAR_INSET
+		b.offset_top = BAR_INSET
+		b.offset_right = -BAR_INSET
+		b.offset_bottom = -BAR_INSET
 	else:
 		b = UiTheme.bar(row, color, Vector2(ROW_W, height))
 	var v := UiTheme.label(row, 13)
 	v.custom_minimum_size.x = 32
 	v.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	v.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	values.append(v)
 	return b
 
@@ -516,6 +635,7 @@ func _build_hotbar() -> void:
 func _build_equipment() -> void:
 	var col := _panel(1.0)
 	equipment = col.get_parent()
+	equipment.add_theme_stylebox_override("panel", UiTheme.equipment_style())
 	weapon_icon = _equip_row(col)
 	weapon_label = col.get_child(0).get_child(1)
 	armor_icon = _equip_row(col)
@@ -740,7 +860,7 @@ func _on_equipped() -> void:
 func _show_equipped(item: Dictionary, l: Label, icon: TextureRect, none: String, stat: String, short: String, base: float) -> void:
 	if item.is_empty():
 		l.text = "%s   %s %d" % [none, short, roundi(base)] if base > 0 else none
-		l.modulate = UiTheme.DIM
+		l.modulate = Color.WHITE
 		icon.texture = null
 	else:
 		var v := float(item.get("stats", {}).get(stat, 0))
@@ -749,16 +869,21 @@ func _show_equipped(item: Dictionary, l: Label, icon: TextureRect, none: String,
 		icon.texture = InventoryUI._swatch(item)
 
 func _build_banner() -> void:
-	banner = VBoxContainer.new()
+	banner = PanelContainer.new()
+	var sb := UiTheme.stroke_style(Color(UiTheme.INK, 0.88), BANNER_PAD.x, BANNER_PAD.y)
+	banner.add_theme_stylebox_override("panel", sb)
 	banner.anchor_left = 0.5
 	banner.anchor_right = 0.5
 	banner.anchor_top = 0.17
 	banner.anchor_bottom = 0.17
 	banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	banner.add_theme_constant_override("separation", 0)
 	root.add_child(banner)
-	var top := UiTheme.label(banner, 13, UiTheme.DIM)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 0)
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	banner.add_child(col)
+	var top := UiTheme.label(col, 13, UiTheme.DIM)
 	top.text = "ENTERING"
 	banner_top = top
 	top.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -766,14 +891,16 @@ func _build_banner() -> void:
 	v.base_font = UiTheme.font()
 	v.spacing_glyph = 3
 	top.add_theme_font_override("font", v)
-	banner_site = UiTheme.label(banner, 26, UiTheme.WARM)
+	banner_site = UiTheme.label(col, 36, UiTheme.WARM)
+	banner_site.add_theme_font_override("font", UiTheme.title_font())
 	banner_site.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	banner_site.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
 	banner_site.add_theme_constant_override("shadow_outline_size", 6)
 	var rule := ColorRect.new()
 	rule.color = Color(UiTheme.WARM, 0.6)
 	rule.custom_minimum_size = Vector2(0, 1)
-	banner.add_child(rule)
+	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(rule)
 	banner.modulate.a = 0.0
 	banner.visible = false
 
@@ -791,6 +918,9 @@ func banner_line(top: String, main: String) -> void:
 	if tw > BANNER_MAX_W:
 		var mh := f.get_multiline_string_size(main, HORIZONTAL_ALIGNMENT_CENTER, BANNER_MAX_W, fs).y
 		banner_site.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		banner_site.custom_minimum_size = Vector2(BANNER_MAX_W, 0.0)
+		banner_site.size = Vector2(BANNER_MAX_W, 0.0)
+		banner_site.update_minimum_size()
 		banner_site.custom_minimum_size = Vector2(BANNER_MAX_W, mh)
 		banner_site.size = Vector2(BANNER_MAX_W, mh)
 	else:
@@ -908,34 +1038,76 @@ func _update_banner() -> void:
 		_hold_banner()
 
 func _build_tracker() -> void:
+	tracker_smear = NinePatchRect.new()
+	tracker_smear.texture = smear_texture()
+	tracker_smear.patch_margin_left = UiTheme.HUD_STROKE_MARGIN_X
+	tracker_smear.patch_margin_right = UiTheme.HUD_STROKE_MARGIN_X
+	tracker_smear.patch_margin_top = UiTheme.HUD_STROKE_MARGIN_Y
+	tracker_smear.patch_margin_bottom = UiTheme.HUD_STROKE_MARGIN_Y
+	tracker_smear.modulate = Color(UiTheme.INK, 0.80)
+	tracker_smear.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tracker_smear.anchor_left = 1.0
+	tracker_smear.anchor_right = 1.0
+	tracker_smear.visible = false
+	root.add_child(tracker_smear)
 	tracker = VBoxContainer.new()
 	tracker.anchor_left = 1.0
 	tracker.anchor_right = 1.0
-	tracker.offset_left = -320
+	tracker.offset_left = -384
 	tracker.offset_right = -22
 	tracker.offset_top = 18
 	tracker.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	tracker.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tracker.add_theme_constant_override("separation", 1)
+	tracker.add_theme_constant_override("separation", 4)
 	root.add_child(tracker)
-	tracker_title = UiTheme.label(tracker, 14, UiTheme.WARM)
+	var row_style := StyleBoxEmpty.new()
+	row_style.content_margin_left = TRACKER_PAD_X
+	row_style.content_margin_right = TRACKER_PAD_X
+	row_style.content_margin_top = TRACKER_PAD_Y
+	row_style.content_margin_bottom = TRACKER_PAD_Y
+	var title_row := PanelContainer.new()
+	title_row.add_theme_stylebox_override("panel", row_style)
+	title_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tracker.add_child(title_row)
+	tracker_title = UiTheme.label(title_row, 14, UiTheme.WARM)
 	tracker_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	tracker_step = UiTheme.label(tracker, 13)
+	tracker_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var step_row := PanelContainer.new()
+	step_row.add_theme_stylebox_override("panel", row_style)
+	step_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tracker.add_child(step_row)
+	tracker_step = UiTheme.label(step_row, 13)
 	tracker_step.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	tracker_step.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	for l in [tracker_title, tracker_step]:
 		l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.85))
 		l.add_theme_constant_override("shadow_outline_size", 4)
+	tracker.visibility_changed.connect(_sync_tracker_smear)
+	tracker.item_rect_changed.connect(_sync_tracker_smear)
 	tracker.visible = false
+	_sync_tracker_smear()
+
+## One soft ink smear behind the whole tracker, overhanging it by at least 10 px per side.
+func _sync_tracker_smear() -> void:
+	if tracker_smear == null or tracker == null:
+		return
+	var on := tracker.visible
+	tracker_smear.visible = on
+	if not on:
+		return
+	tracker_smear.position = tracker.position - TRACKER_PAD
+	tracker_smear.size = tracker.size + TRACKER_PAD * 2.0
 
 ## The tracker line (top right): the tracked or latest active job and its current step.
 func update_tracker() -> void:
 	var id := QuestLog.current()
 	tracker.visible = id != ""
 	if id == "":
+		_sync_tracker_smear()
 		return
 	tracker_title.text = "◆  " + str(QuestLog.get_def(id).get("title", id))
 	tracker_step.text = QuestLog.step_line(id)
+	_sync_tracker_smear()
 
 func _on_quest(kind: String, id: String) -> void:
 	var q := QuestLog.get_def(id)
@@ -955,9 +1127,10 @@ func _build_radio() -> void:
 	radio.anchor_right = 0.5
 	radio.anchor_top = 1.0
 	radio.anchor_bottom = 1.0
-	radio.offset_top = -132
-	radio.offset_bottom = -132
+	radio.offset_top = -RADIO_BOTTOM
+	radio.offset_bottom = -RADIO_BOTTOM
 	radio.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	radio.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	radio.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(radio)
 	var row := HBoxContainer.new()
@@ -1045,6 +1218,7 @@ class Hotbar extends Control:
 	const TOTAL_W := COUNT * SLOT + (COUNT - 1) * GAP
 	const NAME_W := 576.0
 	const DIM_ALPHA := 0.38
+	var draw_cost_text := true
 	var slots: Array = []
 	var selected := 0
 	var selected_name := ""
@@ -1053,14 +1227,15 @@ class Hotbar extends Control:
 	var has_qi := false
 	var has_spells := false
 	var _sig := ""
-	var _slot_bg: StyleBoxFlat
-	var _slot_sel: StyleBoxFlat
-	var _slot_empty: StyleBoxFlat
+	var _slot_bg: StyleBoxTexture
+	var _slot_empty: StyleBoxTexture
+	var _cost_badge: StyleBoxFlat
 
 	func _init() -> void:
-		_slot_bg = UiTheme.box(Color(0.075, 0.095, 0.085, 0.82), Color(UiTheme.BORDER, 0.6), 1, 0.0, 4)
-		_slot_sel = UiTheme.box(Color(0.12, 0.145, 0.12, 0.9), UiTheme.WARM, 2, 0.0, 4)
-		_slot_empty = UiTheme.box(Color(0.055, 0.07, 0.065, 0.55), Color(UiTheme.BORDER, 0.28), 1, 0.0, 4)
+		_slot_bg = UiTheme.slot_style("filled")
+		_slot_empty = UiTheme.slot_style("empty")
+		# Dark ink dab behind each qi cost so it sits inside the slot clear of the icon.
+		_cost_badge = UiTheme.box(Hud.SPELL_COST_BADGE, Color(0, 0, 0, 0), 0, 0.0, 3)
 
 	func clear() -> void:
 		slots = []
@@ -1136,6 +1311,24 @@ class Hotbar extends Control:
 				float(d.get("qi_cost", 0.0))])
 		return ";".join(parts)
 
+	func _hash01(v: float) -> float:
+		return fposmod(sin(v * 12.9898) * 43758.5453, 1.0)
+
+	## A thin brushed ring arc: short strokes with uneven width and dry gaps, cheap (only
+	## drawn on the selected slot and slots on cooldown).
+	func _brushed_ring(c: Vector2, rad: float, a0: float, a1: float, col: Color, width: float, seed: float) -> void:
+		if absf(a1 - a0) < 0.01:
+			return
+		var segs := maxi(6, int(ceil(absf(a1 - a0) / 0.11)))
+		var prev := c + Vector2(cos(a0), sin(a0)) * rad
+		for k in range(1, segs + 1):
+			var ang := lerpf(a0, a1, float(k) / float(segs))
+			var p := c + Vector2(cos(ang), sin(ang)) * rad
+			var w := width * (0.65 + 0.7 * _hash01(seed + float(k) * 0.73))
+			var a := col.a * (0.55 + 0.45 * _hash01(seed + float(k) * 1.37 + 3.1))
+			draw_line(prev, p, Color(col.r, col.g, col.b, clampf(a, 0.0, 1.0)), w, true)
+			prev = p
+
 	func _draw() -> void:
 		var f := UiTheme.font()
 		for i in COUNT:
@@ -1145,20 +1338,18 @@ class Hotbar extends Control:
 				d = slots[i]
 			if d.is_empty():
 				draw_style_box(_slot_empty, r)
-				if i == selected and has_spells:
-					draw_style_box(_slot_sel, r)
 				var c := r.get_center()
 				var dr := 6.0
 				var diamond := PackedVector2Array([c + Vector2(0, -dr), c + Vector2(dr, 0), c + Vector2(0, dr), c + Vector2(-dr, 0), c + Vector2(0, -dr)])
 				draw_polyline(diamond, Color(UiTheme.DIM, 0.32), 1.0, true)
 				draw_string(f, r.position + Vector2(5, 13), str(i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(UiTheme.DIM, 0.7))
+				if i == selected and has_spells:
+					_draw_selected_ring(r.get_center())
 				continue
 			var cost := float(d.get("qi_cost", 0.0))
 			var dim := has_qi and cost > 0.0 and qi < cost
 			var a := DIM_ALPHA if dim else 1.0
 			draw_style_box(_slot_bg, r)
-			if i == selected:
-				draw_style_box(_slot_sel, r)
 			var ic: Variant = d.get("icon_color")
 			var col: Color = ic if ic is Color else UiTheme.JADE
 			draw_string(f, r.position + Vector2(5, 13), str(i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(UiTheme.DIM, a))
@@ -1171,22 +1362,41 @@ class Hotbar extends Control:
 				draw_rect(ir, Color(col.darkened(0.2), 0.92 * a))
 				draw_rect(ir.grow(-5.0), Color(col.lightened(0.28), 0.95 * a))
 			if cost > 0.0:
-				var cc := Color(0.86, 0.42, 0.32) if dim else Color(QI_COLOR.lightened(0.12), 0.95 * a)
-				draw_string(f, r.position + Vector2(SLOT - 26.0, 52), str(roundi(cost)), HORIZONTAL_ALIGNMENT_RIGHT, 21.0, 11, cc)
+				draw_style_box(_cost_badge, Rect2(r.position + Vector2(Hud.SPELL_COST_X - 2.0, Hud.SPELL_COST_BASELINE - Hud.SPELL_COST_FONT - 1.0), Vector2(Hud.SPELL_COST_W + 4.0, Hud.SPELL_COST_FONT + 4.0)))
+			if cost > 0.0 and draw_cost_text:
+				var cc := Color(1.0, 0.62, 0.48) if dim else Hud.SPELL_COST_COLOR
+				_draw_outlined(f, r.position + Vector2(Hud.SPELL_COST_X, Hud.SPELL_COST_BASELINE), str(roundi(cost)), HORIZONTAL_ALIGNMENT_RIGHT, Hud.SPELL_COST_W, Hud.SPELL_COST_FONT, cc)
+			if i == selected:
+				_draw_selected_ring(r.get_center())
 			var cd := float(d.get("cooldown", 0.0))
 			var left := float(d.get("cooldown_left", 0.0))
 			if cd > 0.0 and left > 0.0:
 				var frac := clampf(left / cd, 0.0, 1.0)
-				var c := r.get_center() + Vector2(0, 0)
-				var rad := SLOT * 0.66
-				var pts := PackedVector2Array([c])
-				var steps := maxi(4, int(ceil(24.0 * frac)))
-				for k in steps + 1:
-					var ang := -PI * 0.5 + TAU * frac * (float(k) / float(steps))
-					pts.append(c + Vector2(cos(ang), sin(ang)) * rad)
-				draw_colored_polygon(pts, Color(0.02, 0.03, 0.03, 0.62))
+				var c := r.get_center()
+				var rad := SLOT * 0.5 - 4.5
+				_draw_cooldown_ring(c, rad, frac)
 				var txt := ("%.1f" % left) if left < 10.0 else str(ceili(left))
-				draw_string(f, Vector2(r.position.x, r.position.y + SLOT * 0.5 + 5.0), txt, HORIZONTAL_ALIGNMENT_CENTER, SLOT, 13, Color(1, 0.96, 0.86))
+				var tp := Vector2(r.position.x, r.position.y + SLOT * 0.5 + 5.0)
+				_draw_outlined(f, tp, txt, HORIZONTAL_ALIGNMENT_CENTER, SLOT, Hud.SPELL_COOLDOWN_FONT, Hud.SPELL_COOLDOWN_COLOR)
+
+	## Text with a soft dark ink outline (the cooldown number and the qi cost share it)
+	## so it stays readable inside a slot over bright ground.
+	func _draw_outlined(f: Font, pos: Vector2, txt: String, align: HorizontalAlignment, width: float, fs: int, color: Color) -> void:
+		for off in Hud.SPELL_OUTLINE_OFFSETS:
+			draw_string(f, pos + off, txt, align, width, fs, Hud.SPELL_OUTLINE_SHADE)
+		draw_string(f, pos, txt, align, width, fs, color)
+
+	## A thin brushed ring around the selected slot, not a heavy filled disc.
+	func _draw_selected_ring(c: Vector2) -> void:
+		var rad := SLOT * 0.5 - 1.5
+		_brushed_ring(c, rad, -PI, PI, Color(0.02, 0.03, 0.03, 0.5), 3.2, 2.0)
+		_brushed_ring(c, rad, -PI, PI, Color(UiTheme.WARM, 0.95), 1.9, 9.0)
+
+	## Cooldown sweep: a faint thin ink track plus a brushed warm arc for the time left,
+	## so the number stays readable instead of a heavy filled disc.
+	func _draw_cooldown_ring(c: Vector2, rad: float, frac: float) -> void:
+		_brushed_ring(c, rad, -PI * 0.5, -PI * 0.5 + TAU, Color(0.02, 0.03, 0.03, 0.5), 2.2, 4.0)
+		_brushed_ring(c, rad, -PI * 0.5, -PI * 0.5 + TAU * frac, Color(1.0, 0.86, 0.55, 0.95), 2.6, 17.0)
 
 	func _fit(f: Font, text: String, width: float, fs: int) -> String:
 		if text == "" or f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x <= width:
@@ -1200,13 +1410,24 @@ class Hotbar extends Control:
 class Compass extends Control:
 	const SPAN := PI * 0.75   # the strip shows 135 degrees
 	const POINTS := ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
-	const BG := Color(0.09, 0.08, 0.07, 0.85)   # opaque enough to read over world labels
+	## Faint ink for the soft smear behind the strip (no opaque slab).
+	const BG := Color(0.045, 0.060, 0.055, 0.52)
 	var heading := 0.0
 	var marks: Array = []   # Landmarks.Mark, kept up to date by Landmarks (same array)
 	var _sig := 0.0
+	var _smear: Texture2D
+	var _smear_box: StyleBoxTexture
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		clip_contents = true
+		_smear = Hud.smear_texture()
+		_smear_box = StyleBoxTexture.new()
+		_smear_box.texture = _smear
+		_smear_box.modulate_color = BG
+		_smear_box.texture_margin_left = UiTheme.HUD_STROKE_MARGIN_X
+		_smear_box.texture_margin_right = UiTheme.HUD_STROKE_MARGIN_X
+		_smear_box.texture_margin_top = UiTheme.HUD_STROKE_MARGIN_Y
+		_smear_box.texture_margin_bottom = UiTheme.HUD_STROKE_MARGIN_Y
 	## X on the strip of a bearing (radians, clockwise from north); centre is ahead.
 	func mark_x(bearing: float) -> float:
 		return size.x * 0.5 + angle_difference(heading, bearing) / SPAN * size.x
@@ -1225,8 +1446,8 @@ class Compass extends Control:
 		var mid := w * 0.5
 		var f := UiTheme.font()
 		var row := 22.0   # cardinal points above, landmarks below
-		draw_rect(Rect2(Vector2.ZERO, size), BG)
-		draw_line(Vector2(0, size.y - 0.5), Vector2(w, size.y - 0.5), Color(0.45, 0.38, 0.30, 0.6), 1.0)
+		draw_style_box(_smear_box, Rect2(Vector2(0.0, -8.0), Vector2(w, size.y + 16.0)))
+		draw_line(Vector2(0, size.y - 0.5), Vector2(w, size.y - 0.5), Color(UiTheme.WARM, 0.65), 1.0)
 		# landmarks: every diamond, but a name only where it does not run into another;
 		# sites first, then the marks nearest the middle (where the player looks)
 		var order: Array = []

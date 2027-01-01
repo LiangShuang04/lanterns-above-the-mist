@@ -473,8 +473,9 @@ The textures in `assets/vfx/kenney/` (spell smoke, embers, sparks, dust, scorch 
 
 ## UI theme
 
-- Crisp Quest Free Theme by Anipixels - https://anipixels.itch.io/crisp-quest, CC BY 4.0, recoloured
-- Cinzel, Copyright 2020 The Cinzel Project Authors, SIL OFL 1.1
+- Crisp Quest Free Theme by Anipixels - https://anipixels.itch.io/crisp-quest - CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Changes made: recoloured, wood texture and studs removed, ink edge and motif added.
+- Ma Shan Zheng, Copyright 2018 The Ma Shan Zheng Project Authors, SIL OFL 1.1, subset to Latin
+- Shippori Mincho, Copyright 2021 The Shippori Mincho Project Authors, SIL OFL 1.1, subset to Latin
 
 ## Terrain3D
 

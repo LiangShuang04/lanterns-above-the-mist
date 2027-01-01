@@ -11,15 +11,15 @@ extends Control
 
 const MAX_NUMBERS := 24
 const MERGE_TIME := 0.25
-const LIFE := 0.9
+const LIFE := 0.65
 const MAX_DIST := 40.0
-const BASE_SIZE := 16.0
-const MAX_SIZE := 44.0
-const SIZE_STEP := 2.4      # sqrt(amount) -> design px
+const BASE_SIZE := 14.0
+const MAX_SIZE := 24.0
+const SIZE_STEP := 1.0      # sqrt(amount) -> design px
 const POP_TIME := 0.12
 const POP_SCALE := 0.35
 const RISE := 46.0
-const FADE_FROM := 0.55     # fraction of LIFE where the fade starts
+const FADE_FROM := 0.35     # fraction of LIFE where the fade starts
 const HEIGHT := 2.35        # above the enemy's origin (above its health bar and body)
 const SIDE := 28.0          # design px to the right, so a number never covers the enemy body
 const OPTION := "damage_numbers"
@@ -269,7 +269,7 @@ func clear() -> void:
 	set_process(false)
 
 func _draw() -> void:
-	var font := UiTheme.font()
+	var font := UiTheme.heading_font()
 	var ink := UiTheme.INK
 	for n in numbers:
 		if not n.alive or n.hidden:

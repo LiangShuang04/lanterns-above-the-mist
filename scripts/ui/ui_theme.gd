@@ -184,10 +184,15 @@ static func pick_in(group: String, key: String, fallback := "") -> String:
 	var l = g.get(key, []) if g is Dictionary else []
 	return fallback if not l is Array or l.is_empty() else str(l[_rng.randi() % l.size()])
 
-## Shared ink-and-gold HUD art (recoloured by tools/recolor_hud_textures.gd) and its
-## 9-slice helpers for the newer HUD screens. Existing theme() widgets are unchanged.
+## Shared torn ink-wash HUD art (built by tools/recolor_hud_textures.gd) and its 9-slice
+## helpers for the newer HUD screens. Existing theme() widgets are unchanged. The margins
+## below are the 9-slice safe zones the tool keeps clear: the lantern mark and the ragged
+## tears sit inside the panel margin, the selected slot's glow inside the slot margin, and
+## the bar fill's dry tail inside the right 8 px. Frames are torn ink silhouettes with a
+## soft uneven alpha edge and no outline; only the selected slot glows warm.
 const HUD_DIR := "res://assets/ui/hud/"
-const TITLE_FONT_PATH := "res://assets/ui/fonts/Cinzel-Variable.ttf"
+const TITLE_FONT_PATH := "res://assets/ui/fonts/MaShanZheng-Latin.ttf"
+const HEADING_FONT_PATH := "res://assets/ui/fonts/ShipporiMincho-Latin.ttf"
 const HUD_PANEL_MARGIN := 20
 const HUD_SLOT_MARGIN := 16
 const HUD_BAR_FRAME_MARGIN_X := 8
@@ -196,9 +201,15 @@ const HUD_BAR_FILL_MARGIN_X := 8
 const HUD_BAR_FILL_MARGIN_Y := 6
 const HUD_ENTRY_MARGIN_X := 16
 const HUD_ENTRY_MARGIN_Y := 16
+const HUD_STROKE_MARGIN_X := 36
+const HUD_STROKE_MARGIN_Y := 16
+## Story 022: bright label ink for the bottom-corner HUD texts over dark ink strokes.
+const HUD_LABEL := Color(0.95, 0.94, 0.88)
+const HUD_DENSE_ALPHA := 0.96
 
 static var _hud_textures := {}
 static var _title_font: Font
+static var _heading_font: Font
 
 static func _hud_texture(name: String) -> Texture2D:
 	var cached: Texture2D = _hud_textures.get(name) as Texture2D
@@ -226,11 +237,14 @@ static func _hud_box(name: String, margin_x: int, margin_y: int, content_x: floa
 	s.content_margin_bottom = content_y
 	return s
 
-## Flat dark ink panel with a thin muted-gold line.
+## Torn ink-wash panel (about 70 % opaque) with a soft uneven edge, no outline, and a
+## small lantern mark in the top-left corner, fixed inside the 9-slice margin so it
+## never stretches.
 static func panel_style() -> StyleBoxTexture:
 	return _hud_box("panel", HUD_PANEL_MARGIN, HUD_PANEL_MARGIN, 16.0, 16.0)
 
-## Slot frame: "empty" (quiet), "filled" or "selected" (brighter gold line).
+## Slot frame: "empty" and "filled" are quiet ink with no line; "selected" adds a soft
+## warm lantern glow inside the torn edge.
 static func slot_style(state: String) -> StyleBoxTexture:
 	var tex := "slot_empty"
 	match state:
@@ -240,11 +254,13 @@ static func slot_style(state: String) -> StyleBoxTexture:
 			tex = "slot_selected"
 	return _hud_box(tex, HUD_SLOT_MARGIN, HUD_SLOT_MARGIN, 6.0, 6.0)
 
-## Trough behind a bar.
+## Faint ink stroke under a bar (no box, no line).
 static func bar_frame_style() -> StyleBoxTexture:
 	return _hud_box("bar_frame", HUD_BAR_FRAME_MARGIN_X, HUD_BAR_FRAME_MARGIN_Y, 0.0, 0.0)
 
-## Neutral light bar fill, tinted with color (health red, qi jade, trail orange...).
+## Neutral light brush-stroke bar fill, tinted with color (health red, qi jade, trail
+## orange...). One brush stroke with a dry tail inside the fixed right 8 px slice, so it
+## holds at any bar width from 120 to 420 px.
 static func bar_fill_style(color: Color) -> StyleBoxTexture:
 	var s := _hud_box("bar_fill", HUD_BAR_FILL_MARGIN_X, HUD_BAR_FILL_MARGIN_Y, 0.0, 0.0)
 	s.modulate_color = color
@@ -254,7 +270,31 @@ static func bar_fill_style(color: Color) -> StyleBoxTexture:
 static func entry_style() -> StyleBoxTexture:
 	return _hud_box("quest_entry", HUD_ENTRY_MARGIN_X, HUD_ENTRY_MARGIN_Y, 14.0, 6.0)
 
-## Cinzel for headings and titles; body text keeps font().
+## One ink-wash brush stroke (built by tools/recolor_hud_textures.gd as ink_stroke.png),
+## neutral white so the caller's dark tint colours it: dry-brush ends in the fixed 36 px
+## slices, lighter wash in the middle. 9-sliced so it holds at any width from 80 to 600 px.
+static func stroke_style(color: Color, content_x := 0.0, content_y := 0.0) -> StyleBoxTexture:
+	var s := _hud_box("ink_stroke", HUD_STROKE_MARGIN_X, HUD_STROKE_MARGIN_Y, content_x, content_y)
+	s.modulate_color = color
+	return s
+
+## Story 022: the denser wash of the same ink brush stroke (ink_stroke_dense.png) for
+## texts that must hold 4.5:1 contrast over sunlit grass (vitals block, weapon panel).
+static func dense_stroke_style(color: Color, content_x := 0.0, content_y := 0.0) -> StyleBoxTexture:
+	var s := _hud_box("ink_stroke_dense", HUD_STROKE_MARGIN_X, HUD_STROKE_MARGIN_Y, content_x, content_y)
+	s.modulate_color = color
+	return s
+
+## Weapon/armor panel background: the dense brush-stroke wash, no boxed rectangle.
+## The right content margin (44 px) keeps even the longest item line clear of the
+## stroke's 36 px dry tail.
+static func equipment_style() -> StyleBoxTexture:
+	var s := _hud_box("ink_stroke_dense", HUD_STROKE_MARGIN_X, HUD_STROKE_MARGIN_Y, 18.0, 12.0)
+	s.content_margin_right = 44.0
+	s.modulate_color = Color(INK, HUD_DENSE_ALPHA)
+	return s
+
+## Ma Shan Zheng for titles 26 px and up only.
 static func title_font() -> Font:
 	if _title_font != null:
 		return _title_font
@@ -264,3 +304,14 @@ static func title_font() -> Font:
 		push_warning("UiTheme: missing title font " + TITLE_FONT_PATH)
 		_title_font = font()
 	return _title_font
+
+## Shippori Mincho for headings and labels 14-24 px. Body text below 14 px keeps font().
+static func heading_font() -> Font:
+	if _heading_font != null:
+		return _heading_font
+	if ResourceLoader.exists(HEADING_FONT_PATH):
+		_heading_font = load(HEADING_FONT_PATH) as Font
+	if _heading_font == null:
+		push_warning("UiTheme: missing heading font " + HEADING_FONT_PATH)
+		_heading_font = font()
+	return _heading_font
