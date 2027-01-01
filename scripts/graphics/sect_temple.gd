@@ -45,6 +45,7 @@ var rects: Array[Rect2] = []
 var pagoda_position := Vector3.ZERO
 var gate_position := Vector3.ZERO
 var dais_position := Vector3.ZERO
+var bell_position := Vector3.ZERO
 var lantern_count := 0
 var column_count := 0
 var build_ms := 0.0
@@ -250,6 +251,7 @@ func _build_pagoda() -> void:
 
 	# bronze finial spire
 	_finial(p.x, y, p.z)
+	_build_bell(p, gy)
 	holder.set_meta("height", y - p.y + 3.45)
 	# the whole upper tier gets a light collision box so the player cannot clip into the hall
 	_add_box_collider("PagodaHall", Vector3(p.x, gy + 1.35 + 2.0, p.z), Vector3(5.8, 4.0, 5.8))
@@ -309,6 +311,42 @@ func _finial(cx: float, y: float, cz: float) -> void:
 		_cyl("bronze", Vector3(cx, ry, cz), Vector3(cx, ry + 0.14, cz), radii[i], radii[i] * 0.86, 14, true)
 	_cyl("bronze", Vector3(cx, y + 0.2, cz), Vector3(cx, y + 2.95, cz), 0.12, 0.08, 8, false)
 	_cyl("bronze", Vector3(cx, y + 2.9, cz), Vector3(cx, y + 3.45, cz), 0.16, 0.0, 10, false)
+
+func _build_bell(p: Vector3, gy: float) -> void:
+	# temple bell hanging under the front eave of the first tier, facing the approach
+	var mouth := Vector3(p.x, gy + 4.60, p.z + 5.22)
+	var xf := Transform3D(Basis.IDENTITY, mouth)
+	# curved cast profile: open mouth, thick rounded lip, swelling shoulder, flat crown
+	var profile: Array[Vector2] = [
+		Vector2(0.0, 0.10), Vector2(0.30, 0.10), Vector2(0.355, 0.03), Vector2(0.38, 0.0),
+		Vector2(0.405, 0.0), Vector2(0.425, 0.015),
+		Vector2(0.418, 0.06), Vector2(0.398, 0.13), Vector2(0.372, 0.22), Vector2(0.342, 0.32),
+		Vector2(0.312, 0.42), Vector2(0.285, 0.52), Vector2(0.262, 0.62), Vector2(0.242, 0.70),
+		Vector2(0.224, 0.76), Vector2(0.20, 0.81), Vector2(0.165, 0.845), Vector2(0.10, 0.86),
+		Vector2(0.05, 0.865), Vector2(0.0, 0.868),
+	]
+	_revolve("bronze", xf, profile, 40)
+	# crown knob, hanging ring and the rod into the eave
+	_revolve("bronze", xf, [
+		Vector2(0.075, 0.858), Vector2(0.055, 0.885), Vector2(0.062, 0.905),
+		Vector2(0.040, 0.925), Vector2(0.0, 0.93),
+	], 16)
+	var ring_xf := Transform3D(Basis(Vector3.RIGHT, PI * 0.5), mouth + Vector3(0.0, 1.00, 0.0))
+	_torus("bronze", ring_xf, 0.055, 0.016, 16, 8)
+	_cyl("bronze", mouth + Vector3(0.0, 1.055, 0.0), mouth + Vector3(0.0, 1.13, 0.0), 0.014, 0.012, 8, false)
+	# cast relief band: raised collar ring with a row of twelve dome bosses below it
+	_torus("bronze", Transform3D(Basis.IDENTITY, mouth + Vector3(0.0, 0.63, 0.0)), 0.268, 0.018, 36, 8)
+	for k in 12:
+		var a := TAU * float(k) / 12.0
+		var d := Vector3(cos(a), 0.0, sin(a))
+		var bxf := Transform3D(Basis(Quaternion(Vector3.UP, d)), mouth + d * 0.276 + Vector3(0.0, 0.55, 0.0))
+		_dome("bronze", bxf, 0.036, 0.022, 10)
+	bell_position = mouth + Vector3(0.0, 0.45, 0.0)
+	var marker := Node3D.new()
+	marker.name = "Bell"
+	marker.position = bell_position
+	marker.set_meta("mouth_y", mouth.y)
+	add_child(marker)
 
 # ---------------------------------------------------------------- gate
 
@@ -524,12 +562,9 @@ func _build_dais_and_columns() -> void:
 		var y0 := gy - 0.12 + float(i) * 0.16
 		_cyl(String(layers[i]), Vector3(spot.x, y0, spot.y), Vector3(spot.x, y0 + 0.16, spot.y), r, r * 0.99, 28, true)
 	_moss_clumps(spot.x, spot.y, gy, 3.04, 24, 0.22)
-	for k in 12:
-		var a := TAU * float(k) / 12.0
-		var rp := Vector3(spot.x + cos(a) * 1.32, gy + 0.355, spot.y + sin(a) * 1.32)
-		_cyl("bronze", rp, rp + Vector3(0, 0.025, 0), 0.07, 0.06, 8, true)
-	# ceneter inlay ring + censer
-	_cyl("bronze", Vector3(spot.x, gy + 0.345, spot.y), Vector3(spot.x, gy + 0.375, spot.y), 0.95, 0.95, 24, true)
+	_place_coins(spot, gy)
+	# centre bronze disc with a beveled raised rim, then the censer
+	_disc_rim(spot, gy)
 	var cbase := gy + 0.36
 	_cyl("stone_dark", Vector3(spot.x, cbase, spot.y), Vector3(spot.x, cbase + 0.1, spot.y), 0.5, 0.44, 12, true)
 	_cyl("bronze", Vector3(spot.x, cbase + 0.1, spot.y), Vector3(spot.x, cbase + 0.46, spot.y), 0.3, 0.38, 14, true)
@@ -584,6 +619,64 @@ func _build_dais_and_columns() -> void:
 			break
 		if placed:
 			column_count += 1
+
+## Twelve offering coins around the censer plus a small leaning stack.
+func _place_coins(spot: Vector2, gy: float) -> void:
+	var top := gy + 0.36
+	var radius := 0.09
+	var thick := 0.024
+	for k in 12:
+		var a := TAU * float(k) / 12.0
+		var pos := Vector3(spot.x + cos(a) * 1.32, top + thick * 0.5, spot.y + sin(a) * 1.32)
+		var yaw := float(k) * 2.399
+		var tilt := Basis(Vector3(cos(a), 0.0, sin(a)), sin(float(k) * 1.7) * 0.035)
+		_coin(pos, radius, thick, Basis(Vector3.UP, yaw) * tilt)
+	var sa := 2.2
+	var sp := Vector3(spot.x + cos(sa) * 1.12, top, spot.y + sin(sa) * 1.12)
+	for i in 3:
+		var off := Vector3(sin(float(i) * 2.1) * 0.005, thick * (float(i) + 0.5), cos(float(i) * 1.3) * 0.005)
+		_coin(sp + off, radius, thick, Basis(Vector3.UP, 0.6 + float(i) * 0.9))
+
+func _coin(center: Vector3, radius: float, thick: float, basis: Basis) -> void:
+	var r := radius
+	var h := thick * 0.5
+	var b := 0.006
+	# beveled edge, raised rim, sunken field and a small cast centre boss
+	var profile: Array[Vector2] = [
+		Vector2(0.0, -h),
+		Vector2(r - b, -h),
+		Vector2(r, -h + b),
+		Vector2(r, h - b),
+		Vector2(r - b, h),
+		Vector2(r * 0.68, h),
+		Vector2(r * 0.68 - 0.008, h - 0.005),
+		Vector2(r * 0.26, h - 0.005),
+		Vector2(r * 0.20, h + 0.003),
+		Vector2(0.0, h + 0.006),
+	]
+	_revolve("bronze", Transform3D(basis, center), profile, 24)
+
+## Bronze disc inlaid in the dais top: 48-sided smooth lathe with a beveled raised rim.
+func _disc_rim(spot: Vector2, gy: float) -> void:
+	var y0 := gy + 0.345
+	var xf := Transform3D(Basis.IDENTITY, Vector3(spot.x, y0, spot.y))
+	var profile: Array[Vector2] = [
+		Vector2(0.0, 0.0),
+		Vector2(0.905, 0.0),
+		Vector2(0.95, 0.013),
+		Vector2(0.95, 0.024),
+		Vector2(0.938, 0.036),
+		Vector2(0.895, 0.038),
+		Vector2(0.86, 0.038),
+		Vector2(0.842, 0.030),
+		Vector2(0.80, 0.030),
+		Vector2(0.0, 0.030),
+	]
+	_revolve("bronze", xf, profile, 48)
+	for k in 12:
+		var a := TAU * (float(k) + 0.5) / 12.0
+		var bp := Vector3(spot.x + cos(a) * 0.68, y0 + 0.030, spot.y + sin(a) * 0.68)
+		_dome("bronze", Transform3D(Basis.IDENTITY, bp), 0.022, 0.013, 8)
 
 func _place_column(cols: Node3D, index: int, p: Vector2, h: float) -> void:
 	var gy := _ground(p.x, p.y)
@@ -796,6 +889,81 @@ func _cyl(kind: String, p0: Vector3, p1: Vector3, r0: float, r1: float, sides :=
 			for i in sides:
 				var j := (i + 1) % sides
 				_tri_n(kind, p1, ring1[i], ring1[j], d)
+
+## Smooth lathe surface around local +Y. profile is Vector2(radius, height) running around
+## the outside from bottom to top; points on the axis close the shape.
+func _revolve(kind: String, xf: Transform3D, profile: Array[Vector2], sides: int) -> void:
+	var n := profile.size()
+	if n < 2 or sides < 3:
+		return
+	var ns: Array[Vector2] = []
+	for k in n:
+		var t_prev := profile[k] - profile[k - 1] if k > 0 else Vector2.ZERO
+		var t_next := profile[k + 1] - profile[k] if k < n - 1 else Vector2.ZERO
+		var n_prev := Vector2(t_prev.y, -t_prev.x).normalized() if t_prev.length_squared() > 1e-12 else Vector2.ZERO
+		var n_next := Vector2(t_next.y, -t_next.x).normalized() if t_next.length_squared() > 1e-12 else Vector2.ZERO
+		var nr := n_prev + n_next
+		if nr.length_squared() < 1e-8:
+			nr = n_next if n_next != Vector2.ZERO else n_prev
+		ns.append(nr.normalized())
+	var b := xf.basis
+	var o := xf.origin
+	var up := Vector3.UP
+	for i in sides:
+		var a0 := TAU * float(i) / float(sides)
+		var a1 := TAU * float(i + 1) / float(sides)
+		var d0 := Vector3(cos(a0), 0.0, sin(a0))
+		var d1 := Vector3(cos(a1), 0.0, sin(a1))
+		for k in n - 1:
+			var pr0 := profile[k]
+			var pr1 := profile[k + 1]
+			if pr0.x < 1e-6 and pr1.x < 1e-6:
+				continue
+			var n0 := b * (d0 * ns[k].x + up * ns[k].y)
+			var n1 := b * (d1 * ns[k].x + up * ns[k].y)
+			var n2 := b * (d1 * ns[k + 1].x + up * ns[k + 1].y)
+			var n3 := b * (d0 * ns[k + 1].x + up * ns[k + 1].y)
+			var p0 := o + b * (d0 * pr0.x + up * pr0.y)
+			var p1 := o + b * (d1 * pr0.x + up * pr0.y)
+			var p2 := o + b * (d1 * pr1.x + up * pr1.y)
+			var p3 := o + b * (d0 * pr1.x + up * pr1.y)
+			var hint := n0 + n1 + n2 + n3
+			if hint.length_squared() < 1e-10:
+				hint = b * up
+			_smooth_tri(kind, p0, n0, p1, n1, p2, n2, hint)
+			if pr0.x >= 1e-6 and pr1.x >= 1e-6:
+				_smooth_tri(kind, p0, n0, p2, n2, p3, n3, hint)
+
+## Smooth torus around local +Y (ring lies in the local XZ plane).
+func _torus(kind: String, xf: Transform3D, major_r: float, minor_r: float, major_segs: int, minor_segs: int) -> void:
+	var b := xf.basis
+	var o := xf.origin
+	var up := Vector3.UP
+	for i in major_segs:
+		var a0 := TAU * float(i) / float(major_segs)
+		var a1 := TAU * float(i + 1) / float(major_segs)
+		var r0 := Vector3(cos(a0), 0.0, sin(a0))
+		var r1 := Vector3(cos(a1), 0.0, sin(a1))
+		var c0 := r0 * major_r
+		var c1 := r1 * major_r
+		for j in minor_segs:
+			var b0 := TAU * float(j) / float(minor_segs)
+			var b1 := TAU * float(j + 1) / float(minor_segs)
+			var n00 := r0 * cos(b0) + up * sin(b0)
+			var n01 := r0 * cos(b1) + up * sin(b1)
+			var n10 := r1 * cos(b0) + up * sin(b0)
+			var n11 := r1 * cos(b1) + up * sin(b1)
+			var hint := b * (n00 + n01 + n10 + n11)
+			_smooth_tri(kind, o + b * (c0 + n00 * minor_r), b * n00, o + b * (c1 + n10 * minor_r), b * n10, o + b * (c1 + n11 * minor_r), b * n11, hint)
+			_smooth_tri(kind, o + b * (c0 + n00 * minor_r), b * n00, o + b * (c1 + n11 * minor_r), b * n11, o + b * (c0 + n01 * minor_r), b * n01, hint)
+
+## Rounded cast boss (open base, local +Y points out of the surface).
+func _dome(kind: String, xf: Transform3D, radius: float, height: float, sides: int) -> void:
+	var profile: Array[Vector2] = [
+		Vector2(radius, 0.0), Vector2(radius * 0.86, height * 0.5),
+		Vector2(radius * 0.5, height * 0.86), Vector2(0.0, height),
+	]
+	_revolve(kind, xf, profile, sides)
 
 ## Curved East Asian hip roof with upturned corners, eave fascia, soffit and hip ridges.
 func _roof(kind: String, xf: Transform3D, bx: float, bz: float, tx: float, tz: float, h: float, upturn: float, su := 8, sv := 5, hip_kind := "roof_tile", horn_kind := "roof_tile") -> void:

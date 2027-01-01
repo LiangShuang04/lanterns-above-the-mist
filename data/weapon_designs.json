@@ -1038,7 +1038,7 @@
     "hold": "one_hand",
     "impact": "flesh",
     "length": 0.62,
-    "notes": "Pipe Cleaver: heavy broad cleaver with a thick spine and curved sharp edge on a mid-grey forged steel lofted blade, dark patina collar and thin dark fuller, an aged bronze socket with jade bosses and bronze rivets, dark leather cord grip over an iron pipe haft and a bronze butt cap.",
+    "notes": "Butcher's Cleaver: heavy broad kitchen cleaver with a thick spine and curved sharp edge on a mid-grey forged steel lofted blade, dark patina collar and thin dark fuller, an aged bronze socket with jade bosses and a small ember stud, dark leather cord grip over an iron bar haft and a bronze butt cap.",
     "parts": [
       {
         "color": "#a3262b",
@@ -1500,7 +1500,7 @@
     "hold": "one_hand",
     "impact": "flesh",
     "length": 0.8,
-    "notes": "Radiator Axe: long dark wooden haft with leather-and-cord grip, bronze butt cap and bands, a ribbed bronze fin collar under an iron socket with jade bosses, a symmetric crescent blade in mid-grey forged steel with two sharp horn tips, concave sides from socket to tip and a convex cutting edge, a thin dark fuller, a bronze poll and an iron back spike.",
+    "notes": "Tidefire Axe: long dark wooden haft with leather-and-cord grip, bronze butt cap and bands, a ribbed bronze collar under an iron socket with jade bosses and a small ember stud, a symmetric crescent blade in mid-grey forged steel with two sharp horn tips, concave sides from socket to tip and a convex cutting edge, a thin dark fuller, a bronze poll and an iron back spike.",
     "parts": [
       {
         "color": "#8f2228",
@@ -2644,7 +2644,7 @@
     "hold": "one_hand",
     "impact": "flesh",
     "length": 0.5,
-    "notes": "Rusty Machete: curved iron dao blade lofted in mid-grey forged steel that widens toward a clipped tip, with a curved sharp edge, dark patina collar and thin dark fuller, an aged bronze guard with a jade stud, dark leather cord-wrapped grip with a cord tail, and a bronze ring pommel.",
+    "notes": "Patinated Cleaver: curved iron dao blade lofted in mid-grey forged steel that widens toward a clipped tip, with a curved sharp edge, dark patina collar and thin dark fuller, an aged bronze guard with a jade stud, dark leather cord-wrapped grip with a cord tail, and a bronze ring pommel.",
     "parts": [
       {
         "color": "#2e4f6e",
@@ -2853,7 +2853,7 @@
     "hold": "one_hand",
     "impact": "flesh",
     "length": 0.63,
-    "notes": "Rusty Rapier: slender jian blade lofted in mid-grey forged steel with a diamond cross-section tapering to a real point, a dark patina collar, an aged bronze winged guard with a jade pin, a tarnished gold collar, charcoal cord-wrapped leather grip with a muted rust tassel and a bronze pommel with a jade bead.",
+    "notes": "Tarnished Swiftblade: long slender jian blade lofted in mid-grey forged steel with a diamond cross-section, parallel edges for the first four fifths of its length and a clean point over the last fifth, a dark patina collar, an aged bronze winged guard with a jade pin, a tarnished gold collar, charcoal cord-wrapped leather grip with a muted russet tassel and a bronze pommel with a jade bead.",
     "parts": [
       {
         "color": "#2e4f6e",
@@ -3403,7 +3403,7 @@
     "hold": "one_hand",
     "impact": "flesh",
     "length": 0.68,
-    "notes": "Scavenger Tomahawk: dark wooden haft with leather-and-cord grip and cord tail, bronze pommel cap and bands, a bearded axe head in mid-grey forged steel with two sharp horn tips, concave beard toward the haft and a convex cutting edge, a thin dark fuller, jade boss, bronze poll with patina hammer face and a small ember stud.",
+    "notes": "Pathfinder Hatchet: dark wooden haft with leather-and-cord grip and cord tail, bronze pommel cap and bands, a bearded axe head in mid-grey forged steel with two sharp horn tips, concave beard toward the haft and a convex cutting edge, a thin dark fuller, jade boss, bronze poll with patina hammer face and a small ember stud.",
     "parts": [
       {
         "color": "#8f2228",
@@ -3612,7 +3612,7 @@
     "hold": "one_hand",
     "impact": "flesh",
     "length": 0.26,
-    "notes": "Scrap Knife: short drop-point blade lofted in mid-grey forged steel with a sharp tapered edge and dark patina base, an aged bronze bolster with a jade stud, dark leather cord-wrapped grip, bronze pommel cap and an iron lanyard ring with a small ember stud.",
+    "notes": "Wick-knife: short clean drop-point blade lofted in mid-grey forged steel, narrower than its aged bronze bolster, with a sharp tapered edge and dark patina base, a jade stud and a small ember stud on the bolster, dark leather cord-wrapped grip, bronze pommel cap and an iron lanyard ring.",
     "parts": [
       {
         "color": "#2e4f6e",

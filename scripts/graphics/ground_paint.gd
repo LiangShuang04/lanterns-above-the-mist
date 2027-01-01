@@ -19,6 +19,12 @@ const LAYER_NAMES := ["forest floor", "rocky", "grass", "mud", "paving"]
 
 const SIZE := 128
 const ORIGIN := -64
+## The painted ground fades to the far plain's exact state (base layer, no overlay, white
+## colour map, default control) over this many metres inside the 128 m square's edge, so
+## the plain's grass colour and texture continue past the edge without a seam.
+const EDGE_FADE := 7.0
+const EDGE_PLAIN := 0.94
+const EDGE_PLAIN_SCALE := 50.0
 
 ## Metres from the line where the old ring used to pass (kept for other teams).
 static func scar_distance(p: Vector2) -> float:
@@ -208,6 +214,16 @@ static func _paint_box(terrain: Terrain3D, rects: Array[Rect2], x0i: int, x1i: i
 					if near2 < 16.0:
 						w4 = maxf(w4, (1.0 - smoothstep(1.0, 3.2, sqrt(near2) + ragged * 0.5)) * 0.95)
 
+			var edge_d := mini(mini(wx - ORIGIN, ORIGIN + SIZE - 1 - wx), mini(wz - ORIGIN, ORIGIN + SIZE - 1 - wz))
+			var plain := 1.0 - smoothstep(0.0, EDGE_FADE, float(edge_d))
+			if plain > 0.0:
+				# Fade rock, grass overlap and mud out toward the edge: the outer ground is
+				# the base layer alone, which is the same grass scan the far plain draws.
+				var keep := 1.0 - plain
+				w1 *= keep
+				w2 *= keep
+				w3 *= keep
+
 			var first := 0
 			var fw := w0
 			var second := 0
@@ -245,16 +261,29 @@ static func _paint_box(terrain: Terrain3D, rects: Array[Rect2], x0i: int, x1i: i
 				second = 4
 				sw = w4
 
-			data.set_control_base_id(p, slots[first])
-			if sw > 0.001:
-				data.set_control_overlay_id(p, slots[second])
-				data.set_control_blend(p, clampf(sw / (fw + sw), 0.0, 1.0))
+			var edge_plain := plain >= EDGE_PLAIN and first != LAYER_PAVING
+			if edge_plain:
+				# Exact far-plain state: layer 0, no overlay, no rotation/scale modification
+				# (raw control 0 is what the world background outside the regions reads).
+				if slots[LAYER_FOREST] == 0:
+					data.set_control(p, 0)
+				else:
+					data.set_control_base_id(p, slots[LAYER_FOREST])
+					data.set_control_overlay_id(p, slots[LAYER_FOREST])
+					data.set_control_blend(p, 0.0)
+					data.set_control_angle(p, 0.0)
+					data.set_control_scale(p, EDGE_PLAIN_SCALE)
 			else:
-				data.set_control_overlay_id(p, slots[first])
-				data.set_control_blend(p, 0.0)
-
-			data.set_control_angle(p, (ragged * 0.5 + 0.5) * 315.0)
-			data.set_control_scale(p, 30.0 + (gn * 0.5 + 0.5) * 50.0)
+				data.set_control_base_id(p, slots[first])
+				if sw > 0.001:
+					data.set_control_overlay_id(p, slots[second])
+					data.set_control_blend(p, clampf(sw / (fw + sw), 0.0, 1.0))
+				else:
+					data.set_control_overlay_id(p, slots[first])
+					data.set_control_blend(p, 0.0)
+				var angle_keep := 1.0 - plain if first != LAYER_PAVING else 1.0
+				data.set_control_angle(p, (ragged * 0.5 + 0.5) * 315.0 * angle_keep)
+				data.set_control_scale(p, 30.0 + (gn * 0.5 + 0.5) * 50.0)
 
 			var c := data.get_color(p)
 			var tint_r := 0.94
@@ -265,19 +294,26 @@ static func _paint_box(terrain: Terrain3D, rects: Array[Rect2], x0i: int, x1i: i
 				tint_g = 1.0
 				tint_b = 0.88
 			elif first == LAYER_MUD:
-				# Lighter soil: the leaf-litter scan is dark, so lift its colour-map
-				# tint (~1.25x). r stays under g on purpose — the colour map must never
-				# push the ground past the rust-red line; the albedo itself is owned by
-				# world.gd's _terrain_textures().
-				tint_r = 1.22
-				tint_g = 1.26
-				tint_b = 1.02
+				# Damp grey-brown soil: lift the dark leaf-litter scan (~1.15x) without
+				# warming it (r stays under g), so the mud reads damp and neutral, not
+				# rust-red; the albedo itself is owned by world.gd's _terrain_textures().
+				tint_r = 1.14
+				tint_g = 1.19
+				tint_b = 1.16
 			elif first == LAYER_PAVING:
 				tint_r = 0.97
 				tint_g = 0.98
 				tint_b = 0.97
 			var nv := 0.93 + 0.07 * (nc * 0.5 + 0.5)
-			data.set_color(p, Color(c.r * tint_r * nv, c.g * tint_g * nv, c.b * tint_b * nv, c.a))
+			var out_r := c.r * tint_r * nv
+			var out_g := c.g * tint_g * nv
+			var out_b := c.b * tint_b * nv
+			if plain > 0.0 and first != LAYER_PAVING:
+				# Match the far plain's colour map (white) exactly at the edge.
+				out_r = lerpf(out_r, 1.0, plain)
+				out_g = lerpf(out_g, 1.0, plain)
+				out_b = lerpf(out_b, 1.0, plain)
+			data.set_color(p, Color(clampf(out_r, 0.0, 1.0), clampf(out_g, 0.0, 1.0), clampf(out_b, 0.0, 1.0), c.a))
 
 
 ## Quality hook for the ground look. The soft borders above are baked data with no runtime
