@@ -2,7 +2,20 @@ class_name CombatDamage
 extends RefCounted
 
 static func invulnerable(player: Node) -> bool:
-	return player.get("invulnerable") == true
+	if player != null and is_instance_valid(player) and player.get("invulnerable") == true:
+		return true
+	return dialogue_open(player)
+
+static func dialogue_open(node: Node) -> bool:
+	if node == null or not is_instance_valid(node) or not node.is_inside_tree():
+		return false
+	var tree := node.get_tree()
+	if tree == null:
+		return false
+	for n in tree.get_nodes_in_group("dialogue_ui"):
+		if n != null and is_instance_valid(n) and n.has_method("is_open") and bool(n.call("is_open")):
+			return true
+	return false
 
 static func hurt_player(player: Node3D, damage: float, from: Vector3, strength := 2.0) -> bool:
 	if not is_instance_valid(player) or invulnerable(player) or Game.vitals().dead:
