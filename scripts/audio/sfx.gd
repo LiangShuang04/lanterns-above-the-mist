@@ -24,6 +24,7 @@ var loops := {}  # loop event -> the same variants as looping streams
 var last_build := {}  # {ms, hits, misses} of the last build()
 var boot_ms := 0.0  # the whole _ready: events, voices and score
 var score: Score
+var acoustics: Acoustics
 var voices_3d: Array[AudioStreamPlayer3D] = []
 var voices_flat: Array[AudioStreamPlayer] = []
 var _started := {}  # voice -> ticks when it started, to steal the oldest
@@ -43,12 +44,15 @@ func _ready() -> void:
 		var v := AudioStreamPlayer3D.new()
 		v.bus = &"SFX"
 		v.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
-		v.max_distance = 60.0
-		v.attenuation_filter_cutoff_hz = 3500.0  # far sounds lose their top
-		v.attenuation_filter_db = -18.0
+		v.max_distance = Acoustics.MAX_DISTANCE
+		v.attenuation_filter_cutoff_hz = Acoustics.FILTER_CUTOFF_HZ  # far sounds lose their top
+		v.attenuation_filter_db = Acoustics.FILTER_DB
 		v.doppler_tracking = AudioStreamPlayer3D.DOPPLER_TRACKING_DISABLED
 		voices_3d.append(v)
 		add_child(v)
+	acoustics = Acoustics.new()
+	acoustics.name = "Acoustics"
+	add_child(acoustics)
 	for i in VOICES_FLAT:
 		var v := AudioStreamPlayer.new()
 		v.bus = &"SFX"
@@ -76,18 +80,26 @@ func play(event: String, at := Vector3.INF) -> void:
 	_last[event] = now
 	var stream: AudioStreamWAV = bank[_rng.randi() % bank.size()]
 	var pitch := _rng.randf_range(0.96, 1.04)
+	var base := bus_for(event)
 	if at.is_finite():
 		var v := _take(voices_3d) as AudioStreamPlayer3D
 		v.stream = stream
-		v.bus = bus_for(event)
-		v.unit_size = REACH.get(event.get_slice("_", 0), 6.0)
+		v.bus = base
+		v.volume_db = 0.0
+		v.unit_size = Acoustics.effective_unit_size(float(REACH.get(event.get_slice("_", 0), 6.0)))
+		v.max_distance = Acoustics.MAX_DISTANCE
+		v.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+		v.attenuation_filter_cutoff_hz = Acoustics.FILTER_CUTOFF_HZ
+		v.attenuation_filter_db = Acoustics.FILTER_DB
 		v.global_position = at
 		v.pitch_scale = pitch
+		if acoustics != null:
+			acoustics.apply_occlusion(v, base)
 		v.play()
 	else:
 		var v := _take(voices_flat) as AudioStreamPlayer
 		v.stream = stream
-		v.bus = bus_for(event)
+		v.bus = base
 		v.pitch_scale = pitch
 		v.play()
 
@@ -107,34 +119,43 @@ func start_loop(event: String, at := Vector3.INF, follow: Node3D = null) -> int:
 	var stream: AudioStreamWAV = bank[_rng.randi() % bank.size()]
 	if not loops.has(event):
 		stream = SfxSynth.from_bytes(stream.data, stream.mix_rate, true)
+	var base := bus_for(event)
 	var v: Node
 	if follow or at.is_finite():
 		var p := AudioStreamPlayer3D.new()
 		p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
-		p.unit_size = REACH.get(event.get_slice("_", 0), 5.0)
-		p.max_distance = 50.0
-		p.attenuation_filter_cutoff_hz = 3500.0
-		p.attenuation_filter_db = -18.0
+		p.unit_size = Acoustics.effective_unit_size(float(REACH.get(event.get_slice("_", 0), 5.0)))
+		p.max_distance = Acoustics.MAX_DISTANCE
+		p.attenuation_filter_cutoff_hz = Acoustics.FILTER_CUTOFF_HZ
+		p.attenuation_filter_db = Acoustics.FILTER_DB
+		p.bus = base
 		v = p
 		if follow:
 			follow.add_child(p)
 		else:
 			add_child(p)
 			p.global_position = at
+		if acoustics != null:
+			acoustics.apply_occlusion(p, base)
 	else:
-		v = AudioStreamPlayer.new()
+		var f := AudioStreamPlayer.new()
+		f.bus = base
+		v = f
 		add_child(v)
 	v.stream = stream
-	v.bus = bus_for(event)
 	v.play(_rng.randf() * stream.get_length())  # two fires never pulse together
 	var id := _next_loop
 	_next_loop += 1
 	_held[id] = v
+	if v is AudioStreamPlayer3D and acoustics != null:
+		acoustics.watch_loop(id, v as AudioStreamPlayer3D, base)
 	return id
 
 func stop_loop(id: int) -> void:
 	var v = _held.get(id)
 	_held.erase(id)
+	if acoustics != null:
+		acoustics.unwatch_loop(id)
 	if is_instance_valid(v):
 		v.queue_free()
 
@@ -239,6 +260,30 @@ static func ensure_buses() -> void:
 			var i := AudioServer.bus_count - 1
 			AudioServer.set_bus_name(i, b)
 			AudioServer.set_bus_send(i, &"Master")
+	var occluded := AudioServer.get_bus_index(Acoustics.OCCLUSION_BUS)
+	if occluded < 0:
+		AudioServer.add_bus()
+		occluded = AudioServer.bus_count - 1
+		AudioServer.set_bus_name(occluded, Acoustics.OCCLUSION_BUS)
+		AudioServer.set_bus_send(occluded, &"SFX")
+		var lp := AudioEffectLowPassFilter.new()
+		lp.cutoff_hz = Acoustics.OCCLUSION_CUTOFF_HZ
+		lp.resonance = 0.5
+		AudioServer.add_bus_effect(occluded, lp)
+	var sfx_bus := AudioServer.get_bus_index("SFX")
+	if sfx_bus >= 0:
+		var has_reverb := false
+		for i in AudioServer.get_bus_effect_count(sfx_bus):
+			if AudioServer.get_bus_effect(sfx_bus, i) is AudioEffectReverb:
+				has_reverb = true
+		if not has_reverb:
+			var rv := AudioEffectReverb.new()
+			rv.resource_name = Acoustics.REVERB_EFFECT_NAME
+			rv.wet = Acoustics.wet_for("open")
+			rv.dry = 1.0
+			rv.room_size = Acoustics.room_for("open")
+			rv.damping = Acoustics.damping_for("open")
+			AudioServer.add_bus_effect(sfx_bus, rv)
 
 ## ---------------------------------------------------------------- voices
 
