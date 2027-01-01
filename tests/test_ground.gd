@@ -201,8 +201,10 @@ func _run() -> void:
 		print("PASS: SKIP lighter-soil check (mud scan not loaded)")
 
 	# --- soil colour: damp umber, measured as soil texture mean x albedo tint, and the same
-	# x the ground_paint colour-map tint as it is rendered. Both must sit inside the hue
-	# 30-40 deg and saturation 0.25-0.32 window: too low is orange rust, too high is violet.
+	# x the ground_paint colour-map tint as it is rendered. The scan itself is yellow
+	# (saturation ~0.49); the tint must keep the albedo hue 30-40 deg (neither orange nor
+	# violet) and saturation 0.34-0.45 (the cool ambient light softens it on screen), and
+	# blue between 1.02 and 1.08 so the soil is not blue-lifted into violet.
 	var soil_slot := slots[GroundPaint.LAYER_MUD]
 	if soil_slot >= 0:
 		var soil_asset := terrain.assets.get_texture_asset(soil_slot)
@@ -216,7 +218,8 @@ func _run() -> void:
 			print("SOIL after:  texture %s x tint %s -> rgb (%.3f, %.3f, %.3f) hue %.1f deg sat %.3f val %.3f" % [str(mean_col), str(new_tint), after_c.r, after_c.g, after_c.b, after_c.h * 360.0, after_c.s, after_c.v])
 			var hue_after := after_c.h * 360.0
 			check(hue_after >= 30.0 and hue_after <= 40.0, "soil albedo hue is damp umber, neither orange (below 30) nor violet (above 40): %.1f deg" % hue_after)
-			check(after_c.s >= 0.25 and after_c.s <= 0.32, "soil albedo saturation is in 0.25-0.32: %.3f" % after_c.s)
+			check(after_c.s >= 0.34 and after_c.s <= 0.45, "soil albedo saturation is in 0.34-0.45: %.3f" % after_c.s)
+			check(new_tint.b >= 1.02 and new_tint.b <= 1.08, "soil tint blue is 1.02-1.08 (not blue-lifted into violet): %.3f" % new_tint.b)
 			check(after_c.v < before_c.v and after_c.v > before_c.v * 0.7, "damp soil is slightly darker, not black (value %.3f -> %.3f)" % [before_c.v, after_c.v])
 			check(maxf(new_tint.r, maxf(new_tint.g, new_tint.b)) <= 1.3, "soil tint stays within the 1.3 channel limit")
 			# Same measurement multiplied by the colour-map tint actually stored for mud vertices.
@@ -234,7 +237,7 @@ func _run() -> void:
 				var hue_r := rendered.h * 360.0
 				print("SOIL rendered: albedo x colour-map %s -> rgb (%.3f, %.3f, %.3f) hue %.1f deg sat %.3f (%d mud samples)" % [str(cm), rendered.r, rendered.g, rendered.b, hue_r, rendered.s, cm_n])
 				check(hue_r >= 30.0 and hue_r <= 40.0, "rendered soil hue (with colour-map tint) is 30-40 deg: %.1f deg" % hue_r)
-				check(rendered.s >= 0.25 and rendered.s <= 0.32, "rendered soil saturation (with colour-map tint) is 0.25-0.32: %.3f" % rendered.s)
+				check(rendered.s >= 0.34 and rendered.s <= 0.45, "rendered soil saturation (with colour-map tint) is 0.34-0.45: %.3f" % rendered.s)
 			else:
 				print("PASS: SKIP rendered soil colour check (too few mud samples: %d)" % cm_n)
 		else:
