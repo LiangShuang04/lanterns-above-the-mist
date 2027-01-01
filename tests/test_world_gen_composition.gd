@@ -449,6 +449,7 @@ func _test_floating_origin(scene: Node3D, ground: Node3D, player: CharacterBody3
 	var logical_player: Vector3 = ground.world_to_logical(player.global_position)
 	var nav_ready := await _await_nav_baked(nav, logical_player)
 	check(nav_ready, "nav tile at the player's logical position is baked before the shift")
+	logical_player = ground.world_to_logical(player.global_position)
 	var shift := Vector3i(512, 24, -384)
 	var ok: bool = ground.call("shift_origin", shift)
 	check(ok, "ground.shift_origin(%s) succeeds" % str(shift))
