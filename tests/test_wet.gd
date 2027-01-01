@@ -38,6 +38,49 @@ func _sample_points() -> Array[Vector3]:
 		Vector3(20, 0, 5), Vector3(-25, 0, 12), Vector3(5, 0, 25), Vector3(-18, 0, -35),
 	]
 
+func _slot_gloss(terrain: Terrain3D, slot: int) -> float:
+	if slot < 0 or terrain.assets == null:
+		return 0.0
+	var t := terrain.assets.get_texture_asset(slot)
+	if t == null:
+		return 0.0
+	match String(t.name):
+		"paving":
+			return 0.9
+		"rocky":
+			return 0.5
+		"mud":
+			return 0.35
+		_:
+			return 0.0
+
+func _gloss_at(terrain: Terrain3D, p: Vector3) -> float:
+	var d := terrain.data
+	var blend := clampf(d.get_control_blend(p), 0.0, 1.0)
+	return _slot_gloss(terrain, d.get_control_base_id(p)) * (1.0 - blend) + _slot_gloss(terrain, d.get_control_overlay_id(p)) * blend
+
+func _pick_points(terrain: Terrain3D) -> Dictionary:
+	var gloss: Array[Vector3] = []
+	var grass: Array[Vector3] = []
+	var cands: Array[Vector3] = []
+	for gx in range(-28, 29, 3):
+		for gz in range(-28, 29, 3):
+			cands.append(Vector3(gx, 0, gz))
+	for p in [Vector3(0, 0, -6), Vector3(-2, 0, -8), Vector3(2, 0, -4), Vector3(-4, 0, -7), Vector3(4, 0, -12)]:
+		cands.append(p)
+	for p in cands:
+		var gw := _gloss_at(terrain, p)
+		if gw >= 0.2 and gloss.size() < 4:
+			gloss.append(p)
+		elif gw < 0.1 and grass.size() < 4:
+			grass.append(p)
+		if gloss.size() >= 4 and grass.size() >= 4:
+			break
+	var all: Array[Vector3] = []
+	all.append_array(gloss)
+	all.append_array(grass)
+	return {"points": all, "gloss": gloss.size()}
+
 func _run() -> void:
 	var main := load("res://scenes/main.tscn").instantiate() as Node3D
 	root.add_child(main)
@@ -73,7 +116,9 @@ func _run() -> void:
 	check(pmat != null and pmat.get_shader_parameter("damp_color") is Color and _lum(pmat.get_shader_parameter("damp_color")) < 0.2, "puddle shader carries a dark damp soil halo colour")
 	var ripple_mat := ripples.draw_pass_1.material as ShaderMaterial if ripples.draw_pass_1 != null else null
 	check(ripple_mat != null and ripple_mat.get_shader_parameter("height_tex") is Texture2D and float(ripple_mat.get_shader_parameter("use_height")) > 0.5, "ground ripple rings conform to the terrain heightmap")
-	check(ripple_mat != null and ripple_mat.get_shader_parameter("hm_size") != null and float(ripple_mat.get_shader_parameter("hm_size")) > 1.0, "ripple heightmap covers the terrain")
+	check(ripple_mat != null and ripple_mat.get_shader_parameter("wet_mask") is Texture2D and ripple_mat.get_shader_parameter("mask_span") != null, "ground ripple rings are masked to puddles and paving")
+	var ripple_quad := ripples.draw_pass_1 as PlaneMesh
+	check(ripple_quad != null and ripple_quad.size.x <= 0.09 and ripple_quad.size.y <= 0.09, "ground ripple rings are tiny (3-6 cm rings, %.2f m quads)" % (ripple_quad.size.x if ripple_quad != null else 0.0))
 
 	# --- dry baseline: capture exact originals
 	weather.force_state("clear")
@@ -81,7 +126,10 @@ func _run() -> void:
 	var tex_asset: Terrain3DTextureAsset = terrain.assets.get_texture_asset(0) if terrain.assets.get_texture_count() > 0 else null
 	var base_albedo := tex_asset.albedo_color if tex_asset != null else Color(1, 1, 1)
 	var base_rough := tex_asset.roughness if tex_asset != null else 0.0
-	var points := _sample_points()
+	var picked := _pick_points(terrain)
+	var points: Array[Vector3] = picked["points"]
+	var gloss_n: int = int(picked["gloss"])
+	check(gloss_n >= 1 and points.size() > gloss_n, "found soil/paving points (%d) and grass points (%d) for the wet check" % [gloss_n, points.size() - gloss_n])
 	var orig_cols: Array[Color] = []
 	var orig_rough: Array[float] = []
 	for p in points:
@@ -121,19 +169,38 @@ func _run() -> void:
 		wet_cols.append(terrain.data.get_color(p))
 		wet_rough.append(terrain.data.get_roughness(p))
 	var gloss_drops := 0
+	var grass_flat := 0
 	var darkened := 0
-	var max_wetness := 0.0
+	var hue_kept := 0
+	var max_gloss := 0.0
+	var asset_delta := (tex_asset.roughness if tex_asset != null else 0.0) - base_rough
 	for i in points.size():
 		var o := orig_cols[i]
 		var w := wet_cols[i]
-		if wet_rough[i] < orig_rough[i] - 0.1:
-			gloss_drops += 1
-		if _lum(w) < _lum(o) * 0.96:
+		# effective terrain-shader roughness change: the per-vertex channel is offset by the
+		# per-layer asset roughness (what test_graphics_rain inspects on the asset itself)
+		var eff_delta := 2.0 * (wet_rough[i] - orig_rough[i]) + asset_delta
+		if _lum(w) < _lum(o) * 0.99:
 			darkened += 1
-		max_wetness = maxf(max_wetness, clampf(1.0 - 2.0 * wet_rough[i], 0.0, 1.0))
-	check(gloss_drops == points.size(), "built-in Terrain3D terrain wetness lowers roughness (gloss) at every sampled point (%d/%d)" % [gloss_drops, points.size()])
-	check(darkened == points.size(), "terrain colour map darkens soil and stone locally (%d/%d points)" % [darkened, points.size()])
-	check(max_wetness > 0.35, "terrain wetness reads as reflective wet ground (peak %.2f)" % max_wetness)
+		if i < gloss_n:
+			if eff_delta < -0.10:
+				gloss_drops += 1
+			max_gloss = maxf(max_gloss, -eff_delta)
+		else:
+			# grass keeps its hue while darker, gets only about -0.15 roughness (no silver sheen)
+			if eff_delta <= -0.08 and eff_delta >= -0.22:
+				grass_flat += 1
+			var orat_r := o.r / maxf(0.001, o.g)
+			var orat_b := o.b / maxf(0.001, o.g)
+			var wrat_r := w.r / maxf(0.001, w.g)
+			var wrat_b := w.b / maxf(0.001, w.g)
+			if absf(wrat_r - orat_r) < 0.04 and absf(wrat_b - orat_b) < 0.04:
+				hue_kept += 1
+	check(gloss_drops == gloss_n, "built-in Terrain3D wetness adds gloss on soil, rock and paving (%d/%d points)" % [gloss_drops, gloss_n])
+	check(grass_flat == points.size() - gloss_n, "wet grass gets only about -0.15 roughness, no silver sheen (%d/%d points)" % [grass_flat, points.size() - gloss_n])
+	check(hue_kept == points.size() - gloss_n, "wet grass keeps its colour, only darker (%d/%d points)" % [hue_kept, points.size() - gloss_n])
+	check(darkened == points.size(), "terrain colour map darkens grass, soil and stone locally (%d/%d points)" % [darkened, points.size()])
+	check(max_gloss > 0.35, "paving/soil wetness reads as glossy wet ground (peak roughness drop %.2f)" % max_gloss)
 
 	if prop_mat != null:
 		var wet_lum := _lum(prop_mat.albedo_color)

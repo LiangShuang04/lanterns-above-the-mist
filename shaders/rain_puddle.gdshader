@@ -1,16 +1,17 @@
-// Puddles after mountain rain: seeded patches draped over the terrain heightmap (vertex
-// conform) with noise-broken ragged edges and holes. The surface is dark water with low
-// roughness so it reflects the overcast sky, a faint normal ripple, a damp darkened halo
-// around each patch, and bright expanding raindrop rings while it rains. As the ground
-// dries the patches shrink and fade. Drawn as one MultiMesh so it costs one draw call.
+// Puddles after mountain rain: seeded patches on soil and paving, draped over the terrain
+// heightmap (vertex conform). Each is a clearly readable dark water patch with a soft
+// feathered organic edge, very low roughness so it reflects the overcast sky (Fresnel
+// boost at grazing angles), a soft warm damp halo on the wet ground around it, faint
+// normal ripple and expanding raindrop rings while it rains. As the ground dries the
+// patches shrink and fade. Drawn as one MultiMesh so it costs one draw call.
 shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_back, specular_schlick_ggx;
 
 uniform float wet = 0.0;
 uniform float rain = 0.0;
-uniform vec3 water_color : source_color = vec3(0.018, 0.026, 0.034);
-uniform vec3 damp_color : source_color = vec3(0.085, 0.080, 0.070);
-uniform float water_roughness : hint_range(0.0, 1.0) = 0.05;
+uniform vec3 water_color : source_color = vec3(0.008, 0.012, 0.016);
+uniform vec3 damp_color : source_color = vec3(0.065, 0.055, 0.042);
+uniform float water_roughness : hint_range(0.0, 1.0) = 0.03;
 uniform vec3 ring_tint : source_color = vec3(0.80, 0.89, 0.97);
 uniform sampler2D height_tex : filter_linear, repeat_disable;
 uniform vec2 hm_origin = vec2(-50.0, -50.0);
@@ -75,49 +76,45 @@ void fragment() {
 	}
 	vec2 c = UV * 2.0 - 1.0;
 	float r = length(c);
-	if (r > 1.06) {
+	if (r > 1.02) {
 		discard;
 	}
 	float sd = v_rand * 31.0;
-	float n1 = fbm(wpos.xz * 1.15 + vec2(sd, sd * 1.7));
-	float n2 = fbm(wpos.xz * 3.1 - vec2(sd * 0.6, 3.3));
-	// the patch shrinks toward its centre as the ground dries
+	// low-frequency organic outline, no ragged holes: one clear soft patch
+	float n1 = fbm(wpos.xz * 0.9 + vec2(sd, sd * 1.7));
+	float n2 = fbm(wpos.xz * 2.4 - vec2(sd * 0.6, 3.3));
 	float grow = mix(0.58, 1.0, smoothstep(0.0, 0.85, wet));
-	// noise-broken ragged outline
-	float edge = (0.70 + 0.30 * (n1 - 0.5)) * grow;
-	float d = edge - r + (n2 - 0.5) * 0.38;
-	float mask = smoothstep(0.0, 0.16, d);
-	// occasional dry holes breaking up the patch, more toward the rim
-	mask *= mix(1.0, smoothstep(0.30, 0.47, n1 * 0.5 + n2 * 0.5), smoothstep(0.30, 0.85, r));
-	// keep the quad's outer square clear
-	mask *= 1.0 - smoothstep(0.92, 1.04, r);
-	// damp darkened soil halo around the pool edge
-	float halo = smoothstep(-0.24, 0.02, d) * (1.0 - mask);
-	halo *= 1.0 - smoothstep(0.92, 1.04, r);
+	float edge = (0.64 + 0.24 * (n1 - 0.5)) * grow;
+	float d = edge - r + (n2 - 0.5) * 0.14;
+	float mask = smoothstep(0.0, 0.20, d);
+	mask *= 1.0 - smoothstep(0.90, 1.02, r);
+	// soft warm damp halo fading out well beyond the water edge
+	float halo = smoothstep(-0.30, 0.02, d) * (1.0 - mask);
+	halo *= 1.0 - smoothstep(0.90, 1.02, r);
 	if (mask < 0.01 && halo < 0.01) {
 		discard;
 	}
 
 	float t = TIME;
-	float nx = cos(wpos.x * 3.1 + t * 1.4) * 0.045 + cos(wpos.z * 4.7 - t * 1.1) * 0.035;
-	float nz = cos(wpos.z * 2.8 - t * 1.2) * 0.045 + cos(wpos.x * 4.3 + t * 1.3) * 0.035;
+	float nx = cos(wpos.x * 3.1 + t * 1.4) * 0.035 + cos(wpos.z * 4.7 - t * 1.1) * 0.028;
+	float nz = cos(wpos.z * 2.8 - t * 1.2) * 0.035 + cos(wpos.x * 4.3 + t * 1.3) * 0.028;
 	float ring = 0.0;
 	if (rain > 0.001) {
 		vec3 ra = puddle_rings(wpos.xz, 0.85, t);
 		vec3 rb = puddle_rings(wpos.xz + vec2(0.31, 0.57), 1.35, t * 1.17 + 3.0);
 		ring = (ra.x + rb.x * 0.65) * rain;
-		nx += (ra.y + rb.y * 0.65) * rain * 1.7;
-		nz += (ra.z + rb.z * 0.65) * rain * 1.7;
+		nx += (ra.y + rb.y * 0.65) * rain * 1.4;
+		nz += (ra.z + rb.z * 0.65) * rain * 1.4;
 	}
 	vec3 nw = normalize(vec3(-nx, 1.0, -nz));
 	NORMAL = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz + NORMAL);
 	float fres = pow(1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0), 4.0);
 
-	float wet_a = smoothstep(0.02, 0.35, wet);
+	float wet_a = smoothstep(0.02, 0.32, wet);
 	ALBEDO = mix(damp_color, water_color, mask);
-	ROUGHNESS = mix(mix(0.78, 0.42, wet), mix(0.14, water_roughness, wet), mask);
-	SPECULAR = mix(0.35, mix(0.55, 0.98, fres), mask);
+	ROUGHNESS = mix(mix(0.80, 0.58, wet), mix(0.10, water_roughness, wet), mask);
+	SPECULAR = mix(0.30, mix(0.50, 0.95, fres), mask);
 	METALLIC = 0.0;
-	ALPHA = max(mask * 0.86, halo * 0.42) * wet_a;
-	EMISSION = ring_tint * ring * mask * 1.05 + water_color * 0.25 * wet * mask + damp_color * 0.08 * wet * halo;
+	ALPHA = max(mask * 0.94, halo * 0.30) * wet_a;
+	EMISSION = ring_tint * ring * mask * 0.85 + water_color * 0.15 * wet * mask + damp_color * 0.06 * wet * halo;
 }
