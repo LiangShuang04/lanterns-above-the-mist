@@ -132,6 +132,8 @@ func _run() -> void:
 	check(int(st.boundary_raw) == 0 and int(st.boundary_cleaned) > 0, "open boundary edges reported before/after: raw glb=%d (zero-area/doubled faces masked them), cleaned=%d, after pin=%d, output=%d" % [st.boundary_raw, st.boundary_cleaned, st.boundary_after_fill, welded_boundary])
 	var normals_res := _check_normals(out_a)
 	check(bool(normals_res.get("ok", false)), "smooth normals: %s" % str(normals_res.get("msg", "")))
+	var outward_res := _check_glb_normals_outward(out_a)
+	check(bool(outward_res.get("ok", false)), "exported normals point outward: %s" % str(outward_res.get("msg", "")))
 
 	# --- Back skirt gap closed.
 	check(float(st.gap_coverage_before) < 0.2 and float(st.gap_coverage_after) >= 0.98, "back skirt gap coverage %.1f%% -> %.1f%%" % [float(st.gap_coverage_before) * 100.0, float(st.gap_coverage_after) * 100.0])
@@ -364,6 +366,104 @@ func _winding_report(tris: PackedInt32Array, wv: PackedVector3Array, wscale: flo
 		if rad < 0.008 and tt > -0.02 and tt < 0.12:
 			pin_bad += diff
 	return {"total": total, "pin": pin_bad, "edges": edges}
+
+func _check_glb_normals_outward(path: String) -> Dictionary:
+	var bytes := _bytes(path)
+	if bytes.size() < 20 or bytes.decode_u32(0) != 0x46546C67:
+		return {"ok": false, "msg": "not a GLB file"}
+	var json_len := bytes.decode_u32(12)
+	if bytes.decode_u32(16) != 0x4E4F534A:
+		return {"ok": false, "msg": "first chunk is not JSON"}
+	var parsed: Variant = JSON.parse_string(bytes.slice(20, 20 + json_len).get_string_from_utf8())
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return {"ok": false, "msg": "cannot parse GLB JSON chunk"}
+	var gltf: Dictionary = parsed
+	var bin_hdr := 20 + json_len
+	if bin_hdr + 8 > bytes.size() or bytes.decode_u32(bin_hdr + 4) != 0x004E4942:
+		return {"ok": false, "msg": "missing BIN chunk"}
+	var bin_off := bin_hdr + 8
+	var accessors: Array = gltf.get("accessors", [])
+	var views: Array = gltf.get("bufferViews", [])
+	var meshes: Array = gltf.get("meshes", [])
+	var total := 0
+	var outward := 0
+	var degenerate := 0
+	for mesh_var in meshes:
+		var mesh: Dictionary = mesh_var
+		for prim_var in mesh.get("primitives", []):
+			var prim: Dictionary = prim_var
+			var attrs: Dictionary = prim.get("attributes", {})
+			if not attrs.has("POSITION") or not attrs.has("NORMAL") or not prim.has("indices"):
+				continue
+			var pos := _glb_accessor_vec3(bytes, bin_off, accessors, views, int(attrs["POSITION"]))
+			var nrm := _glb_accessor_vec3(bytes, bin_off, accessors, views, int(attrs["NORMAL"]))
+			var idx := _glb_accessor_indices(bytes, bin_off, accessors, views, int(prim["indices"]))
+			if pos.is_empty() or nrm.size() != pos.size() or idx.size() % 3 != 0:
+				return {"ok": false, "msg": "malformed POSITION/NORMAL/indices accessors"}
+			for t in range(idx.size() / 3):
+				var ia := idx[t * 3]
+				var ib := idx[t * 3 + 1]
+				var ic := idx[t * 3 + 2]
+				var a := pos[ia]
+				var b := pos[ib]
+				var c := pos[ic]
+				var fn := (b - a).cross(c - a)
+				if fn.length_squared() < 1e-24:
+					degenerate += 1
+					continue
+				total += 1
+				if fn.dot(nrm[ia] + nrm[ib] + nrm[ic]) > 0.0:
+					outward += 1
+	if total == 0:
+		return {"ok": false, "msg": "no triangles read from GLB"}
+	var ratio := float(outward) / float(total)
+	return {
+		"ok": ratio >= 0.98,
+		"msg": "%.2f%% of triangles (%d/%d, %d degenerate skipped) have dot(face, vertex normals) > 0" % [ratio * 100.0, outward, total, degenerate],
+	}
+
+func _glb_accessor_vec3(bytes: PackedByteArray, bin_off: int, accessors: Array, views: Array, acc_idx: int) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	if acc_idx < 0 or acc_idx >= accessors.size():
+		return out
+	var acc: Dictionary = accessors[acc_idx]
+	if int(acc.get("componentType", 0)) != 5126 or str(acc.get("type", "")) != "VEC3":
+		return out
+	var view: Dictionary = views[int(acc.get("bufferView", -1))]
+	var base := bin_off + int(view.get("byteOffset", 0)) + int(acc.get("byteOffset", 0))
+	var stride := int(view.get("byteStride", 12))
+	var count := int(acc.get("count", 0))
+	for i in range(count):
+		var o := base + i * stride
+		if o + 12 > bytes.size():
+			return PackedVector3Array()
+		out.append(Vector3(bytes.decode_float(o), bytes.decode_float(o + 4), bytes.decode_float(o + 8)))
+	return out
+
+func _glb_accessor_indices(bytes: PackedByteArray, bin_off: int, accessors: Array, views: Array, acc_idx: int) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	if acc_idx < 0 or acc_idx >= accessors.size():
+		return out
+	var acc: Dictionary = accessors[acc_idx]
+	var comp := int(acc.get("componentType", 0))
+	if str(acc.get("type", "")) != "SCALAR" or not (comp in [5121, 5123, 5125]):
+		return out
+	var view: Dictionary = views[int(acc.get("bufferView", -1))]
+	var base := bin_off + int(view.get("byteOffset", 0)) + int(acc.get("byteOffset", 0))
+	var elem := 1 if comp == 5121 else (2 if comp == 5123 else 4)
+	var stride := int(view.get("byteStride", elem))
+	var count := int(acc.get("count", 0))
+	for i in range(count):
+		var o := base + i * stride
+		if o + elem > bytes.size():
+			return PackedInt32Array()
+		if comp == 5121:
+			out.append(bytes[o])
+		elif comp == 5123:
+			out.append(bytes.decode_u16(o))
+		else:
+			out.append(bytes.decode_u32(o))
+	return out
 
 func _check_normals(path: String) -> Dictionary:
 	var doc := GLTFDocument.new()
