@@ -2,6 +2,7 @@ class_name WeaponVisuals
 extends Node3D
 ## Public character API only: get_hand, set_off_hand_target.
 const MODEL_PATH := "res://assets/models/weapon_%s.glb"
+const AttackMotion = preload("res://scripts/weapons/attack_motion.gd")
 const MAX_KICK := deg_to_rad(0.5)
 const HELD_SCALE := 1.1
 ## Story 008: one-handed weapons hang clear of the robe and hips. The tip points
@@ -34,6 +35,7 @@ var hold_blend := 1.0
 var frozen_grip := Transform3D.IDENTITY
 var return_from := Transform3D.IDENTITY
 var return_blend := 1.0
+var spear_override := false
 
 static func attach(actor: Node3D) -> Node:
 	var existing := actor.get_node_or_null("WeaponVisuals")
@@ -338,6 +340,7 @@ func _remove_weapon() -> void:
 		weapon.get_parent().remove_child(weapon)
 		weapon.queue_free()
 	weapon = null
+	spear_override = false
 	hold_active = false
 	hold_blend = 0.0
 	frozen_grip = Transform3D.IDENTITY
@@ -351,11 +354,23 @@ func _remove_weapon() -> void:
 	if player and player.has_method("set_off_hand_target"):
 		player.call("set_off_hand_target", null)
 
+func _two_hand_base_grip() -> Transform3D:
+	var grip := _grip_transform(true)
+	return Transform3D(grip.basis.scaled(Vector3.ONE * HELD_SCALE), grip.origin)
+
 func _physics_process(delta: float) -> void:
 	if not combat:
 		_connect_combat()
 	if weapon and design.get("hold", "one_hand") != "two_hand":
 		_update_one_hand_hold(delta)
+	elif weapon and design.get("hold", "one_hand") == "two_hand":
+		var spear_now: bool = str(player.get("state")) == "attack" and AttackMotion.is_spear(player)
+		if spear_now:
+			weapon.transform = AttackMotion.spear_grip(player)
+			spear_override = true
+		elif spear_override:
+			spear_override = false
+			weapon.transform = _two_hand_base_grip()
 	if not weapon or not trail:
 		return
 	var attacking: bool = player.get("state") == "attack"
