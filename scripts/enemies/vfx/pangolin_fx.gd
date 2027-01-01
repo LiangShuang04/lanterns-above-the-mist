@@ -346,7 +346,9 @@ static func _glow_surfaces(mesh_instance: MeshInstance3D, exposed: bool) -> void
 		var base := mesh_instance.mesh.surface_get_material(si) as StandardMaterial3D
 		if base == null or not "emit_jade" in String(base.resource_name):
 			continue
-		var dup: StandardMaterial3D = base.duplicate()
+		# Keep the library dressing enemy.gd put on this surface: duplicate the current
+		# BaseMaterial3D override rather than the raw glb source, else fall back to source.
+		var dup: StandardMaterial3D = (existing if existing != null else base).duplicate()
 		dup.set_meta("pangolin_glow", true)
 		dup.emission = JADE
 		dup.emission_enabled = exposed

@@ -144,11 +144,34 @@ func _run() -> void:
 			for i in range(mi.mesh.get_surface_count()):
 				enemy_surfaces += 1
 				var ov := mi.get_surface_override_material(i)
-				if ov is BaseMaterial3D and _looks_like_library(ov):
+				if (ov is BaseMaterial3D and _looks_like_library(ov)) or (ov != null and ov.has_meta("beast_skin_slot")):
 					enemy_dressed += 1
 	check(enemies.size() > 0 and enemy_done == enemies.size(), "all %d world enemies visited once (%d marked)" % [enemies.size(), enemy_done])
-	check(enemy_surfaces > 0 and enemy_dressed == enemy_surfaces, "real enemies keep their owner library surface materials (%d/%d)" % [enemy_dressed, enemy_surfaces])
+	check(enemy_surfaces > 0 and enemy_dressed == enemy_surfaces, "real enemies keep their owner library or BeastSkin surface materials (%d/%d)" % [enemy_dressed, enemy_surfaces])
 	check(enemy_override_bad == 0, "real enemy material_override shaders stay shaders (%d bad)" % enemy_override_bad)
+	# No BeastSkin surface is replaced by the dresser: every surface carrying a
+	# beast_skin_slot meta still holds a BeastSkin material, and the dresser reports
+	# zero changed surfaces on every real enemy root.
+	var beast_skin_surfaces := 0
+	var beast_skin_replaced := 0
+	var enemy_dresser_touched := 0
+	for e in enemies:
+		if not _main.is_ancestor_of(e):
+			continue
+		if int(e.get_meta(ModelDresser.META_COUNT, 0)) != 0:
+			enemy_dresser_touched += 1
+		for m in e.find_children("*", "MeshInstance3D", true, false):
+			var mi := m as MeshInstance3D
+			if mi.mesh == null:
+				continue
+			for i in range(mi.mesh.get_surface_count()):
+				var ov := mi.get_surface_override_material(i)
+				if ov != null and ov.has_meta("beast_skin_slot"):
+					beast_skin_surfaces += 1
+					if not String(ov.resource_name).begins_with("beastskin_") or _looks_like_library(ov):
+						beast_skin_replaced += 1
+	check(beast_skin_surfaces > 0 and beast_skin_replaced == 0, "no BeastSkin surface is replaced by the dresser (%d surfaces, %d replaced)" % [beast_skin_surfaces, beast_skin_replaced])
+	check(enemy_dresser_touched == 0, "dresser changes no surfaces on real enemies (%d roots touched)" % enemy_dresser_touched)
 
 	# An enemy with an owner material_override shader is visited but left untouched.
 	var root_enemy := Node3D.new()
