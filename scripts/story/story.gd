@@ -30,6 +30,14 @@ const MOTE_PERIOD := 5.0
 const MOTE_RADIUS := 0.24
 const MOTE_VIEW := 15.0
 const MOTE_VIEW_FADE := 3.0
+const NOTE_LIFT := 0.5
+const NOTE_REST_HEIGHT := 0.52
+const NOTE_REST_TOP_RADIUS := 0.13
+const NOTE_REST_BOTTOM_RADIUS := 0.19
+const NOTE_REST_SIDES := 8
+const NOTE_REST_BACK := 0.03
+const NOTE_REST_Y := 0.01
+const NOTE_REST_COLOR := Color(0.46, 0.45, 0.42)
 
 static var _site_cache := {}
 static var _mote_tex: ImageTexture
@@ -331,7 +339,7 @@ func _spawn_notes() -> void:
 		var prop_data := _make_note_prop(id, id in read_notes)
 		var prop: Node3D = prop_data["node"]
 		var mats: Array[StandardMaterial3D] = prop_data["mats"]
-		prop.position = Vector3(p.x, y + 0.5, p.y)
+		prop.position = Vector3(p.x, y + NOTE_LIFT, p.y)
 		prop.rotation.y = ang + PI
 		add_child(prop)
 		_note_props.append({
@@ -342,17 +350,19 @@ func _spawn_notes() -> void:
 			"title": str(note.get("title", id)),
 			"text": str(note.get("text", "")),
 			"read": id in read_notes,
-			"base_y": y + 0.5,
+			"base_y": y + NOTE_LIFT,
 			"phase": float(index),
 		})
 		index += 1
 
-## Builds one story-note prop: the ItemArt model for the note when it has one (its own
-## material copies), else the plain glowing box. Returns {node, mats}.
-func _make_note_prop(id: String, is_read: bool) -> Dictionary:
+## ONE shared note look, used by story notes and rival notes alike: the ItemArt model
+## for the note when it has one (its own material copies), else the plain box, a small
+## rest stone underneath so the note never floats or sinks, the warm motes when unread,
+## and the paper painting. Returns {node, mats}.
+static func make_note_prop(id: String, is_read: bool, group := "story_note", name_prefix := "StoryNote_") -> Dictionary:
 	var prop := Node3D.new()
-	prop.name = "StoryNote_%s" % id.validate_node_name()
-	prop.add_to_group("story_note")
+	prop.name = "%s%s" % [name_prefix, id.validate_node_name()]
+	prop.add_to_group(group)
 	var mats: Array[StandardMaterial3D] = []
 	var holder := ItemArt.story_note_node(id)
 	if holder != null:
@@ -372,6 +382,7 @@ func _make_note_prop(id: String, is_read: bool) -> Dictionary:
 		mi.material_override = mat
 		prop.add_child(mi)
 		mats.append(mat)
+	prop.add_child(_make_note_rest())
 	var motes: GPUParticles3D = null
 	if not is_read:
 		motes = _make_note_motes()
@@ -380,8 +391,30 @@ func _make_note_prop(id: String, is_read: bool) -> Dictionary:
 		mat.set_meta("base_albedo", mat.albedo_color)
 		if motes != null:
 			mat.set_meta("note_motes", motes)
-		_paint_note(mat, is_read)
+		paint_note(mat, is_read)
 	return {"node": prop, "mats": mats}
+
+## A small rough stone under the note, reaching from the ground up to the note's foot.
+static func _make_note_rest() -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = "NoteRest"
+	var stone := CylinderMesh.new()
+	stone.top_radius = NOTE_REST_TOP_RADIUS
+	stone.bottom_radius = NOTE_REST_BOTTOM_RADIUS
+	stone.height = NOTE_REST_HEIGHT
+	stone.radial_segments = NOTE_REST_SIDES
+	stone.rings = 1
+	mi.mesh = stone
+	mi.position = Vector3(0.0, NOTE_REST_Y - NOTE_REST_HEIGHT * 0.5, NOTE_REST_BACK)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = NOTE_REST_COLOR
+	mat.roughness = 0.95
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	return mi
+
+func _make_note_prop(id: String, is_read: bool) -> Dictionary:
+	return make_note_prop(id, is_read)
 
 static func _mote_dot() -> ImageTexture:
 	var img := Image.create(16, 16, false, Image.FORMAT_RGBA8)
@@ -461,7 +494,7 @@ static func _make_note_motes() -> GPUParticles3D:
 	motes.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 	return motes
 
-func _paint_note(mat: StandardMaterial3D, is_read: bool) -> void:
+static func paint_note(mat: StandardMaterial3D, is_read: bool) -> void:
 	var motes: Variant = mat.get_meta("note_motes") if mat.has_meta("note_motes") else null
 	if motes is GPUParticles3D and is_instance_valid(motes):
 		var emitter := motes as GPUParticles3D
@@ -487,6 +520,9 @@ func _paint_note(mat: StandardMaterial3D, is_read: bool) -> void:
 		mat.emission_enabled = true
 		mat.emission = Color(1.0, 0.85, 0.48)
 		mat.emission_energy_multiplier = 0.08
+
+func _paint_note(mat: StandardMaterial3D, is_read: bool) -> void:
+	paint_note(mat, is_read)
 
 func _build_prompt() -> void:
 	_prompt_layer = CanvasLayer.new()
