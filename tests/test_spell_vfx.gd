@@ -6,6 +6,14 @@ var failures := 0
 var vfx: SpellVFX
 var world: Node3D
 
+class FakeCaster extends Node3D:
+	var hand: Node3D
+	func get_hand(side: String) -> Node3D:
+		return hand if side in ["right", "r"] else null
+
+class FakeCastTimer extends Node:
+	var _pending: Dictionary = {}
+
 func _initialize() -> void:
 	call_deferred("_run")
 	create_timer(90.0).timeout.connect(func():
@@ -68,6 +76,7 @@ func _run() -> void:
 	_check_lights()
 	_check_marks()
 	await _check_raycast_marks()
+	await _check_cast_hand_glow()
 	_check_pool_limits()
 	print("Result: %d failure(s)" % failures)
 	world.queue_free()
@@ -355,6 +364,73 @@ func _check_raycast_marks() -> void:
 		var n := fitted.global_transform.basis.y.normalized()
 		check(n.dot(expected_n) > 0.9, "decal is fitted to the raycast surface normal (dot %.2f)" % n.dot(expected_n))
 		check(absf(n.dot(Vector3.UP)) < 0.95, "tilted surface decal is not stuck flat (dot up %.2f)" % n.dot(Vector3.UP))
+
+func _cast_emitter_far(hand: Vector3) -> float:
+	var far := 0.0
+	for element in vfx._cast_slots:
+		for slot in vfx._cast_slots[element]:
+			for raw in slot.emitters:
+				var em := raw as GPUParticles3D
+				if em != null and em.emitting:
+					far = maxf(far, em.global_position.distance_to(hand))
+	return far
+
+func _check_cast_hand_glow() -> void:
+	vfx._process(20.0)
+	var caster := FakeCaster.new()
+	caster.name = "Player"
+	caster.position = Vector3(30.0, 0.0, 30.0)
+	var hand := Node3D.new()
+	hand.name = "PalmGrip"
+	hand.position = Vector3(0.32, 1.02, 0.18)
+	caster.add_child(hand)
+	caster.hand = hand
+	var timer := FakeCastTimer.new()
+	timer.name = "SpellCaster"
+	caster.add_child(timer)
+	world.add_child(caster)
+	await frames(2)
+	var hand_pos := hand.global_position
+	timer._pending = {"id": "", "time": 0.4, "released": false}
+	vfx.impact(hand_pos, "fire")
+	vfx._process(0.05)
+	var glow: MeshInstance3D = vfx._cast_glow
+	var tint: Color = vfx._cast_glow_mat.get_shader_parameter("tint")
+	check(tint.r > 0.85 and tint.g > 0.25 and tint.g < 0.7 and tint.b < 0.3 and tint.r > tint.g * 1.4, "cast glow tint is fire orange, not white (%.2f, %.2f, %.2f)" % [tint.r, tint.g, tint.b])
+	var max_far := 0.0
+	var max_scale := 0.0
+	var glow_on_hand := true
+	for i in 8:
+		hand.position.y += 0.09
+		await physics_frame
+		vfx._process(0.05)
+		max_far = maxf(max_far, _cast_emitter_far(hand.global_position))
+		max_scale = maxf(max_scale, glow.scale.x)
+		if glow.visible and glow.global_position.distance_to(hand.global_position) > 0.3:
+			glow_on_hand = false
+	check(max_far <= 0.25, "no cast-time emitter sits more than 0.25 m from the casting hand (max %.2f m)" % max_far)
+	check(glow_on_hand and max_scale >= 0.3 and max_scale <= 0.35, "cast glow follows the raised hand and grows to ~0.3 m (%.2f m)" % max_scale)
+	var light_near := false
+	var light_warm := false
+	var light_small := false
+	for i in vfx.light_pool_size():
+		var l := vfx._lights[i]
+		if l.visible and l.light_energy > 0.1 and l.global_position.distance_to(hand.global_position) <= 0.3:
+			light_near = true
+			light_warm = l.light_color.r > l.light_color.b and l.light_color.r >= l.light_color.g
+			light_small = l.omni_range <= 4.5
+	check(light_near and light_warm and light_small, "a small warm pooled OmniLight sits on the casting hand")
+	var intensity: float = vfx._cast_glow_mat.get_shader_parameter("intensity")
+	check(intensity >= 2.5, "cast glow is bright for daylight viewing (intensity %.1f)" % intensity)
+	timer._pending = {}
+	vfx._process(0.08)
+	check(glow.visible, "cast glow is still fading 0.08 s after release")
+	vfx._process(0.08)
+	check(not glow.visible and glow.get_parent() == vfx, "cast glow is gone within 0.15 s of release")
+	check(vfx.active_light_count() == 0, "cast light is off within 0.15 s of release")
+	caster.queue_free()
+	vfx._process(20.0)
+	await frames(2)
 
 func _check_pool_limits() -> void:
 	vfx._process(20.0)
