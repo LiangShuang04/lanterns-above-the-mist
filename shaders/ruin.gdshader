@@ -240,17 +240,19 @@ void fragment() {
 	}
 
 	// ---- base stone, relief paint, inlaid formation, then grime/rain/dust ----
-	col *= mix(tint * shade, vec3(0.24, 0.17, 0.11), trim) * mix(0.85, 1.12, big) * mix(vec3(1.0), vec3(1.16, 0.86, 0.70), warm);
+	// stone reads as rock: metallic 0, the dark trim is aged dull bronze at most (no rust)
+	col *= mix(tint * shade, vec3(0.22, 0.21, 0.18), trim) * mix(0.85, 1.12, big) * mix(vec3(1.0), vec3(1.16, 0.86, 0.70), warm);
 	col *= 1.0 - 0.38 * carve;
 	col = mix(col, vec3(0.48, 0.17, 0.10), verm);
 	col = mix(col, vec3(0.085, 0.095, 0.11), form * 0.88);
 	col *= 1.0 - grime - streak;
 	col = mix(col, dust_color * mix(0.85, 1.05, fine), dust);
 	float rough = mix(arm.g, 1.0, dust);
-	float metal = 0.3 * trim;
+	float metal = 0.0;
 	rough = mix(rough, 0.88, carve);
 	rough = mix(rough, 0.36, form);
-	metal = mix(metal, 0.55, form);
+	metal = 0.12 * trim;
+	metal = mix(metal, 0.0, form);
 
 	// ---- moss crusts and damp streaks (over grime/dust so they read) ----
 	if (moss_strength > 0.0) {
@@ -259,7 +261,7 @@ void fragment() {
 		float mmask = clamp(moss * 0.9, 0.0, 1.0) * moss_strength;
 		col = mix(col, moss_c, mmask);
 		rough = mix(rough, 0.96, mmask);
-		metal = mix(metal, 0.02, mmask);
+		metal = mix(metal, 0.0, mmask);
 		if (vert > 0.5 && mmask > 0.01) {
 			vec3 tu = mix(vec3(1.0, 0.0, 0.0), vec3(0.0, 0.0, 1.0), xface);
 			nw = normalize(nw + (tu * bgrad.x + vec3(0.0, 1.0, 0.0) * bgrad.y * 0.8) * 0.5 * mmask);
@@ -270,14 +272,14 @@ void fragment() {
 		col = mix(col, vec3(0.21, 0.15, 0.09), clamp(stain * 0.5, 0.0, 1.0));
 	}
 
-	// ---- exposed dark timber / bronze dowel stains where vertex red ----
+	// ---- dark trim (dowel / timber stain): dark stone or dull aged bronze, never rust ----
 	if (trim > 0.5) {
 		float tb = 0.5 + 0.5 * vnoise(wuv * 5.0 + s5 * 3.0);
-		col = mix(col, mix(vec3(0.21, 0.145, 0.085), vec3(0.33, 0.24, 0.12), tb), 0.7);
+		col = mix(col, mix(vec3(0.19, 0.18, 0.15), vec3(0.30, 0.27, 0.20), tb), 0.7);
 		float pat = smoothstep(0.55, 0.75, 0.5 + 0.5 * vnoise(wuv * 2.6 + s6 * 4.0));
-		col = mix(col, vec3(0.12, 0.18, 0.14), pat * 0.35);
-		rough = mix(rough, 0.58, 0.8);
-		metal = mix(metal, 0.5 * smoothstep(0.35, 0.7, tb), 0.8);
+		col = mix(col, vec3(0.16, 0.20, 0.16), pat * 0.35);
+		rough = mix(rough, 0.82, 0.8);
+		metal = mix(metal, 0.12, 0.8);
 	}
 
 	// ---- tribulation-lightning burn scars ----
