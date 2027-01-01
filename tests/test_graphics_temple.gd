@@ -110,7 +110,9 @@ func _run() -> void:
 			if n.begins_with(kind + "_"):
 				found = true
 		check(found, "uses Materials kind '%s'" % kind)
-	# dais disc: its own darker aged-bronze material, rusty-orange rim/studs, green recess
+	# dais disc: its own dark aged-bronze material (brown-olive rim/studs ~ sRGB
+	# 0.27/0.20/0.11, only worn bevel edges a little lighter), dark verdigris patches
+	# (~0.17/0.26/0.19) in the recessed field with bronze showing through most of it
 	var bronze_mesh := temple.get_node_or_null("Meshes/BronzeMesh") as MeshInstance3D
 	var disc_mesh := temple.get_node_or_null("Meshes/BronzeDiscMesh") as MeshInstance3D
 	var disc_mat := disc_mesh.material_override as StandardMaterial3D if disc_mesh else null
@@ -118,16 +120,41 @@ func _run() -> void:
 	if disc_mesh and disc_mesh.mesh and disc_mesh.mesh.get_surface_count() > 0:
 		var darr := disc_mesh.mesh.surface_get_arrays(0)
 		var cols: Variant = darr[Mesh.ARRAY_COLOR]
-		var orange_n := 0
+		var bronze_n := 0
+		var worn_n := 0
 		var green_n := 0
+		var harsh_n := 0
 		if cols is PackedColorArray:
 			for c in cols:
-				if c.r > c.g * 1.4 and c.r > c.b * 1.5:
-					orange_n += 1
-				elif c.g > c.r and c.g > c.b:
+				var d_bronze := Vector3(c.r - 0.185, c.g - 0.12, c.b - 0.015).length()
+				var d_worn := Vector3(c.r - 0.22, c.g - 0.15, c.b - 0.03).length()
+				var d_green := Vector3(c.r - 0.11, c.g - 0.24, c.b - 0.15).length()
+				if d_green < d_bronze and d_green < d_worn:
 					green_n += 1
-		check(orange_n > 0 and green_n > 0, "dais disc is rusty orange on the rim with green in the recesses (%d orange, %d green vertices)" % [orange_n, green_n])
+				elif d_worn < d_bronze:
+					worn_n += 1
+				else:
+					bronze_n += 1
+				if c.r > 0.30 or c.g > 0.30 or c.b > 0.20:
+					harsh_n += 1
+		check(bronze_n > 0 and worn_n > 0 and green_n > 0, "dais disc is dark aged bronze with worn edges and verdigris patches (%d bronze, %d worn, %d verdigris vertices)" % [bronze_n, worn_n, green_n])
+		check(harsh_n == 0, "dais disc has no bright orange/red or stray vertices (%d)" % harsh_n)
 	check(disc_mat != null and disc_mat.vertex_color_use_as_albedo and disc_mat.roughness >= 0.5, "dais disc is aged (rough >= 0.5) with vertex colours as albedo")
+	var lum_only := false
+	if disc_mat != null and disc_mat.albedo_texture != null:
+		var timg := disc_mat.albedo_texture.get_image()
+		if timg != null:
+			if timg.is_compressed():
+				timg.decompress()
+			timg.convert(Image.FORMAT_RGB8)
+			lum_only = true
+			var step := maxi(1, timg.get_width() / 16)
+			for y in range(0, timg.get_height(), step):
+				for x in range(0, timg.get_width(), step):
+					var tc := timg.get_pixel(x, y)
+					if absf(tc.r - tc.g) > 0.02 or absf(tc.g - tc.b) > 0.02:
+						lum_only = false
+	check(lum_only, "dais disc albedo grain is luminance-only (no rusty orange/red hue)")
 	check(total_tris > 500 and total_tris < 40000, "reasonable triangle count (%d tris)" % total_tris)
 	check(mesh_count <= 8, "at most 8 draw calls for the whole compound")
 

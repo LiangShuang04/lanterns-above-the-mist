@@ -16,10 +16,18 @@ const MOSS_TINT := Color(0.16, 0.26, 0.13)
 const WOOD_TINT := Color(0.38, 0.21, 0.14)
 const ROOF_TINT := Color(0.20, 0.32, 0.34)
 const BRONZE_TINT := Color(0.44, 0.33, 0.17)
-# Bronze disc inlaid in the dais (its own material, vertex-coloured): darker aged bronze
-# reading rusty orange on the rim and studs, verdigris green in the recessed field.
-const BRONZE_DISC_RIM := Color(0.78, 0.42, 0.17)
-const BRONZE_DISC_RECESS := Color(0.40, 0.74, 0.50)
+# Bronze disc inlaid in the dais (its own material, vertex-coloured): dark aged bronze
+# like an old brown-olive vessel, rim and studs dark brown (~0.27, 0.20, 0.11) with only
+# worn bevel edges a little lighter, and dark muted verdigris (~0.17, 0.26, 0.19) only in
+# patches in the recessed field so the bronze still shows through most of it.
+const BRONZE_DISC_RIM := Color(0.185, 0.12, 0.015)
+const BRONZE_DISC_WORN := Color(0.22, 0.15, 0.03)
+const BRONZE_DISC_RECESS := Color(0.11, 0.24, 0.15)
+# Verdigris patches in the disc's recessed field: [angle deg, radius m, patch radius m].
+const BRONZE_DISC_PATCHES := [
+	[8.0, 0.62, 0.20], [72.0, 0.44, 0.21], [138.0, 0.64, 0.17],
+	[198.0, 0.36, 0.20], [252.0, 0.58, 0.19], [308.0, 0.42, 0.18],
+]
 const GLOW_TINT := Color(1.0, 0.64, 0.30)
 
 const DAY_HALO := 0.06
@@ -27,6 +35,7 @@ const NIGHT_HALO := 0.48
 const HALO_COLOR := Color(1.0, 0.50, 0.17)
 
 static var _halo_tex: ImageTexture
+static var _disc_lum_tex: ImageTexture
 
 const PAGODA_TIERS := 3
 const GATE_HALF := 3.2
@@ -661,8 +670,9 @@ func _coin(center: Vector3, radius: float, thick: float, basis: Basis) -> void:
 	_revolve("bronze", Transform3D(basis, center), profile, 24)
 
 ## Bronze disc inlaid in the dais top: 48-sided smooth lathe with a beveled raised rim.
-## Uses its own "bronze_disc" material: rusty-orange rim and studs, green verdigris in
-## the recessed field (vertex colours read as albedo).
+## Uses its own "bronze_disc" material: dark aged bronze rim and studs, worn bevel edge,
+## and dark verdigris only in patches in the recessed field (vertex colours read as
+## albedo over a luminance-only grain).
 func _disc_rim(spot: Vector2, gy: float) -> void:
 	var y0 := gy + 0.345
 	var xf := Transform3D(Basis.IDENTITY, Vector3(spot.x, y0, spot.y))
@@ -676,16 +686,51 @@ func _disc_rim(spot: Vector2, gy: float) -> void:
 		Vector2(0.86, 0.038),
 		Vector2(0.842, 0.030),
 		Vector2(0.80, 0.030),
+		Vector2(0.66, 0.030),
+		Vector2(0.52, 0.030),
+		Vector2(0.38, 0.030),
+		Vector2(0.24, 0.030),
+		Vector2(0.10, 0.030),
 		Vector2(0.0, 0.030),
 	]
 	var rim_colors: Array[Color] = []
 	for k in profile.size():
-		rim_colors.append(BRONZE_DISC_RECESS if k >= 8 else BRONZE_DISC_RIM)
+		if k == 3 or k == 4:
+			rim_colors.append(BRONZE_DISC_WORN)
+		else:
+			rim_colors.append(BRONZE_DISC_RIM)
 	_revolve("bronze_disc", xf, profile, 48, rim_colors)
 	for k in 12:
 		var a := TAU * (float(k) + 0.5) / 12.0
 		var bp := Vector3(spot.x + cos(a) * 0.68, y0 + 0.030, spot.y + sin(a) * 0.68)
 		_dome("bronze_disc", Transform3D(Basis.IDENTITY, bp), 0.022, 0.013, 8)
+
+## Deterministic verdigris patch mask (0 bronze .. 1 verdigris) for a point in the disc's
+## recessed field, in disc-local polar coordinates (radius, angle). Only patches get green;
+## most of the field stays dark bronze.
+static func _disc_patina(radius: float, angle: float) -> float:
+	if radius > 0.80:
+		return 0.0
+	var px := cos(angle) * radius
+	var pz := sin(angle) * radius
+	var mask := 0.0
+	for p in BRONZE_DISC_PATCHES:
+		var a := deg_to_rad(float(p[0]))
+		var cx := cos(a) * float(p[1])
+		var cz := sin(a) * float(p[1])
+		var d := Vector2(px - cx, pz - cz).length()
+		d += 0.022 * sin(angle * 7.0 + float(p[0]) * 0.13) + 0.016 * cos(radius * 31.0 + float(p[0]))
+		var t := clampf((float(p[2]) - d) / 0.05, 0.0, 1.0)
+		mask = maxf(mask, t * t * (3.0 - 2.0 * t))
+	return mask
+
+## Final sRGB vertex colour for the disc at a local polar position, given its rim/recess
+## base colour: verdigris replaces the bronze only where a patch mask reaches.
+static func _disc_color(base: Color, radius: float, angle: float) -> Color:
+	var m := _disc_patina(radius, angle)
+	if m <= 0.0:
+		return base
+	return base.lerp(BRONZE_DISC_RECESS, m)
 
 func _place_column(cols: Node3D, index: int, p: Vector2, h: float) -> void:
 	var gy := _ground(p.x, p.y)
@@ -954,9 +999,18 @@ func _revolve(kind: String, xf: Transform3D, profile: Array[Vector2], sides: int
 			if has_colors:
 				var c0: Color = colors[k]
 				var c1: Color = colors[k + 1]
-				_smooth_tri(kind, p0, n0, p1, n1, p2, n2, hint, c0, c0, c1)
-				if pr0.x >= 1e-6 and pr1.x >= 1e-6:
-					_smooth_tri(kind, p0, n0, p2, n2, p3, n3, hint, c0, c1, c1)
+				if kind == "bronze_disc":
+					var c00 := _disc_color(c0, pr0.x, a0)
+					var c10 := _disc_color(c0, pr0.x, a1)
+					var c11 := _disc_color(c1, pr1.x, a1)
+					var c01 := _disc_color(c1, pr1.x, a0)
+					_smooth_tri(kind, p0, n0, p1, n1, p2, n2, hint, c00, c10, c11)
+					if pr0.x >= 1e-6 and pr1.x >= 1e-6:
+						_smooth_tri(kind, p0, n0, p2, n2, p3, n3, hint, c00, c11, c01)
+				else:
+					_smooth_tri(kind, p0, n0, p1, n1, p2, n2, hint, c0, c0, c1)
+					if pr0.x >= 1e-6 and pr1.x >= 1e-6:
+						_smooth_tri(kind, p0, n0, p2, n2, p3, n3, hint, c0, c1, c1)
 			else:
 				_smooth_tri(kind, p0, n0, p1, n1, p2, n2, hint)
 				if pr0.x >= 1e-6 and pr1.x >= 1e-6:
@@ -1139,20 +1193,22 @@ func _commit_meshes() -> void:
 		holder.add_child(mi)
 	_tools.clear()
 
-## The dais disc's own aged bronze: vertex colours (rusty orange rim, verdigris green
-## recesses) are the albedo over the CC0 rusty_metal_02 scan grain/normal. Never touches
-## the STONE materials or the shared Materials bronze instance.
+## The dais disc's own aged bronze: dark brown-olive vertex colours (dark bronze rim,
+## worn bevel edge, verdigris only in patches) over a luminance-only grain derived from
+## the CC0 rusty_metal_02 scan, whose orange/red hue is discarded; its normal map stays.
+## Never touches the STONE materials or the shared Materials bronze instance.
 func _make_bronze_disc_material() -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
 	mat.resource_name = "bronze_aged_disc"
 	mat.vertex_color_use_as_albedo = true
 	mat.vertex_color_is_srgb = true
 	mat.albedo_color = Color(1, 1, 1)
-	mat.metallic = 0.8
-	mat.roughness = 0.58
-	var diff_path := "res://assets/polyhaven/textures/rusty_metal_02/rusty_metal_02_diff_1k.jpg"
-	if ResourceLoader.exists(diff_path):
-		mat.albedo_texture = load(diff_path) as Texture2D
+	mat.metallic = 0.85
+	mat.roughness = 0.55
+	if _disc_lum_tex == null:
+		_disc_lum_tex = _make_disc_lum_texture()
+	if _disc_lum_tex != null:
+		mat.albedo_texture = _disc_lum_tex
 	var nor_path := "res://assets/polyhaven/textures/rusty_metal_02/rusty_metal_02_nor_gl_1k.jpg"
 	if ResourceLoader.exists(nor_path):
 		mat.normal_enabled = true
@@ -1164,3 +1220,39 @@ func _make_bronze_disc_material() -> StandardMaterial3D:
 	mat.uv1_scale = Vector3.ONE * 2.0
 	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	return mat
+
+## Builds (once) a grayscale grain texture from the rusty_metal_02 diffuse scan using
+## only its per-pixel luminance around a neutral mean, so no orange/red hue reaches the
+## disc's albedo. Deterministic, 256x256.
+static func _make_disc_lum_texture() -> ImageTexture:
+	var diff_path := "res://assets/polyhaven/textures/rusty_metal_02/rusty_metal_02_diff_1k.jpg"
+	if not ResourceLoader.exists(diff_path):
+		return null
+	var tex := load(diff_path) as Texture2D
+	if tex == null:
+		return null
+	var img := tex.get_image()
+	if img == null:
+		return null
+	if img.is_compressed():
+		img.decompress()
+	img.convert(Image.FORMAT_RGB8)
+	img.resize(256, 256, Image.INTERPOLATE_BILINEAR)
+	var w := img.get_width()
+	var h := img.get_height()
+	var lum := PackedFloat32Array()
+	lum.resize(w * h)
+	var mean := 0.0
+	for y in h:
+		for x in w:
+			var c := img.get_pixel(x, y)
+			var l := c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722
+			lum[y * w + x] = l
+			mean += l
+	mean /= float(w * h)
+	for y in h:
+		for x in w:
+			var l := lum[y * w + x]
+			var v := clampf(0.88 + (l - mean) * 1.6, 0.40, 1.0)
+			img.set_pixel(x, y, Color(v, v, v))
+	return ImageTexture.create_from_image(img)
