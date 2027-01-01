@@ -4,9 +4,28 @@ extends SceneTree
 ## Defaults: res://hero_src/hero_high.glb -> res://hero_src/low.glb.
 ## Deterministic; pure GDScript; prints what was read, written and skipped.
 
-const TARGET_TRIS := 45000
-const MIN_TRIS := 40000
-const MAX_TRIS := 50000
+# Story 004a2: decimation budgets per region (triangles).
+const TARGET_REST := 32500
+const TARGET_FACE := 11000
+const TARGET_HAND := 3000
+const TARGET_HAIR := 7450
+const TARGET_PIN := 560
+const MAX_TOTAL_TRIS := 58000
+const REGION_REST := 0
+const REGION_FACE := 1
+const REGION_HAND_L := 2
+const REGION_HAND_R := 3
+const REGION_HAIR := 4
+const REGION_PIN := 5
+const REGION_NAMES := ["rest", "face", "hand_l", "hand_r", "hair", "pin"]
+const REGION_TARGETS := [TARGET_REST, TARGET_FACE, TARGET_HAND, TARGET_HAND, TARGET_HAIR, TARGET_PIN]
+const FACE_BOX_Y_MIN := 0.29
+const FACE_BOX_Y_MAX := 0.45
+const FACE_BOX_X := 0.10
+const FACE_BOX_Z := -0.03
+const HAND_Y_MIN := -0.02
+const HAND_Y_MAX := 0.16
+const HAND_X := 0.22
 const DRAWING_PX := 1536
 const FRAME_WORLD := 1.80 * 1.1 / 0.95
 const MATERIALS := ["skin", "hair", "cloth", "boots", "eyes"]
@@ -24,8 +43,17 @@ const GAP_Y_TOP := -0.02
 const GAP_Y_FADE := -0.045
 const GAP_Y_BOTTOM := -0.215
 const GAP_SHIFT := 0.020
-const PIN_Y_MIN := 0.415
-const PIN_Y_FULL := 0.432
+# Hair pin (story 004a2): axis of the old lumpy hunt stick measured from hero_high (raw space).
+const PIN_A := Vector3(-0.045, 0.454, -0.030)
+const PIN_B := Vector3(0.046, 0.443, -0.024)
+const PIN_REMOVE_R := 0.011
+const PIN_ATTACH_DIST := 0.008
+const PIN_RING_SIDES := 12
+const PIN_RING_R := 0.0055
+const PIN_LEFT_PROFILE := [[0.006, 0.0048], [0.013, 0.0039], [0.0195, 0.0029], [0.025, 0.0014]]
+const PIN_LEFT_TIP := 0.030
+const PIN_RIGHT_PROFILE := [[0.006, 0.0048], [0.0125, 0.0036], [0.018, 0.0030], [0.0205, 0.0058], [0.0235, 0.0075], [0.0265, 0.0071], [0.0295, 0.0050], [0.032, 0.0024]]
+const PIN_RIGHT_TIP := 0.034
 const BOOT_TOP_RAW := -0.205
 const ARM_CUT_Y := 0.20
 const ARM_X_CUT := 0.095
@@ -155,19 +183,17 @@ static func clean_file(input_path: String, output_path: String, verbose := true)
 	var gap_after := _back_coverage(verts, tris)
 	log_lines.append("clean: back skirt gap coverage %.1f%% -> %.1f%% (%d/%d grid rays hit the back panel)" % [gap_before * 100.0, gap_after * 100.0, int(gap_after * _GAP_TOTAL), _GAP_TOTAL])
 
-	# --- 3. Smooth the lumpy hair pin.
-	var rough_before := _pin_roughness(verts, tris)
-	_smooth_pin(verts, tris)
-	var rough_after := _pin_roughness(verts, tris)
-	log_lines.append("clean: hair pin roughness %.5f -> %.5f (%.0f%% lower)" % [rough_before, rough_after, (1.0 - rough_after / maxf(rough_before, 1e-9)) * 100.0])
+	# --- 3. Replace the lumpy hair stick with a clean pin (tapered rod + lantern end cap),
+	#        filling the small open boundary loops at the same time (mesh becomes watertight).
+	var boundary_before_pin := _boundary_count(verts, tris)
+	var pin := _replace_hair_pin(verts, tris)
+	verts = pin.verts
+	tris = pin.tris
+	var pin_flags: PackedByteArray = pin.pin_flags
+	var boundary_after_pin := _boundary_count(verts, tris)
+	log_lines.append("clean: hair pin: removed %d old stick tris + %d floating island tris, filled %d small holes (+%d tris), pin attached to %d loops, built %d pin tris; open boundary edges %d -> %d; loops:%s" % [pin.removed_tris, pin.islands_removed, pin.filled_loops, pin.filled_tris, pin.attach_loops, pin.pin_tris, boundary_before_pin, boundary_after_pin, pin.loop_info])
 
-	# --- 4. Fill open boundary loops (tiny holes) so the mesh is watertight.
-	var boundary_before_fill := _boundary_count(verts, tris)
-	var filled := _fill_boundary_loops(verts, tris)
-	var boundary_after_fill := _boundary_count(verts, tris)
-	log_lines.append("clean: filled %d boundary loop holes (+%d tris); open boundary edges %d -> %d" % [filled.loops, filled.tris, boundary_before_fill, boundary_after_fill])
-
-	# --- 5. Separate arms from the torso below the shoulder line (vertex split, geometry unchanged).
+	# --- 4. Separate arms from the torso below the shoulder line (vertex split, geometry unchanged).
 	var arm_reach_before := _arm_flood_reaches_torso(verts, tris, ARM_CUT_Y)
 	var arm_cut := _cut_arm_bridges(verts, tris)
 	verts = arm_cut.verts
@@ -177,19 +203,60 @@ static func clean_file(input_path: String, output_path: String, verbose := true)
 	var pre_decimate_tris := tris.size() / 3
 	log_lines.append("clean: arm bridges cut: %d spanning tris split, %d seam edges, %d vertices duplicated (below y_raw %.3f); hand->torso below cut: %s -> %s, full connectivity through shoulder: %s" % [arm_cut.bridge_tris, arm_cut.seam_edges, arm_cut.duplicated, ARM_CUT_Y, arm_reach_before, arm_reach_below, arm_reach_full])
 
-	# --- 6. Decimate to 40-50k tris (meshoptimizer LOD via SurfaceTool).
-	var lod := _decimate(verts, tris, TARGET_TRIS)
-	if not lod.get("ok", false):
-		printerr("clean: decimation failed: ", lod.get("error", ""))
-		return stats
-	verts = lod.verts
-	tris = lod.tris
+	# --- 5. Decimate BY REGION (meshoptimizer LOD per region, borders stitched by T-junction repair).
+	var offset := Vector3(center_x, min_y, center_z)
+	var regions := _assign_regions(verts, tris, drawings, scale, offset, pin_flags)
+	var region_lists: Array = []
+	for r in REGION_NAMES.size():
+		region_lists.append(PackedInt32Array())
+	for t in range(pre_decimate_tris):
+		var rl: PackedInt32Array = region_lists[int(regions[t])]
+		rl.append(t)
+		region_lists[int(regions[t])] = rl
+	var region_in_counts: Array = []
+	for r in REGION_NAMES.size():
+		var rl_in: PackedInt32Array = region_lists[r]
+		region_in_counts.append(rl_in.size())
+	log_lines.append("clean: region input tris: rest %d, face %d, hand_l %d, hand_r %d, hair %d, pin %d" % [region_in_counts[REGION_REST], region_in_counts[REGION_FACE], region_in_counts[REGION_HAND_L], region_in_counts[REGION_HAND_R], region_in_counts[REGION_HAIR], region_in_counts[REGION_PIN]])
+	var out_by_region: Array = []
+	for r in REGION_NAMES.size():
+		out_by_region.append(_decimate_region(verts, tris, region_lists[r], int(REGION_TARGETS[r])))
+	var repair := _repair_region_borders(tris, regions, out_by_region)
+	var dec_tris := PackedInt32Array()
+	var pin_out_start := -1
+	var pin_out_count := 0
+	var region_out_counts: Array = []
+	for r in REGION_NAMES.size():
+		var ot: PackedInt32Array = out_by_region[r]
+		region_out_counts.append(ot.size() / 3)
+		if r == REGION_PIN:
+			pin_out_start = dec_tris.size() / 3
+			pin_out_count = ot.size() / 3
+		dec_tris.append_array(ot)
+	tris = dec_tris
+	# compact vertices (drop vertices unused after decimation)
+	var vmap := PackedInt32Array()
+	vmap.resize(verts.size())
+	vmap.fill(-1)
+	var compact_verts := PackedVector3Array()
+	for i in range(tris.size()):
+		var v := tris[i]
+		if vmap[v] == -1:
+			vmap[v] = compact_verts.size()
+			compact_verts.append(verts[v])
+		tris[i] = vmap[v]
+	verts = compact_verts
 	var decimate_cracks := _close_welded_cracks(verts, tris)
 	tris = decimate_cracks.tris
-	log_lines.append("clean: decimated %d -> %d tris (target %d); closed %d crack edges left by simplification" % [pre_decimate_tris, tris.size() / 3, TARGET_TRIS, decimate_cracks.added])
+	log_lines.append("clean: decimated %d -> %d tris by region (face %d, hand_l %d, hand_r %d, hair %d, pin %d, rest %d); stitched %d T-junction border splits; closed %d crack edges left by simplification" % [pre_decimate_tris, tris.size() / 3, region_out_counts[REGION_FACE], region_out_counts[REGION_HAND_L], region_out_counts[REGION_HAND_R], region_out_counts[REGION_HAIR], region_out_counts[REGION_PIN], region_out_counts[REGION_REST], repair.splits, decimate_cracks.added])
 
-	# --- 7. Surfaces from position + drawing colours.
-	var materials := _classify(verts, tris, drawings, scale, Vector3(center_x, min_y, center_z))
+	# --- 6. Surfaces from position + drawing colours (pin triangles are material "hair").
+	var materials := _classify(verts, tris, drawings, scale, offset)
+	var hair_idx := MATERIALS.find("hair")
+	for k in range(pin_out_count):
+		var ti := pin_out_start + k
+		if ti >= 0 and ti < materials.tri_mat.size():
+			materials.tri_mat[ti] = hair_idx
 	log_lines.append("clean: surfaces skin=%d hair=%d cloth=%d boots=%d eyes=%d tris" % [_count_mat(materials.tri_mat, "skin"), _count_mat(materials.tri_mat, "hair"), _count_mat(materials.tri_mat, "cloth"), _count_mat(materials.tri_mat, "boots"), _count_mat(materials.tri_mat, "eyes")])
 
 	# --- 8. World transform: scale 1.80/height, min y = 0, centre x = z = 0.
@@ -248,19 +315,37 @@ static func clean_file(input_path: String, output_path: String, verbose := true)
 		"feet_left_min_y": feet.left,
 		"feet_right_min_y": feet.right,
 		"boundary_raw": read_mesh.boundary_raw,
-		"boundary_cleaned": boundary_before_fill,
-		"boundary_after_fill": boundary_after_fill,
+		"boundary_cleaned": boundary_before_pin,
+		"boundary_after_fill": boundary_after_pin,
 		"boundary_index_output": _boundary_count(check.verts, check.tris),
 		"boundary_welded_output": welded_boundary,
 		"floating_components_removed": floating_comps,
 		"floating_tris_removed": removed_tris,
 		"degenerate_tris_dropped": degen_count,
 		"duplicate_tris_dropped": dup_count,
-		"holes_filled": filled.loops,
+		"holes_filled": pin.filled_loops,
 		"gap_coverage_before": gap_before,
 		"gap_coverage_after": gap_after,
-		"pin_roughness_before": rough_before,
-		"pin_roughness_after": rough_after,
+		"pin_removed_tris": pin.removed_tris,
+		"pin_built_tris": pin.pin_tris,
+		"pin_attach_loops": pin.attach_loops,
+		"region_tris": {
+			"rest": region_out_counts[REGION_REST],
+			"face": region_out_counts[REGION_FACE],
+			"hand_l": region_out_counts[REGION_HAND_L],
+			"hand_r": region_out_counts[REGION_HAND_R],
+			"hair": region_out_counts[REGION_HAIR],
+			"pin": region_out_counts[REGION_PIN],
+		},
+		"region_targets": {
+			"rest": TARGET_REST,
+			"face": TARGET_FACE,
+			"hand_l": TARGET_HAND,
+			"hand_r": TARGET_HAND,
+			"hair": TARGET_HAIR,
+			"pin": TARGET_PIN,
+		},
+		"border_splits": repair.splits,
 		"bridges_cut": arm_cut.bridge_tris,
 		"seam_edges_cut": arm_cut.seam_edges,
 		"vertices_duplicated": arm_cut.duplicated,
@@ -786,63 +871,297 @@ static func _back_coverage(verts: PackedVector3Array, tris: PackedInt32Array) ->
 	return float(hit) / float(_GAP_TOTAL)
 
 # --------------------------------------------------------------------------
-# Hair pin smoothing (raw space, Taubin lambda/mu)
+# Hair pin replacement (raw space, story 004a2): remove the lumpy stick and attach a
+# clean pin (tapered rod + lantern-shaped end cap) to the bun's boundary loops.
 
-static func _pin_weight(y: float) -> float:
-	return _smoothstep(PIN_Y_MIN, PIN_Y_FULL, y)
+static func _add_pin_tri(tris: PackedInt32Array, pin_tris: PackedInt32Array, a: int, b: int, c: int, is_pin: bool) -> void:
+	tris.append(a)
+	tris.append(b)
+	tris.append(c)
+	if is_pin:
+		pin_tris.append(tris.size() / 3 - 1)
 
-static func _pin_roughness(verts: PackedVector3Array, tris: PackedInt32Array) -> float:
-	var adj := _adjacency(verts.size(), tris)
-	var total := 0.0
-	var count := 0
-	for i in range(verts.size()):
-		if verts[i].y <= PIN_Y_FULL:
+static func _replace_hair_pin(verts: PackedVector3Array, tris: PackedInt32Array) -> Dictionary:
+	var d: Vector3 = (PIN_B - PIN_A).normalized()
+	var pin_len: float = (PIN_B - PIN_A).length()
+	# Drop the old hair stick triangles around its axis.
+	var kept := PackedInt32Array()
+	var removed := 0
+	for t in range(tris.size() / 3):
+		var a := verts[tris[t * 3]]
+		var b := verts[tris[t * 3 + 1]]
+		var c := verts[tris[t * 3 + 2]]
+		var cen := (a + b + c) / 3.0
+		var rel := cen - PIN_A
+		var tt := rel.dot(d)
+		var radial := rel - d * tt
+		if tt > -0.02 and tt < pin_len + 0.02 and radial.length() < PIN_REMOVE_R:
+			removed += 1
 			continue
-		var nb: Array = adj[i]
-		if nb.size() == 0:
-			continue
-		var avg := Vector3.ZERO
-		for j in nb:
-			avg += verts[j]
-		avg /= float(nb.size())
-		total += verts[i].distance_to(avg)
-		count += 1
-	return total / float(maxi(count, 1))
-
-static func _smooth_pin(verts: PackedVector3Array, tris: PackedInt32Array) -> void:
-	var adj := _adjacency(verts.size(), tris)
-	var nv := verts.size()
-	var weights := PackedFloat32Array()
-	weights.resize(nv)
-	var affected: Array[int] = []
-	for i in range(nv):
-		var w := _pin_weight(verts[i].y)
-		weights[i] = w
-		if w > 0.0:
-			affected.append(i)
-	var delta := PackedVector3Array()
-	delta.resize(nv)
-	for iter in range(4):
-		var lam := 0.5 if iter % 2 == 0 else -0.52
-		for i in affected:
-			var nb: Array = adj[i]
-			if nb.size() == 0:
-				delta[i] = Vector3.ZERO
+		kept.append(tris[t * 3])
+		kept.append(tris[t * 3 + 1])
+		kept.append(tris[t * 3 + 2])
+	tris.resize(0)
+	tris.append_array(kept)
+	# Dropping the old stick can isolate a lump of it; drop such floating components too.
+	var fl := _drop_floating_components(verts.size(), tris)
+	tris.resize(0)
+	tris.append_array(fl.tris)
+	var dropped_islands := int(fl.dropped_tris)
+	# Trace boundary loops: the two around the old stick are the pin attachment loops.
+	var loops := _trace_boundary_loops(tris)
+	var attach: Array = []
+	var other: Array = []
+	var loop_info := ""
+	for lp_var in loops:
+		var lp: PackedInt32Array = lp_var
+		var c0 := Vector3.ZERO
+		for vi in lp:
+			c0 += verts[vi]
+		c0 /= float(lp.size())
+		var rel2 := c0 - PIN_A
+		var tt2 := rel2.dot(d)
+		var q := PIN_A + d * tt2
+		if (c0 - q).length() < PIN_ATTACH_DIST and tt2 > -0.02 and tt2 < pin_len + 0.02:
+			attach.append({"loop": lp, "t": tt2})
+			loop_info += " A%d(t=%.3f,d=%.3f)" % [lp.size(), tt2, (c0 - q).length()]
+		else:
+			other.append(lp)
+			loop_info += " o%d" % lp.size()
+	var filled_loops := 0
+	var filled_tris := 0
+	for lp_var in other:
+		var lp2: PackedInt32Array = lp_var
+		filled_loops += 1
+		filled_tris += _fill_loop(verts, tris, lp2)
+	attach.sort_custom(func(x, y): return float(x["t"]) < float(y["t"]))
+	var pin_tris := PackedInt32Array()
+	var built := 0
+	var attach_used := 0
+	if attach.size() >= 2:
+		var left_loop: PackedInt32Array = attach[0]["loop"]
+		var right_loop: PackedInt32Array = attach[attach.size() - 1]["loop"]
+		built += _attach_pin_half(verts, tris, pin_tris, left_loop, -1.0, PIN_LEFT_PROFILE, PIN_LEFT_TIP)
+		built += _attach_pin_half(verts, tris, pin_tris, right_loop, 1.0, PIN_RIGHT_PROFILE, PIN_RIGHT_TIP)
+		attach_used = 2
+	elif attach.size() == 1:
+		var only_loop: PackedInt32Array = attach[0]["loop"]
+		filled_loops += 1
+		filled_tris += _fill_loop(verts, tris, only_loop)
+	# Close small loops left over where the cut grazed the hair/bun surface.
+	for pass_i in range(4):
+		var rem_loops := _trace_boundary_loops(tris)
+		if rem_loops.is_empty():
+			break
+		var filled_any := false
+		for rl_var in rem_loops:
+			var rl3: PackedInt32Array = rl_var
+			if rl3.size() < 3 or rl3.size() > 400:
 				continue
-			var avg := Vector3.ZERO
-			for j in nb:
-				avg += verts[j]
-			avg /= float(nb.size())
-			delta[i] = (avg - verts[i]) * (lam * weights[i])
-		# Taubin pass needs the opposite sign of mu relative to lambda; applying signed lam above
-		# with alternating lambda/mu and updating in place is a stable deterministic filter.
-		for i in affected:
-			verts[i] += delta[i]
+			var rc0 := Vector3.ZERO
+			for vi3 in rl3:
+				rc0 += verts[vi3]
+			rc0 /= float(rl3.size())
+			var rrel0 := rc0 - PIN_A
+			var rt0 := rrel0.dot(d)
+			var rq0 := PIN_A + d * rt0
+			if (rc0 - rq0).length() < 0.04:
+				filled_loops += 1
+				filled_tris += _fill_loop(verts, tris, rl3)
+				filled_any = true
+		if not filled_any:
+			break
+	var pin_flags := PackedByteArray()
+	pin_flags.resize(tris.size() / 3)
+	for ti in pin_tris:
+		if ti >= 0 and ti < pin_flags.size():
+			pin_flags[ti] = 1
+	return {
+		"verts": verts,
+		"tris": tris,
+		"pin_flags": pin_flags,
+		"removed_tris": removed,
+		"filled_loops": filled_loops,
+		"filled_tris": filled_tris,
+		"attach_loops": attach_used,
+		"pin_tris": built,
+		"islands_removed": dropped_islands,
+		"loop_info": loop_info,
+	}
+
+static func _drop_floating_components(nv: int, tris: PackedInt32Array) -> Dictionary:
+	var comps := _components(nv, tris)
+	var best: int = comps.best
+	var root: PackedInt32Array = comps.root
+	var out := PackedInt32Array()
+	var dropped := 0
+	for t in range(tris.size() / 3):
+		if int(root[tris[t * 3]]) == best:
+			out.append(tris[t * 3])
+			out.append(tris[t * 3 + 1])
+			out.append(tris[t * 3 + 2])
+		else:
+			dropped += 1
+	return {"tris": out, "dropped_tris": dropped, "components_dropped": int(comps.count) - 1}
+
+static func _attach_pin_half(verts: PackedVector3Array, tris: PackedInt32Array, pin_tris: PackedInt32Array, loop: PackedInt32Array, side: float, profile: Array, tip_t: float) -> int:
+	var d: Vector3 = (PIN_B - PIN_A).normalized()
+	var n: int = loop.size()
+	var c0 := Vector3.ZERO
+	for vi in loop:
+		c0 += verts[vi]
+	c0 /= float(n)
+	var t_c: float = (c0 - PIN_A).dot(d)
+	var q: Vector3 = PIN_A + d * t_c
+	# Deterministic basis perpendicular to d, with u x v = d.
+	var u_axis := Vector3.UP - d * d.y
+	if u_axis.length_squared() < 1e-6:
+		u_axis = Vector3.RIGHT - d * d.x
+	u_axis = u_axis.normalized()
+	var v_axis := d.cross(u_axis).normalized()
+	# Unwrapped angles of the loop rim around the pin axis.
+	var raw_theta := PackedFloat32Array()
+	raw_theta.resize(n)
+	for i in range(n):
+		var rel := verts[loop[i]] - q
+		raw_theta[i] = atan2(rel.dot(v_axis), rel.dot(u_axis))
+	var alpha := PackedFloat32Array()
+	alpha.resize(n)
+	alpha[0] = raw_theta[0]
+	for i in range(1, n):
+		var delta: float = wrapf(raw_theta[i] - raw_theta[i - 1], -PI, PI)
+		alpha[i] = alpha[i - 1] + delta
+	var last_delta: float = wrapf(raw_theta[0] - raw_theta[n - 1], -PI, PI)
+	var total: float = alpha[n - 1] + last_delta - alpha[0]
+	var sgn: float = 1.0 if total >= 0.0 else -1.0
+	var a_ang := PackedFloat32Array()
+	a_ang.resize(n)
+	for i in range(n):
+		a_ang[i] = sgn * alpha[i]
+	var k: int = PIN_RING_SIDES
+	# Inner ring on the pin axis at the attachment point.
+	var ring_ids := PackedInt32Array()
+	ring_ids.resize(k)
+	for j in range(k):
+		var theta: float = sgn * (a_ang[0] + TAU * float(j) / float(k))
+		var pos: Vector3 = q + (u_axis * cos(theta) + v_axis * sin(theta)) * PIN_RING_R
+		ring_ids[j] = verts.size()
+		verts.append(pos)
+	# Annulus from the bun's hole rim to the inner ring.
+	var tri_start := tris.size() / 3
+	var oi := 0
+	var ii := 0
+	while oi < n or ii < k:
+		var o_cur: int = loop[oi % n]
+		var i_cur: int = ring_ids[ii % k]
+		var oa: float = INF
+		if oi < n:
+			oa = a_ang[oi + 1] if oi + 1 < n else a_ang[0] + TAU
+		var ia: float = a_ang[0] + TAU * float(ii + 1) / float(k)
+		if ii >= k or (oi < n and oa <= ia):
+			var o_next: int = loop[(oi + 1) % n]
+			_add_pin_tri(tris, pin_tris, i_cur, o_next, o_cur, true)
+			oi += 1
+		else:
+			var i_next: int = ring_ids[(ii + 1) % k]
+			_add_pin_tri(tris, pin_tris, i_cur, i_next, o_cur, true)
+			ii += 1
+	var annulus_end := tris.size() / 3
+	# Tapered rod (and lantern cap on the right side) outward, closed by a tip.
+	var out_dir: Vector3 = d * side
+	var prev: PackedInt32Array = ring_ids
+	var built := 0
+	for pr_var in profile:
+		var pr: Array = pr_var
+		var dist: float = float(pr[0])
+		var rad: float = float(pr[1])
+		var ring := PackedInt32Array()
+		ring.resize(k)
+		for j in range(k):
+			var theta2: float = sgn * (a_ang[0] + TAU * float(j) / float(k))
+			var pos2: Vector3 = q + out_dir * dist + (u_axis * cos(theta2) + v_axis * sin(theta2)) * rad
+			ring[j] = verts.size()
+			verts.append(pos2)
+		for j in range(k):
+			var j2: int = (j + 1) % k
+			_add_pin_tri(tris, pin_tris, prev[j], ring[j], ring[j2], true)
+			_add_pin_tri(tris, pin_tris, prev[j], ring[j2], prev[j2], true)
+			built += 2
+		prev = ring
+	var tip_id := verts.size()
+	verts.append(q + out_dir * tip_t)
+	for j in range(k):
+		var j2: int = (j + 1) % k
+		_add_pin_tri(tris, pin_tris, prev[j2], prev[j], tip_id, true)
+		built += 1
+	# Make the winding consistent with the bun automatically: the annulus must traverse the
+	# rim's existing boundary edges in reverse, and the rod must oppose the annulus ring edges.
+	var outer_dir := {}
+	for i in range(n):
+		var la := loop[i]
+		var lb := loop[(i + 1) % n]
+		outer_dir[(mini(la, lb) << 24) | maxi(la, lb)] = 1 if la < lb else -1
+	var same_a := 0
+	var rev_a := 0
+	for ti in range(tri_start, annulus_end):
+		for e in 3:
+			var a2 := tris[ti * 3 + e]
+			var b2 := tris[ti * 3 + (e + 1) % 3]
+			if a2 == b2:
+				continue
+			var k2 := (mini(a2, b2) << 24) | maxi(a2, b2)
+			if outer_dir.has(k2):
+				var d2: int = 1 if a2 < b2 else -1
+				if d2 == int(outer_dir[k2]):
+					same_a += 1
+				else:
+					rev_a += 1
+	if same_a > rev_a:
+		for ti in range(tri_start, annulus_end):
+			var tmp := tris[ti * 3 + 1]
+			tris[ti * 3 + 1] = tris[ti * 3 + 2]
+			tris[ti * 3 + 2] = tmp
+	var ring_keys := {}
+	for j in range(k):
+		var ra := ring_ids[j]
+		var rb := ring_ids[(j + 1) % k]
+		ring_keys[(mini(ra, rb) << 24) | maxi(ra, rb)] = true
+	var ann_r := {}
+	for ti in range(tri_start, annulus_end):
+		for e in 3:
+			var a4 := tris[ti * 3 + e]
+			var b4 := tris[ti * 3 + (e + 1) % 3]
+			var k4 := (mini(a4, b4) << 24) | maxi(a4, b4)
+			if ring_keys.has(k4):
+				ann_r[k4] = int(ann_r.get(k4, 0)) + (1 if a4 < b4 else -1)
+	var rod_end := tris.size() / 3
+	var rod_r := {}
+	for ti in range(annulus_end, rod_end):
+		for e in 3:
+			var a5 := tris[ti * 3 + e]
+			var b5 := tris[ti * 3 + (e + 1) % 3]
+			var k5 := (mini(a5, b5) << 24) | maxi(a5, b5)
+			if ring_keys.has(k5):
+				rod_r[k5] = int(rod_r.get(k5, 0)) + (1 if a5 < b5 else -1)
+	var match_r := 0
+	var opp_r := 0
+	for k6 in ann_r:
+		if rod_r.has(k6):
+			if int(ann_r[k6]) == -int(rod_r[k6]):
+				opp_r += 1
+			else:
+				match_r += 1
+	if match_r > opp_r:
+		for ti in range(annulus_end, rod_end):
+			var tmp2 := tris[ti * 3 + 1]
+			tris[ti * 3 + 1] = tris[ti * 3 + 2]
+			tris[ti * 3 + 2] = tmp2
+	return built
 
 # --------------------------------------------------------------------------
-# Hole filling (boundary loops of the cleaned surface)
+# Boundary loop tracing and small-hole filling
 
-static func _fill_boundary_loops(verts: PackedVector3Array, tris: PackedInt32Array) -> Dictionary:
+static func _trace_boundary_loops(tris: PackedInt32Array) -> Array:
 	var edge_count := {}
 	for t in range(tris.size() / 3):
 		var a := tris[t * 3]
@@ -854,7 +1173,7 @@ static func _fill_boundary_loops(verts: PackedVector3Array, tris: PackedInt32Arr
 			if u == v:
 				continue
 			var k := (mini(u, v) << 24) | maxi(u, v)
-			edge_count[k] = edge_count.get(k, 0) + 1
+			edge_count[k] = int(edge_count.get(k, 0)) + 1
 	var out_edges := {}
 	for t in range(tris.size() / 3):
 		var a := tris[t * 3]
@@ -866,14 +1185,13 @@ static func _fill_boundary_loops(verts: PackedVector3Array, tris: PackedInt32Arr
 			if u == v:
 				continue
 			var k := (mini(u, v) << 24) | maxi(u, v)
-			if edge_count[k] == 1:
+			if int(edge_count[k]) == 1:
 				if not out_edges.has(u):
-					out_edges[u] = [] as Array[int]
+					out_edges[u] = []
 				var ou: Array = out_edges[u]
 				ou.append(v)
 	var visited := {}
-	var loops := 0
-	var added_tris := 0
+	var loops: Array = []
 	for start in out_edges:
 		var start_i: int = int(start)
 		var nexts: Array = out_edges[start_i]
@@ -881,23 +1199,21 @@ static func _fill_boundary_loops(verts: PackedVector3Array, tris: PackedInt32Arr
 			var ek: int = (start_i << 32) | int(nexts[ni])
 			if visited.has(ek):
 				continue
-			# trace directed loop
-			var loop: Array[int] = []
+			var loop := PackedInt32Array()
 			var cur := start_i
 			var cur_idx := ni
 			var guard := 0
-			while guard < 100000:
+			while guard < 200000:
 				guard += 1
 				var nexts2: Array = out_edges.get(cur, [])
-				if cur_idx >= nexts2.size():
+				if cur_idx < 0 or cur_idx >= nexts2.size():
 					break
-				var nxt := int(nexts2[cur_idx])
-				var key := (cur << 32) | nxt
+				var nxt: int = int(nexts2[cur_idx])
+				var key: int = (cur << 32) | nxt
 				if visited.has(key):
 					break
 				visited[key] = true
 				loop.append(cur)
-				# find next unused edge from nxt
 				var nn: Array = out_edges.get(nxt, [])
 				var next_idx := -1
 				for k2 in range(nn.size()):
@@ -910,29 +1226,29 @@ static func _fill_boundary_loops(verts: PackedVector3Array, tris: PackedInt32Arr
 					break
 				if cur == start_i and cur_idx == ni:
 					break
-			if loop.size() < 3:
-				continue
-			loops += 1
-			if loop.size() == 3:
-				tris.append(loop[1])
-				tris.append(loop[0])
-				tris.append(loop[2])
-				added_tris += 1
-			else:
-				var c := Vector3.ZERO
-				for v in loop:
-					c += verts[v]
-				c /= float(loop.size())
-				var ci := verts.size()
-				verts.append(c)
-				for i in range(loop.size()):
-					var v0 := loop[i]
-					var v1 := loop[(i + 1) % loop.size()]
-					tris.append(v1)
-					tris.append(v0)
-					tris.append(ci)
-					added_tris += 1
-	return {"loops": loops, "tris": added_tris}
+			if loop.size() >= 3:
+				loops.append(loop)
+	return loops
+
+static func _fill_loop(verts: PackedVector3Array, tris: PackedInt32Array, loop: PackedInt32Array) -> int:
+	if loop.size() == 3:
+		tris.append(loop[1])
+		tris.append(loop[0])
+		tris.append(loop[2])
+		return 1
+	var c := Vector3.ZERO
+	for v in loop:
+		c += verts[v]
+	c /= float(loop.size())
+	var ci := verts.size()
+	verts.append(c)
+	for i in range(loop.size()):
+		var v0: int = loop[i]
+		var v1: int = loop[(i + 1) % loop.size()]
+		tris.append(v1)
+		tris.append(v0)
+		tris.append(ci)
+	return loop.size()
 
 # --------------------------------------------------------------------------
 # Arm / torso separation below the shoulder line (raw space)
@@ -1095,50 +1411,402 @@ static func _close_welded_cracks(verts: PackedVector3Array, tris: PackedInt32Arr
 	return {"tris": cur, "added": added_total}
 
 # --------------------------------------------------------------------------
-# Decimation (meshoptimizer via SurfaceTool.generate_lod)
+# Region decimation (meshoptimizer per region) + T-junction border repair
 
-static func _decimate(verts: PackedVector3Array, tris: PackedInt32Array, target_tris: int) -> Dictionary:
+static func _decimate_region(verts: PackedVector3Array, tris: PackedInt32Array, tri_list: PackedInt32Array, target_tris: int) -> PackedInt32Array:
+	var in_tris: int = tri_list.size()
+	if in_tris == 0:
+		return PackedInt32Array()
+	var remap := {}
+	var sv := PackedVector3Array()
+	var orig_id := PackedInt32Array()
+	var sub_tris := PackedInt32Array()
+	sub_tris.resize(in_tris * 3)
+	for i in range(in_tris):
+		var t1: int = tri_list[i]
+		for e in 3:
+			var vi: int = tris[t1 * 3 + e]
+			if not remap.has(vi):
+				remap[vi] = sv.size()
+				sv.append(verts[vi])
+				orig_id.append(vi)
+			sub_tris[i * 3 + e] = int(remap[vi])
+	var upsample: bool = in_tris < target_tris and target_tris >= int(float(in_tris) * 1.5)
+	if in_tris <= target_tris and not upsample:
+		var out0 := PackedInt32Array()
+		out0.resize(in_tris * 3)
+		for i in range(in_tris):
+			for e in 3:
+				out0[i * 3 + e] = orig_id[sub_tris[i * 3 + e]]
+		return out0
+	# Where the source region is coarser than its budget (the face), subdivide 1-to-4
+	# (midpoint, shape unchanged) before simplification so the extra triangles go to
+	# curved features (eyelids, lips, nostrils).
+	var passes := 0
+	while sub_tris.size() / 3 < target_tris and passes < 2 and upsample:
+		var subd := _subdivide_keep_border(sv, sub_tris)
+		sv = subd.verts
+		sub_tris = subd.tris
+		while orig_id.size() < sv.size():
+			orig_id.append(-1)
+		passes += 1
+	var added_map := {}
+	if sub_tris.size() <= target_tris * 3:
+		# already at or under budget after upsampling: keep the subdivided surface as is
+		var out1 := PackedInt32Array()
+		out1.resize(sub_tris.size())
+		for i in range(sub_tris.size()):
+			out1[i] = _region_vertex_id(verts, sv, orig_id, added_map, sub_tris[i])
+		return out1
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for p in verts:
+	for p in sv:
 		st.add_vertex(p)
-	for i in tris:
+	for i in sub_tris:
 		st.add_index(i)
-	var target_index := target_tris * 3
+	var target_index := mini(target_tris * 3, sub_tris.size() - 3)
 	var lod := PackedInt32Array()
-	for attempt in range(4):
-		lod = st.generate_lod(0.01, target_index)
-		if lod.size() / 3 >= MIN_TRIS and lod.size() / 3 <= MAX_TRIS:
+	for attempt in range(8):
+		if target_index < 3:
 			break
-		var got := lod.size() / 3
+		lod = st.generate_lod(0.01, target_index)
+		var got: int = lod.size() / 3
 		if got <= 0:
-			return {"ok": false, "error": "generate_lod returned no triangles"}
-		target_index += (target_tris - got) * 3
-		if target_index < 1000:
-			target_index = target_tris * 3
-	var got_tris := lod.size() / 3
-	if got_tris < MIN_TRIS or got_tris > MAX_TRIS:
-		return {"ok": false, "error": "could not hit 40-50k tris (got %d)" % got_tris}
-	# compact used vertices and drop degenerate LOD triangles
-	var new_index := PackedInt32Array()
-	new_index.resize(verts.size())
-	new_index.fill(-1)
-	var out_verts := PackedVector3Array()
-	var out_tris := PackedInt32Array()
-	for t in range(got_tris):
+			break
+		var diff: int = got - target_tris
+		if absi(diff) <= maxi(6, target_tris / 100):
+			break
+		target_index = clampi(target_index - diff * 3, 3, sub_tris.size() - 3)
+	var out := PackedInt32Array()
+	for t in range(lod.size() / 3):
 		var a := lod[t * 3]
 		var b := lod[t * 3 + 1]
 		var c := lod[t * 3 + 2]
 		if a == b or b == c or a == c:
 			continue
-		for v in [a, b, c]:
-			if new_index[v] == -1:
-				new_index[v] = out_verts.size()
-				out_verts.append(verts[v])
-		out_tris.append(new_index[a])
-		out_tris.append(new_index[b])
-		out_tris.append(new_index[c])
-	return {"ok": true, "verts": out_verts, "tris": out_tris}
+		out.append(_region_vertex_id(verts, sv, orig_id, added_map, a))
+		out.append(_region_vertex_id(verts, sv, orig_id, added_map, b))
+		out.append(_region_vertex_id(verts, sv, orig_id, added_map, c))
+	return out
+
+static func _region_vertex_id(verts: PackedVector3Array, sv: PackedVector3Array, orig_id: PackedInt32Array, added_map: Dictionary, local_i: int) -> int:
+	var oi: int = orig_id[local_i]
+	if oi >= 0:
+		return oi
+	if added_map.has(local_i):
+		return int(added_map[local_i])
+	var gid := verts.size()
+	verts.append(sv[local_i])
+	added_map[local_i] = gid
+	return gid
+
+# Midpoint 1-to-4 subdivision of interior edges only: the region border polyline keeps its
+# original vertices so neighbouring regions still stitch without T-junctions.
+static func _subdivide_keep_border(sv: PackedVector3Array, tris: PackedInt32Array) -> Dictionary:
+	var edge_count := {}
+	for t in range(tris.size() / 3):
+		var a := tris[t * 3]
+		var b := tris[t * 3 + 1]
+		var c := tris[t * 3 + 2]
+		for e in 3:
+			var u: int = [a, b, c][e]
+			var v: int = [a, b, c][(e + 1) % 3]
+			var k := (mini(u, v) << 24) | maxi(u, v)
+			edge_count[k] = int(edge_count.get(k, 0)) + 1
+	var mids := {}
+	var out_v := PackedVector3Array()
+	out_v.append_array(sv)
+	var out_t := PackedInt32Array()
+	for t in range(tris.size() / 3):
+		var a := tris[t * 3]
+		var b := tris[t * 3 + 1]
+		var c := tris[t * 3 + 2]
+		var kab := (mini(a, b) << 24) | maxi(a, b)
+		var kbc := (mini(b, c) << 24) | maxi(b, c)
+		var kca := (mini(c, a) << 24) | maxi(c, a)
+		var mab := _midpoint_if_interior(mids, out_v, a, b, int(edge_count[kab]) > 1)
+		var mbc := _midpoint_if_interior(mids, out_v, b, c, int(edge_count[kbc]) > 1)
+		var mca := _midpoint_if_interior(mids, out_v, c, a, int(edge_count[kca]) > 1)
+		var bits: int = (1 if mab >= 0 else 0) | (2 if mbc >= 0 else 0) | (4 if mca >= 0 else 0)
+		match bits:
+			0:
+				out_t.append(a)
+				out_t.append(b)
+				out_t.append(c)
+			1:
+				out_t.append(a)
+				out_t.append(mab)
+				out_t.append(c)
+				out_t.append(mab)
+				out_t.append(b)
+				out_t.append(c)
+			2:
+				out_t.append(a)
+				out_t.append(b)
+				out_t.append(mbc)
+				out_t.append(a)
+				out_t.append(mbc)
+				out_t.append(c)
+			3:
+				out_t.append(mab)
+				out_t.append(b)
+				out_t.append(mbc)
+				out_t.append(a)
+				out_t.append(mab)
+				out_t.append(mbc)
+				out_t.append(a)
+				out_t.append(mbc)
+				out_t.append(c)
+			4:
+				out_t.append(a)
+				out_t.append(b)
+				out_t.append(mca)
+				out_t.append(mca)
+				out_t.append(b)
+				out_t.append(c)
+			5:
+				out_t.append(a)
+				out_t.append(mab)
+				out_t.append(mca)
+				out_t.append(mab)
+				out_t.append(b)
+				out_t.append(c)
+				out_t.append(mab)
+				out_t.append(c)
+				out_t.append(mca)
+			6:
+				out_t.append(a)
+				out_t.append(b)
+				out_t.append(mbc)
+				out_t.append(a)
+				out_t.append(mbc)
+				out_t.append(mca)
+				out_t.append(mca)
+				out_t.append(mbc)
+				out_t.append(c)
+			7:
+				out_t.append(a)
+				out_t.append(mab)
+				out_t.append(mca)
+				out_t.append(mab)
+				out_t.append(b)
+				out_t.append(mbc)
+				out_t.append(mca)
+				out_t.append(mbc)
+				out_t.append(c)
+				out_t.append(mab)
+				out_t.append(mbc)
+				out_t.append(mca)
+	return {"verts": out_v, "tris": out_t}
+
+static func _midpoint_if_interior(mids: Dictionary, out_v: PackedVector3Array, a: int, b: int, interior: bool) -> int:
+	if not interior:
+		return -1
+	var key := (mini(a, b) << 24) | maxi(a, b)
+	if mids.has(key):
+		return int(mids[key])
+	var m := out_v.size()
+	out_v.append((out_v[a] + out_v[b]) * 0.5)
+	mids[key] = m
+	return m
+
+static func _repair_region_borders(tris: PackedInt32Array, regions: PackedByteArray, out_by_region: Array) -> Dictionary:
+	var nregions: int = out_by_region.size()
+	# Original inter-region border graph (edges shared by two triangles of different regions).
+	var edge_regions := {}
+	for t in range(tris.size() / 3):
+		var r: int = int(regions[t])
+		var a := tris[t * 3]
+		var b := tris[t * 3 + 1]
+		var c := tris[t * 3 + 2]
+		for e in 3:
+			var u: int = [a, b, c][e]
+			var v: int = [a, b, c][(e + 1) % 3]
+			if u == v:
+				continue
+			var k := (mini(u, v) << 24) | maxi(u, v)
+			if not edge_regions.has(k):
+				edge_regions[k] = []
+			var er: Array = edge_regions[k]
+			er.append(r)
+			edge_regions[k] = er
+	var adj_r: Array = []
+	var bverts_r: Array = []
+	for r in range(nregions):
+		adj_r.append({})
+		bverts_r.append({})
+	for k_var in edge_regions:
+		var er2: Array = edge_regions[k_var]
+		if er2.size() == 2 and int(er2[0]) != int(er2[1]):
+			var kk: int = int(k_var)
+			var u2: int = kk >> 24
+			var v2: int = kk & 0xFFFFFF
+			for r_var in [int(er2[0]), int(er2[1])]:
+				var r2: int = r_var
+				var adj: Dictionary = adj_r[r2]
+				if not adj.has(u2):
+					adj[u2] = [] as Array[int]
+				if not adj.has(v2):
+					adj[v2] = [] as Array[int]
+				(adj[u2] as Array).append(v2)
+				(adj[v2] as Array).append(u2)
+				var bv: Dictionary = bverts_r[r2]
+				bv[u2] = true
+				bv[v2] = true
+	var splits := 0
+	for round_i in range(8):
+		# kept vertices per region and all vertices kept on any inter-region border
+		var kept_sets: Array = []
+		for r in range(nregions):
+			var kw := {}
+			var ot: PackedInt32Array = out_by_region[r]
+			for i in range(ot.size()):
+				kw[int(ot[i])] = true
+			kept_sets.append(kw)
+		var ball := {}
+		var out_borders: Array = []
+		for r in range(nregions):
+			var ot2: PackedInt32Array = out_by_region[r]
+			var cnt := {}
+			for t in range(ot2.size() / 3):
+				var a := ot2[t * 3]
+				var b := ot2[t * 3 + 1]
+				var c := ot2[t * 3 + 2]
+				for e in 3:
+					var u: int = [a, b, c][e]
+					var v: int = [a, b, c][(e + 1) % 3]
+					if u == v:
+						continue
+					var k := (mini(u, v) << 24) | maxi(u, v)
+					cnt[k] = int(cnt.get(k, 0)) + 1
+			var bl: Array = []
+			var bv2: Dictionary = bverts_r[r]
+			for k_var in cnt:
+				if int(cnt[k_var]) == 1:
+					var kk: int = int(k_var)
+					var u3: int = kk >> 24
+					var v3: int = kk & 0xFFFFFF
+					if bv2.has(u3) and bv2.has(v3):
+						bl.append([u3, v3])
+						ball[u3] = true
+						ball[v3] = true
+			out_borders.append(bl)
+		var round_splits := 0
+		for r in range(nregions):
+			var bl2: Array = out_borders[r]
+			if bl2.is_empty():
+				continue
+			var adj2: Dictionary = adj_r[r]
+			var kept2: Dictionary = kept_sets[r]
+			var ot3: PackedInt32Array = out_by_region[r]
+			var changed := false
+			for e_var in bl2:
+				var earr: Array = e_var
+				var u4: int = int(earr[0])
+				var v4: int = int(earr[1])
+				var path := _border_arc(adj2, kept2, u4, v4)
+				if path.size() < 2:
+					continue
+				var need := PackedInt32Array()
+				for idx in range(1, path.size() - 1):
+					var w: int = path[idx]
+					if ball.has(w):
+						need.append(w)
+				if need.is_empty():
+					continue
+				if _split_region_edge(ot3, u4, v4, need):
+					round_splits += need.size()
+					changed = true
+			if changed:
+				out_by_region[r] = ot3
+		splits += round_splits
+		if round_splits == 0:
+			break
+	return {"splits": splits}
+
+static func _border_arc(adj: Dictionary, kept: Dictionary, from_v: int, to_v: int) -> PackedInt32Array:
+	var prev := {from_v: -1}
+	var q: Array[int] = [from_v]
+	var qi := 0
+	while qi < q.size():
+		var cur: int = q[qi]
+		qi += 1
+		if cur == to_v:
+			break
+		var nb: Array = adj.get(cur, [])
+		for w_var in nb:
+			var w: int = int(w_var)
+			if prev.has(w):
+				continue
+			if w != to_v and kept.has(w):
+				continue
+			prev[w] = cur
+			q.append(w)
+	var out := PackedInt32Array()
+	if not prev.has(to_v):
+		return out
+	var rev := PackedInt32Array()
+	var x: int = to_v
+	while x != -1:
+		rev.append(x)
+		x = int(prev[x])
+	for i in range(rev.size() - 1, -1, -1):
+		out.append(rev[i])
+	return out
+
+static func _split_region_edge(ot: PackedInt32Array, u: int, v: int, need: PackedInt32Array) -> bool:
+	for t in range(ot.size() / 3):
+		var a := ot[t * 3]
+		var b := ot[t * 3 + 1]
+		var c := ot[t * 3 + 2]
+		var x := -1
+		var forward := true
+		if a == u and b == v:
+			x = c
+			forward = true
+		elif b == u and c == v:
+			x = a
+			forward = true
+		elif c == u and a == v:
+			x = b
+			forward = true
+		elif b == u and a == v:
+			x = c
+			forward = false
+		elif c == u and b == v:
+			x = a
+			forward = false
+		elif a == u and c == v:
+			x = b
+			forward = false
+		else:
+			continue
+		var seq := PackedInt32Array()
+		if forward:
+			seq.append(u)
+			for w in need:
+				seq.append(w)
+			seq.append(v)
+		else:
+			seq.append(v)
+			for i in range(need.size() - 1, -1, -1):
+				seq.append(need[i])
+			seq.append(u)
+		var new_ot := PackedInt32Array()
+		for i in range(ot.size() / 3):
+			if i == t:
+				continue
+			new_ot.append(ot[i * 3])
+			new_ot.append(ot[i * 3 + 1])
+			new_ot.append(ot[i * 3 + 2])
+		for i in range(seq.size() - 1):
+			new_ot.append(seq[i])
+			new_ot.append(seq[i + 1])
+			new_ot.append(x)
+		ot.resize(0)
+		ot.append_array(new_ot)
+		return true
+	return false
 
 # --------------------------------------------------------------------------
 # Materials from drawings + position
@@ -1232,6 +1900,53 @@ static func _fallback_material(raw: Vector3) -> String:
 	if raw.y > 0.25:
 		return "hair"
 	return "cloth"
+
+static func _classify_one(n: Vector3, rp: Vector3, drawings: Dictionary, scale: float, origin_offset: Vector3) -> String:
+	if _in_eye(rp):
+		return "eyes"
+	var imgs: Dictionary = drawings.imgs
+	var wp := _to_world(rp, scale, origin_offset)
+	var order := _view_order(n)
+	var got := Color(0, 0, 0, 0)
+	for v in order:
+		var img: Image = imgs[["front", "back", "left", "right"][v]]
+		var col := _sample_view(img, v, wp)
+		if col.a >= 0.5:
+			got = col
+			break
+	if got.a >= 0.5:
+		return _material_from_color(got, rp)
+	return _fallback_material(rp)
+
+# Story 004a2: region partition for per-region decimation. Materials are sampled at the
+# triangle centroid (cheap) only to route hair vs face vs rest; final materials come from _classify.
+static func _assign_regions(verts: PackedVector3Array, tris: PackedInt32Array, drawings: Dictionary, scale: float, origin_offset: Vector3, pin_flags: PackedByteArray) -> PackedByteArray:
+	var regions := PackedByteArray()
+	var nt: int = tris.size() / 3
+	regions.resize(nt)
+	var has_pin: bool = pin_flags.size() == nt
+	for t in range(nt):
+		if has_pin and pin_flags[t] != 0:
+			regions[t] = REGION_PIN
+			continue
+		var a := verts[tris[t * 3]]
+		var b := verts[tris[t * 3 + 1]]
+		var c := verts[tris[t * 3 + 2]]
+		var cen := (a + b + c) / 3.0
+		if cen.y >= HAND_Y_MIN and cen.y <= HAND_Y_MAX and absf(cen.x) > HAND_X:
+			regions[t] = REGION_HAND_L if cen.x > 0.0 else REGION_HAND_R
+			continue
+		if cen.y > 0.25:
+			var n := (b - a).cross(c - a)
+			var mname := _classify_one(n, cen, drawings, scale, origin_offset)
+			if mname == "hair":
+				regions[t] = REGION_HAIR
+				continue
+			if cen.y > FACE_BOX_Y_MIN and cen.y < FACE_BOX_Y_MAX and absf(cen.x) < FACE_BOX_X and cen.z > FACE_BOX_Z:
+				regions[t] = REGION_FACE
+				continue
+		regions[t] = REGION_REST
+	return regions
 
 static func _classify(verts: PackedVector3Array, tris: PackedInt32Array, drawings: Dictionary, scale: float, origin_offset: Vector3) -> Dictionary:
 	var imgs: Dictionary = drawings.imgs
