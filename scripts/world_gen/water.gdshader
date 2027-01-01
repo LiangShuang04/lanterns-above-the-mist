@@ -18,6 +18,9 @@ uniform float foam_width = 0.6;
 uniform float foam_speed = 0.35;
 uniform float fade_start = 220.0;
 uniform float fade_end = 320.0;
+// Logical world xz offset (ground.origin_shift.xz): keeps waves/foam anchored to the
+// terrain when the floating origin shifts the physical world.
+uniform vec2 wave_offset = vec2(0.0);
 
 varying vec3 world_pos;
 
@@ -38,7 +41,7 @@ void vertex() {
 }
 
 void fragment() {
-	vec2 p = world_pos.xz;
+	vec2 p = world_pos.xz + wave_offset;
 	float t = TIME;
 	// world-fixed swell: travelling sine sets plus a slow cross chop; world-space so the
 	// snapped plane movement never makes the pattern swim

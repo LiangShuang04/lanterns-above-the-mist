@@ -9,6 +9,7 @@ Usage: python3 tools/scan_fetch_test.py
 import copy
 import hashlib
 import json
+import struct
 import sys
 import tempfile
 import zipfile
@@ -84,6 +85,9 @@ def test_real_pins():
     for slug in ("fir_sapling", "fir_sapling_medium", "pine_sapling_small"):
         assert slug in fa.MODELS, "conifer model %s missing from MODELS" % slug
         assert slug in fa.LITE, "conifer model %s has no lite step" % slug
+        assert slug in fa.FOLIAGE_MODELS, "conifer model %s missing from FOLIAGE_MODELS" % slug
+    assert fa.LITE_VARIANT_MAX_TRIS == 25000
+    assert fa.FOLIAGE_MIN_AREA_RATIO >= 0.60
     fa.check_expected(files, decals)
     assert fa.pinned_bytes(files, decals) == (
         sum(e["size"] for e in files.values()) + sum(e["size"] for e in decals.values())), "decal zips count in budget"
@@ -319,10 +323,248 @@ def test_keep_leaf_alpha():
     print("ok keep leaf alpha")
 
 
+def quad_prim(count: int, material: int, size: float = 1.0) -> dict:
+    """A synthetic foliage/wood primitive made of `count` separate quads (2 triangles each)."""
+    pos = []
+    nor = []
+    uvs = []
+    idx = []
+    h = size / 2.0
+    for k in range(count):
+        cx = 2.0 * k
+        cy = float(k)
+        cz = 0.0
+        base = len(pos)
+        pos.extend([(cx - h, cy, cz - h), (cx + h, cy, cz - h),
+                    (cx + h, cy, cz + h), (cx - h, cy, cz + h)])
+        nor.extend([(0.0, 1.0, 0.0)] * 4)
+        uvs.extend([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)])
+        idx.extend([base, base + 1, base + 2, base, base + 2, base + 3])
+    return {"POSITION": pos, "NORMAL": nor, "TEXCOORD_0": uvs, "indices": idx, "material": material}
+
+
+def write_mesh_gltf(path: Path, meshes: list, materials: list) -> None:
+    """Write a small self-contained .gltf + .bin fixture (independent of fetch_assets' writer)."""
+    buf = bytearray()
+    views = []
+    accessors = []
+
+    def add(data: bytes, target: int) -> int:
+        while len(buf) % 4:
+            buf.append(0)
+        off = len(buf)
+        buf.extend(data)
+        views.append({"buffer": 0, "byteOffset": off, "byteLength": len(data), "target": target})
+        return len(views) - 1
+
+    mjson = []
+    for mesh in meshes:
+        pjs = []
+        for prim in mesh["primitives"]:
+            attrs = {}
+            for key, typ, comps in (("POSITION", "VEC3", 3), ("NORMAL", "VEC3", 3), ("TEXCOORD_0", "VEC2", 2)):
+                if key not in prim:
+                    continue
+                vals = prim[key]
+                flat = [c for v in vals for c in v]
+                vi = add(struct.pack("<%df" % len(flat), *flat), 34962)
+                acc = {"bufferView": vi, "componentType": 5126, "count": len(vals), "type": typ}
+                if key == "POSITION":
+                    acc["min"] = [min(v[i] for v in vals) for i in range(3)]
+                    acc["max"] = [max(v[i] for v in vals) for i in range(3)]
+                attrs[key] = len(accessors)
+                accessors.append(acc)
+            idx = prim["indices"]
+            vi = add(struct.pack("<%dI" % len(idx), *idx), 34963)
+            accessors.append({"bufferView": vi, "componentType": 5125, "count": len(idx), "type": "SCALAR"})
+            pj = {"attributes": attrs, "indices": len(accessors) - 1, "mode": 4}
+            if prim.get("material") is not None:
+                pj["material"] = prim["material"]
+            pjs.append(pj)
+        mjson.append({"name": mesh.get("name", ""), "primitives": pjs})
+    doc = {
+        "asset": {"version": "2.0"},
+        "scene": 0,
+        "scenes": [{"nodes": list(range(len(mjson)))}],
+        "nodes": [{"mesh": i} for i in range(len(mjson))],
+        "meshes": mjson,
+        "materials": materials,
+        "accessors": accessors,
+        "bufferViews": views,
+        "buffers": [{"uri": path.with_suffix(".bin").name, "byteLength": len(buf)}],
+    }
+    path.write_text(json.dumps(doc), encoding="utf-8")
+    path.with_suffix(".bin").write_bytes(bytes(buf))
+
+
+def make_conifer_source(slug: str = "fir_sapling", variants: int = 2) -> Path:
+    d = fa.ROOT / "models" / slug
+    d.mkdir(parents=True, exist_ok=True)
+    mats = [
+        {"name": slug + "_bark", "doubleSided": True},
+        {"name": slug + "_twigs", "alphaMode": "MASK", "alphaCutoff": 0.5, "doubleSided": True},
+        {"name": slug + "_branches_dead"},
+    ]
+    meshes = []
+    for i in range(variants):
+        wood = quad_prim(1, 0, size=0.5)
+        fol = quad_prim(4, 1, size=1.0)
+        dead = quad_prim(1, 2, size=0.25)
+        meshes.append({"name": "%s_%d" % (slug, i), "primitives": [wood, fol, dead]})
+    src = d / ("%s_1k.gltf" % slug)
+    write_mesh_gltf(src, meshes, mats)
+    return src
+
+
+def test_connected_components_and_thinning():
+    reset()
+    flat = quad_prim(4, 1, size=1.0)
+    prim = {"attributes": {"POSITION": flat["POSITION"], "NORMAL": flat["NORMAL"],
+                           "TEXCOORD_0": flat["TEXCOORD_0"]},
+            "indices": flat["indices"], "material": flat["material"]}
+    comps = fa.connected_components(len(prim["attributes"]["POSITION"]), prim["indices"])
+    assert len(comps) == 4, comps
+    assert [len(c) for c in comps] == [2, 2, 2, 2], comps
+    assert fa.tri_count(prim) == 8
+    src_area = fa.primitive_area(prim)
+    assert abs(src_area - 4.0) < 1e-6, src_area
+    out1 = fa.thin_foliage(prim, 4)
+    out2 = fa.thin_foliage(prim, 4)
+    assert out1 == out2, "thinning must be deterministic"
+    assert fa.tri_count(out1) == 4, fa.tri_count(out1)
+    area = fa.primitive_area(out1)
+    assert area >= fa.FOLIAGE_MIN_AREA_RATIO * src_area - 1e-9, (area, src_area)
+    comps_out = fa.connected_components(len(out1["attributes"]["POSITION"]), out1["indices"])
+    assert len(comps_out) == 2, comps_out
+    src_centroids = []
+    for tri_ids in comps:
+        used = set()
+        for t in tri_ids:
+            for k in range(3):
+                used.add(prim["indices"][3 * t + k])
+        pts = [prim["attributes"]["POSITION"][v] for v in used]
+        src_centroids.append((sum(p[0] for p in pts) / 4.0, sum(p[1] for p in pts) / 4.0,
+                              sum(p[2] for p in pts) / 4.0))
+    out_centroids = []
+    for tri_ids in comps_out:
+        used = set()
+        for t in tri_ids:
+            for k in range(3):
+                used.add(out1["indices"][3 * t + k])
+        pts = [out1["attributes"]["POSITION"][v] for v in used]
+        out_centroids.append((sum(p[0] for p in pts) / 4.0, sum(p[1] for p in pts) / 4.0,
+                              sum(p[2] for p in pts) / 4.0))
+    for c in out_centroids:
+        assert any(abs(c[0] - s[0]) < 1e-5 and abs(c[1] - s[1]) < 1e-5 and abs(c[2] - s[2]) < 1e-5
+                   for s in src_centroids), c
+    full = fa.thin_foliage(prim, 8)
+    assert fa.tri_count(full) == 8
+    assert abs(fa.primitive_area(full) - src_area) < 1e-5
+    print("ok foliage components and thinning")
+
+
+def test_conifer_lite_pipeline_and_check():
+    reset()
+    src = make_conifer_source()
+    orig_simplify = fa._simplify_primitive_with_gltfpack
+    orig_wood_target = fa.WOOD_VARIANT_TRI_TARGET
+    calls = []
+
+    def fake_simplify(prim, ratio):
+        calls.append((prim.get("material"), ratio, fa.tri_count(prim)))
+        return {"attributes": prim["attributes"], "indices": prim["indices"][:3],
+                "material": prim.get("material")}
+
+    fa._simplify_primitive_with_gltfpack = fake_simplify
+    fa.WOOD_VARIANT_TRI_TARGET = 1
+    try:
+        fa.lite("fir_sapling", 0.025, 0)
+        out = fa.ROOT / "models" / "fir_sapling" / "fir_sapling_lite.gltf"
+        assert out.is_file(), "lite gltf written"
+        assert out.with_name("fir_sapling_lite.bin").is_file()
+        doc = json.loads(out.read_text(encoding="utf-8"))
+        assert doc["asset"]["extras"][fa.FOLIAGE_LITE_KEY] == fa.FOLIAGE_LITE_VERSION
+        assert calls and all(c[0] in (0, 2) for c in calls), calls
+        assert doc["materials"][1]["alphaMode"] == "MASK"
+        assert doc["materials"][1]["alphaCutoff"] == 0.5
+        odoc, obufs = fa.load_gltf(out)
+        foliage_seen = 0
+        for mesh in odoc["meshes"]:
+            for prim in mesh["primitives"]:
+                pdata = fa.read_primitive(odoc, obufs, prim)
+                if fa.material_is_foliage(odoc["materials"], pdata.get("material")):
+                    foliage_seen += 1
+                    assert fa.tri_count(pdata) == 8
+                    assert abs(fa.primitive_area(pdata) - 4.0) < 1e-5
+        assert foliage_seen == 2, foliage_seen
+        stats = fa.check_foliage_lite(src, out)
+        assert stats["foliage_prims"] == 2, stats
+        assert stats["area_ratio"] >= fa.FOLIAGE_MIN_AREA_RATIO, stats
+        calls.clear()
+
+        def should_not_simplify(prim, ratio):
+            raise AssertionError("current lite file was rebuilt")
+
+        fa._simplify_primitive_with_gltfpack = should_not_simplify
+        fa.lite("fir_sapling", 0.025, 0)
+        assert calls == [], calls
+        doc["asset"]["extras"][fa.FOLIAGE_LITE_KEY] = fa.FOLIAGE_LITE_VERSION - 1
+        out.write_text(json.dumps(doc), encoding="utf-8")
+        fa._simplify_primitive_with_gltfpack = fake_simplify
+        fa.lite("fir_sapling", 0.025, 0)
+        assert calls and all(c[0] in (0, 2) for c in calls), calls
+        doc2 = json.loads(out.read_text(encoding="utf-8"))
+        assert doc2["asset"]["extras"][fa.FOLIAGE_LITE_KEY] == fa.FOLIAGE_LITE_VERSION
+        out.write_text(json.dumps({"asset": {"version": "2.0", "generator": "gltfpack 1.3"}}),
+                       encoding="utf-8")
+        calls.clear()
+        fa.lite("fir_sapling", 0.025, 0)
+        assert calls, "old lite without version marker must be rebuilt"
+        assert fa.check_foliage_lite(src, out)["area_ratio"] >= fa.FOLIAGE_MIN_AREA_RATIO
+    finally:
+        fa._simplify_primitive_with_gltfpack = orig_simplify
+        fa.WOOD_VARIANT_TRI_TARGET = orig_wood_target
+    print("ok conifer lite pipeline")
+
+
+def test_check_foliage_lite_failures():
+    reset()
+    src = make_conifer_source(variants=1)
+    d = fa.ROOT / "models" / "fir_sapling"
+    mats = json.loads(src.read_text(encoding="utf-8"))["materials"]
+    wood = quad_prim(1, 0, size=0.5)
+    fol = quad_prim(4, 1, size=1.0)
+
+    def expect_fail(meshes, needle):
+        bad = d / "fir_sapling_bad.gltf"
+        write_mesh_gltf(bad, meshes, mats)
+        raised = False
+        msg = ""
+        try:
+            fa.check_foliage_lite(src, bad)
+        except fa.PinError as exc:
+            raised = True
+            msg = str(exc)
+        assert raised, "check must fail for %s" % needle
+        assert needle in msg.lower(), msg
+
+    expect_fail([{"name": "a", "primitives": [wood]}], "no foliage primitive")
+    expect_fail([{"name": "a", "primitives": [wood, quad_prim(1, 1, size=1.0)]}], "leaf area")
+    many = quad_prim(4, 1, size=1.0)
+    many["indices"] = [0, 1, 2] * 25001
+    expect_fail([{"name": "a", "primitives": [wood, many]}], "triangles")
+    ok_bad = d / "fir_sapling_ok.gltf"
+    write_mesh_gltf(ok_bad, [{"name": "a", "primitives": [wood, fol]}], mats)
+    stats = fa.check_foliage_lite(src, ok_bad)
+    assert stats["foliage_prims"] == 1 and stats["area_ratio"] >= 0.99, stats
+    print("ok foliage lite check failures")
+
+
 def main():
     tests = [test_real_pins, test_host_validation, test_extract_and_skip, test_mismatch_and_bad_zip,
              test_member_rules, test_pack_names_missing_file, test_lite_names_missing_file,
-             test_gltf_triangles, test_keep_leaf_alpha]
+             test_gltf_triangles, test_keep_leaf_alpha, test_connected_components_and_thinning,
+             test_conifer_lite_pipeline_and_check, test_check_foliage_lite_failures]
     failures = 0
     for t in tests:
         try:
