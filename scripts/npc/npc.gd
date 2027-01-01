@@ -35,6 +35,7 @@ var _base_pose := {}
 var _state_ref: Object
 var look: NpcLook
 var walk: NpcWalk
+var threat: NpcThreat
 
 func setup(d: Dictionary) -> void:
 	data = d
@@ -99,6 +100,7 @@ func _build_visual() -> void:
 	_add_prop(str(look.get("prop", "none")), look)
 	_build_look()
 	_build_walk()
+	_build_threat()
 
 func _build_look() -> void:
 	look = NpcLook.new()
@@ -111,6 +113,15 @@ func _build_walk() -> void:
 	walk.name = "Walk"
 	add_child(walk)
 	walk.setup(self, _visual, _parts, _base_pose, _pose_seed)
+
+func _build_threat() -> void:
+	threat = NpcThreat.new()
+	threat.name = "Threat"
+	add_child(threat)
+	threat.setup(self, _visual, _parts, _base_pose, look, walk, _pose_seed)
+
+func is_threatened() -> bool:
+	return threat != null and is_instance_valid(threat) and threat.is_guarded()
 
 func _apply_look(model: Node3D, look: Dictionary) -> void:
 	var has_hair_color := look.has("hair_color")
