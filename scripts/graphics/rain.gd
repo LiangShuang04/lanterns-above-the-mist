@@ -11,11 +11,30 @@ extends Node
 const RIPPLE_SHADER := "res://shaders/rain_ripple.gdshader"
 const PUDDLE_SHADER := "res://shaders/rain_puddle.gdshader"
 const RAIN_SKY_SHADER := "res://shaders/rain_sky.gdshader"
-const PUDDLE_COUNT := 26
+const PUDDLE_COUNT := 38
 const PUDDLE_SEED := 20261231
 const WET_STEPS := 8
 const WET_DARKEN := 0.32
 const WET_ROUGH := 0.42
+const WET_COLOR_ALPHA := 0.07
+const WET_COLOR_DARK := 0.82
+const WET_GRASS_ALBEDO := 0.84
+const WET_GRASS_DARK := 0.95
+const WET_GRASS_ROUGH_DROP := 0.15
+const WET_GLOSS_MAX := 1.15
+const MASK_RES := 96
+const MASK_HALF := 50.0
+const CM_MIN := -64
+const CM_SIZE := 128
+const CM_TOTAL := CM_SIZE * CM_SIZE
+const CM_FRAME_BUDGET := 6000.0
+const CM_MIN_BUDGET := 64
+const CM_MAX_BUDGET := 4096
+const CM_FLUSH_TICKS := 8
+const PROP_WET_DARKEN := 0.72
+const PROP_WET_ROUGH := 0.22
+const PROP_WET_SPECULAR := 0.82
+const PROP_MAT_LIMIT := 96
 const LIGHTNING_PERIOD := 6.5
 const LIGHTNING_ENERGY := 0.85
 const HM_SIZE := 96
@@ -45,6 +64,22 @@ var _sky_synced := {}
 var _sun: DirectionalLight3D
 var _moon: DirectionalLight3D
 var _terrain_tex: Array = []  # [asset, original albedo_color, original roughness, index]
+var _prop_mats: Array = []  # [StandardMaterial3D, original albedo_color, original roughness, original metallic_specular]
+var _prop_wet := -1.0
+var _hm: Dictionary = {}
+var _cm_orig: PackedColorArray
+var _cm_orig_rough: PackedFloat32Array
+var _cm_patch: PackedFloat32Array
+var _cm_gloss: PackedFloat32Array
+var _cm_dark: PackedFloat32Array
+var _cm_ready: PackedByteArray
+var _wet_mask_tex: ImageTexture
+var _cm_noise: FastNoiseLite
+var _cm_cursor := 0
+var _cm_target := 0.0
+var _cm_done := true
+var _cm_dirty := false
+var _cm_flush_tick := 0
 var _wet_step := -1
 var _built := false
 var _applied_wet := -1.0
@@ -119,7 +154,7 @@ func _make_ripples() -> void:
 	pm.scale_max = 1.4
 	_ripples.process_material = pm
 	var q := PlaneMesh.new()
-	q.size = Vector2(0.9, 0.9)
+	q.size = Vector2(0.08, 0.08)
 	_ripple_mat = ShaderMaterial.new()
 	_ripple_mat.shader = load(RIPPLE_SHADER)
 	_ripple_mat.set_shader_parameter("rain", 0.0)
@@ -177,6 +212,19 @@ func _ensure_built() -> void:
 			var asset := _terrain.assets.get_texture_asset(i)
 			if asset != null:
 				_terrain_tex.append([asset, asset.albedo_color, asset.roughness, i])
+	if _terrain != null and _terrain.data != null:
+		_cm_orig.resize(CM_TOTAL)
+		_cm_orig_rough.resize(CM_TOTAL)
+		_cm_patch.resize(CM_TOTAL)
+		_cm_gloss.resize(CM_TOTAL)
+		_cm_dark.resize(CM_TOTAL)
+		_cm_ready.resize(CM_TOTAL)
+		_cm_ready.fill(0)
+		_cm_noise = FastNoiseLite.new()
+		_cm_noise.seed = 77
+		_cm_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+		_cm_noise.frequency = 0.075
+		_cm_noise.fractal_octaves = 2
 	var scenery := _world.get_node_or_null("Scenery")
 	if scenery != null:
 		var sm: Variant = scenery.get("spring_water_mat")
@@ -193,12 +241,230 @@ func _ensure_built() -> void:
 				_ruin_mats.append(smat)
 	if _env != null and _env.sky != null and _env.sky.sky_material is ShaderMaterial:
 		_sky_mat = _env.sky.sky_material as ShaderMaterial
+	_collect_wet_materials()
 	_sun = _world.get_node_or_null("Sun") as DirectionalLight3D
 	if _sun != null:
 		_base_sun_shadow_en = _sun.shadow_enabled
 	_moon = _world.get_node_or_null("MoonLight") as DirectionalLight3D
 	_make_rain_sky_material()
+	_prepare_heightmap()
 	_build_puddles()
+
+## StandardMaterial3D stone, rubble and wood props around the ruins, plus the terrain
+## colour-map wetness: the built-in Terrain3D wetness lives in the colour map alpha
+## (0.5 neutral, lower = glossier and reflecting the sky), so rain drives that too.
+func _collect_wet_materials() -> void:
+	if _world == null:
+		return
+	var seen := {}
+	for path in ["Props", "Ruins", "Scenery/Boulders"]:
+		var root := _world.get_node_or_null(path)
+		if root == null:
+			continue
+		for n in root.find_children("*", "MeshInstance3D", true, false):
+			var mi := n as MeshInstance3D
+			if mi == null:
+				continue
+			_add_wet_material(mi.material_override, seen)
+			if mi.mesh != null:
+				for s in mi.mesh.get_surface_count():
+					_add_wet_material(mi.mesh.surface_get_material(s), seen)
+					_add_wet_material(mi.get_surface_override_material(s), seen)
+		for n in root.find_children("*", "MultiMeshInstance3D", true, false):
+			var mmi := n as MultiMeshInstance3D
+			if mmi == null:
+				continue
+			_add_wet_material(mmi.material_override, seen)
+			if mmi.multimesh != null and mmi.multimesh.mesh != null:
+				var mesh := mmi.multimesh.mesh
+				for s in mesh.get_surface_count():
+					_add_wet_material(mesh.surface_get_material(s), seen)
+
+func _add_wet_material(m: Material, seen: Dictionary) -> void:
+	if not (m is StandardMaterial3D) or _prop_mats.size() >= PROP_MAT_LIMIT:
+		return
+	var sm := m as StandardMaterial3D
+	if sm == null:
+		return
+	var id := sm.get_instance_id()
+	if seen.has(id):
+		return
+	seen[id] = true
+	if sm.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+		return
+	if sm.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED:
+		return
+	if sm.emission_enabled:
+		return
+	if sm.billboard_mode != BaseMaterial3D.BILLBOARD_DISABLED:
+		return
+	if sm.roughness < 0.35:
+		return
+	_prop_mats.append([sm, sm.albedo_color, sm.roughness, sm.metallic_specular])
+
+func _apply_prop_wet(w: float) -> void:
+	if absf(w - _prop_wet) < 0.0001:
+		return
+	_prop_wet = w
+	for e in _prop_mats:
+		var m: StandardMaterial3D = e[0]
+		if m == null or not is_instance_valid(m):
+			continue
+		var oa: Color = e[1]
+		var orough: float = e[2]
+		var ospec: float = e[3]
+		if w <= 0.0001:
+			m.albedo_color = oa
+			m.roughness = orough
+			m.metallic_specular = ospec
+		else:
+			var d := lerpf(1.0, PROP_WET_DARKEN, w)
+			m.albedo_color = Color(oa.r * d, oa.g * d, oa.b * d, oa.a)
+			m.roughness = maxf(0.05, lerpf(orough, minf(orough, PROP_WET_ROUGH), w))
+			m.metallic_specular = lerpf(ospec, maxf(ospec, PROP_WET_SPECULAR), w)
+
+## Slices the terrain colour-map wet pass (alpha gloss + dark tint) to stay inside the
+## frame budget: only a bounded number of vertices is written per update, spread over frames.
+func _step_terrain_color(wet_q: float, delta: float) -> void:
+	if _terrain == null or _terrain.data == null or _cm_ready.is_empty():
+		return
+	if absf(wet_q - _cm_target) > 0.0001:
+		_cm_target = wet_q
+		_cm_cursor = 0
+		_cm_done = false
+	if _cm_done:
+		return
+	var budget := clampi(int(delta * CM_FRAME_BUDGET), CM_MIN_BUDGET, CM_MAX_BUDGET)
+	var data := _terrain.data
+	var processed := 0
+	while processed < budget and _cm_cursor < CM_TOTAL:
+		var i := _cm_cursor
+		_cm_cursor += 1
+		processed += 1
+		var wx := CM_MIN + (i % CM_SIZE)
+		var wz := CM_MIN + (i / CM_SIZE)
+		var p := Vector3(wx, 0.0, wz)
+		if _cm_ready[i] == 0:
+			_cm_ready[i] = 1
+			_cm_orig[i] = data.get_color(p)
+			_cm_orig_rough[i] = data.get_roughness(p)
+			var n := _cm_noise.get_noise_2d(wx, wz) if _cm_noise != null else 0.0
+			_cm_patch[i] = 0.55 + 0.45 * (n * 0.5 + 0.5)
+			var gw := _layer_gloss_weight(p)
+			_cm_gloss[i] = gw
+			_cm_dark[i] = WET_GRASS_DARK if gw < 0.1 else WET_COLOR_DARK
+		var o := _cm_orig[i]
+		var wt := wet_q * _cm_patch[i]
+		if wt > 0.0001:
+			var dark := lerpf(1.0, _cm_dark[i], wt)
+			data.set_color(p, Color(o.r * dark, o.g * dark, o.b * dark, o.a))
+			# Effective roughness drop: none on grass/forest floor (it only darkens, keeps
+			# its colour), light on mud, stronger on rock and paving. The terrain shader
+			# adds the per-layer asset roughness offset, so the channel compensates for it.
+			var drop := 0.0
+			if _cm_gloss[i] < 0.1:
+				drop = wet_q * WET_GRASS_ROUGH_DROP
+			else:
+				drop = clampf(wt * _cm_gloss[i], 0.0, WET_GLOSS_MAX)
+			var channel := clampf(0.5 + 0.5 * (WET_ROUGH * wet_q - drop), 0.05, 0.95)
+			data.set_roughness(p, channel)
+		else:
+			data.set_color(p, o)
+			data.set_roughness(p, _cm_orig_rough[i])
+		_cm_dirty = true
+	if _cm_cursor >= CM_TOTAL:
+		_cm_cursor = 0
+		_cm_done = true
+	if _cm_dirty:
+		_cm_flush_tick += 1
+		if _cm_flush_tick >= CM_FLUSH_TICKS or _cm_done:
+			_cm_flush_tick = 0
+			_cm_dirty = false
+			data.update_maps(Terrain3DRegion.TYPE_COLOR)
+
+## Per-layer wetness gloss factor read from the terrain control map: grass and forest
+## floor get none (they only darken), mud gets a little, rock and paving get the most.
+func _layer_gloss_weight(p: Vector3) -> float:
+	if _terrain == null or _terrain.data == null or _terrain.assets == null:
+		return 0.0
+	var d := _terrain.data
+	var blend := clampf(d.get_control_blend(p), 0.0, 1.0)
+	return _slot_gloss(d.get_control_base_id(p)) * (1.0 - blend) + _slot_gloss(d.get_control_overlay_id(p)) * blend
+
+func _slot_gloss(slot: int) -> float:
+	if slot < 0:
+		return 0.0
+	var t := _terrain.assets.get_texture_asset(slot)
+	if t == null:
+		return 0.0
+	match String(t.name):
+		"paving":
+			return 0.9
+		"rocky":
+			return 0.5
+		"mud":
+			return 0.35
+		_:
+			return 0.0
+
+## Ripple mask texture: 1 on paving (track, ruin aprons) and inside puddles, 0 elsewhere,
+## so ground ripple rings only sparkle on puddles and paving, never on grass or bare soil.
+func _build_wet_mask(xforms: Array[Transform3D]) -> void:
+	var vals := PackedFloat32Array()
+	vals.resize(MASK_RES * MASK_RES)
+	vals.fill(0.0)
+	var step := (2.0 * MASK_HALF) / float(MASK_RES)
+	for gz in MASK_RES:
+		var wz := -MASK_HALF + (float(gz) + 0.5) * step
+		for gx in MASK_RES:
+			var wx := -MASK_HALF + (float(gx) + 0.5) * step
+			if _layer_gloss_weight(Vector3(wx, 0.0, wz)) > 0.6:
+				vals[gz * MASK_RES + gx] = 1.0
+	for xf in xforms:
+		var o := xf.origin
+		var bx := xf.basis.x
+		var bz := xf.basis.z
+		var bx2 := maxf(0.0001, bx.length_squared())
+		var bz2 := maxf(0.0001, bz.length_squared())
+		var rx := sqrt(bx2) * 0.5 + step
+		var rz := sqrt(bz2) * 0.5 + step
+		var x0 := clampi(int(floor((o.x - rx + MASK_HALF) / step)), 0, MASK_RES - 1)
+		var x1 := clampi(int(ceil((o.x + rx + MASK_HALF) / step)), 0, MASK_RES - 1)
+		var z0 := clampi(int(floor((o.z - rz + MASK_HALF) / step)), 0, MASK_RES - 1)
+		var z1 := clampi(int(ceil((o.z + rz + MASK_HALF) / step)), 0, MASK_RES - 1)
+		for gz in range(z0, z1 + 1):
+			var wz := -MASK_HALF + (float(gz) + 0.5) * step
+			for gx in range(x0, x1 + 1):
+				var wx := -MASK_HALF + (float(gx) + 0.5) * step
+				var rel := Vector3(wx - o.x, 0.0, wz - o.z)
+				var lx := rel.dot(bx) / bx2
+				var lz := rel.dot(bz) / bz2
+				var rr := sqrt(lx * lx + lz * lz)
+				var win := 1.0 - smoothstep(0.18, 0.36, rr)
+				var idx := gz * MASK_RES + gx
+				if win > vals[idx]:
+					vals[idx] = win
+	var img := Image.create(MASK_RES, MASK_RES, false, Image.FORMAT_RGBA8)
+	for i in vals.size():
+		var v := clampf(vals[i], 0.0, 1.0)
+		img.set_pixel(i % MASK_RES, i / MASK_RES, Color(v, v, v, 1.0))
+	_wet_mask_tex = ImageTexture.create_from_image(img)
+	if _ripple_mat != null:
+		_ripple_mat.set_shader_parameter("wet_mask", _wet_mask_tex)
+		_ripple_mat.set_shader_parameter("mask_origin", Vector2(-MASK_HALF, -MASK_HALF))
+		_ripple_mat.set_shader_parameter("mask_span", 2.0 * MASK_HALF)
+
+func _prepare_heightmap() -> void:
+	if _hm.is_empty():
+		_hm = _build_height_texture()
+	if _hm.is_empty() or _ripple_mat == null:
+		return
+	_ripple_mat.set_shader_parameter("height_tex", _hm["tex"])
+	_ripple_mat.set_shader_parameter("hm_origin", Vector2(-HM_HALF, -HM_HALF))
+	_ripple_mat.set_shader_parameter("hm_size", 2.0 * HM_HALF)
+	_ripple_mat.set_shader_parameter("height_range", _hm["range"])
+	_ripple_mat.set_shader_parameter("y_offset", PUDDLE_Y + 0.01)
+	_ripple_mat.set_shader_parameter("use_height", 1.0)
 
 func _flat_height(p: Vector2, radius: float) -> float:
 	if _terrain == null or _terrain.data == null:
@@ -223,6 +489,9 @@ func _near_spring(p: Vector2) -> bool:
 	return false
 
 func _make_puddle_xform(p: Vector2, size: float, y_offset: float, rng: RandomNumberGenerator) -> Transform3D:
+	# puddles collect on soil and stone (mud basins, paving, rocky ground), never on grass
+	if _layer_gloss_weight(Vector3(p.x, 0.0, p.y)) < 0.2:
+		return Transform3D()
 	var h := _flat_height(p, size * 0.42)
 	if h <= -900.0 or _near_spring(p):
 		return Transform3D()
@@ -232,6 +501,8 @@ func _make_puddle_xform(p: Vector2, size: float, y_offset: float, rng: RandomNum
 	return Transform3D(b, Vector3(p.x, h + y_offset, p.y))
 
 func _build_height_texture() -> Dictionary:
+	if _terrain == null or _terrain.data == null:
+		return {}
 	var d := _terrain.data
 	var hs := PackedFloat32Array()
 	hs.resize(HM_SIZE * HM_SIZE)
@@ -267,16 +538,33 @@ func _build_puddles() -> void:
 		var xf := _make_puddle_xform(p, rng.randf_range(1.7, 2.5), 0.0, rng)
 		if xf != Transform3D():
 			xforms.append(xf)
-	var tries := 0
-	while xforms.size() < PUDDLE_COUNT and tries < PUDDLE_COUNT * 10:
-		tries += 1
-		var p := Vector2(rng.randf_range(-46.0, 46.0), rng.randf_range(-46.0, 46.0))
-		var xf := _make_puddle_xform(p, rng.randf_range(1.3, 2.8), 0.0, rng)
+	# small scattered puddles near the start, so the rain reads as puddles even close up
+	var small := [Vector2(-5.4, -9.3), Vector2(4.1, -8.2), Vector2(0.6, -5.6), Vector2(-2.6, -10.8), Vector2(7.2, -13.4), Vector2(-8.3, -9.2)]
+	for p in small:
+		var xf := _make_puddle_xform(p, rng.randf_range(0.65, 0.95), 0.0, rng)
 		if xf != Transform3D():
 			xforms.append(xf)
+	# puddles along the old paving track in front of the start, so the first view reads wet
+	for tx in [-9.0, -5.5, -2.0, 1.5, 5.0, 8.5]:
+		var tp := Vector2(tx, Dressing.track_z(tx) + rng.randf_range(-0.5, 0.5))
+		var xf := _make_puddle_xform(tp, rng.randf_range(0.8, 1.4), 0.0, rng)
+		if xf != Transform3D():
+			xforms.append(xf)
+	var tries := 0
+	while xforms.size() < PUDDLE_COUNT and tries < PUDDLE_COUNT * 12:
+		tries += 1
+		var p := Vector2(rng.randf_range(-46.0, 46.0), rng.randf_range(-46.0, 46.0))
+		var xf := _make_puddle_xform(p, rng.randf_range(0.9, 2.6), 0.0, rng)
+		if xf != Transform3D():
+			xforms.append(xf)
+	_build_wet_mask(xforms)
 	if xforms.is_empty():
 		return
-	var hm := _build_height_texture()
+	if _hm.is_empty():
+		_hm = _build_height_texture()
+	if _hm.is_empty():
+		return
+	var hm := _hm
 	var mesh := PlaneMesh.new()
 	mesh.size = Vector2(1.0, 1.0)
 	mesh.subdivide_width = 6
@@ -285,8 +573,9 @@ func _build_puddles() -> void:
 	_puddle_mat.shader = load(PUDDLE_SHADER)
 	_puddle_mat.set_shader_parameter("wet", 0.0)
 	_puddle_mat.set_shader_parameter("rain", 0.0)
-	_puddle_mat.set_shader_parameter("water_color", Color(0.018, 0.026, 0.034))
-	_puddle_mat.set_shader_parameter("water_roughness", 0.05)
+	_puddle_mat.set_shader_parameter("water_color", Color(0.008, 0.012, 0.016))
+	_puddle_mat.set_shader_parameter("damp_color", Color(0.065, 0.055, 0.042))
+	_puddle_mat.set_shader_parameter("water_roughness", 0.03)
 	_puddle_mat.set_shader_parameter("height_tex", hm["tex"])
 	_puddle_mat.set_shader_parameter("hm_origin", Vector2(-HM_HALF, -HM_HALF))
 	_puddle_mat.set_shader_parameter("hm_size", 2.0 * HM_HALF)
@@ -319,7 +608,7 @@ func update(delta: float, wet: float, rain_amt: float, tribulation: bool, focus:
 		_overcast_on = active
 		_apply_atmosphere(wetness, rain, tribulation, storm)
 		_apply_sky_rain(rain, tribulation)
-	_apply_wet(wetness, focus)
+	_apply_wet(wetness, focus, delta)
 	_apply_rain(rain, focus)
 
 func _update_lightning(delta: float, tribulation: bool) -> void:
@@ -497,7 +786,7 @@ func _apply_atmosphere(wet: float, rain_amt: float, tribulation: bool, storm: fl
 func _color_diff(a: Color, b: Color) -> float:
 	return maxf(absf(a.r - b.r), maxf(absf(a.g - b.g), absf(a.b - b.b)))
 
-func _apply_wet(wet: float, focus: Vector3) -> void:
+func _apply_wet(wet: float, focus: Vector3, delta := 0.0) -> void:
 	var changed := absf(wet - _applied_wet) > 0.02 or (wet <= 0.001 and _applied_wet > 0.0)
 	if changed:
 		_applied_wet = wet
@@ -508,26 +797,26 @@ func _apply_wet(wet: float, focus: Vector3) -> void:
 		for mat in _ruin_mats:
 			if mat != null:
 				mat.set_shader_parameter("rain_wet", wet)
-	if _terrain_tex.is_empty():
-		return
 	var step := int(round(wet * WET_STEPS))
-	if step == _wet_step:
-		return
-	_wet_step = step
-	_apply_terrain_wet(float(step) / float(WET_STEPS))
+	var q := float(step) / float(WET_STEPS)
+	if step != _wet_step:
+		_wet_step = step
+		_apply_prop_wet(q)
+		if not _terrain_tex.is_empty():
+			_apply_terrain_wet(q)
+	_step_terrain_color(q, maxf(delta, 0.0))
 
 ## Darken and gloss every terrain texture layer (uniform update, no map rebuild).
 func _apply_terrain_wet(w: float) -> void:
-	var dark := 1.0 - WET_DARKEN * w
 	for e in _terrain_tex:
 		var asset: Terrain3DTextureAsset = e[0]
 		var orig: Color = e[1]
 		var orig_rough: float = e[2]
-		asset.albedo_color = Color(
-			orig.r * dark * lerpf(1.0, 0.94, w),
-			orig.g * dark,
-			orig.b * dark * lerpf(1.0, 1.06, w),
-			orig.a)
+		var aname := String(asset.name)
+		var is_grass := aname == "grass" or aname == "forest floor"
+		# grass keeps its hue and only darkens to about x0.8; soil and stone go darker
+		var dark := lerpf(1.0, WET_GRASS_ALBEDO, w) if is_grass else 1.0 - WET_DARKEN * w
+		asset.albedo_color = Color(orig.r * dark, orig.g * dark, orig.b * dark, orig.a)
 		asset.roughness = orig_rough - WET_ROUGH * w
 		if _terrain != null and _terrain.assets != null:
 			_terrain.assets.set_texture_asset(int(e[3]), asset)

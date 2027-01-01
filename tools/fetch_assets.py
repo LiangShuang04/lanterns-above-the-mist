@@ -14,11 +14,21 @@ Terrain textures are also packed the way Terrain3D wants them:
   <slug>_alb_h.png  = albedo RGB + height A,   <slug>_nrm_r.png = OpenGL normal RGB + roughness A.
 Models get a lighter <slug>_lite.gltf from gltfpack (meshoptimizer); leaf alpha
 (alphaMode/alphaCutoff) is copied back from the source glTF because gltfpack drops it.
+Conifer saplings (fir_sapling, fir_sapling_medium, pine_sapling_small) keep their
+needle/twig primitives out of gltfpack: foliage components are thinned in Python and
+scaled about their centroids to keep >= 60% of the source leaf area, while only the
+trunk/branches are simplified. Stale _lite files (no/older version marker) are rebuilt.
 Needs Pillow for the packing step (pip install pillow) and gltfpack (npm i -g gltfpack).
 """
+import array
+import base64
+import copy
 import hashlib
 import json
+import math
 import re
+import struct
+import subprocess
 import sys
 import tempfile
 import urllib.parse
@@ -59,9 +69,19 @@ LITE = {"rock_07": 0.06, "namaqualand_boulder_02": 0.05, "dead_tree_trunk": 0.04
         "fir_sapling": 0.025, "fir_sapling_medium": 0.007,
         "pine_sapling_small": 0.04, "ceramic_vase_02": 0.15,
         "brass_pot_01": 0.15, "wooden_bucket_01": 0.15, "stone_fire_pit": 0.08}
-# Sapling scans have hundreds of thousands of triangles; the in-game lod targets this many
-# triangles across the whole _lite.gltf (about 8-15k) regardless of the ratio above.
+# Sapling scans have hundreds of thousands of triangles; gltfpack -si stripped their
+# needle cards completely. These three conifers get the Python foliage-preserving lite
+# build instead (see build_foliage_lite): each variant stays under this many triangles.
 LITE_TRI_TARGET = {"fir_sapling": 12000, "fir_sapling_medium": 12000, "pine_sapling_small": 12000}
+FOLIAGE_MODELS = ("fir_sapling", "fir_sapling_medium", "pine_sapling_small")
+LITE_VARIANT_MAX_TRIS = 25000
+LITE_VARIANT_TRI_BUDGET = 24000  # target, leaves margin below the hard 25k check
+WOOD_VARIANT_TRI_TARGET = 3000  # trunk/branches triangle target per variant
+FOLIAGE_KEEP_FRACTION = 0.5  # even deterministic cap on the kept component fraction
+FOLIAGE_AREA_TARGET = 0.62  # scale kept components up to this leaf area share
+FOLIAGE_MIN_AREA_RATIO = 0.60  # hard check: lite leaf area >= 60% of source
+FOLIAGE_LITE_VERSION = 1
+FOLIAGE_LITE_KEY = "foliage_lite_version"
 MODELS = ["rock_07", "namaqualand_boulder_02", "dead_tree_trunk", "dry_branches_medium_01", "old_tyre",
           "Barrel_01", "metal_jerrycan", "concrete_road_barrier", "covered_car", "weed_plant_02", "shrub_04", "shrub_02",
           "fern_02", "rock_moss_set_01", "namaqualand_cliff_01", "grass_medium_01",
@@ -392,10 +412,611 @@ def keep_leaf_alpha(src: Path, out: Path) -> None:
         out.write_text(json.dumps(odoc, separators=(",", ":")), encoding="utf-8")
 
 
+_COMPONENT_FORMAT = {5120: "b", 5121: "B", 5122: "h", 5123: "H", 5125: "I", 5126: "f"}
+_COMPONENT_SIZE = {"b": 1, "B": 1, "h": 2, "H": 2, "I": 4, "f": 4}
+_ACCESSOR_COMPS = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
+_ATTR_ORDER = ("POSITION", "NORMAL", "TEXCOORD_0")
+_ATTR_COMPS = {"POSITION": 3, "NORMAL": 3, "TEXCOORD_0": 2}
+
+
+def load_gltf(path: Path):
+    """Read a .gltf document and its buffers (external files or data URIs)."""
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except Exception as exc:  # noqa: BLE001
+        raise PinError("cannot read glTF %s: %s" % (path, exc))
+    if not isinstance(doc, dict):
+        raise PinError("bad glTF %s" % path)
+    buffers = []
+    for entry in doc.get("buffers") or []:
+        if not isinstance(entry, dict):
+            raise PinError("bad buffer entry in %s" % path)
+        uri = entry.get("uri")
+        if isinstance(uri, str) and uri.startswith("data:"):
+            try:
+                head, payload = uri.split(",", 1)
+                if ";base64" in head:
+                    data = base64.b64decode(payload)
+                else:
+                    data = urllib.parse.unquote_to_bytes(payload)
+            except Exception as exc:  # noqa: BLE001
+                raise PinError("bad data URI buffer in %s: %s" % (path, exc))
+            buffers.append(data)
+        elif isinstance(uri, str) and uri:
+            bufp = path.parent / urllib.parse.unquote(uri)
+            if not bufp.is_file():
+                raise PinError("missing file %s (buffer of %s)" % (bufp, path))
+            buffers.append(bufp.read_bytes())
+        else:
+            raise PinError("glTF buffer without uri in %s" % path)
+    return doc, buffers
+
+
+def _read_accessor(doc, buffers, accessor_index):
+    accessors = doc.get("accessors") or []
+    views = doc.get("bufferViews") or []
+    if not isinstance(accessor_index, int) or accessor_index < 0 or accessor_index >= len(accessors):
+        raise PinError("bad accessor index %r" % (accessor_index,))
+    acc = accessors[accessor_index]
+    if not isinstance(acc, dict):
+        raise PinError("bad accessor %d" % accessor_index)
+    ct = acc.get("componentType")
+    if ct not in _COMPONENT_FORMAT:
+        raise PinError("unsupported accessor componentType %r" % (ct,))
+    typ = acc.get("type")
+    if typ not in _ACCESSOR_COMPS:
+        raise PinError("unsupported accessor type %r" % (typ,))
+    comps = _ACCESSOR_COMPS[typ]
+    fmt = _COMPONENT_FORMAT[ct]
+    elem = _COMPONENT_SIZE[fmt]
+    count = acc.get("count")
+    if not isinstance(count, int) or count < 0:
+        raise PinError("bad accessor count %r" % (count,))
+    bvi = acc.get("bufferView")
+    if not isinstance(bvi, int) or bvi < 0 or bvi >= len(views):
+        raise PinError("accessor without bufferView is not supported")
+    bv = views[bvi]
+    if not isinstance(bv, dict):
+        raise PinError("bad bufferView %d" % bvi)
+    buf_index = bv.get("buffer", 0)
+    if not isinstance(buf_index, int) or buf_index < 0 or buf_index >= len(buffers):
+        raise PinError("bad buffer index %r" % (buf_index,))
+    buf = buffers[buf_index]
+    base = int(bv.get("byteOffset", 0)) + int(acc.get("byteOffset", 0))
+    stride = bv.get("byteStride")
+    if stride is None:
+        stride = elem * comps
+    if not isinstance(stride, int) or stride < elem * comps:
+        raise PinError("bad byteStride %r" % (stride,))
+    if acc.get("normalized"):
+        raise PinError("normalized accessors are not supported")
+    need = base + (count - 1) * stride + elem * comps if count > 0 else base
+    if base < 0 or need > len(buf):
+        raise PinError("accessor %d reads past its buffer" % accessor_index)
+    if stride == elem * comps:
+        arr = array.array(fmt)
+        if arr.itemsize != elem:
+            raise PinError("unsupported platform: array item size %d != %d" % (arr.itemsize, elem))
+        arr.frombytes(buf[base:base + count * stride])
+        if sys.byteorder != "little" and elem > 1:
+            arr.byteswap()
+        vals = list(arr)
+    else:
+        vals = []
+        code = "<" + fmt * comps
+        for i in range(count):
+            vals.extend(struct.unpack_from(code, buf, base + i * stride))
+    if comps == 1:
+        return vals
+    return [tuple(vals[i * comps:(i + 1) * comps]) for i in range(count)]
+
+
+def read_primitive(doc, buffers, prim):
+    """Decode a TRIANGLES primitive into {'attributes': {name: [tuple]}, 'indices': [int], 'material'}."""
+    if not isinstance(prim, dict):
+        raise PinError("bad primitive")
+    mode = prim.get("mode", 4)
+    if mode != 4:
+        raise PinError("unsupported primitive mode %r (triangles only)" % (mode,))
+    attrs = prim.get("attributes")
+    if not isinstance(attrs, dict) or "POSITION" not in attrs:
+        raise PinError("primitive without POSITION")
+    unsupported = sorted(set(attrs) - set(_ATTR_ORDER))
+    if unsupported:
+        raise PinError("unsupported primitive attributes: %s" % ", ".join(unsupported))
+    out_attrs = {}
+    for key in _ATTR_ORDER:
+        if key in attrs:
+            vals = _read_accessor(doc, buffers, attrs[key])
+            if not vals or not isinstance(vals[0], tuple) or len(vals[0]) != _ATTR_COMPS[key]:
+                raise PinError("attribute %s has wrong component count" % key)
+            out_attrs[key] = vals
+    nverts = len(out_attrs["POSITION"])
+    for key in ("NORMAL", "TEXCOORD_0"):
+        if key in out_attrs and len(out_attrs[key]) != nverts:
+            raise PinError("attribute %s count differs from POSITION" % key)
+    idx_ref = prim.get("indices")
+    if idx_ref is None:
+        indices = list(range(nverts))
+    else:
+        accessors = doc.get("accessors") or []
+        acc = accessors[idx_ref] if isinstance(idx_ref, int) and 0 <= idx_ref < len(accessors) else None
+        if not isinstance(acc, dict) or acc.get("componentType") not in (5121, 5123, 5125):
+            raise PinError("indices must be an unsigned integer accessor")
+        if acc.get("type") != "SCALAR":
+            raise PinError("indices accessor must be SCALAR")
+        indices = [int(v) for v in _read_accessor(doc, buffers, idx_ref)]
+    if len(indices) % 3 != 0:
+        raise PinError("index count %d is not a multiple of 3" % len(indices))
+    for v in indices:
+        if v < 0 or v >= nverts:
+            raise PinError("index %d out of range (%d vertices)" % (v, nverts))
+    return {"attributes": out_attrs, "indices": indices, "material": prim.get("material")}
+
+
+def tri_count(prim) -> int:
+    return len(prim["indices"]) // 3
+
+
+def _tri_area(a, b, c) -> float:
+    ux = b[0] - a[0]
+    uy = b[1] - a[1]
+    uz = b[2] - a[2]
+    vx = c[0] - a[0]
+    vy = c[1] - a[1]
+    vz = c[2] - a[2]
+    cx = uy * vz - uz * vy
+    cy = uz * vx - ux * vz
+    cz = ux * vy - uy * vx
+    return 0.5 * math.sqrt(cx * cx + cy * cy + cz * cz)
+
+
+def primitive_area(prim) -> float:
+    pos = prim["attributes"]["POSITION"]
+    idx = prim["indices"]
+    total = 0.0
+    for t in range(0, len(idx), 3):
+        total += _tri_area(pos[idx[t]], pos[idx[t + 1]], pos[idx[t + 2]])
+    return total
+
+
+def connected_components(num_verts: int, indices):
+    """Split triangles into connected components (via shared vertex indices); returns tri-id lists."""
+    if not indices:
+        return []
+    parent = list(range(num_verts))
+    size = [1] * num_verts
+
+    def find(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    def union(x, y):
+        rx = find(x)
+        ry = find(y)
+        if rx == ry:
+            return
+        if size[rx] < size[ry]:
+            rx, ry = ry, rx
+        parent[ry] = rx
+        size[rx] += size[ry]
+
+    for t in range(0, len(indices), 3):
+        a = indices[t]
+        union(a, indices[t + 1])
+        union(a, indices[t + 2])
+    groups = {}
+    for t in range(0, len(indices), 3):
+        root = find(indices[t])
+        groups.setdefault(root, []).append(t // 3)
+    return sorted(groups.values(), key=lambda c: c[0])
+
+
+def material_is_foliage(materials, index) -> bool:
+    """Needle/twig/leaf materials: twig/needle/leaf in the name, or alpha MASK/BLEND."""
+    if not isinstance(index, int) or index < 0 or index >= len(materials):
+        return False
+    m = materials[index]
+    if not isinstance(m, dict):
+        return False
+    name = str(m.get("name", "")).lower()
+    for word in ("twig", "needle", "leaf", "leaves", "foliage"):
+        if word in name:
+            return True
+    mode = m.get("alphaMode")
+    return isinstance(mode, str) and mode.upper() in ("MASK", "BLEND")
+
+
+def _even_indices(n: int, k: int):
+    if k >= n:
+        return list(range(n))
+    return [((2 * i + 1) * n) // (2 * k) for i in range(k)]
+
+
+def thin_foliage(prim, tri_budget: int):
+    """Thin a foliage primitive: keep an even deterministic fraction of connected components
+    and scale each kept component about its centroid so total leaf area >= 60% of source."""
+    pos = prim["attributes"]["POSITION"]
+    idx = prim["indices"]
+    total_tris = len(idx) // 3
+    if total_tris == 0:
+        raise PinError("foliage primitive has no triangles")
+    components = connected_components(len(pos), idx)
+    items = []
+    source_area = 0.0
+    for tri_ids in components:
+        used = set()
+        area = 0.0
+        for t in tri_ids:
+            base = 3 * t
+            a = idx[base]
+            b = idx[base + 1]
+            c = idx[base + 2]
+            used.add(a)
+            used.add(b)
+            used.add(c)
+            area += _tri_area(pos[a], pos[b], pos[c])
+        n = len(used)
+        sx = sy = sz = 0.0
+        for v in used:
+            p = pos[v]
+            sx += p[0]
+            sy += p[1]
+            sz += p[2]
+        items.append({"tri_ids": tri_ids, "tris": len(tri_ids), "area": area,
+                      "centroid": (sx / n, sy / n, sz / n)})
+        source_area += area
+    if source_area <= 0.0:
+        raise PinError("foliage primitive has zero surface area")
+    items.sort(key=lambda it: (round(it["centroid"][1], 5), round(it["centroid"][0], 5),
+                               round(it["centroid"][2], 5), it["tri_ids"][0]))
+    n = len(items)
+    frac = 1.0
+    if tri_budget < total_tris:
+        frac = min(FOLIAGE_KEEP_FRACTION, float(tri_budget) / float(total_tris))
+    n_keep = max(1, min(n, int(n * frac)))
+    while n_keep > 1:
+        ids = _even_indices(n, n_keep)
+        sel_tris = sum(items[j]["tris"] for j in ids)
+        if sel_tris <= tri_budget:
+            break
+        n_keep = max(1, min(n_keep - 1, int(n_keep * float(tri_budget) / float(sel_tris))))
+    ids = _even_indices(n, n_keep)
+    sel_tris = sum(items[j]["tris"] for j in ids)
+    if sel_tris > tri_budget:
+        raise PinError("foliage component needs %d triangles, over its budget %d" % (sel_tris, tri_budget))
+    kept_area_raw = sum(items[j]["area"] for j in ids)
+    if kept_area_raw <= 0.0:
+        raise PinError("kept foliage components have zero area")
+    target_area = FOLIAGE_AREA_TARGET * source_area
+    scale = 1.0
+    if kept_area_raw < target_area:
+        scale = math.sqrt(target_area / kept_area_raw)
+    src_attrs = prim["attributes"]
+    dst = {key: [] for key in _ATTR_ORDER if key in src_attrs}
+    new_idx = []
+    for j in ids:
+        item = items[j]
+        tri_ids = item["tri_ids"]
+        used = set()
+        for t in tri_ids:
+            base = 3 * t
+            used.add(idx[base])
+            used.add(idx[base + 1])
+            used.add(idx[base + 2])
+        cx, cy, cz = item["centroid"]
+        local = {}
+        for v in sorted(used):
+            p = pos[v]
+            local[v] = len(dst["POSITION"])
+            dst["POSITION"].append((cx + (p[0] - cx) * scale, cy + (p[1] - cy) * scale,
+                                    cz + (p[2] - cz) * scale))
+            if "NORMAL" in dst:
+                dst["NORMAL"].append(src_attrs["NORMAL"][v])
+            if "TEXCOORD_0" in dst:
+                dst["TEXCOORD_0"].append(src_attrs["TEXCOORD_0"][v])
+        for t in tri_ids:
+            base = 3 * t
+            new_idx.append(local[idx[base]])
+            new_idx.append(local[idx[base + 1]])
+            new_idx.append(local[idx[base + 2]])
+    return {"attributes": dst, "indices": new_idx, "material": prim.get("material")}
+
+
+def _to_bytes(fmt: str, values) -> bytes:
+    arr = array.array(fmt, values)
+    if sys.byteorder != "little" and arr.itemsize > 1:
+        arr.byteswap()
+    return arr.tobytes()
+
+
+def _attr_bytes(values) -> bytes:
+    flat = []
+    for v in values:
+        flat.extend(v)
+    return _to_bytes("f", flat)
+
+
+def _pack_prims(prims_per_mesh):
+    data = bytearray()
+    views = []
+    accessors = []
+
+    def add_view(payload: bytes, target: int) -> int:
+        while len(data) % 4:
+            data.append(0)
+        offset = len(data)
+        data.extend(payload)
+        views.append({"buffer": 0, "byteOffset": offset, "byteLength": len(payload), "target": target})
+        return len(views) - 1
+
+    meshes_json = []
+    for prims in prims_per_mesh:
+        pjs = []
+        for prim in prims:
+            attrs = {}
+            for key in _ATTR_ORDER:
+                vals = prim["attributes"].get(key)
+                if not vals:
+                    continue
+                vi = add_view(_attr_bytes(vals), 34962)
+                acc = {"bufferView": vi, "componentType": 5126, "count": len(vals),
+                       "type": "VEC3" if _ATTR_COMPS[key] == 3 else "VEC2"}
+                if key == "POSITION":
+                    acc["min"] = [min(v[0] for v in vals), min(v[1] for v in vals), min(v[2] for v in vals)]
+                    acc["max"] = [max(v[0] for v in vals), max(v[1] for v in vals), max(v[2] for v in vals)]
+                attrs[key] = len(accessors)
+                accessors.append(acc)
+            idx = prim["indices"]
+            if len(idx) % 3 != 0:
+                raise PinError("cannot pack indices: %d is not a multiple of 3" % len(idx))
+            vi = add_view(_to_bytes("I", idx), 34963)
+            pj = {"attributes": attrs, "indices": len(accessors), "mode": 4}
+            accessors.append({"bufferView": vi, "componentType": 5125, "count": len(idx), "type": "SCALAR"})
+            if prim.get("material") is not None:
+                pj["material"] = prim["material"]
+            pjs.append(pj)
+        meshes_json.append(pjs)
+    return bytes(data), accessors, views, meshes_json
+
+
+def _write_wood_gltf(path: Path, prim, material_index=0) -> None:
+    temp_prim = {"attributes": prim["attributes"], "indices": prim["indices"], "material": material_index}
+    data, accessors, views, meshes_json = _pack_prims([[temp_prim]])
+    doc = {
+        "asset": {"version": "2.0"},
+        "scene": 0,
+        "scenes": [{"nodes": [0]}],
+        "nodes": [{"mesh": 0}],
+        "meshes": [{"primitives": meshes_json[0]}],
+        "materials": [{"name": "wood"}],
+        "accessors": accessors,
+        "bufferViews": views,
+        "buffers": [{"uri": path.with_suffix(".bin").name, "byteLength": len(data)}],
+    }
+    path.write_text(json.dumps(doc, separators=(",", ":")), encoding="utf-8")
+    path.with_suffix(".bin").write_bytes(data)
+
+
+def _simplify_primitive_with_gltfpack(prim, ratio: float):
+    """Simplify one wood (trunk/branches) primitive with gltfpack -si; foliage never goes here."""
+    if not (0.0 < ratio < 1.0):
+        return prim
+    with tempfile.TemporaryDirectory(prefix="lf_wood_") as d:
+        tmp = Path(d)
+        in_path = tmp / "wood_in.gltf"
+        out_path = tmp / "wood_out.gltf"
+        _write_wood_gltf(in_path, prim)
+        subprocess.run(["gltfpack", "-i", str(in_path), "-o", str(out_path), "-si", str(ratio),
+                        "-noq", "-tr", "-kn", "-km"], check=True, stdout=subprocess.DEVNULL)
+        odoc, obufs = load_gltf(out_path)
+        omeshes = odoc.get("meshes") or []
+        if len(omeshes) != 1:
+            raise PinError("gltfpack wood output has %d meshes" % len(omeshes))
+        oprims = omeshes[0].get("primitives") or []
+        if len(oprims) != 1:
+            raise PinError("gltfpack wood output has %d primitives" % len(oprims))
+        res = read_primitive(odoc, obufs, oprims[0])
+        res["material"] = prim.get("material")
+        if tri_count(res) == 0:
+            raise PinError("gltfpack removed all wood triangles")
+        return res
+
+
+def _lite_version(path: Path):
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        return None
+    if not isinstance(doc, dict):
+        return None
+    asset = doc.get("asset")
+    if not isinstance(asset, dict):
+        return None
+    extras = asset.get("extras")
+    if not isinstance(extras, dict):
+        return None
+    return extras.get(FOLIAGE_LITE_KEY)
+
+
+def _variants_below_ratio(area: float, source: float) -> bool:
+    return area < FOLIAGE_MIN_AREA_RATIO * source - 1e-9 * max(source, 1.0)
+
+
+def check_foliage_lite(src: Path, out: Path):
+    """Fail loudly unless the lite file has foliage primitives with >= 60% source leaf area
+    and every variant is within LITE_VARIANT_MAX_TRIS triangles. Returns stats."""
+    sdoc, sbufs = load_gltf(src)
+    odoc, obufs = load_gltf(out)
+    smats = sdoc.get("materials") or []
+    omats = odoc.get("materials") or []
+    smeshes = sdoc.get("meshes") or []
+    omeshes = odoc.get("meshes") or []
+    if len(omeshes) != len(smeshes):
+        raise PinError("foliage lite check %s: %d meshes, source has %d"
+                       % (out.name, len(omeshes), len(smeshes)))
+    total_src = 0.0
+    total_lite = 0.0
+    foliage_prims = 0
+    max_tris = 0
+    for mi, smesh in enumerate(smeshes):
+        s_area = 0.0
+        s_has = False
+        for prim in smesh.get("primitives") or []:
+            pdata = read_primitive(sdoc, sbufs, prim)
+            if material_is_foliage(smats, pdata.get("material")):
+                s_has = True
+                s_area += primitive_area(pdata)
+        if s_has and s_area <= 0.0:
+            raise PinError("foliage lite check %s: source variant %d foliage has zero area" % (out.name, mi))
+        omesh = omeshes[mi]
+        if not isinstance(omesh, dict):
+            raise PinError("foliage lite check %s: bad mesh %d" % (out.name, mi))
+        o_area = 0.0
+        o_prims = 0
+        o_tris = 0
+        for prim in omesh.get("primitives") or []:
+            pdata = read_primitive(odoc, obufs, prim)
+            o_tris += tri_count(pdata)
+            if material_is_foliage(omats, pdata.get("material")):
+                o_prims += 1
+                o_area += primitive_area(pdata)
+        if o_tris > LITE_VARIANT_MAX_TRIS:
+            raise PinError("foliage lite check %s: variant %d has %d triangles (max %d)"
+                           % (out.name, mi, o_tris, LITE_VARIANT_MAX_TRIS))
+        max_tris = max(max_tris, o_tris)
+        if s_has and o_prims == 0:
+            raise PinError("foliage lite check %s: variant %d has no foliage primitive" % (out.name, mi))
+        if s_has and _variants_below_ratio(o_area, s_area):
+            raise PinError("foliage lite check %s: variant %d leaf area %.6g is %.1f%% of source %.6g (need >= %.0f%%)"
+                           % (out.name, mi, o_area, 100.0 * o_area / s_area, s_area,
+                              100.0 * FOLIAGE_MIN_AREA_RATIO))
+        if s_has:
+            total_src += s_area
+            total_lite += o_area
+        foliage_prims += o_prims
+    if total_src <= 0.0:
+        raise PinError("foliage lite check %s: source has no foliage surface area" % src.name)
+    if foliage_prims == 0:
+        raise PinError("foliage lite check %s: no foliage primitive present" % out.name)
+    if _variants_below_ratio(total_lite, total_src):
+        raise PinError("foliage lite check %s: leaf area %.6g is %.1f%% of source %.6g (need >= %.0f%%)"
+                       % (out.name, total_lite, 100.0 * total_lite / total_src, total_src,
+                          100.0 * FOLIAGE_MIN_AREA_RATIO))
+    return {"foliage_prims": foliage_prims, "source_area": total_src, "lite_area": total_lite,
+            "area_ratio": total_lite / total_src, "max_variant_tris": max_tris}
+
+
+def _build_foliage_lite(slug, src, out):
+    doc, buffers = load_gltf(src)
+    materials = doc.get("materials") or []
+    meshes = doc.get("meshes") or []
+    if not meshes:
+        raise PinError("no meshes in %s" % src)
+    prims_per_mesh = []
+    for mi, smesh in enumerate(meshes):
+        src_prims = []
+        for prim in smesh.get("primitives") or []:
+            pdata = read_primitive(doc, buffers, prim)
+            src_prims.append((material_is_foliage(materials, pdata.get("material")), pdata))
+        wood_tris = sum(tri_count(p) for isf, p in src_prims if not isf)
+        wood_ratio = 1.0
+        if wood_tris > WOOD_VARIANT_TRI_TARGET and wood_tris > 0:
+            wood_ratio = max(0.001, float(WOOD_VARIANT_TRI_TARGET) / float(wood_tris))
+        out_prims = [None] * len(src_prims)
+        wood_actual = 0
+        for i, (isf, p) in enumerate(src_prims):
+            if isf:
+                continue
+            if wood_ratio < 1.0:
+                w = _simplify_primitive_with_gltfpack(p, wood_ratio)
+            else:
+                w = p
+            out_prims[i] = w
+            wood_actual += tri_count(w)
+        foliage_budget = LITE_VARIANT_TRI_BUDGET - wood_actual
+        if foliage_budget < 1:
+            raise PinError("variant %d of %s has %d wood triangles, no budget left for foliage"
+                           % (mi, slug, wood_actual))
+        foliage_indices = [i for i, (isf, _) in enumerate(src_prims) if isf]
+        allocated = 0
+        for pos_i, i in enumerate(foliage_indices):
+            p = src_prims[i][1]
+            remaining_budget = foliage_budget - allocated
+            if remaining_budget < 1:
+                raise PinError("variant %d of %s ran out of foliage triangle budget" % (mi, slug))
+            if pos_i == len(foliage_indices) - 1:
+                b = remaining_budget
+            else:
+                remaining_tris = sum(tri_count(src_prims[j][1]) for j in foliage_indices[pos_i:])
+                slots = len(foliage_indices) - pos_i - 1
+                share = int(remaining_budget * float(tri_count(p)) / float(remaining_tris))
+                b = max(1, min(share, remaining_budget - slots))
+            thinned = thin_foliage(p, b)
+            allocated += tri_count(thinned)
+            out_prims[i] = thinned
+        total = sum(tri_count(p) for p in out_prims)
+        if total > LITE_VARIANT_MAX_TRIS:
+            raise PinError("variant %d of %s has %d triangles, over the %d limit"
+                           % (mi, slug, total, LITE_VARIANT_MAX_TRIS))
+        prims_per_mesh.append(out_prims)
+    bin_data, accessors, views, meshes_json = _pack_prims(prims_per_mesh)
+    out_meshes_json = []
+    for smesh, pjs in zip(meshes, meshes_json):
+        entry = {k: copy.deepcopy(v) for k, v in smesh.items() if k != "primitives"}
+        entry["primitives"] = pjs
+        out_meshes_json.append(entry)
+    src_asset = doc.get("asset") if isinstance(doc.get("asset"), dict) else {}
+    asset = copy.deepcopy(src_asset)
+    asset["version"] = "2.0"
+    asset["generator"] = "fetch_assets foliage trim (gltfpack wood)"
+    extras = asset.get("extras") if isinstance(asset.get("extras"), dict) else {}
+    extras = dict(extras)
+    extras[FOLIAGE_LITE_KEY] = FOLIAGE_LITE_VERSION
+    asset["extras"] = extras
+    out_doc = {"asset": asset}
+    for key in ("extensionsUsed", "extensionsRequired"):
+        if key in doc:
+            out_doc[key] = copy.deepcopy(doc[key])
+    out_doc["scene"] = doc.get("scene", 0)
+    for key in ("scenes", "nodes", "materials", "textures", "images", "samplers"):
+        if key in doc:
+            out_doc[key] = copy.deepcopy(doc[key])
+    out_doc["meshes"] = out_meshes_json
+    out_doc["accessors"] = accessors
+    out_doc["bufferViews"] = views
+    bin_name = f"{slug}_lite.bin"
+    out_doc["buffers"] = [{"uri": bin_name, "byteLength": len(bin_data)}]
+    with tempfile.TemporaryDirectory(prefix="lf_out_") as d:
+        tdir = Path(d)
+        t_gltf = tdir / out.name
+        t_bin = tdir / bin_name
+        t_bin.write_bytes(bin_data)
+        t_gltf.write_text(json.dumps(out_doc, separators=(",", ":")), encoding="utf-8")
+        stats = check_foliage_lite(src, t_gltf)
+        t_bin.replace(out.with_name(bin_name))
+        t_gltf.replace(out)
+    return stats
+
+
 def lite(slug, ratio, target_tris=0):
-    import subprocess
     base = ROOT / "models" / slug
     out = base / f"{slug}_lite.gltf"
+    if slug in FOLIAGE_MODELS:
+        src = base / f"{slug}_1k.gltf"
+        if not src.is_file():
+            raise PinError("missing file %s (needed by the lite step)" % src)
+        if out.exists() and _lite_version(out) == FOLIAGE_LITE_VERSION:
+            check_foliage_lite(src, out)
+            return
+        if out.exists():
+            print("   rebuild stale foliage lite", slug)
+        stats = _build_foliage_lite(slug, src, out)
+        print("   lite", slug, "foliage %.0f%% area, max %d tris/variant"
+              % (100.0 * stats["area_ratio"], stats["max_variant_tris"]))
+        return
     if out.exists():
         return
     src = base / f"{slug}_1k.gltf"
