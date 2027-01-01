@@ -114,68 +114,57 @@ static func _free(p: Vector2, plan: Dictionary, rects: Array[Rect2], taken: Arra
 
 
 class HerbNode extends Node3D:
-	## One regrowing herb: a glowing Pickup plus a floating mote of spirit light.
+	## One regrowing herb: a glowing Pickup plus a few tiny additive spirit sparks
+	## rising from the flower/leaf heart (no halo ball, no light).
+	const SPARK_LIFE := 2.8
+	const SPARK_SIZE := 0.026
+	const SPARK_RADIUS := 0.08
+	const SPARK_HEIGHT := 0.2
+	const SPARK_VIEW := 55.0
+	const SPARK_FADE := 5.0
+	const SPARK_DAY_DIM := 0.58
+	const SPARK_NIGHT_BRIGHT := 1.0
+	const SPARK_BOOST := 1.2
+	const HERB_GLOW_BASE := 0.06
+	const HERB_GLOW_STEP := 0.03
+
+	static var _spark_dot_tex: ImageTexture
+	static var _spark_base_mat: StandardMaterial3D
+	static var _spark_quad: QuadMesh
+	static var _spark_base_proc: Dictionary = {}
+
 	var item_id := ""
 	var potency := 1
 	var regrow := 105.0  # seconds until it grows back after being taken
 	var pickup: Pickup
-	var mote: MeshInstance3D
+	var mote: GPUParticles3D
 	var _regrow_left := -1.0
-	var _t := 0.0
+	var _spark_proc: ParticleProcessMaterial
+	var _day_night: Node
+	var _day_check := 0.0
+	var _day_light := -1.0
 
 	func _ready() -> void:
 		add_to_group("herb")
 		set_meta("potency", potency)
 		_grow()
-		mote = MeshInstance3D.new()
-		var s := SphereMesh.new()
-		s.radius = 0.055
-		s.height = 0.11
-		s.radial_segments = 8
-		s.rings = 4
-		mote.mesh = s
-		var m := StandardMaterial3D.new()
-		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		m.albedo_color = Herbs.GLOW[potency]
-		mote.material_override = m
-		mote.position = Vector3(0, 0.5, 0)
-		mote.visibility_range_end = 55.0
-		mote.visibility_range_end_margin = 5.0
-		mote.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
-		mote.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mote = _make_sparks()
 		add_child(mote)
-		# a soft halo so the light reads at daylight distance
-		var halo := MeshInstance3D.new()
-		var hs := SphereMesh.new()
-		hs.radius = 0.16
-		hs.height = 0.32
-		hs.radial_segments = 8
-		hs.rings = 4
-		halo.mesh = hs
-		var hm := StandardMaterial3D.new()
-		hm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		hm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		hm.albedo_color = Color(Herbs.GLOW[potency], 0.2)
-		hm.no_depth_test = false
-		halo.material_override = hm
-		halo.position = Vector3.ZERO
-		halo.visibility_range_end = 45.0
-		halo.visibility_range_end_margin = 5.0
-		halo.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
-		halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mote.add_child(halo)  # rides the bob for free, and hides with the mote
+		_refresh_glow(1.0)
 
 	func _grow() -> void:
 		pickup = Pickup.create(item_id, 1)
 		add_child(pickup)
 		pickup.tree_exited.connect(_picked_up)
-		# the same parts Pickup built get a permanent spirit-light of their grade
+		# the herb keeps its own leaf/flower colours and shading; only a very faint emission
+		# at its grade colour (the sparks carried by `mote` give the spirit light)
 		for mesh in pickup._meshes:
 			var mat := mesh.material_override as StandardMaterial3D
 			if mat:
 				mat.emission_enabled = true
 				mat.emission = Herbs.GLOW[potency]
-				mat.emission_energy_multiplier = 1.5 + 0.5 * potency
+				mat.emission_energy_multiplier = HERB_GLOW_BASE + HERB_GLOW_STEP * potency
+				mat.rim_enabled = false
 
 	func _picked_up() -> void:
 		# also fires when the whole scene is torn down; only regrow inside a live world
@@ -184,10 +173,10 @@ class HerbNode extends Node3D:
 		pickup = null
 		if mote:
 			mote.visible = false
+			mote.emitting = false
 		_regrow_left = regrow
 
 	func _process(delta: float) -> void:
-		_t += delta
 		if _regrow_left > 0.0:
 			_regrow_left -= delta
 			if _regrow_left <= 0.0:
@@ -195,10 +184,135 @@ class HerbNode extends Node3D:
 				_grow()
 				if mote:
 					mote.visible = true
+					mote.emitting = true
 			return
-		if mote == null or not mote.visible:
+		_day_check += delta
+		if _day_check < 0.5 or mote == null or not mote.visible:
 			return
+		_day_check = 0.0
 		var cam := get_viewport().get_camera_3d()
 		if cam and cam.global_position.distance_squared_to(global_position) > 2025.0:
-			return  # 45 m: the mote only bobs where someone can see it
-		mote.position.y = 0.5 + sin(_t * 2.2) * 0.05
+			return  # 45 m: no need to tune the spark brightness where nobody can see it
+		_refresh_glow(_light_level())
+
+	static func _spark_texture() -> ImageTexture:
+		if _spark_dot_tex != null:
+			return _spark_dot_tex
+		var img := Image.create(16, 16, false, Image.FORMAT_RGBA8)
+		for y in 16:
+			for x in 16:
+				var d := Vector2(x - 7.5, y - 7.5).length() / 8.0
+				img.set_pixel(x, y, Color(1.0, 1.0, 1.0, clampf(1.0 - d, 0.0, 1.0) ** 2))
+		_spark_dot_tex = ImageTexture.create_from_image(img)
+		return _spark_dot_tex
+
+	static func _spark_material() -> StandardMaterial3D:
+		if _spark_base_mat != null:
+			return _spark_base_mat
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		m.billboard_keep_scale = true
+		m.vertex_color_use_as_albedo = true
+		m.albedo_color = Color(1.0, 1.0, 1.0, 1.0)
+		m.albedo_texture = _spark_texture()
+		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+		m.disable_receive_shadows = true
+		m.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_spark_base_mat = m
+		return m
+
+	static func _spark_quad_mesh() -> QuadMesh:
+		if _spark_quad != null:
+			return _spark_quad
+		_spark_quad = QuadMesh.new()
+		_spark_quad.size = Vector2(SPARK_SIZE, SPARK_SIZE)
+		_spark_quad.material = _spark_material()
+		return _spark_quad
+
+	static func _spark_process(potency_key: int) -> ParticleProcessMaterial:
+		if _spark_base_proc.has(potency_key):
+			return (_spark_base_proc[potency_key] as ParticleProcessMaterial).duplicate() as ParticleProcessMaterial
+		var pm := ParticleProcessMaterial.new()
+		pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+		pm.emission_sphere_radius = SPARK_RADIUS
+		pm.direction = Vector3(0.0, 1.0, 0.0)
+		pm.spread = 24.0
+		pm.initial_velocity_min = 0.03
+		pm.initial_velocity_max = 0.11
+		pm.gravity = Vector3(0.0, 0.02, 0.0)
+		pm.scale_min = 0.8
+		pm.scale_max = 1.15
+		pm.color = Herbs.GLOW[clampi(potency_key, 1, 3)]
+		var fade := Curve.new()
+		fade.add_point(Vector2(0.0, 0.0))
+		fade.add_point(Vector2(0.15, 1.0))
+		fade.add_point(Vector2(0.72, 1.0))
+		fade.add_point(Vector2(1.0, 0.0))
+		var alpha := CurveTexture.new()
+		alpha.curve = fade
+		pm.alpha_curve = alpha
+		_spark_base_proc[potency_key] = pm
+		return pm
+
+	## 3-6 tiny soft additive sparks (one quad, one draw pass, no shadow/light) rising slowly
+	## from the herb heart, brightened at night and culled at 55 m.
+	func _make_sparks() -> GPUParticles3D:
+		var p := GPUParticles3D.new()
+		p.name = "HerbSparks"
+		p.amount = 3 + clampi(potency, 1, 3)
+		p.lifetime = SPARK_LIFE
+		p.preprocess = SPARK_LIFE
+		p.explosiveness = 0.0
+		p.randomness = 0.4
+		p.local_coords = true
+		p.draw_passes = 1
+		p.draw_pass_1 = _spark_quad_mesh()
+		_spark_proc = _spark_process(potency)
+		p.process_material = _spark_proc
+		p.position = Vector3(0.0, SPARK_HEIGHT, 0.0)
+		p.visibility_aabb = AABB(Vector3(-0.5, -0.4, -0.5), Vector3(1.0, 1.2, 1.0))
+		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		p.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		p.visibility_range_end = SPARK_VIEW
+		p.visibility_range_end_margin = SPARK_FADE
+		p.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		return p
+
+	## 1.0 at noon (DayNight light_level) .. 0.0 at night. With no DayNight, day.
+	func _light_level() -> float:
+		if _day_night == null or not is_instance_valid(_day_night):
+			_day_night = _find_day_night()
+		if _day_night != null and _day_night.has_method("light_level"):
+			return clampf(float(_day_night.call("light_level")), 0.0, 1.0)
+		return 1.0
+
+	func _find_day_night() -> Node:
+		var p := get_parent()
+		if p != null:
+			var w := p.get_parent()
+			if w != null:
+				var dn := w.get_node_or_null("DayNight")
+				if dn != null:
+					return dn
+		if is_inside_tree():
+			for n in get_tree().get_nodes_in_group("DayNight"):
+				return n
+			var scene := get_tree().current_scene
+			if scene != null:
+				var dn2 := scene.get_node_or_null("DayNight")
+				if dn2 != null:
+					return dn2
+		return null
+
+	## Dim by day, bright at night, in the herb's potency colour.
+	func _refresh_glow(light: float) -> void:
+		if _spark_proc == null or absf(light - _day_light) < 0.01:
+			return
+		_day_light = light
+		var k := lerpf(SPARK_NIGHT_BRIGHT, SPARK_DAY_DIM, light) * SPARK_BOOST
+		var glow: Color = Herbs.GLOW[clampi(potency, 1, 3)]
+		_spark_proc.color = Color(clampf(glow.r * k, 0.0, 1.0), clampf(glow.g * k, 0.0, 1.0), clampf(glow.b * k, 0.0, 1.0), 1.0)
