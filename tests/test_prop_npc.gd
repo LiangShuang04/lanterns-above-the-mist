@@ -81,6 +81,7 @@ func _run() -> void:
 	await _shared_between_npcs()
 	await _placed_and_shaped()
 	await _story_npcs()
+	await _skin_surfaces()
 	await _dresser_leaves_accessories()
 	print("Result: %d failure(s)" % failures)
 	quit(0 if failures == 0 else 1)
@@ -285,6 +286,17 @@ func _story_npcs() -> void:
 			check(not face_covered, "%s: hood is open, no hat mesh covers the face" % dname)
 		check(npc.is_in_group("npc"), "%s: npc stays in group npc" % dname)
 		check(npc.get_node_or_null("Visual") != null and npc.find_child("NameTag", true, false) != null, "%s: visual and name tag unchanged" % dname)
+		if dname == "dialogue_elder_mu":
+			var base_hair := 0
+			for mi in _mesh_nodes(npc):
+				if mi.mesh == null or _in_accessory(mi, npc):
+					continue
+				for si in mi.mesh.get_surface_count():
+					var bm := mi.mesh.surface_get_material(si)
+					var am := mi.get_active_material(si)
+					if (bm != null and String(bm.resource_name) == "hair") or (am != null and String(am.resource_name) == "hair"):
+						base_hair += 1
+			check(base_hair == 0, "elder_mu: sheet-strip fringe/base hair surface removed (%d surfaces left)" % base_hair)
 		(npc.get_parent() as Node).queue_free()
 
 func _snapshot_accessories(npc: Npc) -> Dictionary:
@@ -300,6 +312,85 @@ func _snapshot_accessories(npc: Npc) -> Dictionary:
 				var ov := mi.get_surface_override_material(si)
 				snap["%s|%d|%d" % [acc_name, mi.get_instance_id(), si]] = ov.get_instance_id() if ov != null else 0
 	return snap
+
+func _in_accessory(mi: Node, root: Node) -> bool:
+	var anc := mi.get_parent()
+	while anc != null and anc != root:
+		if str(anc.name) in ["Hat", "HairAccessory", "Beard", "Prop"]:
+			return true
+		anc = anc.get_parent()
+	return false
+
+func _skin_luminance(mat: BaseMaterial3D) -> float:
+	var c := mat.albedo_color
+	if mat.albedo_texture != null:
+		var img := mat.albedo_texture.get_image()
+		if img != null and not img.is_empty():
+			if img.is_compressed():
+				img.decompress()
+			if img.get_width() > 32 or img.get_height() > 32:
+				img.resize(32, 32, Image.INTERPOLATE_BILINEAR)
+			var sum := Vector3.ZERO
+			var w := img.get_width()
+			var h := img.get_height()
+			for y in h:
+				for x in w:
+					var p := img.get_pixel(x, y)
+					sum += Vector3(p.r, p.g, p.b)
+			var n := float(maxi(1, w * h))
+			c = Color(c.r * sum.x / n, c.g * sum.y / n, c.b * sum.z / n, 1.0)
+	return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
+
+func _skin_ok(mat: BaseMaterial3D) -> bool:
+	if mat == null:
+		return false
+	if not is_zero_approx(mat.metallic):
+		return false
+	if mat.roughness < 0.5:
+		return false
+	var lum := _skin_luminance(mat)
+	return lum >= 0.15 and lum <= 0.65
+
+func _skin_surfaces() -> void:
+	var tones := {}
+	var seen := 0
+	for dname in DIALOGUES:
+		var path := "res://data/%s.json" % dname
+		if not FileAccess.file_exists(path):
+			continue
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+		if not (parsed is Dictionary):
+			continue
+		var look: Variant = (parsed as Dictionary).get("look", {})
+		if not (look is Dictionary):
+			continue
+		var npc_id := str((parsed as Dictionary).get("npc", "skin_" + dname))
+		var npc := _make_npc(npc_id, look as Dictionary)
+		await process_frame
+		var skin_count := 0
+		for mi in _mesh_nodes(npc):
+			if mi.mesh == null or mi.material_override != null or _in_accessory(mi, npc):
+				continue
+			for si in mi.mesh.get_surface_count():
+				var base := mi.mesh.surface_get_material(si)
+				if base == null or String(base.resource_name) != "skin":
+					continue
+				skin_count += 1
+				seen += 1
+				var mat := mi.get_active_material(si) as BaseMaterial3D
+				check(mat != null, "%s: skin surface %d has a material" % [dname, si])
+				if mat == null:
+					continue
+				check(is_zero_approx(mat.metallic), "%s: skin metallic is 0 (%.3f)" % [dname, mat.metallic])
+				check(mat.roughness >= 0.5, "%s: skin roughness >= 0.5 (%.3f)" % [dname, mat.roughness])
+				var lum := _skin_luminance(mat)
+				check(lum >= 0.15 and lum <= 0.65, "%s: skin albedo luminance natural (%.3f, albedo %s)" % [dname, lum, str(mat.albedo_color)])
+				check(mat.has_meta(Npc.SKIN_META), "%s: skin material carries %s" % [dname, Npc.SKIN_META])
+				tones[mat.albedo_color.to_html(false)] = true
+		check(skin_count >= 4, "%s: all body skin surfaces found (%d)" % [dname, skin_count])
+		(npc.get_parent() as Node).queue_free()
+	check(seen > 0, "story NPCs have skin surfaces (%d)" % seen)
+	check(tones.size() >= 3, "villagers have several different skin tones (%d distinct)" % tones.size())
 
 func _dresser_leaves_accessories() -> void:
 	var main := load("res://scenes/main.tscn").instantiate() as Node3D
@@ -328,6 +419,23 @@ func _dresser_leaves_accessories() -> void:
 					if ov != null and ov.has_meta(Npc.ACCESSORY_META):
 						story_tagged += 1
 	check(story_surfaces > 0 and story_tagged == story_surfaces, "in-game story NPC accessory materials carry %s and survive the dresser (%d/%d surfaces)" % [Npc.ACCESSORY_META, story_tagged, story_surfaces])
+	var world_skin := 0
+	var world_skin_ok := 0
+	for n in story:
+		if not main.is_ancestor_of(n) or not (n is Npc):
+			continue
+		for mi in _mesh_nodes(n):
+			if mi.mesh == null or mi.material_override != null or _in_accessory(mi, n):
+				continue
+			for si in mi.mesh.get_surface_count():
+				var base := mi.mesh.surface_get_material(si)
+				if base == null or String(base.resource_name) != "skin":
+					continue
+				world_skin += 1
+				var mat := mi.get_active_material(si) as BaseMaterial3D
+				if _skin_ok(mat) and mat.has_meta(Npc.SKIN_META):
+					world_skin_ok += 1
+	check(world_skin > 0 and world_skin_ok == world_skin, "in-world story NPC skin surfaces stay matte natural skin after the dresser (%d/%d)" % [world_skin_ok, world_skin])
 
 	var extra := _make_npc("prop_dresser_test", {"hat": "cap", "hair": "bun", "beard": true, "prop": "lantern"})
 	var holder := extra.get_parent() as Node
