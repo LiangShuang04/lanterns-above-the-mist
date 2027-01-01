@@ -147,11 +147,13 @@ func _capture_action(main: Node3D, player: CharacterBody3D, counter: TickCounter
 	await _frames(SETTLE_FRAMES)
 	var started := false
 	var duration := 0.0
+	var release := 0.0
 	if action == "cast":
 		started = _trigger_cast(player) and str(player.get("state")) == "cast"
-		duration = float(player.get("cast_release")) + MoveKit.CAST_RECOVER
-		if duration <= 0.0:
-			duration = MoveKit.cast_time(CAST_FALLBACK_KIND) + MoveKit.CAST_RECOVER
+		release = float(player.get("cast_release"))
+		if release <= 0.0:
+			release = MoveKit.cast_time(CAST_FALLBACK_KIND)
+		duration = release + MoveKit.CAST_RECOVER
 	else:
 		var r: Variant = player.call("play_attack", action)
 		var contact := 0.0
@@ -163,7 +165,7 @@ func _capture_action(main: Node3D, player: CharacterBody3D, counter: TickCounter
 		push_warning("swing_shots: could not start %s" % action)
 		return
 	var start_tick := counter.ticks
-	var ticks := _sample_ticks(duration, hz)
+	var ticks := _sample_cast_ticks(duration, release, hz) if action == "cast" else _sample_ticks(duration, hz)
 	for i in ticks.size():
 		var target: int = start_tick + ticks[i]
 		while counter.ticks < target:
@@ -184,6 +186,20 @@ func _trigger_cast(player: CharacterBody3D) -> bool:
 		if (r is float or r is int) and float(r) > 0.0:
 			return true
 	return false
+
+func _sample_cast_ticks(duration: float, release: float, hz: float) -> Array[int]:
+	# Six cast frames: two in the wind-up (hand drawn back, no flame at the belt), the
+	# forward swing, the release itself (hand outstretched, glow/sparrows at the palm),
+	# 0.08 s after release (glow fading, birds in flight) and the settle.
+	var last := maxi(SHOTS, int(floor(duration * hz)))
+	var times: Array[float] = [release * 0.12, release * 0.45, release * 0.78, release, release + 0.08, duration - 0.03]
+	var out: Array[int] = []
+	for t in times:
+		var tick := clampi(int(round(t * hz)), 1, last)
+		if not out.is_empty() and tick <= out[-1]:
+			tick = out[-1] + 1
+		out.append(tick)
+	return out
 
 func _sample_ticks(duration: float, hz: float) -> Array[int]:
 	var total := int(floor(duration * hz))

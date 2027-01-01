@@ -47,13 +47,14 @@ func _run() -> void:
 	for key in PROCEDURAL_SETS:
 		var atlas := _make_streak_atlas(key)
 		_save(atlas, "atlas_%s" % key)
+	_save(_make_flame_bird_atlas(), "atlas_flame_bird")
 	_save(_make_crack_image(), "mark_crack_albedo")
 	_save(_make_crack_emission_image(), "mark_crack_emission")
 	_save(_make_crack_image(), "mark_crack_violet")
 	_save(_make_scorch_image(), "mark_scorch")
 	_save(_make_frost_image(), "mark_frost")
 	_save(_make_wet_ring_image(), "mark_wet_ring")
-	print("baked %d pngs into %s (%d failure(s))" % [KENNEY_SETS.size() + PROCEDURAL_SETS.size() + MARK_SETS.size(), OUT_DIR, failures])
+	print("baked %d pngs into %s (%d failure(s))" % [KENNEY_SETS.size() + PROCEDURAL_SETS.size() + MARK_SETS.size() + 1, OUT_DIR, failures])
 	quit(0 if failures == 0 else 1)
 
 
@@ -158,6 +159,80 @@ func _make_streak_atlas(key: String) -> Image:
 	var a := _streak_frame(variant)
 	var b := _streak_frame(1 - variant if key == "streak" else variant)
 	return _combine(a, b)
+
+
+# --- Cinder Sparrow flame-bird atlas (two frames: wings up / wings down) ------------
+
+func _make_flame_bird_atlas() -> Image:
+	var size := 128
+	var out := Image.create(size * 2, size, false, Image.FORMAT_RGBA8)
+	for beat in 2:
+		var frame := _make_bird_frame(size, beat)
+		out.blit_rect(frame, Rect2i(0, 0, size, size), Vector2i(beat * size, 0))
+	return out
+
+
+func _make_bird_frame(size: int, beat: int) -> Image:
+	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
+	var v_tip := 0.22 if beat == 0 else 0.62
+	for y in size:
+		var v := (float(y) + 0.5) / float(size)
+		for x in size:
+			var u := (float(x) + 0.5) / float(size) * 2.0 - 1.0
+			var au := absf(u)
+			var noise := _vn(u * 7.0 + float(beat) * 3.1, v * 7.0 + 4.0)
+			# body, head, beak
+			var f_body := 1.0 - sqrt((u / 0.115) * (u / 0.115) + ((v - 0.40) / 0.20) * ((v - 0.40) / 0.20))
+			var f_head := 1.0 - sqrt((u / 0.062) * (u / 0.062) + ((v - 0.19) / 0.075) * ((v - 0.19) / 0.075))
+			var f_beak := -1.0
+			if v > 0.055 and v < 0.165:
+				var bt := (v - 0.055) / 0.11
+				var half := 0.036 * bt
+				f_beak = clampf((half - au) / 0.012, -1.0, 1.0) * clampf(bt * 6.0, 0.0, 1.0)
+			# wings: swept forward (raised) in frame 0, swept back (down) in frame 1
+			var f_wing := -1.0
+			if au > 0.10 and au < 0.94:
+				var t := (au - 0.10) / 0.84
+				var v_c := lerpf(0.40, v_tip, pow(t, 1.15))
+				var chord_scale := 0.25 + 0.75 * sqrt(maxf(0.0, 1.0 - t * t))
+				var c_lead := lerpf(0.12, 0.03, t) * chord_scale
+				var c_trail := lerpf(0.15, 0.045, t) * chord_scale
+				var feather := absf(sin(t * PI * 5.0))
+				var trail_limit := v_c + c_trail * (0.7 + 0.6 * feather)
+				var lead_limit := v_c - c_lead * (0.85 + 0.15 * sin(t * PI))
+				if v >= lead_limit and v <= trail_limit:
+					f_wing = clampf(minf(v - lead_limit, trail_limit - v) / 0.02, 0.0, 1.0)
+			# tail fan with feather tips
+			var f_tail := -1.0
+			if v > 0.55 and v < 0.96:
+				var tt := (v - 0.55) / 0.41
+				var half_w := lerpf(0.055, 0.17, tt)
+				var feather := absf(sin(u * 26.0))
+				var tip_v := 0.82 + 0.13 * feather
+				if v <= tip_v and au <= half_w:
+					f_tail = clampf(minf(tip_v - v, half_w - au) / 0.02, 0.0, 1.0)
+			var f_body_a := clampf(f_body * 6.0, 0.0, 1.0)
+			var f_head_a := clampf(f_head * 8.0, 0.0, 1.0)
+			var f_beak_a := clampf(f_beak, 0.0, 1.0)
+			var half_mask := smoothstep(0.0, 0.35, f_wing)
+			var tail_mask := smoothstep(0.0, 0.35, f_tail)
+			var alpha := maxf(maxf(f_body_a, f_head_a), maxf(f_beak_a, maxf(half_mask, tail_mask)))
+			if alpha <= 0.004:
+				continue
+			# heat: white-yellow core in head/body, orange wing interior, red-orange feather tips
+			var core := 0.0
+			core = maxf(core, f_body_a * 0.95)
+			core = maxf(core, f_head_a)
+			core = maxf(core, half_mask * 0.72)
+			core = maxf(core, tail_mask * 0.6)
+			var col := Color(1.0, 0.30, 0.05).lerp(Color(1.0, 0.60, 0.18), smoothstep(0.15, 0.55, core))
+			col = col.lerp(Color(1.0, 0.93, 0.72), smoothstep(0.55, 0.95, core))
+			var far := clampf((au - 0.32) / 0.6, 0.0, 1.0)
+			col = col.lerp(Color(1.0, 0.22, 0.03), far * 0.65)
+			col = col * (0.85 + 0.3 * noise)
+			alpha = clampf(alpha * (0.82 + 0.18 * noise), 0.0, 1.0)
+			img.set_pixel(x, y, Color(col.r, col.g, col.b, alpha))
+	return img
 
 
 # --- impact mark textures (moved out of spell_vfx.gd) ----------------------------
