@@ -60,11 +60,12 @@ const MARK_EMISSION := {
 	"fire": 0.85, "ice": 0.0, "earth": 0.0, "lightning": 0.0, "water": 0.0,
 }
 const MARK_GLOW_LIFE := 2.0
-const LIGHT_LIFE_CAST := 0.3
+const LIGHT_LIFE_CAST := 0.15
 const LIGHT_LIFE_IMPACT := 0.42
-const LIGHT_ENERGY_CAST := 2.2
+const LIGHT_ENERGY_CAST := 1.9
+const LIGHT_ENERGY_CAST_MIN := 0.95
 const LIGHT_ENERGY_IMPACT := 5.5
-const LIGHT_RANGE_CAST := 4.5
+const LIGHT_RANGE_CAST := 3.2
 const LIGHT_RANGE_IMPACT := 8.0
 const CUTOFF_DIST := 55.0
 const BOLT_WIDTH := 0.2
@@ -121,6 +122,8 @@ var _cast_total := 0.4
 var _cast_fade_left := 0.0
 var _cast_pos := Vector3.ZERO
 var _cast_color := Color(1.0, 0.55, 0.2)
+var _cast_element := "fire"
+var _cast_puff_roots: Array[Node3D] = []
 var _bird_mesh: ArrayMesh
 var _needle_mesh: ArrayMesh
 var _rock_mesh: ArrayMesh
@@ -941,8 +944,8 @@ func _spawn_burst(pos: Vector3, element: String, ground: Dictionary) -> void:
 		var gp: Vector3 = ground.get("pos", pos - Vector3(0.0, 1.0, 0.0))
 		_spark_ground.global_position = Vector3(pos.x, gp.y - 0.05, pos.z)
 
-func _spawn_cast_puff(pos: Vector3, element: String) -> void:
-	if _too_far(pos):
+func _spawn_cast_puff(pos: Vector3, element: String, track := false) -> void:
+	if pos == Vector3.INF or _too_far(pos):
 		return
 	var slots: Array = _cast_slots.get(element, [])
 	if slots.is_empty():
@@ -964,6 +967,19 @@ func _spawn_cast_puff(pos: Vector3, element: String) -> void:
 		if em != null:
 			em.restart()
 			em.emitting = true
+	if track:
+		_cast_puff_roots.clear()
+		_cast_puff_roots.append(root)
+
+## The cast puff root follows the casting hand every frame (see _move_cast_puffs) so the
+## embers never hang at the belt where the hand rested when the wind-up began.
+func _move_cast_puffs(pos: Vector3) -> void:
+	for i in range(_cast_puff_roots.size() - 1, -1, -1):
+		var root := _cast_puff_roots[i]
+		if root == null or not is_instance_valid(root):
+			_cast_puff_roots.remove_at(i)
+			continue
+		root.global_position = pos
 
 func cast_emitters(element: String) -> Array:
 	var slots: Array = _cast_slots.get(element, [])
@@ -1025,9 +1041,12 @@ func release_projectile(node: Node3D) -> void:
 
 func impact(pos: Vector3, element: String) -> void:
 	if _is_cast_at(pos):
-		# Cast start: the persistent cast glow (polled in _update_cast_glow) gathers at the hand;
-		# only a small puff is emitted here, no static ball at the hip.
-		_spawn_cast_puff(pos, element)
+		# Cast start: the persistent cast glow and the small puff both follow the casting hand
+		# (Player.get_hand("right")); SpellCaster samples the hand before the wind-up raises it,
+		# so the passed pos is ignored and nothing is emitted at the resting hip.
+		var hand := _cast_hand_point()
+		if hand != Vector3.INF:
+			_spawn_cast_puff(hand, element, true)
 		return
 	var surface := _surface_below(pos)
 	var node := _take("pulse")
@@ -1387,16 +1406,20 @@ func _update_cast_glow(delta: float) -> void:
 			_cast_active = true
 			_cast_t = 0.0
 			_cast_total = maxf(remain, 0.05)
+			_cast_element = element
 			_cast_color = ELEMENT_COLORS.get(element, Color(1.0, 0.55, 0.2))
 			_cast_glow_mat.set_shader_parameter("tint", _cast_color)
 		_cast_t += delta
 		var prog := clampf(_cast_t / maxf(_cast_total, 0.05), 0.0, 1.0)
 		_place_cast_glow(_player_hand_node(player), player)
+		_move_cast_puffs(_cast_pos)
 		var size := lerpf(CAST_GLOW_MIN, CAST_GLOW_MAX, sqrt(prog))
 		_cast_glow.scale = Vector3.ONE * minf(size, CAST_GLOW_MAX)
-		_cast_glow_mat.set_shader_parameter("intensity", lerpf(1.6, 3.2, prog))
+		_cast_glow_mat.set_shader_parameter("intensity", lerpf(2.0, 3.6, prog))
 		_cast_glow_mat.set_shader_parameter("fade", lerpf(0.5, 1.0, prog))
 		_cast_glow.visible = true
+		if not _too_far(_cast_pos):
+			_flash_light(_cast_pos, _cast_element, lerpf(LIGHT_ENERGY_CAST_MIN, LIGHT_ENERGY_CAST, prog), LIGHT_RANGE_CAST, LIGHT_LIFE_CAST)
 		return
 	if _cast_active:
 		_cast_active = false
@@ -1406,15 +1429,20 @@ func _update_cast_glow(delta: float) -> void:
 		_cast_fade_left = maxf(0.0, _cast_fade_left - delta)
 		var k := _cast_fade_left / CAST_GLOW_FADE
 		_place_cast_glow(_player_hand_node(player), player)
+		_move_cast_puffs(_cast_pos)
 		_cast_glow.scale = Vector3.ONE * CAST_GLOW_MAX * maxf(k, 0.05)
-		_cast_glow_mat.set_shader_parameter("intensity", 3.2 * k + 0.4)
+		_cast_glow_mat.set_shader_parameter("intensity", 3.6 * k + 0.5)
 		_cast_glow_mat.set_shader_parameter("fade", k)
 		_cast_glow.visible = k > 0.001
+		if _cast_fade_left > 0.0 and not _too_far(_cast_pos):
+			_flash_light(_cast_pos, _cast_element, LIGHT_ENERGY_CAST * k, LIGHT_RANGE_CAST, maxf(_cast_fade_left, 0.01))
 		if _cast_fade_left <= 0.0:
 			_cast_fading = false
 			_cast_glow.visible = false
+			_cast_puff_roots.clear()
 			_unbind_cast_glow()
 	elif _cast_hand != null:
+		_cast_puff_roots.clear()
 		_unbind_cast_glow()
 
 func _anim_pillar(e: Dictionary, node: Node3D) -> bool:
