@@ -8,12 +8,15 @@ signal state_changed(enemy, state)
 
 const BARK_SUPPRESS_FALLBACK_SECONDS := 3.0
 const FLASH_SECONDS := 0.06
+const FOOT_SEAT_BUILD := "pangolin"
+const FOOT_PART_NAMES: Array[StringName] = [&"fore_l", &"fore_r", &"shin_l", &"shin_r"]
 
 static var bark_data: Dictionary = {}
 static var enemy_bark_data: Dictionary = {}
 static var enemy_name_map: Dictionary = {}
 static var wear_textures := {}
 static var tinted_meshes := {}
+static var foot_support_cache := {}
 var enemy_id := ""
 var display_name := ""
 var elite: Dictionary = {}
@@ -91,6 +94,8 @@ var player_damaged := false
 var uncredited_death := false
 var infight_next_scan := 0.0
 var _enemy_hit_source: WastelandEnemy = null
+var foot_support_points := {}
+var foot_terrain: Terrain3D = null
 
 func configure(entry: Dictionary, uid: String, target: CharacterBody3D, nav: EnemyNavigation) -> void:
 	data = entry.duplicate(true)
@@ -158,6 +163,11 @@ func _ready() -> void:
 			parts["weak_point"].reparent(weak_parent, true)
 	for key in parts:
 		parts[key].set_meta("rest", parts[key].transform)
+	if str(data.body.build) == FOOT_SEAT_BUILD:
+		var build_key := str(data.body.build)
+		if not foot_support_cache.has(build_key):
+			foot_support_cache[build_key] = _collect_foot_support_points()
+		foot_support_points = foot_support_cache[build_key]
 	# The graphics material library dresses each surface with PBR materials; per-enemy
 	# colours are applied through tinted library variants, emissive surfaces use the
 	# spirit_glow/glass kinds, and hit flash is an additive overlay on top.
@@ -1327,6 +1337,85 @@ func drop_loot() -> void:
 		if terrain:
 			pickup.global_position.y = terrain.data.get_height(pickup.global_position)
 
+func _relative_to(node: Node3D, ancestor: Node3D) -> Transform3D:
+	var t := Transform3D.IDENTITY
+	var current: Node = node
+	while current != null and current != ancestor:
+		if current is Node3D:
+			t = (current as Node3D).transform * t
+		current = current.get_parent()
+	return t
+
+func _collect_foot_support_points() -> Dictionary:
+	var result := {}
+	for part_name in FOOT_PART_NAMES:
+		var part := parts.get(part_name) as Node3D
+		if part == null:
+			continue
+		var meshes: Array = []
+		if part is MeshInstance3D:
+			meshes.append(part)
+		meshes.append_array(part.find_children("*", "MeshInstance3D", true, false))
+		var by_yz := {}
+		for node in meshes:
+			var mesh_instance := node as MeshInstance3D
+			if mesh_instance == null or mesh_instance.mesh == null:
+				continue
+			var to_part := _relative_to(mesh_instance, part)
+			for surface in mesh_instance.mesh.get_surface_count():
+				var arrays := mesh_instance.mesh.surface_get_arrays(surface)
+				var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+				for vertex in vertices:
+					var local: Vector3 = to_part * vertex
+					var key := Vector2i(roundi(local.y * 1000.0), roundi(local.z * 1000.0))
+					if not by_yz.has(key):
+						by_yz[key] = local
+		if by_yz.is_empty():
+			continue
+		var flat := PackedVector2Array()
+		for key in by_yz:
+			var point: Vector3 = by_yz[key]
+			flat.append(Vector2(point.y, point.z))
+		var hull := Geometry2D.convex_hull(flat)
+		var support := PackedVector3Array()
+		var seen := {}
+		for hull_point in hull:
+			var key := Vector2i(roundi(hull_point.x * 1000.0), roundi(hull_point.y * 1000.0))
+			if by_yz.has(key) and not seen.has(key):
+				seen[key] = true
+				support.append(by_yz[key])
+		if not support.is_empty():
+			result[part_name] = support
+	return result
+
+func _seat_feet_on_ground() -> void:
+	if foot_support_points.is_empty():
+		return
+	var lowest := INF
+	var lowest_x := 0.0
+	var lowest_z := 0.0
+	for part_name in foot_support_points:
+		var part := parts.get(part_name) as Node3D
+		if part == null:
+			continue
+		var xform := part.global_transform
+		for point in foot_support_points[part_name]:
+			var world: Vector3 = xform * point
+			if world.y < lowest:
+				lowest = world.y
+				lowest_x = world.x
+				lowest_z = world.z
+	if lowest == INF:
+		return
+	var ground := global_position.y
+	if not is_instance_valid(foot_terrain):
+		var holder := get_parent()
+		if holder != null and holder.get_parent() != null:
+			foot_terrain = holder.get_parent().get_node_or_null("Terrain") as Terrain3D
+	if is_instance_valid(foot_terrain) and foot_terrain.data != null:
+		ground = float(foot_terrain.data.get_height(Vector3(lowest_x, 0.0, lowest_z)))
+	model.position.y += ground - lowest
+
 func animate(delta: float, distance: float) -> void:
 	idle_phase += delta
 	phase += distance * 5
@@ -1361,6 +1450,8 @@ func animate(delta: float, distance: float) -> void:
 		pose("arm_l", Vector3(-s * gait * 0.5 - charge * 0.2 + swing * 0.4, 0, 0))
 		pose("arm_r", Vector3(s * gait * 0.5 - charge * 0.2 + swing * 0.4, 0, 0))
 		model.position.y -= charge * 0.09
+	if str(data.body.build) == FOOT_SEAT_BUILD:
+		_seat_feet_on_ground()
 
 func pose(key: String, rotation_offset: Vector3) -> void:
 	if not parts.has(key):

@@ -31,6 +31,10 @@ func _run() -> void:
 		await _shots(str(args[1]) if args.size() > 1 else ".godot/shots")
 		quit(0 if failures == 0 else 1)
 		return
+	if args.size() > 0 and str(args[0]).trim_prefix("--") == "feet":
+		await _feet_shot(str(args[1]) if args.size() > 1 else ".godot/shots")
+		quit(0 if failures == 0 else 1)
+		return
 	await _checks()
 	print("Result: %d failure(s)" % failures)
 	quit(0 if failures == 0 else 1)
@@ -344,6 +348,7 @@ func _checks() -> void:
 		var glow_light := pw.find_child("WeakPointGlow", true, false) as OmniLight3D
 		weak_lit = glow_light != null and glow_light.visible
 	check(weak_dark and weak_lit, "AC-2: weak point jade under-glow is dark at rest and lights only when a skill exposes it")
+	feet_tests(pangolin_actor, terrain)
 	pangolin_actor.free()
 	# Other beasts are not touched.
 	var other := spawn_actor(scene, "heron", "skin_test_heron#0", at + Vector3(4.0, 0.0, 0.0), true)
@@ -478,6 +483,129 @@ func _spawn_old_body(scene: Node3D, ground: Vector3, provider: WastelandEnemy) -
 				mesh_instance.visibility_range_end = 70
 				provider.call("_dress_mesh_instance", mesh_instance, materials_script)
 	return node
+
+const FOOT_PARTS := ["fore_l", "fore_r", "shin_l", "shin_r"]
+const STANDING_GAP_MAX := 0.01
+const STANCE_GAP_MAX := 0.03
+const SINK_MAX := 0.03
+
+func foot_gap(actor: WastelandEnemy, terrain: Terrain3D, part_name: String) -> float:
+	var part := actor.model.find_child(part_name, true, false) as Node3D
+	if part == null:
+		return INF
+	var lowest := INF
+	var meshes: Array = part.find_children("*", "MeshInstance3D", true, false)
+	if part is MeshInstance3D:
+		meshes.append(part)
+	for node in meshes:
+		var mesh_instance := node as MeshInstance3D
+		if mesh_instance == null or mesh_instance.mesh == null:
+			continue
+		for index in mesh_instance.mesh.get_surface_count():
+			var arrays := mesh_instance.mesh.surface_get_arrays(index)
+			var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			for v in verts:
+				var world: Vector3 = mesh_instance.global_transform * v
+				var gap := world.y - float(terrain.data.get_height(world))
+				if gap < lowest:
+					lowest = gap
+	return lowest
+
+func lowest_foot_gap(actor: WastelandEnemy, terrain: Terrain3D) -> Dictionary:
+	var best := INF
+	var best_part := ""
+	for part_name in FOOT_PARTS:
+		var gap := foot_gap(actor, terrain, part_name)
+		if gap < best:
+			best = gap
+			best_part = part_name
+	return {"gap": best, "part": best_part}
+
+func feet_tests(actor: WastelandEnemy, terrain: Terrain3D) -> void:
+	actor.global_position.y = float(terrain.data.get_height(actor.global_position))
+	actor.model.rotation.y = 0.0
+	actor.idle_phase = 0.0
+	actor.phase = 0.0
+	actor.animate(1.0 / 60.0, 0.0)
+	var standing: Dictionary = lowest_foot_gap(actor, terrain)
+	var stand_min := float(standing["gap"])
+	var stand_max := stand_min
+	for i in 60:
+		actor.animate(1.0 / 60.0, 0.0)
+		var g := float(lowest_foot_gap(actor, terrain)["gap"])
+		stand_min = minf(stand_min, g)
+		stand_max = maxf(stand_max, g)
+	print("FEET standing gap: lowest %.3f m (%s), idle range %.3f..%.3f m" % [stand_min, str(standing["part"]), stand_min, stand_max])
+	check(stand_max <= STANDING_GAP_MAX and stand_min >= -STANDING_GAP_MAX, "Story 034 AC-1: standing lowest foot vertex sits on the stone (gap %.3f..%.3f m, limit <= %.0f cm)" % [stand_min, stand_max, STANDING_GAP_MAX * 100.0])
+	var delta := 1.0 / 60.0
+	var move_speed := float(actor.data.get("move_speed", 4.0))
+	var walk_min := INF
+	var walk_max := -INF
+	var walk_worst_part := ""
+	var samples := 36
+	for i in samples:
+		actor.animate(delta, move_speed * delta)
+		var result: Dictionary = lowest_foot_gap(actor, terrain)
+		var g := float(result["gap"])
+		if g > walk_max:
+			walk_max = g
+			walk_worst_part = str(result["part"])
+		walk_min = minf(walk_min, g)
+	print("FEET walking stance foot gap: %.3f..%.3f m over %d frames (max %s)" % [walk_min, walk_max, samples, walk_worst_part])
+	check(walk_max <= STANCE_GAP_MAX and walk_min >= -SINK_MAX, "Story 034 AC-1: walking stance foot stays on the stone (gap %.3f..%.3f m, limit <= %.0f cm, sink <= %.0f cm)" % [walk_min, walk_max, STANCE_GAP_MAX * 100.0, SINK_MAX * 100.0])
+
+func _feet_shot(out_dir: String) -> void:
+	var raw_dir := out_dir
+	if not (raw_dir.begins_with("res://") or raw_dir.begins_with("user://") or raw_dir.is_absolute_path()):
+		raw_dir = "res://" + raw_dir
+	var dir := ProjectSettings.globalize_path(raw_dir)
+	DirAccess.make_dir_recursive_absolute(dir)
+	root.size = Vector2i(1280, 720)
+	if Game.state():
+		Game.state().set_physics_process(false)
+	if Game.vitals():
+		Game.vitals().reset()
+	var scene := load("res://scenes/main.tscn").instantiate() as Node3D
+	root.add_child(scene)
+	current_scene = scene
+	await frames(25)
+	var loading := scene.get_node_or_null("Loading")
+	if loading:
+		loading.free()
+	for layer in scene.find_children("*", "CanvasLayer", true, false):
+		layer.visible = false
+	var player := scene.get_node("Player") as CharacterBody3D
+	player.set_physics_process(false)
+	player.invulnerable = true
+	var player_model := player.get_node_or_null("Model") as Node3D
+	if player_model:
+		player_model.visible = false
+	var rig := player.get_node_or_null("CameraRig")
+	if rig is Node:
+		(rig as Node).set_process(false)
+	for enemy in get_nodes_in_group("enemy"):
+		if enemy is Node3D:
+			(enemy as Node3D).visible = false
+		enemy.set_physics_process(false)
+	var terrain := scene.get_node("Terrain") as Terrain3D
+	var camera := root.get_viewport().get_camera_3d()
+	camera.reparent(scene, true)
+	camera.top_level = true
+	var ground := Vector3(3.0, 0.0, -4.0)
+	ground.y = float(terrain.data.get_height(ground))
+	var actor := spawn_actor(scene, "pangolin", "pangolin_feet_shot#0", ground, true)
+	actor.global_position = ground
+	actor.model.rotation.y = 0.0
+	actor.animate(1.0 / 60.0, 0.0)
+	_look(camera, Vector3(1.6, 0.22, -0.55), ground + Vector3(0.0, 0.10, 0.0), 2.1)
+	for i in 6:
+		await process_frame
+	var img := root.get_viewport().get_texture().get_image()
+	var path := dir.path_join("feet.png")
+	img.save_png(path)
+	print("FEET SHOT %s (%dx%d)" % [path, img.get_width(), img.get_height()])
+	actor.free()
+	await frames(2)
 
 func _shots(out_dir: String) -> void:
 	var raw_dir := out_dir
