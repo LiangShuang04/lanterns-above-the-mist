@@ -329,14 +329,17 @@ func _spawn_outcome_mark(flag: String, site: Vector3) -> Node3D:
 	mark.name = "RivalMarkSpared" if flag == FLAG_SPARED else "RivalMarkToken"
 	mark.add_to_group("rival_mark")
 	mark.add_to_group("rival_mark_spared" if flag == FLAG_SPARED else "rival_mark_token")
-	if flag == FLAG_SPARED:
-		_build_spared_mark(mark)
-	else:
-		_build_token_mark(mark)
 	add_child(mark)
+	var kind := "rival_spared" if flag == FLAG_SPARED else "rival_token"
+	if not QuestOutcomes.attach_model(mark, kind):
+		if flag == FLAG_SPARED:
+			_build_spared_mark(mark)
+		else:
+			_build_token_mark(mark)
 	var at := site + MARK_OFFSET
 	at.y = _ground_y(at.x, at.z)
 	mark.global_position = at
+	QuestOutcomes.seat_on_terrain(mark, terrain)
 	_marks[flag] = mark
 	return mark
 
