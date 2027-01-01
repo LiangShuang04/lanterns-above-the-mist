@@ -96,6 +96,8 @@ func _initialize() -> void:
 	ok = _brush_bar_fill("bar_fill_health.png", "bar_fill.png") and ok
 	# original ink-wash brush stroke smear behind compass, banner, tracker and equipment
 	ok = _ink_stroke("ink_stroke.png") and ok
+	# denser wash of the same brush stroke behind the vitals block and the equipment panel
+	ok = _ink_stroke_dense("ink_stroke_dense.png") and ok
 	if ok:
 		print("RECOLOR OK: 9 textures written to ", OUT_DIR)
 		quit(0)
@@ -307,6 +309,17 @@ func _stroke_half_height(x: int) -> float:
 	return half
 
 func _ink_stroke(out_name: String) -> bool:
+	return _ink_stroke_wash(out_name, STROKE_CORE, 0.70, 0.78, 0.88, 0.82, 0.62, 0.38, 1.8)
+
+## Story 022: the same soft ink brush stroke with a dense wash (core 0.94) so HUD text
+## sitting on it reaches 4.5:1 over sunlit grass. Same 192x48 size, neutral white colour
+## and 36 x 16 9-slice margins as ink_stroke.png, so callers tint it dark ink the old way.
+const STROKE_CORE_DENSE := 0.94
+
+func _ink_stroke_dense(out_name: String) -> bool:
+	return _ink_stroke_wash(out_name, STROKE_CORE_DENSE, 0.84, 0.90, 0.95, 0.92, 0.84, 0.60, 2.2)
+
+func _ink_stroke_wash(out_name: String, core: float, lighter_lo: float, bristle_lo: float, wash_lo: float, groove_lo: float, groove2_lo: float, tail_lo: float, along_pow: float) -> bool:
 	var w := STROKE_W
 	var h := STROKE_H
 	var mid_y := float(h - 1) * 0.5
@@ -319,9 +332,9 @@ func _ink_stroke(out_name: String) -> bool:
 		# Bristle streaks run along x only: identical columns in the stretch middle.
 		var b1 := 0.5 + 0.5 * _noise.get_noise_2d(41.0, float(y) * 1.05)
 		var b2 := 0.5 + 0.5 * _noise.get_noise_2d(17.0, float(y) * 0.42 + 5.0)
-		var bristle := 0.78 + 0.22 * b1
-		var wash := 0.88 + 0.12 * b2
-		var tail_end := 0.38 + 0.62 * (0.5 + 0.5 * _noise.get_noise_2d(float(y) * 1.35 + 63.0, 12.7))
+		var bristle := bristle_lo + (1.0 - bristle_lo) * b1
+		var wash := wash_lo + (1.0 - wash_lo) * b2
+		var tail_end := tail_lo + (1.0 - tail_lo) * (0.5 + 0.5 * _noise.get_noise_2d(float(y) * 1.35 + 63.0, 12.7))
 		var head_start := 2.0 + 5.0 * (0.5 + 0.5 * _noise.get_noise_2d(float(y) * 1.1 + 31.0, 4.2))
 		for x in w:
 			var half := _stroke_half_height(x)
@@ -332,18 +345,18 @@ func _ink_stroke(out_name: String) -> bool:
 			var outer := clampf((1.0 - u) / 0.25, 0.0, 1.0)
 			outer = outer * outer * (3.0 - 2.0 * outer)
 			# lighter (thinner wash) in the middle band, denser ink towards the edges
-			var lighter := 0.70 + 0.30 * smoothstep(0.15, 0.80, u)
-			var a := STROKE_CORE * lighter * outer * bristle * wash
+			var lighter := lighter_lo + (1.0 - lighter_lo) * smoothstep(0.15, 0.80, u)
+			var a := core * lighter * outer * bristle * wash
 			if x < STROKE_MARGIN_X:
 				# dense rounded head: ragged start and dry bristle grooves
 				var start_f := clampf((float(x) - head_start) / 5.0, 0.0, 1.0)
-				var groove := 0.82 + 0.18 * (0.5 + 0.5 * _noise.get_noise_2d(float(x) * 0.75 + 7.0, float(y) * 1.3))
+				var groove := groove_lo + (1.0 - groove_lo) * (0.5 + 0.5 * _noise.get_noise_2d(float(x) * 0.75 + 7.0, float(y) * 1.3))
 				a *= start_f * groove
 			elif x >= tail_start:
 				# dry-brush tail: each bristle row fades out at its own end
 				var t := float(x - tail_start) / tail_span
-				var along := clampf((1.0 - t / tail_end) * 1.8, 0.0, 1.0)
-				var groove2 := 0.62 + 0.38 * (0.5 + 0.5 * _noise.get_noise_2d(float(x) * 1.1 + 53.0, float(y) * 1.9))
+				var along := clampf((1.0 - t / tail_end) * along_pow, 0.0, 1.0)
+				var groove2 := groove2_lo + (1.0 - groove2_lo) * (0.5 + 0.5 * _noise.get_noise_2d(float(x) * 1.1 + 53.0, float(y) * 1.9))
 				a *= along * groove2
 			a = clampf(a, 0.0, 1.0)
 			if a <= ALPHA_FLOOR:

@@ -31,6 +31,16 @@ func _overlap(a: Rect2, b: Rect2) -> float:
 		return minf(x, y)
 	return 0.0
 
+func _row_label(bar: Control) -> Label:
+	if bar == null:
+		return null
+	var n: Node = bar.get_parent()
+	while n != null and not (n is HBoxContainer):
+		n = n.get_parent()
+	if n == null:
+		return null
+	return (n as HBoxContainer).get_child(0) as Label
+
 func _longest(arr: Array) -> String:
 	var best := ""
 	for v in arr:
@@ -178,12 +188,95 @@ func _run() -> void:
 		"hotbar draws thin brushed rings for the selected slot and the cooldown (no filled cooldown polygon)")
 	check(not src.contains("_slot_sel"), "selected slot no longer uses the heavy glowing filled slot texture")
 
-	# --- Story 019 AC-3: weapon/armor panel uses the brush-stroke style, not a plain box
+	# --- Story 019 AC-3 + Story 022 AC-2: weapon/armor panel uses the dense ink
+	# brush-stroke style (clearly darker), and its text stays normal-bright
+	var dense := Hud.dense_smear_texture()
 	var eq_style := hud.equipment.get_theme_stylebox("panel")
-	check(eq_style is StyleBoxTexture and (eq_style as StyleBoxTexture).texture == smear \
-		and (eq_style as StyleBoxTexture).modulate_color.a >= 0.6 \
-		and (eq_style as StyleBoxTexture).modulate_color.get_luminance() < 0.2,
-		"weapon/armor panel background is the ink brush-stroke style (%s)" % str(eq_style))
+	check(dense is Texture2D and dense.resource_path.ends_with("assets/ui/hud/ink_stroke_dense.png") and dense != smear,
+		"dense smear is its own brush stroke (%s)" % (dense.resource_path if dense != null else "null"))
+	check(eq_style is StyleBoxTexture and (eq_style as StyleBoxTexture).texture == dense \
+		and (eq_style as StyleBoxTexture).modulate_color.a >= 0.9 \
+		and (eq_style as StyleBoxTexture).modulate_color.get_luminance() < 0.2 \
+		and (eq_style as StyleBoxTexture).content_margin_right >= 40.0,
+		"weapon/armor panel background is the dense ink brush-stroke style (%s), right margin %.0f clears the dry tail" % [str(eq_style), (eq_style as StyleBoxTexture).content_margin_right if eq_style is StyleBoxTexture else -1.0])
+	var dense_img := Image.load_from_file(ProjectSettings.globalize_path("res://assets/ui/hud/ink_stroke_dense.png"))
+	var old_img := Image.load_from_file(ProjectSettings.globalize_path("res://assets/ui/hud/ink_stroke.png"))
+	var dense_max := 0.0
+	if dense_img != null:
+		dense_img.convert(Image.FORMAT_RGBA8)
+		for y in dense_img.get_height():
+			for x in dense_img.get_width():
+				dense_max = maxf(dense_max, dense_img.get_pixel(x, y).a)
+	var old_max := 0.0
+	if old_img != null:
+		old_img.convert(Image.FORMAT_RGBA8)
+		for y in old_img.get_height():
+			for x in old_img.get_width():
+				old_max = maxf(old_max, old_img.get_pixel(x, y).a)
+	check(dense_img != null and dense_img.get_width() == 192 and dense_img.get_height() == 48 \
+		and dense_max >= 0.75 and dense_max > old_max + 0.25,
+		"ink_stroke_dense.png is the same 192x48 stroke with a clearly denser wash (max alpha %.2f vs %.2f)" % [dense_max, old_max])
+	check(hud.weapon_label.modulate == Color.WHITE and hud.armor_label.modulate == Color.WHITE \
+		and hud.weapon_label.get_theme_color("font_color").get_luminance() >= 0.7 \
+		and hud.armor_label.get_theme_color("font_color").get_luminance() >= 0.7,
+		"weapon/armor text is normal-bright (modulate %s, font luminance %.2f)" % [str(hud.weapon_label.modulate), hud.weapon_label.get_theme_color("font_color").get_luminance()])
+
+	# --- Story 022 AC-1: one soft ink brush stroke behind the whole vitals block,
+	# drawn as a sibling below the vitals stack (no new PanelContainer above health_bar)
+	check(hud.vitals_smear != null and hud.vitals_smear is NinePatchRect and hud.vitals_smear.visible \
+		and hud.vitals_smear.texture == dense and hud.vitals_smear.modulate == Color(UiTheme.INK, UiTheme.HUD_DENSE_ALPHA) \
+		and hud.vitals_smear.patch_margin_left == UiTheme.HUD_STROKE_MARGIN_X and hud.vitals_smear.patch_margin_top == UiTheme.HUD_STROKE_MARGIN_Y,
+		"vitals smear is one dense ink brush stroke NinePatchRect behind the block (tint %s)" % str(hud.vitals_smear.modulate if hud.vitals_smear != null else Color.TRANSPARENT))
+	var vp_rect := hud.vitals_panel.get_global_rect()
+	var vs_rect := hud.vitals_smear.get_global_rect()
+	check(vs_rect.encloses(vp_rect) and vs_rect.position.x <= vp_rect.position.x - 10.0 and vs_rect.end.x >= vp_rect.end.x + 36.0,
+		"vitals smear covers the whole vitals panel with side overhang (panel %s, smear %s)" % [str(vp_rect), str(vs_rect)])
+	var vitals_stack := hud.vitals_panel.get_parent()
+	check(hud.vitals_smear.get_parent() == hud.root and vitals_stack != null and hud.vitals_smear.get_index() < vitals_stack.get_index(),
+		"vitals smear is a root sibling drawn below the vitals stack")
+	var hb_anchor: Node = hud.health_bar
+	var panel_anc: Node = null
+	while hb_anchor != null:
+		if hb_anchor is PanelContainer:
+			panel_anc = hb_anchor
+			break
+		hb_anchor = hb_anchor.get_parent()
+	check(panel_anc == hud.vitals_panel and hud.vitals_panel.get_theme_stylebox("panel") is StyleBoxEmpty,
+		"first PanelContainer above health_bar is still vitals_panel (no new ancestor)")
+	hud.vitals_panel.visible = false
+	await _frames(2)
+	check(not hud.vitals_smear.visible, "vitals smear hides with the vitals panel")
+	hud.vitals_panel.visible = true
+	await _frames(2)
+	check(hud.vitals_smear.visible and hud.vitals_smear.get_global_rect().encloses(hud.vitals_panel.get_global_rect()),
+		"vitals smear shows again with the vitals panel and keeps covering it (visible %s, panel %s, smear %s)" % [str(hud.vitals_smear.visible), str(hud.vitals_panel.get_global_rect()), str(hud.vitals_smear.get_global_rect())])
+
+	# --- Story 022 AC-4: HP/QI labels are brighter than DIM; Stage bright too
+	var hp_lbl: Label = _row_label(hud.health_bar)
+	var qi_lbl: Label = _row_label(hud.qi_bar)
+	check(hp_lbl != null and qi_lbl != null and hp_lbl.text == "HP" and qi_lbl.text == "QI" \
+		and hp_lbl.get_theme_color("font_color") == UiTheme.HUD_LABEL \
+		and qi_lbl.get_theme_color("font_color") == UiTheme.HUD_LABEL \
+		and UiTheme.HUD_LABEL.get_luminance() > UiTheme.DIM.get_luminance() + 0.1,
+		"HP/QI labels use the brighter HUD_LABEL ink (lum %.2f > DIM %.2f)" % [UiTheme.HUD_LABEL.get_luminance(), UiTheme.DIM.get_luminance()])
+	check(hud.realm_stage.get_theme_color("font_color").get_luminance() > UiTheme.DIM.get_luminance() + 0.1,
+		"Stage text is bright over the vitals stroke (lum %.2f)" % hud.realm_stage.get_theme_color("font_color").get_luminance())
+
+	# --- Story 022 AC-3: spell costs sit inside the slot with the cooldown number's
+	# dark outline (shared helper) and a dark ink dab behind them
+	var slot_box := Rect2(0.0, 0.0, Hud.Hotbar.SLOT, Hud.Hotbar.SLOT)
+	var cost_box := Rect2(Vector2(Hud.SPELL_COST_X - 2.0, Hud.SPELL_COST_BASELINE - Hud.SPELL_COST_FONT - 1.0), Vector2(Hud.SPELL_COST_W + 4.0, Hud.SPELL_COST_FONT + 4.0))
+	var cost_fit := slot_box.encloses(cost_box) and cost_box.position.x >= 16.0 and cost_box.end.x <= Hud.Hotbar.SLOT - 8.0 and cost_box.end.y <= Hud.Hotbar.SLOT - 8.0
+	check(cost_fit, "spell cost box %s sits inside the slot %s clear of the torn edge" % [str(cost_box), str(slot_box)])
+	var cost_line := "Hud.SPELL_COST_FONT, cc)"
+	var cd_line := "Hud.SPELL_COOLDOWN_FONT, Hud.SPELL_COOLDOWN_COLOR)"
+	check(src.contains("func _draw_outlined(") and src.contains(cost_line) and src.contains(cd_line) and src.contains("Hud.SPELL_OUTLINE_OFFSETS") \
+		and src.contains("draw_style_box(_cost_badge"),
+		"cost and cooldown numbers both draw through the shared dark outline helper, cost over its ink dab")
+	check(Hud.SPELL_COST_BADGE.a >= 0.9 and Hud.SPELL_COST_BADGE.get_luminance() < 0.06 and Hud.SPELL_COST_COLOR.get_luminance() >= 0.7,
+		"spell cost ink dab is near-opaque dark (alpha %.2f) and cost text bright (lum %.2f)" % [Hud.SPELL_COST_BADGE.a, Hud.SPELL_COST_COLOR.get_luminance()])
+	check(hud.hotbar.draw_cost_text, "hotbar draws cost text")
+	check(not src.contains("Vector2(SLOT - 26.0, 52)"), "hotbar no longer draws the cost at the torn bottom edge")
 
 	# --- Story 019 AC-5: realm name has a dark outline so it reads over bright grass
 	check(hud.realm_label.get_theme_constant("outline_size") >= 3 \

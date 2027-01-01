@@ -33,6 +33,23 @@ const RADIO_BOTTOM := 108.0     # sits just above the hotbar's spell name
 const TRACKER_PAD := Vector2(14.0, 8.0)   # smear overhang beyond the tracker (>= 10 px sides)
 const TRACKER_PAD_X := 14.0
 const TRACKER_PAD_Y := 6.0
+## Story 022: the vitals ink stroke overhangs the panel; the right overhang clears the
+## 9-slice dry tail so the HP/QI values never sit on the fading brush end.
+const VITALS_PAD_LEFT := 16.0
+const VITALS_PAD_RIGHT := 40.0
+const VITALS_PAD_Y := 10.0
+const SPELL_COST_COLOR := Color(0.82, 0.96, 0.88)
+const SPELL_COST_BADGE := Color(0.035, 0.046, 0.041, 0.94)
+const SPELL_COOLDOWN_COLOR := Color(1.0, 0.96, 0.86)
+const SPELL_OUTLINE_SHADE := Color(0.012, 0.018, 0.016, 0.92)
+## Hotbar text geometry in slot-local design px: the cost sits inside the slot's solid
+## ink, clear of the brushed selected ring; the cooldown number stays centred above it.
+const SPELL_COST_X := Hotbar.SLOT - 32.0
+const SPELL_COST_BASELINE := 45.0
+const SPELL_COST_W := 18.0
+const SPELL_COST_FONT := 11
+const SPELL_COOLDOWN_FONT := 13
+const SPELL_OUTLINE_OFFSETS: Array[Vector2] = [Vector2(-1.2, 0), Vector2(1.2, 0), Vector2(0, -1.2), Vector2(0, 1.2), Vector2(1.0, 1.2)]
 const BANNER_PAD := Vector2(28.0, 8.0)
 const HINT_PAD_X := 8.0
 const HINT_PAD_Y := 5.0
@@ -56,6 +73,7 @@ void fragment() {
 
 var root: UiRoot
 static var _smear_tex: Texture2D
+static var _dense_smear_tex: Texture2D
 
 ## The one original ink-wash brush stroke (assets/ui/hud/ink_stroke.png, built by
 ## tools/recolor_hud_textures.gd), neutral white and tinted dark ink by each caller.
@@ -66,6 +84,17 @@ static func smear_texture() -> Texture2D:
 		if ResourceLoader.exists(path):
 			_smear_tex = load(path) as Texture2D
 	return _smear_tex
+
+## Story 022: the denser wash of the same brush stroke (ink_stroke_dense.png), same
+## 192x48 size and 9-slice margins, behind the vitals block and the weapon panel.
+static func dense_smear_texture() -> Texture2D:
+	if _dense_smear_tex == null:
+		var path := UiTheme.HUD_DIR + "ink_stroke_dense.png"
+		if ResourceLoader.exists(path):
+			_dense_smear_tex = load(path) as Texture2D
+		if _dense_smear_tex == null:
+			_dense_smear_tex = smear_texture()
+	return _dense_smear_tex
 
 var health_bar: DamageBar
 var qi_bar: DamageBar
@@ -83,6 +112,7 @@ var realm_label: Label
 var realm_stage: Label
 var progress_bar: ProgressBar
 var vitals_panel: PanelContainer
+var vitals_smear: NinePatchRect
 var hotbar: Hotbar
 var equipment: Control
 var weapon_label: Label
@@ -430,6 +460,15 @@ func _panel(anchor_x: float) -> VBoxContainer:
 	return col
 
 func _build_vitals() -> void:
+	vitals_smear = NinePatchRect.new()
+	vitals_smear.texture = dense_smear_texture()
+	vitals_smear.patch_margin_left = UiTheme.HUD_STROKE_MARGIN_X
+	vitals_smear.patch_margin_right = UiTheme.HUD_STROKE_MARGIN_X
+	vitals_smear.patch_margin_top = UiTheme.HUD_STROKE_MARGIN_Y
+	vitals_smear.patch_margin_bottom = UiTheme.HUD_STROKE_MARGIN_Y
+	vitals_smear.modulate = Color(UiTheme.INK, UiTheme.HUD_DENSE_ALPHA)
+	vitals_smear.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(vitals_smear)
 	var stack := VBoxContainer.new()
 	stack.anchor_left = 0.0
 	stack.anchor_right = 0.0
@@ -467,7 +506,7 @@ func _build_vitals() -> void:
 	realm_label.add_theme_color_override("font_shadow_color", Color(0.01, 0.02, 0.02, 0.85))
 	realm_label.add_theme_constant_override("shadow_outline_size", 2)
 	realm_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	realm_stage = UiTheme.label(head, 11, UiTheme.DIM)
+	realm_stage = UiTheme.label(head, 11, UiTheme.HUD_LABEL)
 	realm_stage.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	realm_stage.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	progress_bar = UiTheme.bar(realm_box, UiTheme.WARM, Vector2(ROW_W + 72.0, 4))
@@ -481,6 +520,27 @@ func _build_vitals() -> void:
 	qi_value = values[1]
 	qi_row = qi_value.get_parent() as HBoxContainer
 	qi_row.visible = false
+	vitals_panel.item_rect_changed.connect(_sync_vitals_smear)
+	vitals_panel.visibility_changed.connect(_sync_vitals_smear)
+	stack.item_rect_changed.connect(_sync_vitals_smear)
+	stack.visibility_changed.connect(_sync_vitals_smear)
+	root.resized.connect(_sync_vitals_smear)
+	_sync_vitals_smear()
+
+## One soft ink brush stroke behind the whole vitals block (realm, HP, QI). Purely a
+## background sibling in the root, so no container above health_bar changes and the
+## layout is untouched when it shows or hides.
+func _sync_vitals_smear() -> void:
+	if vitals_smear == null or vitals_panel == null:
+		return
+	var on := vitals_panel.is_visible_in_tree()
+	vitals_smear.visible = on
+	if not on:
+		return
+	var s := root.scale.x if root.scale.x > 0.0 else 1.0
+	var origin := (vitals_panel.get_global_rect().position - root.global_position) / s
+	vitals_smear.position = origin - Vector2(VITALS_PAD_LEFT, VITALS_PAD_Y)
+	vitals_smear.size = vitals_panel.size + Vector2(VITALS_PAD_LEFT + VITALS_PAD_RIGHT, VITALS_PAD_Y * 2.0)
 
 ## A compact strip above the vitals panel: one chip per need, each visible only when low.
 func _build_needs(stack: VBoxContainer) -> void:
@@ -516,7 +576,7 @@ func _row(col: VBoxContainer, name: String, color: Color, height := 11.0, damage
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	col.add_child(row)
-	var l := UiTheme.label(row, 11, UiTheme.DIM)
+	var l := UiTheme.label(row, 11, UiTheme.HUD_LABEL)
 	l.text = name
 	l.custom_minimum_size.x = 24
 	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -800,7 +860,7 @@ func _on_equipped() -> void:
 func _show_equipped(item: Dictionary, l: Label, icon: TextureRect, none: String, stat: String, short: String, base: float) -> void:
 	if item.is_empty():
 		l.text = "%s   %s %d" % [none, short, roundi(base)] if base > 0 else none
-		l.modulate = UiTheme.DIM
+		l.modulate = Color.WHITE
 		icon.texture = null
 	else:
 		var v := float(item.get("stats", {}).get(stat, 0))
@@ -1158,6 +1218,7 @@ class Hotbar extends Control:
 	const TOTAL_W := COUNT * SLOT + (COUNT - 1) * GAP
 	const NAME_W := 576.0
 	const DIM_ALPHA := 0.38
+	var draw_cost_text := true
 	var slots: Array = []
 	var selected := 0
 	var selected_name := ""
@@ -1168,10 +1229,13 @@ class Hotbar extends Control:
 	var _sig := ""
 	var _slot_bg: StyleBoxTexture
 	var _slot_empty: StyleBoxTexture
+	var _cost_badge: StyleBoxFlat
 
 	func _init() -> void:
 		_slot_bg = UiTheme.slot_style("filled")
 		_slot_empty = UiTheme.slot_style("empty")
+		# Dark ink dab behind each qi cost so it sits inside the slot clear of the icon.
+		_cost_badge = UiTheme.box(Hud.SPELL_COST_BADGE, Color(0, 0, 0, 0), 0, 0.0, 3)
 
 	func clear() -> void:
 		slots = []
@@ -1298,8 +1362,10 @@ class Hotbar extends Control:
 				draw_rect(ir, Color(col.darkened(0.2), 0.92 * a))
 				draw_rect(ir.grow(-5.0), Color(col.lightened(0.28), 0.95 * a))
 			if cost > 0.0:
-				var cc := Color(0.86, 0.42, 0.32) if dim else Color(QI_COLOR.lightened(0.12), 0.95 * a)
-				draw_string(f, r.position + Vector2(SLOT - 26.0, 52), str(roundi(cost)), HORIZONTAL_ALIGNMENT_RIGHT, 21.0, 11, cc)
+				draw_style_box(_cost_badge, Rect2(r.position + Vector2(Hud.SPELL_COST_X - 2.0, Hud.SPELL_COST_BASELINE - Hud.SPELL_COST_FONT - 1.0), Vector2(Hud.SPELL_COST_W + 4.0, Hud.SPELL_COST_FONT + 4.0)))
+			if cost > 0.0 and draw_cost_text:
+				var cc := Color(1.0, 0.62, 0.48) if dim else Hud.SPELL_COST_COLOR
+				_draw_outlined(f, r.position + Vector2(Hud.SPELL_COST_X, Hud.SPELL_COST_BASELINE), str(roundi(cost)), HORIZONTAL_ALIGNMENT_RIGHT, Hud.SPELL_COST_W, Hud.SPELL_COST_FONT, cc)
 			if i == selected:
 				_draw_selected_ring(r.get_center())
 			var cd := float(d.get("cooldown", 0.0))
@@ -1311,10 +1377,14 @@ class Hotbar extends Control:
 				_draw_cooldown_ring(c, rad, frac)
 				var txt := ("%.1f" % left) if left < 10.0 else str(ceili(left))
 				var tp := Vector2(r.position.x, r.position.y + SLOT * 0.5 + 5.0)
-				var shade := Color(0.012, 0.018, 0.016, 0.92)
-				for off in [Vector2(-1.2, 0), Vector2(1.2, 0), Vector2(0, -1.2), Vector2(0, 1.2), Vector2(1.0, 1.2)]:
-					draw_string(f, tp + off, txt, HORIZONTAL_ALIGNMENT_CENTER, SLOT, 13, shade)
-				draw_string(f, tp, txt, HORIZONTAL_ALIGNMENT_CENTER, SLOT, 13, Color(1, 0.96, 0.86))
+				_draw_outlined(f, tp, txt, HORIZONTAL_ALIGNMENT_CENTER, SLOT, Hud.SPELL_COOLDOWN_FONT, Hud.SPELL_COOLDOWN_COLOR)
+
+	## Text with a soft dark ink outline (the cooldown number and the qi cost share it)
+	## so it stays readable inside a slot over bright ground.
+	func _draw_outlined(f: Font, pos: Vector2, txt: String, align: HorizontalAlignment, width: float, fs: int, color: Color) -> void:
+		for off in Hud.SPELL_OUTLINE_OFFSETS:
+			draw_string(f, pos + off, txt, align, width, fs, Hud.SPELL_OUTLINE_SHADE)
+		draw_string(f, pos, txt, align, width, fs, color)
 
 	## A thin brushed ring around the selected slot, not a heavy filled disc.
 	func _draw_selected_ring(c: Vector2) -> void:
