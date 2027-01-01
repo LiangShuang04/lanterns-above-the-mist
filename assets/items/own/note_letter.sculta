@@ -1,15 +1,18 @@
-# note_letter - original sealed letter: folded paper sheet, folded flap and a red wax seal.
-# Z-up, metres, ground at z=0.
+# note_letter - original sealed letter: curled thick paper sheet with dark edges, folded flap, fold crease and a red wax seal.
+# Z-up, metres, ground at z=0. Materials are named for the Materials library (cloth_*, leather_*).
 smooth(35)
-def paper(mesh) = mesh | mat("letter_paper", color=(0.78, 0.73, 0.59), metallic=0.0, roughness=0.93)
-def flap(mesh) = mesh | mat("letter_flap", color=(0.69, 0.64, 0.50), metallic=0.0, roughness=0.94)
-def edge(mesh) = mesh | mat("letter_fold_edge", color=(0.58, 0.53, 0.40), metallic=0.0, roughness=0.95)
-def wax(mesh) = mesh | mat("wax_seal", color=(0.58, 0.14, 0.10), metallic=0.0, roughness=0.55)
-def stamp(mesh) = mesh | mat("seal_stamp", color=(0.32, 0.07, 0.05), metallic=0.0, roughness=0.62)
-_sheet = paper(box(0.150, 0.190, 0.010, at=(0, 0.012, 0.005)))
-_flap = flap(box(0.146, 0.088, 0.008, at=(0, -0.040, 0.0135)))
-_fold = edge(box(0.156, 0.007, 0.004, at=(0, 0.008, 0.0145)))
-_seal = wax(cyl(0.036, 0.014, segs=22, at=(0, -0.096, 0.023)))
-_boss = wax(sphere(0.022, segs=14, rings=7) | scale(1, 1, 0.45) | move(0, -0.096, 0.031))
-_mark = stamp(box(0.018, 0.018, 0.003, at=(0, -0.096, 0.0385), rot=(0, 0, 45)))
-letter = union([_sheet, _flap, _fold, _seal, _boss, _mark])
+def paper(mesh) = mesh | mat("cloth_paper", color=(0.80, 0.75, 0.61), metallic=0.0, roughness=0.93)
+def edge(mesh) = mesh | mat("cloth_paper_edge", color=(0.56, 0.51, 0.39), metallic=0.0, roughness=0.95)
+def flap(mesh) = mesh | mat("cloth_paper_flap", color=(0.70, 0.65, 0.51), metallic=0.0, roughness=0.94)
+def wax(mesh) = mesh | mat("leather_wax_seal", color=(0.58, 0.14, 0.10), metallic=0.0, roughness=0.55)
+def stamp(mesh) = mesh | mat("leather_seal_stamp", color=(0.32, 0.07, 0.05), metallic=0.0, roughness=0.62)
+def zs(x, y) = 0.0052 + 0.45 * (y - 0.012) * (y - 0.012) + 0.22 * x * x
+def grid(xs, ys, dz) = [[(x, y, zs(x, y) + dz) for x in xs] for y in ys]
+_sheet = edge(sheet(grid([-0.075, 0.0, 0.075], [-0.083, -0.03, 0.04, 0.107], 0.0), t=0.010))
+_face = paper(sheet(grid([-0.073, 0.0, 0.073], [-0.081, -0.03, 0.04, 0.105], 0.004), t=0.004))
+_flap = flap(sheet(grid([-0.070, 0.0, 0.070], [-0.081, -0.035, 0.003], 0.0075), t=0.005))
+_fold = edge(sheet(grid([-0.075, 0.0, 0.075], [0.002, 0.006], 0.0068), t=0.0035))
+_seal = wax(cyl(0.034, 0.017, segs=20, at=(0, -0.096, 0.0205)))
+_boss = wax(sphere(0.020, segs=14, rings=7) | scale(1, 1, 0.42) | move(0, -0.096, 0.0325))
+_mark = stamp(box(0.017, 0.017, 0.003, at=(0, -0.096, 0.0385), rot=(0, 0, 45)))
+letter = union([_sheet, _face, _flap, _fold, _seal, _boss, _mark])

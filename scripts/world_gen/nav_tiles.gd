@@ -14,6 +14,10 @@ extends Node3D
 ## tile has its own NavigationRegion3D; sampling is spread across frames by a fixed
 ## main-thread time budget, Recast bakes run on NavigationServer3D's worker thread, at
 ## most one bake is started per frame, and the number of live tiles is bounded.
+## Coordinates: all tile keys, sampled heights and dirty(pos, radius) centres are in
+## logical world coordinates (ground.height_at). The node itself is placed at
+## ground.logical_to_world(Vector3.ZERO) so its regions line up with the shifted terrain
+## after ground.shift_origin(). get_path() points are physical world positions.
 
 const TILE_SIZE := 16.0
 const TILE_PAD := 2.5
@@ -23,6 +27,7 @@ const MAX_TILES := 16
 const FOLLOW_RADIUS_TILES := 1
 const MAX_BAKES_PER_FRAME := 1
 const SAMPLE_BUDGET_USEC := 1100
+const MAX_LATTICE_PER_FRAME := 256
 const FOLLOW_CHECK_MS := 250
 const DIRTY_PRIORITY := 1000.0
 const FOLLOW_PRIORITY := 0.0
@@ -58,6 +63,8 @@ class Tile:
 
 var tiles_baked: int = 0
 var max_bakes_per_frame: int = 0
+var samples_taken: int = 0
+var max_lattice_per_frame: int = 0
 var peak_frame_ms: float = 0.0
 var avg_frame_ms: float = 0.0
 var measured_frames: int = 0
@@ -71,6 +78,7 @@ var _focus_valid: bool = false
 var _follow_tile: Vector2i = Vector2i(2147483647, 2147483647)
 var _last_follow_check_ms: int = -100000
 var _frame_bakes: int = 0
+var _frame_lattice: int = 0
 var _extra_usec: int = 0
 var _stats_skip_frame: int = -1
 var _sum_ms: float = 0.0
@@ -84,6 +92,7 @@ func setup(ground: Node) -> void:
 	_ground_warned = false
 	if ground != null and (ground.has_method("height_at") or ground.has_method("base_height_at")):
 		_ground = ground
+	_sync_origin()
 	if _ground != null:
 		if _follow != null and is_instance_valid(_follow):
 			_follow_tile = Vector2i(2147483647, 2147483647)
@@ -92,12 +101,14 @@ func setup(ground: Node) -> void:
 func follow(node: Node3D) -> void:
 	_follow = node if is_instance_valid(node) else null
 	_follow_tile = Vector2i(2147483647, 2147483647)
+	_sync_origin()
 	if _ground != null:
 		_update_follow(true)
 
 func dirty(pos: Vector3, radius: float) -> void:
 	if _ground == null:
 		return
+	_sync_origin()
 	var r := maxf(radius, 0.0)
 	var reach := r + DIRTY_MARGIN
 	var k0x := floori((pos.x - reach) / TILE_SIZE)
@@ -152,6 +163,9 @@ func reset_stats() -> void:
 	peak_frame_ms = 0.0
 	avg_frame_ms = 0.0
 	measured_frames = 0
+	samples_taken = 0
+	max_lattice_per_frame = 0
+	_frame_lattice = 0
 	_sum_ms = 0.0
 	_stats_skip_frame = Engine.get_process_frames() + 1
 
@@ -169,7 +183,9 @@ func _clear_tiles() -> void:
 func _process(_delta: float) -> void:
 	var started := Time.get_ticks_usec()
 	_frame_bakes = 0
+	_frame_lattice = 0
 	if _ground != null and is_instance_valid(_ground):
+		_sync_origin()
 		_tick_follow(false)
 		_tick_work(started)
 	else:
@@ -177,6 +193,8 @@ func _process(_delta: float) -> void:
 			_ground_warned = true
 			_ground = null
 			_active = null
+	if _frame_lattice > max_lattice_per_frame:
+		max_lattice_per_frame = _frame_lattice
 	var usec := Time.get_ticks_usec() - started + _extra_usec
 	_extra_usec = 0
 	var frame := Engine.get_process_frames()
@@ -375,13 +393,16 @@ func _tick_work(started_usec: int) -> void:
 	var total := tile.nx * tile.nz
 	var budget := float(SAMPLE_BUDGET_USEC)
 	while tile.cursor < total:
-		if tile.cursor > 0 and float(Time.get_ticks_usec() - started_usec) >= budget:
+		if _frame_lattice > 0 and (float(Time.get_ticks_usec() - started_usec) >= budget \
+				or _frame_lattice >= MAX_LATTICE_PER_FRAME):
 			break
 		if not tile.has_heights or _is_lattice_dirty(tile, tile.cursor):
 			var gx := tile.ix0 + (tile.cursor % tile.nx)
 			var gz := tile.iz0 + (tile.cursor / tile.nx)
 			tile.heights[tile.cursor] = _sample_height(float(gx) + SAMPLE_STEP * 0.5, float(gz) + SAMPLE_STEP * 0.5)
+			samples_taken += 1
 		tile.cursor += 1
+		_frame_lattice += 1
 	if tile.cursor >= total:
 		if _frame_bakes >= MAX_BAKES_PER_FRAME:
 			return
@@ -525,6 +546,19 @@ func _build_faces(tile: Tile) -> PackedVector3Array:
 			faces.append(c)
 			faces.append(d)
 	return faces
+
+## Place this node in physical world space so its logical-coordinate regions (and their
+## baked navigation meshes) coincide with the terrain after ground.shift_origin().
+func _sync_origin() -> void:
+	if _ground == null or not is_instance_valid(_ground):
+		return
+	var desired := Vector3.ZERO
+	if _ground.has_method("logical_to_world"):
+		desired = _ground.call("logical_to_world", Vector3.ZERO)
+	elif "origin_shift" in _ground:
+		desired = -Vector3(_ground.get("origin_shift"))
+	if position != desired:
+		position = desired
 
 func _sample_height(x: float, z: float) -> float:
 	if _ground.has_method("height_at"):

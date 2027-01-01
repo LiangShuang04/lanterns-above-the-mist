@@ -60,7 +60,7 @@ func _ready() -> void:
 
 # ---------------------------------------------------------------- visuals
 
-func _col(v: Variant, fallback: Color) -> Color:
+static func _col(v: Variant, fallback: Color) -> Color:
 	if v is Array and (v as Array).size() >= 3:
 		return Color(float(v[0]), float(v[1]), float(v[2]))
 	return fallback
@@ -112,18 +112,177 @@ func _build_walk() -> void:
 	add_child(walk)
 	walk.setup(self, _visual, _parts, _base_pose, _pose_seed)
 
+# Natural matte skin tones (sRGB albedo) cycled deterministically per npc_id.
+const SKIN_TONES := [
+	Color(0.66, 0.47, 0.35),
+	Color(0.52, 0.34, 0.23),
+	Color(0.58, 0.38, 0.27),
+	Color(0.45, 0.29, 0.19),
+	Color(0.38, 0.24, 0.155),
+]
+const SKIN_ROUGHNESS := 0.6
+const SKIN_SPECULAR := 0.25
+const SKIN_META := "npc_skin"
+const HAIR_META := "npc_hair"
+const HAIR_ROUGHNESS := 0.72
+const HAIR_SPECULAR := 0.15
+const SKIN_MAT_NAME := "hide_npc_skin"
+const HAIR_MAT_NAME := "hide_npc_hair"
+
+static var _body_mats: Dictionary = {}
+static var _grain_cache: Dictionary = {}
+static var _trimmed_meshes: Dictionary = {}
+
+static func _skin_tone(npc_key: String) -> Color:
+	var h := 0
+	for i in npc_key.length():
+		h += npc_key.unicode_at(i)
+	return SKIN_TONES[h % SKIN_TONES.size()]
+
+static func _grain(seed: int, lo: float, hi: float) -> Dictionary:
+	var key := "%d|%.3f|%.3f" % [seed, lo, hi]
+	if _grain_cache.has(key):
+		return _grain_cache[key]
+	const SIZE := 64
+	var noise := FastNoiseLite.new()
+	noise.seed = seed
+	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	noise.frequency = 1.6
+	noise.fractal_octaves = 3
+	noise.fractal_gain = 0.5
+	var bytes := PackedByteArray()
+	bytes.resize(SIZE * SIZE * 3)
+	var torus_r := 0.42
+	var idx := 0
+	var sum := 0.0
+	for y in SIZE:
+		var v := float(y) / float(SIZE) * TAU
+		var cv := cos(v)
+		var sv := sin(v)
+		for x in SIZE:
+			var u := float(x) / float(SIZE) * TAU
+			var px := (1.0 + torus_r * cv) * cos(u)
+			var py := (1.0 + torus_r * cv) * sin(u)
+			var pz := torus_r * sv
+			var n := clampf(noise.get_noise_3d(px, py, pz) * 0.5 + 0.5, 0.0, 1.0)
+			var g := lerpf(lo, hi, n)
+			sum += g
+			var b := clampi(roundi(g * 255.0), 0, 255)
+			bytes[idx] = b
+			bytes[idx + 1] = b
+			bytes[idx + 2] = b
+			idx += 3
+	var img := Image.create_from_data(SIZE, SIZE, false, Image.FORMAT_RGB8, bytes)
+	img.generate_mipmaps()
+	var out := {"tex": ImageTexture.create_from_image(img), "mean": sum / float(SIZE * SIZE)}
+	_grain_cache[key] = out
+	return out
+
+## Matte natural skin material for the cultivator model's "skin" surfaces. Named like a
+## material-library kind and textured with a near-white pore grain (mean compensated in
+## albedo_color) so ModelDresser keeps it instead of swapping in the dark hide scan.
+static func _skin_material(npc_key: String, look: Dictionary) -> StandardMaterial3D:
+	var tone := _skin_tone(npc_key)
+	if look.has("skin"):
+		tone = _col(look.get("skin"), tone)
+	var key := "skin|%.4f,%.4f,%.4f" % [tone.r, tone.g, tone.b]
+	if _body_mats.has(key):
+		return _body_mats[key] as StandardMaterial3D
+	var grain := _grain(811, 0.90, 1.0)
+	var mean := maxf(float(grain["mean"]), 0.01)
+	var mat := StandardMaterial3D.new()
+	mat.resource_name = SKIN_MAT_NAME
+	mat.albedo_color = Color(tone.r / mean, tone.g / mean, tone.b / mean, 1.0)
+	mat.albedo_texture = grain["tex"] as Texture2D
+	mat.roughness = SKIN_ROUGHNESS
+	mat.metallic = 0.0
+	mat.metallic_specular = SKIN_SPECULAR
+	mat.uv1_triplanar = true
+	mat.uv1_world_triplanar = false
+	mat.uv1_triplanar_sharpness = 4.0
+	mat.uv1_scale = Vector3(2.4, 2.4, 2.4)
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	mat.set_meta(SKIN_META, true)
+	_body_mats[key] = mat
+	return mat
+
+## Matte hair material (keeps the look's hair_color); same protection as skin.
+static func _hair_material(look: Dictionary) -> StandardMaterial3D:
+	var col := _col(look.get("hair_color", null), Color(0.045, 0.038, 0.035))
+	var key := "hair|%.4f,%.4f,%.4f" % [col.r, col.g, col.b]
+	if _body_mats.has(key):
+		return _body_mats[key] as StandardMaterial3D
+	var grain := _grain(977, 0.84, 1.0)
+	var mean := maxf(float(grain["mean"]), 0.01)
+	var mat := StandardMaterial3D.new()
+	mat.resource_name = HAIR_MAT_NAME
+	mat.albedo_color = Color(col.r / mean, col.g / mean, col.b / mean, 1.0)
+	mat.albedo_texture = grain["tex"] as Texture2D
+	mat.roughness = HAIR_ROUGHNESS
+	mat.metallic = 0.0
+	mat.metallic_specular = HAIR_SPECULAR
+	mat.uv1_triplanar = true
+	mat.uv1_world_triplanar = false
+	mat.uv1_triplanar_sharpness = 4.0
+	mat.uv1_scale = Vector3(3.0, 9.0, 3.0)
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	mat.set_meta(HAIR_META, true)
+	_body_mats[key] = mat
+	return mat
+
+## Copy of an imported mesh with its "hair" surface dropped (Elder Mu's sheet-strip fringe
+## is part of that surface). Cached per source mesh; the original resource is untouched.
+static func _mesh_without_hair(mesh: Mesh) -> Mesh:
+	if not (mesh is ArrayMesh):
+		return mesh
+	var key := mesh.get_instance_id()
+	if _trimmed_meshes.has(key):
+		return _trimmed_meshes[key] as Mesh
+	var src := mesh as ArrayMesh
+	var out := ArrayMesh.new()
+	var dropped := 0
+	for si in src.get_surface_count():
+		var mat := src.surface_get_material(si)
+		if mat is BaseMaterial3D and (mat as BaseMaterial3D).resource_name == "hair":
+			dropped += 1
+			continue
+		out.add_surface_from_arrays(src.surface_get_primitive_type(si), src.surface_get_arrays(si))
+		out.surface_set_material(out.get_surface_count() - 1, mat)
+	if dropped == 0:
+		_trimmed_meshes[key] = src
+		return src
+	_trimmed_meshes[key] = out
+	return out
+
+static func _mesh_has_hair(mesh: Mesh) -> bool:
+	for si in mesh.get_surface_count():
+		var mat := mesh.surface_get_material(si)
+		if mat is BaseMaterial3D and (mat as BaseMaterial3D).resource_name == "hair":
+			return true
+	return false
+
 func _apply_look(model: Node3D, look: Dictionary) -> void:
-	var has_hair_color := look.has("hair_color")
-	var hair_color := _col(look.get("hair_color", null), Color(0.045, 0.038, 0.035))
+	# "hair": "none" with an explicit hair_color (Elder Mu): the base model's sheet-strip
+	# fringe reads as a grey rectangle, so drop the base hair surface (his hood and beard
+	# carry the look).
+	var drop_base_hair := str(look.get("hair", "none")) == "none" and look.has("hair_color")
 	for node in model.find_children("*", "MeshInstance3D", true, false):
 		var mi := node as MeshInstance3D
 		if mi.mesh == null:
 			continue
+		if drop_base_hair and _mesh_has_hair(mi.mesh):
+			mi.mesh = _mesh_without_hair(mi.mesh)
 		for i in mi.mesh.get_surface_count():
 			var src := mi.mesh.surface_get_material(i)
 			if src is BaseMaterial3D:
+				var mname := (src as BaseMaterial3D).resource_name
+				if mname == "skin":
+					mi.set_surface_override_material(i, _skin_material(npc_id, look))
+					continue
+				if mname == "hair":
+					mi.set_surface_override_material(i, _hair_material(look))
+					continue
 				var mat := (src as BaseMaterial3D).duplicate() as BaseMaterial3D
-				var mname := mat.resource_name
 				match mname:
 					"coat":
 						mat.albedo_color = Color(robe_color.r, robe_color.g, robe_color.b, mat.albedo_color.a)
@@ -137,9 +296,6 @@ func _apply_look(model: Node3D, look: Dictionary) -> void:
 						mat.albedo_color = Color(accent_color.r, accent_color.g, accent_color.b, mat.albedo_color.a)
 					"trousers", "wrap", "wrap_edge":
 						mat.albedo_color = mat.albedo_color.lerp(robe_color, 0.16)
-					"hair":
-						if has_hair_color:
-							mat.albedo_color = Color(hair_color.r, hair_color.g, hair_color.b, mat.albedo_color.a)
 					_:
 						pass
 				mi.set_surface_override_material(i, mat)
@@ -194,11 +350,45 @@ func _mat(color: Color, emission := Color(0, 0, 0), energy := 0.0, metal := 0.0,
 		m.emission_energy_multiplier = energy
 	return m
 
+const ACCESSORY_META := "npc_accessory"
+static var _accessory_mats: Dictionary = {}
+
+## Marks every accessory surface material with ACCESSORY_META so ModelDresser leaves it
+## alone, copying the cached library material once per (role, source) so NPCs with the
+## same look share their accessory materials.
+static func _accessory_material(src: Material, role: String) -> Material:
+	if src.has_meta(ACCESSORY_META):
+		return src
+	var key := "%s|%d" % [role, src.get_instance_id()]
+	if _accessory_mats.has(key):
+		return _accessory_mats[key]
+	var mat := src.duplicate() as Material
+	if mat == null:
+		return src
+	mat.set_meta(ACCESSORY_META, role)
+	_accessory_mats[key] = mat
+	return mat
+
+static func _protect_accessory(node: Node3D, role: String) -> void:
+	for m in node.find_children("*", "MeshInstance3D", true, false):
+		var mi := m as MeshInstance3D
+		if mi == null or mi.mesh == null:
+			continue
+		for i in mi.mesh.get_surface_count():
+			var src := mi.get_surface_override_material(i)
+			if src == null:
+				src = mi.get_active_material(i)
+			if src == null:
+				continue
+			mi.set_surface_override_material(i, _accessory_material(src, role))
+
 func _part(parent: Node3D, mesh: Mesh, pos: Vector3, material: Material, rot := Vector3.ZERO) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
 	mi.position = pos
 	mi.rotation = rot
+	if material != null:
+		material.set_meta(ACCESSORY_META, "accessory")
 	mi.material_override = material
 	parent.add_child(mi)
 	return mi
@@ -221,6 +411,42 @@ func _add_hat(kind: String, look: Dictionary) -> void:
 	var cloth := _mat(cloth_col)
 	var cloth_dark := _mat(cloth_col.darkened(0.25))
 	var metal := _mat(Color(0.36, 0.34, 0.31), Color(0, 0, 0), 0.0, 0.6, 0.5)
+	# Modelled hat (assets/items/own/npc_hat_<kind>.glb): tint from the look, then the
+	# material library dresses every surface (bronze/iron fittings included).
+	var hat_path := "res://assets/items/own/npc_hat_%s.glb" % kind
+	if ResourceLoader.exists(hat_path):
+		var hat_scene := load(hat_path) as PackedScene
+		var hat_node: Node3D = hat_scene.instantiate() as Node3D if hat_scene != null else null
+		if hat_node != null:
+			hat.add_child(hat_node)
+			var hat_meshes: Array[MeshInstance3D] = []
+			if hat_node is MeshInstance3D:
+				hat_meshes.append(hat_node as MeshInstance3D)
+			for hn in hat_node.find_children("*", "MeshInstance3D", true, false):
+				if hn is MeshInstance3D:
+					hat_meshes.append(hn as MeshInstance3D)
+			for hm in hat_meshes:
+				var hmesh := hm.mesh
+				if hmesh == null:
+					continue
+				for si in hmesh.get_surface_count():
+					var hsrc := hmesh.surface_get_material(si)
+					if not (hsrc is StandardMaterial3D):
+						continue
+					var hmat := (hsrc as StandardMaterial3D).duplicate() as StandardMaterial3D
+					var hname := hmat.resource_name.to_lower()
+					var hcol := hmat.albedo_color
+					if "accent" in hname:
+						hmat.albedo_color = Color(accent_color.r, accent_color.g, accent_color.b, hcol.a)
+					elif "hat_dark" in hname:
+						hmat.albedo_color = Color(cloth_col.darkened(0.25).r, cloth_col.darkened(0.25).g, cloth_col.darkened(0.25).b, hcol.a)
+					elif "hat" in hname and ("cloth" in hname or "leather" in hname or "wood" in hname):
+						hmat.albedo_color = Color(cloth_col.r, cloth_col.g, cloth_col.b, hcol.a)
+					hm.set_surface_override_material(si, hmat)
+			Materials.dress(hat)
+			_protect_accessory(hat, "hat")
+			return
+	# Primitive fallback when the model file is missing.
 	match kind:
 		"hood":
 			# Open hood: cloth cowl behind the head, a rim framing the face, a shoulder drape.
@@ -280,6 +506,38 @@ func _add_hair(look: Dictionary) -> void:
 	var hair_mat := _mat(hair_col, Color(0, 0, 0), 0.0, 0.0, 0.72)
 	if kind != "" and kind != "none":
 		var acc := _accessory_parent("HairAccessory")
+		# Modelled hair accessory (assets/items/own/npc_hair_<kind>.glb).
+		var hair_path := "res://assets/items/own/npc_hair_%s.glb" % kind
+		if ResourceLoader.exists(hair_path):
+			var hair_scene := load(hair_path) as PackedScene
+			var hair_node: Node3D = hair_scene.instantiate() as Node3D if hair_scene != null else null
+			if hair_node != null:
+				acc.add_child(hair_node)
+				var hair_meshes: Array[MeshInstance3D] = []
+				if hair_node is MeshInstance3D:
+					hair_meshes.append(hair_node as MeshInstance3D)
+				for hn in hair_node.find_children("*", "MeshInstance3D", true, false):
+					if hn is MeshInstance3D:
+						hair_meshes.append(hn as MeshInstance3D)
+				for hm in hair_meshes:
+					var hmesh := hm.mesh
+					if hmesh == null:
+						continue
+					for si in hmesh.get_surface_count():
+						var hsrc := hmesh.surface_get_material(si)
+						if not (hsrc is StandardMaterial3D):
+							continue
+						var hmat := (hsrc as StandardMaterial3D).duplicate() as StandardMaterial3D
+						var hname := hmat.resource_name.to_lower()
+						var hcol := hmat.albedo_color
+						if "accent" in hname:
+							hmat.albedo_color = Color(accent_color.r, accent_color.g, accent_color.b, hcol.a)
+						elif "hair" in hname:
+							hmat.albedo_color = Color(hair_col.r, hair_col.g, hair_col.b, hcol.a)
+						hm.set_surface_override_material(si, hmat)
+				Materials.dress(acc)
+				_protect_accessory(acc, "hair")
+				kind = ""
 		match kind:
 			"topknot_pin":
 				var pin := CylinderMesh.new()
@@ -325,6 +583,33 @@ func _add_hair(look: Dictionary) -> void:
 			bcol = Color(0.76, 0.74, 0.70)
 		var bacc := _accessory_parent("Beard")
 		var bmat := _mat(bcol, Color(0, 0, 0), 0.0, 0.0, 0.9)
+		# Modelled beard (assets/items/own/npc_beard.glb).
+		var beard_path := "res://assets/items/own/npc_beard.glb"
+		if ResourceLoader.exists(beard_path):
+			var beard_scene := load(beard_path) as PackedScene
+			var beard_node: Node3D = beard_scene.instantiate() as Node3D if beard_scene != null else null
+			if beard_node != null:
+				bacc.add_child(beard_node)
+				var beard_meshes: Array[MeshInstance3D] = []
+				if beard_node is MeshInstance3D:
+					beard_meshes.append(beard_node as MeshInstance3D)
+				for bn in beard_node.find_children("*", "MeshInstance3D", true, false):
+					if bn is MeshInstance3D:
+						beard_meshes.append(bn as MeshInstance3D)
+				for bm in beard_meshes:
+					var bmesh := bm.mesh
+					if bmesh == null:
+						continue
+					for si in bmesh.get_surface_count():
+						var bsrc := bmesh.surface_get_material(si)
+						if bsrc is StandardMaterial3D:
+							var bdup := (bsrc as StandardMaterial3D).duplicate() as StandardMaterial3D
+							if "hair" in bdup.resource_name.to_lower():
+								bdup.albedo_color = Color(bcol.r, bcol.g, bcol.b, bdup.albedo_color.a)
+							bm.set_surface_override_material(si, bdup)
+				Materials.dress(bacc)
+				_protect_accessory(bacc, "beard")
+				return
 		var chin := CylinderMesh.new()
 		chin.top_radius = 0.058
 		chin.bottom_radius = 0.012
@@ -342,6 +627,49 @@ func _add_prop(kind: String, look: Dictionary) -> void:
 	var wood := _mat(wood_col, Color(0, 0, 0), 0.0, 0.0, 0.7)
 	var metal := _mat(Color(0.38, 0.36, 0.33), Color(0, 0, 0), 0.0, 0.6, 0.5)
 	var cloth := _mat(robe_color.lerp(Color(0.28, 0.22, 0.15), 0.6))
+	# Modelled hand prop (assets/items/own/npc_prop_<kind>.glb).
+	var prop_path := "res://assets/items/own/npc_prop_%s.glb" % kind
+	if ResourceLoader.exists(prop_path):
+		var prop_scene := load(prop_path) as PackedScene
+		var prop_node: Node3D = prop_scene.instantiate() as Node3D if prop_scene != null else null
+		if prop_node != null:
+			prop.add_child(prop_node)
+			var prop_meshes: Array[MeshInstance3D] = []
+			if prop_node is MeshInstance3D:
+				prop_meshes.append(prop_node as MeshInstance3D)
+			for pn in prop_node.find_children("*", "MeshInstance3D", true, false):
+				if pn is MeshInstance3D:
+					prop_meshes.append(pn as MeshInstance3D)
+			for pm in prop_meshes:
+				var pmesh := pm.mesh
+				if pmesh == null:
+					continue
+				for si in pmesh.get_surface_count():
+					var psrc := pmesh.surface_get_material(si)
+					if not (psrc is StandardMaterial3D):
+						continue
+					var pmat := (psrc as StandardMaterial3D).duplicate() as StandardMaterial3D
+					var pname := pmat.resource_name.to_lower()
+					var pcol := pmat.albedo_color
+					if "accent" in pname:
+						var pac := accent_color.darkened(0.25) if "dark" in pname else accent_color
+						pmat.albedo_color = Color(pac.r, pac.g, pac.b, pcol.a)
+					elif "wood_prop" in pname:
+						var pwood := wood_col.darkened(0.25) if "dark" in pname else wood_col
+						pmat.albedo_color = Color(pwood.r, pwood.g, pwood.b, pcol.a)
+					elif "leather_prop" in pname:
+						var pleather := wood_col.darkened(0.28) if "dark" in pname else wood_col
+						pmat.albedo_color = Color(pleather.r, pleather.g, pleather.b, pcol.a)
+					elif "cloth_prop" in pname:
+						var pcloth := cloth.albedo_color
+						if "dark" in pname:
+							pcloth = pcloth.darkened(0.25)
+						pmat.albedo_color = Color(pcloth.r, pcloth.g, pcloth.b, pcol.a)
+					pm.set_surface_override_material(si, pmat)
+			Materials.dress(prop)
+			_protect_accessory(prop, "prop")
+			return
+	# Primitive fallback when the model file is missing.
 	match kind:
 		"lantern":
 			var body := CylinderMesh.new()

@@ -186,7 +186,12 @@ func _run() -> void:
 			var mi := m as MeshInstance3D
 			if mi.mesh == null:
 				continue
-			if mi.material_override != null:
+			var every_surface_owned := mi.mesh != null and mi.mesh.get_surface_count() > 0
+			for i in range(mi.mesh.get_surface_count() if mi.mesh != null else 0):
+				var aov := mi.get_surface_override_material(i)
+				if aov == null or not aov.has_meta("npc_accessory"):
+					every_surface_owned = false
+			if mi.material_override != null or every_surface_owned:
 				npc_override_count += 1
 				continue
 			for i in range(mi.mesh.get_surface_count()):

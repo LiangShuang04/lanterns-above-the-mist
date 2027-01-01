@@ -1,12 +1,19 @@
-# note_tablet - original thick stone tablet with a rounded arch top and incised text lines.
-# Z-up, metres, ground at z=0.
+# note_tablet - original thick stone tablet with a rounded arch top, bevelled worn rim, lighter face, chipped corner, stains and incised text lines.
+# Z-up, metres, ground at z=0. Materials are named for the Materials library (stone_*).
 smooth(35)
-def stone(mesh) = mesh | mat("tablet_stone", color=(0.60, 0.59, 0.55), metallic=0.0, roughness=0.90)
-def groove(mesh) = mesh | mat("tablet_incision", color=(0.15, 0.14, 0.13), metallic=0.0, roughness=0.95)
-_body = box(0.240, 0.230, 0.050, at=(0, -0.035, 0.025))
-_arch = cyl(0.120, 0.050, segs=28, at=(0, 0.080, 0.025))
+def stone(mesh) = mesh | mat("stone_tablet", color=(0.62, 0.60, 0.55), metallic=0.0, roughness=0.90)
+def edge(mesh) = mesh | mat("stone_tablet_edge", color=(0.45, 0.43, 0.39), metallic=0.0, roughness=0.94)
+def groove(mesh) = mesh | mat("stone_tablet_groove", color=(0.15, 0.14, 0.12), metallic=0.0, roughness=0.95)
+def stain(mesh) = mesh | mat("stone_tablet_stain", color=(0.52, 0.52, 0.44), metallic=0.0, roughness=0.93)
 _rows = [(0.040, 0.150), (0.000, 0.170), (-0.040, 0.130), (-0.080, 0.160)]
-_cuts = union([box(w, 0.011, 0.012, at=(0, y, 0.052)) for (y, w) in _rows])
-_slab = stone(union([_body, _arch]) | cut(_cuts))
-_lines = union([groove(box(w - 0.006, 0.006, 0.003, at=(0, y, 0.0475))) for (y, w) in _rows])
-tablet = union([_slab, _lines])
+_out = rect2d(0.240, 0.230, at=(0, -0.035)) | union2d(circle2d(0.120, at=(0, 0.080), segs=24))
+_slab = edge(extrude2d(_out, 0.0, 0.050)) | bevel(outer_rim, 0.007, segs=2)
+_fo = rect2d(0.214, 0.220, at=(0, -0.030)) | union2d(circle2d(0.107, at=(0, 0.080), segs=16))
+_face = stone(extrude2d(_fo, 0.038, 0.051)) | bevel(top_rim, 0.003, segs=1)
+_s1 = stain(extrude2d(ellipse2d(0.035, 0.050, at=(-0.062, 0.010), segs=10), 0.049, 0.0513))
+_s2 = stain(extrude2d(ellipse2d(0.020, 0.024, at=(0.070, 0.142), segs=8), 0.049, 0.0513))
+_cuts = union([box(w, 0.011, 0.014, at=(0, y, 0.050)) for (y, w) in _rows])
+_chip = box(0.034, 0.028, 0.080, at=(0.116, -0.146, 0.030), rot=(0, 0, 38))
+_slab2 = union([_slab, _face, _s1, _s2]) | cut(union([_cuts, _chip]))
+_lines = union([groove(box(w - 0.010, 0.005, 0.003, at=(0, y, 0.0445))) for (y, w) in _rows])
+tablet = union([_slab2, _lines])
