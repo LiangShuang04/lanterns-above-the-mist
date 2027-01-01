@@ -591,6 +591,8 @@ func _gameplay_checks() -> void:
 	check(main_nodes_after == main_nodes_before, "30 casts create no nodes in the scene (%d -> %d)" % [main_nodes_before, main_nodes_after])
 	check(pool_sizes_after == pool_sizes_before, "pool sizes stay fixed after 30 casts (%s)" % [pool_sizes_after])
 
+	await _cast_glow_checks()
+
 	# --- performance: <= 0.5 ms per frame (AC-1..AC-4) ---
 	# Times the spell system's own per-frame work directly: SpellCaster._process
 	# and SpellVFX._process (plus the --inject-slow injector when it is on) are
@@ -793,6 +795,54 @@ func _flight_meditation_checks() -> void:
 		if flight.has_method("dismount"):
 			flight.call("dismount", "test")
 	_clear_state()
+
+func _cast_glow_checks() -> void:
+	await wait_until(func(): return str(player.get("state")) != "cast", 120)
+	_clear_state()
+	await frames(3)
+	Game.vitals().reset()
+	Game.spells().clear_cooldowns()
+	var inv2 := Game.inventory()
+	var added := inv2.add("rusty_rapier", 1)
+	var wi := inv2.slots.find_custom(func(s): return s.get("id") == "rusty_rapier")
+	if wi >= 0:
+		inv2.equip(wi)
+	await frames(3)
+	var wp := player.find_child("EquippedWeapon", true, false) as Node3D
+	var grip: Node3D = wp.get_parent() as Node3D if wp != null and wp.get_parent() is Node3D else (player.call("get_hand", "right") as Node3D)
+	check(grip != null and grip.name == "PalmGrip", "the held weapon hangs from the right PalmGrip node")
+	var feet_y: float = player.global_position.y
+	var seen := false
+	var max_dist := 0.0
+	var min_h := INF
+	var max_h := -INF
+	var max_scale := 0.0
+	var started := caster.cast(0)
+	if started:
+		for i in 30:
+			await physics_frame
+			await process_frame
+			var glow: MeshInstance3D = vfx.get("_cast_glow")
+			if glow != null and glow.visible:
+				seen = true
+				if grip != null and is_instance_valid(grip):
+					max_dist = maxf(max_dist, glow.global_position.distance_to(grip.global_position))
+				min_h = minf(min_h, glow.global_position.y - feet_y)
+				max_h = maxf(max_h, glow.global_position.y - feet_y)
+				max_scale = maxf(max_scale, glow.scale.x)
+	check(started and seen, "a real SpellCaster cast shows the cast glow")
+	check(max_dist <= 0.15, "cast glow stays on the held weapon's PalmGrip node (max %.2f m)" % max_dist)
+	check(min_h > 1.0, "cast glow is always higher than 1.0 m above the feet (%.2f-%.2f m)" % [min_h, max_h])
+	check(max_scale >= 0.3 and max_scale <= 0.35, "cast glow grows to a bright core for 3 m viewing (max %.2f m)" % max_scale)
+	await wait_until(func(): return caster._pending.is_empty(), 120)
+	await seconds(0.25)
+	var glow_after: MeshInstance3D = vfx.get("_cast_glow")
+	check(glow_after != null and not glow_after.visible and glow_after.get_parent() == vfx, "cast glow hides within 0.15 s of release and returns to SpellVFX")
+	_cleanup_effects()
+	if added > 0:
+		inv2.unequip("weapon")
+		inv2.remove("rusty_rapier", added)
+	await frames(2)
 
 func _cleanup_effects() -> void:
 	if caster == null:

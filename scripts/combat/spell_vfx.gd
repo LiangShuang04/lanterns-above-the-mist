@@ -75,6 +75,7 @@ const BOLT_AFTERGLOW := 0.15
 const CAST_GLOW_MIN := 0.07
 const CAST_GLOW_MAX := 0.34
 const CAST_GLOW_FADE := 0.15
+const CAST_GLOW_LIFT := 0.13
 const BELL_MAX_RADIUS := 3.5
 const BELL_MAX_ALPHA := 0.35
 
@@ -112,6 +113,7 @@ var _rock_mat: ShaderMaterial
 var _bolt_mat: ShaderMaterial
 var _cast_glow: MeshInstance3D
 var _cast_glow_mat: ShaderMaterial
+var _cast_hand: Node3D
 var _cast_active := false
 var _cast_fading := false
 var _cast_t := 0.0
@@ -158,6 +160,7 @@ func _build_cast_glow() -> void:
 	_cast_glow.material_override = mat
 	_cast_glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_cast_glow.visibility_range_end = CUTOFF_DIST
+	_cast_glow.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_cast_glow.visible = false
 	add_child(_cast_glow)
 	_cast_glow_mat = mat
@@ -1318,14 +1321,43 @@ func _player_node() -> Node3D:
 		return p as Node3D
 	return null
 
-func _player_hand(player: Node3D) -> Vector3:
+func _player_hand_node(player: Node3D) -> Node3D:
 	if player == null:
-		return Vector3.INF
+		return null
 	if player.has_method("get_hand"):
 		var h = player.call("get_hand", "right")
 		if h is Node3D and is_instance_valid(h):
-			return (h as Node3D).global_position
-	return player.global_position + Vector3.UP * 1.25
+			return h as Node3D
+	return null
+
+func _bind_cast_glow(hand: Node3D) -> void:
+	if hand == null or not is_instance_valid(hand):
+		return
+	if _cast_hand == hand and _cast_glow.get_parent() == hand:
+		return
+	_cast_hand = hand
+	_cast_glow.reparent(hand, false)
+
+func _unbind_cast_glow() -> void:
+	_cast_hand = null
+	if _cast_glow != null and _cast_glow.is_inside_tree() and _cast_glow.get_parent() != self:
+		_cast_glow.reparent(self, false)
+
+## Parenting the glow to the right-hand grip (the PalmGrip node weapons hang from) makes it
+## follow the visible hand through the cast animation and physics interpolation exactly; the
+## local offset keeps it 0.13 m above the grip in world space (here, above the waist even at
+## the drawn-back wind-up pose). If the hand node is missing it sits at the old chest fallback.
+func _place_cast_glow(hand: Node3D, player: Node3D) -> void:
+	if hand != null and is_instance_valid(hand):
+		_bind_cast_glow(hand)
+		var inv_basis := hand.global_transform.basis.orthonormalized().inverse()
+		_cast_glow.position = inv_basis * (Vector3.UP * CAST_GLOW_LIFT)
+		_cast_pos = hand.get_global_transform_interpolated().origin
+		return
+	_unbind_cast_glow()
+	var base := player.global_position + Vector3.UP * 1.25 if player != null else _cast_pos
+	_cast_glow.global_position = base + Vector3.UP * CAST_GLOW_LIFT
+	_cast_pos = base
 
 ## The cast glow polls SpellCaster._pending: it gathers at the casting hand while the wind-up
 ## runs, grows to <= 0.35 m, then fades out within 0.15 s of release (no hook in SpellCaster).
@@ -1359,14 +1391,11 @@ func _update_cast_glow(delta: float) -> void:
 			_cast_glow_mat.set_shader_parameter("tint", _cast_color)
 		_cast_t += delta
 		var prog := clampf(_cast_t / maxf(_cast_total, 0.05), 0.0, 1.0)
-		var hand := _player_hand(player)
-		if hand != Vector3.INF:
-			_cast_pos = hand
-		_cast_glow.global_position = _cast_pos
+		_place_cast_glow(_player_hand_node(player), player)
 		var size := lerpf(CAST_GLOW_MIN, CAST_GLOW_MAX, sqrt(prog))
 		_cast_glow.scale = Vector3.ONE * minf(size, CAST_GLOW_MAX)
-		_cast_glow_mat.set_shader_parameter("intensity", lerpf(1.3, 3.0, prog))
-		_cast_glow_mat.set_shader_parameter("fade", lerpf(0.45, 1.0, prog))
+		_cast_glow_mat.set_shader_parameter("intensity", lerpf(1.6, 3.2, prog))
+		_cast_glow_mat.set_shader_parameter("fade", lerpf(0.5, 1.0, prog))
 		_cast_glow.visible = true
 		return
 	if _cast_active:
@@ -1376,17 +1405,17 @@ func _update_cast_glow(delta: float) -> void:
 	if _cast_fading:
 		_cast_fade_left = maxf(0.0, _cast_fade_left - delta)
 		var k := _cast_fade_left / CAST_GLOW_FADE
-		var hand2 := _player_hand(player)
-		if hand2 != Vector3.INF:
-			_cast_pos = hand2
-		_cast_glow.global_position = _cast_pos
+		_place_cast_glow(_player_hand_node(player), player)
 		_cast_glow.scale = Vector3.ONE * CAST_GLOW_MAX * maxf(k, 0.05)
-		_cast_glow_mat.set_shader_parameter("intensity", 3.0 * k + 0.4)
+		_cast_glow_mat.set_shader_parameter("intensity", 3.2 * k + 0.4)
 		_cast_glow_mat.set_shader_parameter("fade", k)
 		_cast_glow.visible = k > 0.001
 		if _cast_fade_left <= 0.0:
 			_cast_fading = false
 			_cast_glow.visible = false
+			_unbind_cast_glow()
+	elif _cast_hand != null:
+		_unbind_cast_glow()
 
 func _anim_pillar(e: Dictionary, node: Node3D) -> bool:
 	var t: float = e.t
@@ -1539,7 +1568,7 @@ func _mesh(parent: Node3D, mesh: Mesh, mat: Material, pos := Vector3.ZERO, rot :
 func _make_sparrow() -> Node3D:
 	var n := Node3D.new()
 	_mesh(n, _bird_mesh, _sparrow_mat)
-	n.set_meta("trail", _trail(n, 0.12, 0.26, _grad_fire))
+	n.set_meta("trail", _trail(n, 0.14, 0.28, _grad_fire))
 	_add_kinds_emitters(n, ["ember_trail", "smoke_trail"])
 	return n
 
@@ -1629,14 +1658,14 @@ func _st_tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, ca: Color, cb:
 func _make_bird_mesh() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_flame_plane(st, Vector3.RIGHT, 0.72, Vector3(0.0, 0.0, 0.0))
-	_flame_plane(st, Vector3.UP, 0.34, Vector3(0.0, 0.06, 0.0))
+	_flame_plane(st, Vector3.RIGHT, 0.82, Vector3(0.0, 0.0, 0.0))
+	_flame_plane(st, Vector3.UP, 0.52, Vector3(0.0, 0.09, 0.0))
 	return st.commit()
 
 func _flame_vertex(st: SurfaceTool, r: int, c: int, cols: int, rows: int, span_axis: Vector3, span: float, shift: Vector3) -> void:
 	var fv := float(r) / float(rows - 1)
 	var gu := float(c) / float(cols - 1)
-	var z := lerpf(-0.42, 0.34, fv)
+	var z := lerpf(-0.60, 0.48, fv)
 	var taper := 0.35 + 0.65 * sin(PI * clampf(fv, 0.0, 1.0))
 	var s := (gu - 0.5) * 2.0
 	var pos := Vector3(0.0, 0.0, z) + shift + span_axis * (s * span * 0.5 * taper)
