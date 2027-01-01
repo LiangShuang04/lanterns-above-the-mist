@@ -264,9 +264,9 @@ func _run() -> void:
 			m2 = mi.material_override as BaseMaterial3D
 		check(mi != null and m2 != null and String(m2.resource_name).begins_with("stone_carved_") and m2.vertex_color_use_as_albedo and mi.mesh != null, "%s uses carved stone with baked vertex colour" % mesh_name)
 
-	# ---- 7 merged draw calls, every one with a LOD chain
+	# ---- 8 merged draw calls, every one with a LOD chain
 	var meshes := temple.get_node_or_null("Meshes")
-	check(meshes != null and meshes.get_child_count() == 7, "still 7 merged draw calls for the compound")
+	check(meshes != null and meshes.get_child_count() == 8, "still 8 merged draw calls for the compound")
 	var lod_ok := true
 	var lod_info: Array[String] = []
 	if meshes != null:

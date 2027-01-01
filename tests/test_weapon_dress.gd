@@ -371,6 +371,39 @@ func _check_unknown_untouched() -> void:
 	check(box.material_override == mat and not mat.has_meta(WeaponDress.META), "unknown material prefix left untouched")
 	box.free()
 
+## AC-1: after the main scene is loaded, dressing the first weapon must take < 5 ms on the
+## fastest of 5 runs. The WeaponDress caches are cleared before each run so the load path runs again.
+func _check_first_dress_time() -> void:
+	var main := (load("res://scenes/main.tscn") as PackedScene).instantiate() as Node3D
+	if main != null:
+		root.add_child(main)
+		for i in 3:
+			await process_frame
+	var path := "res://assets/models/%s.glb" % RAPIER
+	var parts: Array[String] = []
+	var fastest := INF
+	for run in 5:
+		WeaponDress._cache.clear()
+		WeaponDress._steel_ready = false
+		WeaponDress._steel_marks_cache.clear()
+		WeaponDress._metal_ready = false
+		WeaponDress._metal_detail_cache.clear()
+		WeaponDress._baked_meta_loaded = false
+		WeaponDress._baked_meta = {}
+		var w := _load_model(path)
+		var t0 := Time.get_ticks_usec()
+		WeaponDress.dress_weapon(w)
+		var ms := float(Time.get_ticks_usec() - t0) / 1000.0
+		parts.append("%.3f ms" % ms)
+		fastest = minf(fastest, ms)
+		print("first weapon dress run %d: %.3f ms" % [run + 1, ms])
+		w.free()
+	var ok := fastest < 5.0
+	if main != null:
+		main.queue_free()
+		await process_frame
+	check(ok, "fastest first weapon dress after main scene load < 5 ms (fastest %.3f ms of 5 runs: %s)" % [fastest, ", ".join(parts)])
+
 func _run() -> void:
 	var paths := _weapon_paths()
 	check(paths.size() == 15, "15 weapon models found (%d)" % paths.size())
@@ -379,5 +412,6 @@ func _run() -> void:
 	_check_surface_override()
 	_check_material_override()
 	_check_unknown_untouched()
+	await _check_first_dress_time()
 	print("Result: %d failure(s)" % failures)
 	quit(0 if failures == 0 else 1)

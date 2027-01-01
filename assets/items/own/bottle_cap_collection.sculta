@@ -9,6 +9,8 @@ def inside(mesh) = mesh | mat("leather_inside", color=(0.10, 0.09, 0.08), metall
 def green(mesh) = mesh | mat("stone_crystal_green", color=(0.50, 0.64, 0.56), metallic=0.0, roughness=0.55)
 def amber(mesh) = mesh | mat("stone_crystal_amber", color=(0.67, 0.56, 0.36), metallic=0.0, roughness=0.55)
 def violet(mesh) = mesh | mat("stone_crystal_violet", color=(0.51, 0.47, 0.63), metallic=0.0, roughness=0.55)
+# own accent: jade cord around the mouth and a jade charm bead on the side
+def accent(mesh) = mesh | mat("jade_charm", color=(0.22, 0.58, 0.40), metallic=0.0, roughness=0.5)
 def _gather(rx, ry, cx, cy, z, amp, n=40) = [(cx + (rx + amp * sin(i * 2 * pi / n * 6 + z * 24) + amp * 0.35 * sin(i * 2 * pi / n * 10 - z * 18)) * cos(i * 2 * pi / n), cy + (ry + amp * sin(i * 2 * pi / n * 6 + z * 24)) * sin(i * 2 * pi / n)) for i in range(n)]
 def crystal(r, h) = revolve([(0.0, 0.0), (r, 0.0), (r * 1.32, h * 0.30), (r * 0.96, h * 0.68), (r * 0.34, h * 0.92), (0.0, h)], segs=6) | flat() | scale(1.0, 0.78, 1.0)
 
@@ -35,4 +37,7 @@ _shard_grn = green(crystal(0.012, 0.046) | rot(8, -8, 5) | move(-0.018, 0.006, 0
 _shard_amb = amber(crystal(0.011, 0.050) | rot(-6, 6, -8) | move(0.016, -0.010, 0.128))
 _shard_vio = violet(crystal(0.010, 0.042) | rot(10, 2, 15) | move(0.0, 0.014, 0.130))
 _shard_chip = green(crystal(0.008, 0.030) | rot(-10, -18, 0) | move(0.022, 0.012, 0.136))
-pouch = union([_body, _mouth, _flat, _shard_grn, _shard_amb, _shard_vio, _shard_chip])
+_band = accent(torus(0.081, 0.0045, segs=32, rings=6) | scale(1.0, 0.91, 1.0) | rot(0, 0, 2) | move(0.001, 0.001, 0.122))
+_charm_cord = accent(tube([(0.062, 0.048, 0.124), (0.078, 0.058, 0.117), (0.090, 0.066, 0.110)], r=0.0036, segs=6))
+_charm = accent(sphere(1, segs=14, rings=7) | scale(0.013, 0.011, 0.018) | rot(0, 0, -18) | move(0.093, 0.069, 0.098))
+pouch = union([_body, _mouth, _flat, _shard_grn, _shard_amb, _shard_vio, _shard_chip, _band, _charm_cord, _charm])

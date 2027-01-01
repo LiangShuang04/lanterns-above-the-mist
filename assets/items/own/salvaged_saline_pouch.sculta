@@ -1,14 +1,16 @@
 # salvaged_saline_pouch - original waxed dark-leather drawstring pouch for mineral brine:
-# a soft slumped sack with a darker sewn repair patch, cinched by a two-wrap hemp cord
+# a soft slumped sack with a darker sewn repair patch, cinched by a two-wrap indigo tie
 # with a wooden toggle and two short tails, and a puckered, wrinkled mouth above it.
-# Z-up, metres, ground at z=0.
+# Z-up, metres, ground at z=0. The front (tag, knot, tails) faces -y, the icon camera side.
 smooth(50)
 def leather(mesh) = mesh | mat("leather_pouch", color=(0.29, 0.22, 0.15), metallic=0.0, roughness=0.91)
 def patchm(mesh) = mesh | mat("leather_patch", color=(0.22, 0.16, 0.11), metallic=0.0, roughness=0.88)
 def wrinkle(mesh) = mesh | mat("cloth_mouth", color=(0.35, 0.27, 0.19), metallic=0.0, roughness=0.90)
-def cord(mesh) = mesh | mat("cloth_cord", color=(0.48, 0.37, 0.23), metallic=0.0, roughness=0.86)
 def wood(mesh) = mesh | mat("wood_toggle", color=(0.45, 0.32, 0.18), metallic=0.0, roughness=0.80)
 def shadow(mesh) = mesh | mat("leather_inside", color=(0.08, 0.07, 0.06), metallic=0.0, roughness=0.96)
+# own accent: the whole tie (both wraps, knot and tails), an indigo band and a broad
+# indigo cloth tag hanging down the front
+def accent(mesh) = mesh | mat("cloth_indigo", color=(0.19, 0.22, 0.52), metallic=0.0, roughness=0.93)
 def _gather(rx, ry, cx, cy, z, amp, n=32) = [(cx + (rx + amp * sin(i * 2 * pi / n * 5 + z * 26) + amp * 0.35 * sin(i * 2 * pi / n * 9 - z * 19)) * cos(i * 2 * pi / n), cy + (ry + amp * sin(i * 2 * pi / n * 5 + z * 26)) * sin(i * 2 * pi / n)) for i in range(n)]
 
 _body = leather(loft([
@@ -31,12 +33,15 @@ _mouth = wrinkle(loft([
   (0.211, _gather(0.018, 0.016, 0.000, 0.000, 0.211, 0.003))
 ]))
 _hole = shadow(sphere(1, segs=12, rings=6) | scale(0.016, 0.014, 0.003) | move(0, 0, 0.2115))
-_tie_lo = cord(torus(0.037, 0.008, segs=32, rings=8) | scale(1.0, 0.94, 1.0) | move(0.001, 0, 0.151))
-_tie_hi = cord(torus(0.036, 0.0065, segs=28, rings=6) | scale(1.0, 0.94, 1.0) | rot(5, 0, 4) | move(0.001, 0, 0.157))
-_knot = cord(sphere(0.015, segs=16, rings=8) | move(0.041, 0.012, 0.152))
-_toggle = wood(cyl(0.007, 0.026, segs=12) | rot(80, 0, 24) | move(0.050, 0.020, 0.146))
-_tails = cord(union([
-  tube([(0.044, 0.014, 0.150), (0.060, 0.024, 0.124), (0.070, 0.016, 0.094)], r=0.0065, segs=8),
-  tube([(0.038, 0.008, 0.149), (0.058, -0.016, 0.126), (0.062, -0.034, 0.098)], r=0.006, segs=8)
+_tie_lo = accent(torus(0.037, 0.0095, segs=32, rings=8) | scale(1.0, 0.94, 1.0) | move(0.001, 0, 0.151))
+_tie_hi = accent(torus(0.036, 0.008, segs=28, rings=6) | scale(1.0, 0.94, 1.0) | rot(5, 0, 4) | move(0.001, 0, 0.158))
+_knot = accent(sphere(0.015, segs=16, rings=8) | move(0.041, -0.012, 0.152))
+_toggle = wood(cyl(0.007, 0.026, segs=12) | rot(80, 0, -24) | move(0.050, -0.020, 0.146))
+_tails = accent(union([
+  tube([(0.044, -0.014, 0.150), (0.060, -0.024, 0.124), (0.070, -0.016, 0.094)], r=0.0065, segs=8),
+  tube([(0.038, -0.008, 0.149), (0.058, 0.016, 0.126), (0.062, 0.034, 0.098)], r=0.006, segs=8)
 ]))
-pouch = union([_body, _patch, _mouth, _hole, _tie_lo, _tie_hi, _knot, _toggle, _tails])
+_band = accent(torus(0.0445, 0.0038, segs=20, rings=4) | scale(1.0, 0.94, 1.0) | rot(-4, 0, -3) | move(0.001, 0, 0.164))
+_tag = accent(sweep(rect2d(0.024, 0.0045), bezier([(0.044, -0.014, 0.152), (0.056, -0.038, 0.132), (0.062, -0.056, 0.104), (0.060, -0.068, 0.072)], segs=8), scales=[1.0, 1.0, 0.95, 0.8], cap="round"))
+_tag_knot = accent(sphere(0.009, segs=8, rings=4) | scale(1.0, 1.0, 0.7) | move(0.044, -0.013, 0.153))
+pouch = union([_body, _patch, _mouth, _hole, _tie_lo, _tie_hi, _knot, _toggle, _tails, _band, _tag, _tag_knot])
