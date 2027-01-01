@@ -21,6 +21,12 @@ const RUN_SPEED := 8.0
 const RUN_STANCE := 0.065
 const COYOTE_TIME := 0.12
 const INPUT_BUFFER := 0.15
+## Revive snaps the feet to the floor only when ground is this close; a revive
+## further up falls as usual. The gap lets one slide register floor contact.
+const REVIVE_GROUND_PROBE_UP := 0.05
+const REVIVE_GROUND_PROBE_DOWN := 0.35
+const REVIVE_GROUND_SNAP_GAP := 0.02
+const REVIVE_GROUND_SNAP_SPEED := 2.0
 const RUN_LEAN := 0.227
 const AIR_DASH_TIME := 0.22
 const AIR_DASH_SPEED := 13.0
@@ -438,6 +444,22 @@ func _death_step(delta: float) -> void:
 ## Death can be undone by any path (respawn, load, vitals.reset or a direct
 ## `dead = false`) with no signal, so the player polls is_dead() and leaves the
 ## ragdoll on the first live physics tick.
+## is_on_floor() is stale after the ragdoll: probe the ground, snap the feet
+## onto it and slide once so floor contact is fresh on this tick. Returns true
+## when the player is standing on the ground after the slide.
+func _refresh_revive_floor() -> bool:
+	var hit := _ray(global_position + Vector3.UP * REVIVE_GROUND_PROBE_UP, global_position - Vector3.UP * REVIVE_GROUND_PROBE_DOWN)
+	var grounded := false
+	if not hit.is_empty():
+		var normal: Vector3 = hit.get("normal", Vector3.UP)
+		if normal.dot(up_direction) >= cos(floor_max_angle):
+			global_position = Vector3(hit.position) + Vector3.UP * REVIVE_GROUND_SNAP_GAP
+			grounded = true
+	velocity = Vector3(0.0, -REVIVE_GROUND_SNAP_SPEED, 0.0) if grounded else Vector3.ZERO
+	move_and_slide()
+	velocity = Vector3.ZERO
+	return grounded and is_on_floor()
+
 func _revive_from_death() -> void:
 	_death_ragdoll = false
 	_clear_action_state()
@@ -462,10 +484,23 @@ func _revive_from_death() -> void:
 		ragdoll = null
 		ragdoll_time = 0.0
 		body.visible = true
-		$CollisionShape3D.set_deferred("disabled", false)
+		$CollisionShape3D.disabled = false
 		velocity = Vector3.ZERO
+		landing_compression = 0.0
+		landing_penalty = 0.0
+		land_clip_strength = 0.0
+		land_clip_clock = 0.0
+		jump_pending = false
+		wall_cooldown = 0.0
+		var grounded := _refresh_revive_floor()
 		fall_peak = global_position.y
-		_set_state("fall" if not is_on_floor() else "idle")
+		if grounded:
+			coyote_clock = COYOTE_TIME
+			air_dash_available = true
+			_set_state("idle")
+		else:
+			coyote_clock = 0.0
+			_set_state("fall")
 
 func _physics_process(delta: float) -> void:
 	if is_dead():

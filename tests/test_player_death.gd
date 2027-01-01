@@ -20,7 +20,11 @@ var player: CharacterBody3D
 var attack_landed_count := 0
 var cast_released_count := 0
 var dodge_started_count := 0
+var last_dodge_air := false
 var saved_count := 0
+const REVIVE_ACTION_TICKS := 2
+const REVIVE_ACTIONS := ["attack", "cast", "jump", "dodge"]
+const MIDAIR_REVIVE_HEIGHT := 3.0
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -82,8 +86,9 @@ func _on_attack_landed(_kind: String) -> void:
 func _on_cast_released(_kind: String) -> void:
 	cast_released_count += 1
 
-func _on_dodge_started(_air: bool, _direction: Vector3) -> void:
+func _on_dodge_started(air: bool, _direction: Vector3) -> void:
 	dodge_started_count += 1
+	last_dodge_air = air
 
 func _make_platform() -> void:
 	var platform := StaticBody3D.new()
@@ -435,6 +440,9 @@ func _direct_revive_checks() -> void:
 	await _make_platform()
 	await _direct_revive_case("Direct revive (vitals.dead = false)", _revive_direct_set)
 	await _direct_revive_case("Direct revive (vitals.reset)", _revive_reset)
+	for action in REVIVE_ACTIONS:
+		await _direct_revive_action_case(action, _revive_reset)
+	await _midair_revive_case()
 
 func _direct_revive_case(label: String, revive: Callable) -> void:
 	release_all()
@@ -451,14 +459,10 @@ func _direct_revive_case(label: String, revive: Callable) -> void:
 	var spot: Vector3 = PLATFORM_SPOT + Vector3(3.0, 0.1, 0.0)
 	player.global_position = spot
 	player.velocity = Vector3.ZERO
-	await frames(4)
+	await frames(REVIVE_ACTION_TICKS)
 	var left: bool = player.state != "ragdoll" and player.ragdoll == null and player.body.visible
 	var stayed: bool = Vector2(player.global_position.x - spot.x, player.global_position.z - spot.z).length() < 0.5
 	var free: bool = not player.action_blocked("move_forward") and not player.action_blocked("attack") and not player.action_blocked("jump")
-	for i in 40:
-		if player.is_on_floor() and player.state in ["idle", "walk"]:
-			break
-		await frames(1)
 	var can_attack: bool = player.play_attack("light") > 0.0
 	await frames(50)
 	release_all()
@@ -470,3 +474,74 @@ func _direct_revive_case(label: String, revive: Callable) -> void:
 	var moved: float = Vector2(player.global_position.x - start.x, player.global_position.z - start.z).length()
 	check(down and left and stayed and free and can_attack and moved > 0.5, "%s: down=%s, left ragdoll=%s (state=%s), stayed at teleport=%s, free=%s, attacks=%s, moves %.2f m" % [
 		label, down, left, player.state, stayed, free, can_attack, moved])
+
+func _direct_revive_action_case(action: String, revive: Callable) -> void:
+	release_all()
+	if player.flight != null and player.flight.active:
+		player.flight.dismount("toggle")
+	Game.vitals().reset()
+	await _settle()
+	kill_player()
+	await frames(20)
+	var down: bool = player.state == "ragdoll" and player.ragdoll != null and not player.body.visible
+	if player.flight != null and player.flight.active:
+		player.flight.dismount("toggle")
+	revive.call()
+	var spot: Vector3 = PLATFORM_SPOT + Vector3(3.0, 0.0, 0.0)
+	player.global_position = spot
+	player.velocity = Vector3.ZERO
+	player.get_node("CameraRig").yaw = 0.0
+	dodge_started_count = 0
+	last_dodge_air = false
+	var accepted := false
+	var detail := ""
+	if action == "jump":
+		Input.action_press("jump")
+		await frames(REVIVE_ACTION_TICKS)
+		Input.action_release("jump")
+		accepted = player.state == "jump" and player.velocity.y > 0.0
+		detail = "state %s vy %.2f on_floor %s" % [player.state, player.velocity.y, player.is_on_floor()]
+	else:
+		await frames(REVIVE_ACTION_TICKS)
+		match action:
+			"attack":
+				var delay: float = player.play_attack("light")
+				accepted = delay > 0.0 and player.state == "attack"
+				detail = "delay %.2f state %s on_floor %s" % [delay, player.state, player.is_on_floor()]
+			"cast":
+				var delay: float = player.play_cast("bolt")
+				accepted = delay > 0.0 and player.state == "cast"
+				detail = "delay %.2f state %s on_floor %s" % [delay, player.state, player.is_on_floor()]
+			"dodge":
+				player.dodge(Vector3.RIGHT)
+				accepted = dodge_started_count == 1 and not last_dodge_air and player.state == "dodge"
+				detail = "started %d air %s state %s on_floor %s" % [dodge_started_count, last_dodge_air, player.state, player.is_on_floor()]
+	check(down and accepted, "Direct revive + %s within %d ticks: down=%s, %s" % [action, REVIVE_ACTION_TICKS, down, detail])
+	release_all()
+
+func _midair_revive_case() -> void:
+	release_all()
+	if player.flight != null and player.flight.active:
+		player.flight.dismount("toggle")
+	Game.vitals().reset()
+	await _settle()
+	kill_player()
+	await frames(20)
+	var down: bool = player.state == "ragdoll" and player.ragdoll != null and not player.body.visible
+	if player.flight != null and player.flight.active:
+		player.flight.dismount("toggle")
+	_revive_reset.call()
+	var air_spot: Vector3 = PLATFORM_SPOT + Vector3(3.0, MIDAIR_REVIVE_HEIGHT, 0.0)
+	player.global_position = air_spot
+	player.velocity = Vector3.ZERO
+	await frames(REVIVE_ACTION_TICKS)
+	var state_now: String = player.state
+	var vy_now: float = player.velocity.y
+	var on_floor_now: bool = player.is_on_floor()
+	var falling: bool = state_now in ["fall", "jump"] and not on_floor_now and vy_now < 0.0
+	var below: bool = player.global_position.y <= air_spot.y
+	await frames(20)
+	var still_falling: bool = not player.is_on_floor() and player.global_position.y < air_spot.y - 0.2
+	check(down and falling and below and still_falling, "Mid-air revive falls: down=%s, state %s, vy %.2f, on_floor %s, y %.2f -> %.2f" % [
+		down, state_now, vy_now, on_floor_now, air_spot.y, player.global_position.y])
+	release_all()
