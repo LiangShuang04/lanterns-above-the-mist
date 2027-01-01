@@ -29,6 +29,7 @@ const NEEDLE_FAN_DEFAULT_FRACTION := 0.5
 const LT_MODIFIER_THRESHOLD := 0.35
 const TECHNIQUE_BUTTONS := [JOY_BUTTON_A, JOY_BUTTON_B, JOY_BUTTON_X, JOY_BUTTON_Y, JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER]
 const TECHNIQUE_ACTIONS := ["jump", "dodge", "interact", "inventory", "ragdoll", "attack"]
+const IMPACT_SOUND_GAP_MS := 60  # at most one impact sound per hit target per 0.06 s
 
 var player: Node3D
 var vfx: SpellVFX
@@ -39,6 +40,7 @@ var _cast_hold := -1.0
 var _rng := RandomNumberGenerator.new()
 var _lt_held := false
 var _suppressed_pad_events: Dictionary = {}
+var _impact_last := {}  # target instance id -> ms of its last impact sound
 
 var qi: float:
 	get:
@@ -258,7 +260,7 @@ func cast(slot: int, charged := false) -> bool:
 	}
 	cast_started.emit(id)
 	var element := str(d.get("element", "fire"))
-	Game.sfx("cast_" + element, player.global_position)
+	Game.sfx(id + "_cast", player.global_position)
 	if vfx != null:
 		vfx.impact(_hand_position(), element)
 	return true
@@ -456,7 +458,11 @@ func _damage(target: Node, amount: float, from: Vector3, impulse: Vector3, id: S
 		return false
 	var point: Vector3 = _center(target) if target is Node3D else from
 	spell_hit.emit(target, point, id)
-	Game.sfx("hit_dust" if element == "earth" else "hit_flesh", point)
+	var now := Time.get_ticks_msec()
+	var key := target.get_instance_id()
+	if now - int(_impact_last.get(key, -IMPACT_SOUND_GAP_MS)) >= IMPACT_SOUND_GAP_MS:
+		_impact_last[key] = now
+		Game.sfx(id + "_impact", point)
 	if vfx != null:
 		vfx.impact(point, element)
 	return true
@@ -519,7 +525,7 @@ func _cast_sparrows(d: Dictionary, dmg: float, origin: Vector3, dir: Vector3, id
 			"forward": cam_forward, "eye": eye,
 		})
 		vfx.place(node, start_pos, launch)
-	Game.sfx("swing_light", player.global_position)
+	Game.sfx(id + "_travel", player.global_position)
 
 func _cast_needles(d: Dictionary, dmg: float, origin: Vector3, dir: Vector3, id: String, fan_dist: float) -> void:
 	if vfx == null:
@@ -547,7 +553,7 @@ func _cast_needles(d: Dictionary, dmg: float, origin: Vector3, dir: Vector3, id:
 			"homing": 0.0, "phase": float(i),
 		})
 		vfx.place(node, origin, launch)
-	Game.sfx("swing_light", player.global_position)
+	Game.sfx(id + "_travel", player.global_position)
 
 func _cast_bolts(d: Dictionary, dmg: float, origin: Vector3, dir: Vector3, id: String) -> void:
 	var target := _soft_lock(origin, dir, float(d.get("range", 15.0)))
@@ -558,7 +564,7 @@ func _cast_bolts(d: Dictionary, dmg: float, origin: Vector3, dir: Vector3, id: S
 	else:
 		if vfx != null:
 			vfx.impact(origin + dir * 4.0, str(d.get("element", "fire")))
-	Game.sfx("swing_light", player.global_position)
+	Game.sfx(id + "_travel", player.global_position)
 
 func _cast_stonewake(d: Dictionary, dmg: float, origin: Vector3, dir: Vector3, id: String) -> void:
 	var element := str(d.get("element", "earth"))
@@ -587,7 +593,7 @@ func _cast_stonewake(d: Dictionary, dmg: float, origin: Vector3, dir: Vector3, i
 		_damage(enemy, dmg, ground, push, id, element)
 	if vfx != null:
 		vfx.play_stonewake(ground, flat, range_max, element)
-	Game.sfx("hit_wood", ground)
+	Game.sfx(id + "_travel", ground)
 
 func _cast_thunder(d: Dictionary, dmg: float, origin: Vector3, dir: Vector3, lock: Node3D, id: String) -> void:
 	var element := str(d.get("element", "lightning"))
@@ -656,10 +662,10 @@ func _cast_thunder(d: Dictionary, dmg: float, origin: Vector3, dir: Vector3, loc
 		points.append(ground_point)
 		if vfx != null:
 			vfx.impact(ground_point + Vector3.UP * 0.12, element)
-		Game.sfx("hit_dust", ground_point)
+		Game.sfx(id + "_impact", ground_point)
 	if vfx != null:
 		vfx.play_thunder(points, element)
-	Game.sfx("swing_heavy", player.global_position)
+	Game.sfx(id + "_travel", player.global_position)
 
 func _cast_tide_bell(d: Dictionary, dmg: float, origin: Vector3, id: String) -> void:
 	var element := str(d.get("element", "water"))
@@ -680,7 +686,7 @@ func _cast_tide_bell(d: Dictionary, dmg: float, origin: Vector3, id: String) -> 
 	_ward_left = WARD_TIME
 	if vfx != null:
 		vfx.play_bell(center, radius, element)
-	Game.sfx("swing_heavy", center)
+	Game.sfx(id + "_travel", center)
 
 # --- projectile simulation ----------------------------------------------------
 
@@ -778,6 +784,7 @@ func _exit_tree() -> void:
 		vfx.queue_free()
 	_projectiles.clear()
 	_pending = {}
+	_impact_last.clear()
 	if player != null and is_instance_valid(player) and player.has_signal("cast_released"):
 		if player.is_connected("cast_released", _on_cast_released):
 			player.disconnect("cast_released", _on_cast_released)
