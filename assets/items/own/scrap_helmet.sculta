@@ -1,16 +1,24 @@
-# scrap_helmet - original smith's helm: squat dome, brim, nasal bar and cheek plates.
+# scrap_helmet - original aged bronze helm of the mountain smiths: flared brim, ridged
+# dome, finial knob, nasal bar and riveted brow band, with verdigris in the recesses.
 # Z-up, metres, ground at z=0.
 smooth(35)
-def steel(mesh) = mesh | mat("forged_steel", color=(0.25, 0.24, 0.22), metallic=0.85, roughness=0.52)
-def soot(mesh) = mesh | mat("eye_shadow", color=(0.045, 0.042, 0.038), metallic=0.1, roughness=0.9)
-def bronze(mesh) = mesh | mat("brass_rivet", color=(0.58, 0.43, 0.22), metallic=0.85, roughness=0.40)
-_brim_raw = cyl(0.21, 0.032, segs=18) | scale(1.0, 0.68, 1.0) | move(0, 0, 0.018)
-_brim = steel(_brim_raw)
-_dome = steel(sphere(1, segs=16, rings=10) | scale(0.175, 0.12, 0.165) | move(0, 0, 0.145) | cut(box(2, 2, 2, at=(0, 0, -0.985))))
-_eye = soot(box(0.15, 0.022, 0.032, at=(0, -0.113, 0.185)))
-_nasal = steel(box(0.030, 0.026, 0.145, at=(0, -0.122, 0.115)))
-_cheeks = union([steel(box(0.035, 0.075, 0.115, at=(0.135, -0.070, 0.068))), steel(box(0.035, 0.075, 0.115, at=(-0.135, -0.070, 0.068)))])
-_crest = steel(box(0.024, 0.17, 0.026, at=(0, 0.005, 0.315)))
-_band = steel(cyl(0.181, 0.02, segs=18) | scale(1.0, 0.69, 1.0) | move(0, 0, 0.052))
-_rivets = union([bronze(sphere(0.010, segs=8, rings=5) | move(x, y, 0.034)) for x in [-0.19, -0.12, 0.12, 0.19] for y in [-0.055, 0.055]] + [bronze(sphere(0.009, segs=8, rings=5) | move(s * 0.153, -0.105, 0.075)) for s in [-1, 1]])
-helmet = union([_brim, _dome, _eye, _nasal, _cheeks, _crest, _band, _rivets])
+def bronze(mesh) = mesh | mat("aged_bronze", color=(0.38, 0.28, 0.14), metallic=0.68, roughness=0.64)
+def dark(mesh) = mesh | mat("dark_bronze", color=(0.26, 0.19, 0.10), metallic=0.66, roughness=0.72)
+def verdigris(mesh) = mesh | mat("verdigris", color=(0.30, 0.45, 0.36), metallic=0.15, roughness=0.90)
+_brim = bronze(cyl(0.205, 0.028, segs=12) | scale(1.0, 0.72, 1.0) | move(0, 0, 0.018))
+_brim_edge = dark(torus(0.203, 0.008, segs=12, rings=3) | scale(1.0, 0.72, 1.0) | move(0, 0, 0.032))
+_dome = bronze(sphere(1, segs=12, rings=7) | scale(0.165, 0.128, 0.145) | move(0, 0, 0.115) | cut(box(2, 2, 2, at=(0, 0, -0.965))))
+_band = dark(cyl(0.152, 0.032, segs=12) | scale(1.0, 0.776, 1.0) | move(0, 0, 0.050))
+_ridge = dark(tube([(0, -0.132, 0.075), (0, -0.112, 0.165), (0, -0.058, 0.232), (0, 0, 0.258), (0, 0.058, 0.232), (0, 0.112, 0.165), (0, 0.132, 0.075)], r=0.013, segs=6))
+_stem = dark(cyl(0.018, 0.034, segs=8) | move(0, 0, 0.272))
+_knob = bronze(sphere(0.025, segs=7, rings=4) | scale(1, 1, 0.9) | move(0, 0, 0.300))
+_nasal = bronze(box(0.030, 0.026, 0.135, at=(0, -0.128, 0.085)))
+_rivets = union([
+  dark(sphere(0.009, segs=5, rings=3) | move(0.152, 0.0, 0.050)),
+  dark(sphere(0.009, segs=5, rings=3) | move(-0.152, 0.0, 0.050))
+])
+# verdigris gathers in the recesses: at the dome-to-band seam and the ridge foot.
+_seam = verdigris(torus(0.150, 0.006, segs=10, rings=3) | scale(1.0, 0.776, 1.0) | move(0, 0, 0.069))
+_ridge_foot = verdigris(sphere(0.020, segs=5, rings=3) | scale(1.2, 1.0, 0.45) | move(0, 0.132, 0.070))
+_verdigris_patches = union([_seam, _ridge_foot])
+helmet = union([_brim, _brim_edge, _dome, _band, _ridge, _stem, _knob, _nasal, _rivets, _verdigris_patches])

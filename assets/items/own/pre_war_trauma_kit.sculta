@@ -1,0 +1,28 @@
+# pre_war_trauma_kit - original tied cloth bundle of the field herbalist: a sagging
+# indigo-grey cloth sack with soft pleated folds, a big top knot and two fabric ears.
+# Z-up, metres, ground at z=0.
+smooth(35)
+def cloth(mesh) = mesh | mat("bundle_cloth", color=(0.31, 0.34, 0.41), metallic=0.0, roughness=0.95)
+def fold(mesh) = mesh | mat("bundle_fold", color=(0.37, 0.40, 0.47), metallic=0.0, roughness=0.94)
+def knot_cloth(mesh) = mesh | mat("bundle_knot", color=(0.34, 0.37, 0.44), metallic=0.0, roughness=0.93)
+def _gather(rx, ry, cx, cy, z, amp, n=26) = [(cx + (rx + amp * sin(i * 2 * pi / n * 6 + z * 22) + amp * 0.35 * sin(i * 2 * pi / n * 11 - z * 17)) * cos(i * 2 * pi / n), cy + (ry + amp * sin(i * 2 * pi / n * 6 + z * 22)) * sin(i * 2 * pi / n)) for i in range(n)]
+_body = cloth(loft([
+  (0.012, _gather(0.104, 0.088, 0.010, 0.004, 0.012, 0.004)),
+  (0.038, _gather(0.148, 0.118, 0.014, 0.006, 0.038, 0.007)),
+  (0.072, _gather(0.152, 0.122, 0.016, 0.002, 0.072, 0.009)),
+  (0.104, _gather(0.132, 0.106, 0.006, -0.004, 0.104, 0.008)),
+  (0.132, _gather(0.092, 0.080, 0.000, 0.000, 0.132, 0.007)),
+  (0.150, _gather(0.052, 0.048, 0.000, 0.000, 0.150, 0.005))
+]))
+_folds = fold(union([
+  tube([(0.036, -0.092, 0.090), (0.060, -0.060, 0.114), (0.070, -0.020, 0.132), (0.048, 0.0, 0.146)], r=0.007, segs=6),
+  tube([(-0.090, 0.020, 0.080), (-0.070, -0.010, 0.104), (-0.040, -0.022, 0.128), (-0.022, 0.0, 0.146)], r=0.007, segs=6),
+  tube([(0.010, 0.110, 0.066), (0.026, 0.086, 0.096), (0.030, 0.044, 0.126), (0.020, 0.0, 0.145)], r=0.007, segs=6),
+  tube([(-0.040, -0.096, 0.056), (-0.010, -0.084, 0.088), (0.006, -0.046, 0.120), (0.006, -0.010, 0.144)], r=0.006, segs=6)
+]))
+_ruffle = knot_cloth(sphere(1, segs=14, rings=6) | scale(0.062, 0.056, 0.024) | move(0, 0, 0.152))
+_knot = knot_cloth(sphere(1, segs=12, rings=6) | scale(0.042, 0.038, 0.032) | move(0, 0, 0.168))
+_ear_r = knot_cloth(sphere(1, segs=12, rings=6) | scale(0.056, 0.034, 0.016) | rot(0, -52, 0) | move(0.050, 0.006, 0.188))
+_ear_l = knot_cloth(sphere(1, segs=12, rings=6) | scale(0.052, 0.032, 0.016) | rot(0, 58, 0) | rot(0, 0, -18) | move(-0.048, -0.004, 0.186))
+_ear_f = knot_cloth(sphere(1, segs=10, rings=5) | scale(0.040, 0.026, 0.014) | rot(56, 0, 0) | move(0.006, 0.040, 0.180))
+bundle = union([_body, _folds, _ruffle, _knot, _ear_r, _ear_l, _ear_f])
