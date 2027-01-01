@@ -13,7 +13,7 @@ const HEAD_HEIGHT := 1.62
 const PLAYER_CHEST := 1.45
 const BODY_TURN_SPEED := 2.6
 const BODY_RETURN_SPEED := 1.4
-const DIALOGUE_TURN_SPEED := 6.0
+const DIALOGUE_TURN_SPEED := 2.0
 const HEAD_TURN_SPEED := 7.0
 const IDLE_BREATH_SPEED := 1.3
 const IDLE_SWAY_SPEED := 0.42
@@ -24,6 +24,19 @@ const IDLE_FORE_BREATH := 0.018
 const IDLE_SWAY := 0.12
 const IDLE_FORE_SWAY := 0.04
 const IDLE_HEAD_BREATH := 0.012
+const TALK_BLEND_SPEED := 4.0
+const TALK_GESTURE_SPEED := 5.2
+const TALK_GESTURE_SWAY_SPEED := 2.1
+const TALK_ARM_LIFT := 0.22
+const TALK_ARM_SWAY := 0.05
+const TALK_FORE_LIFT := 0.42
+const TALK_FORE_SWAY := 0.16
+const TALK_HAND_WAVE := 0.22
+const TALK_HAND_SWAY := 0.10
+const TALK_NOD_SPEED := 3.8
+const TALK_NOD_AMOUNT := 0.055
+const TALK_NOD_SWAY_SPEED := 1.9
+const TALK_NOD_SWAY := 0.025
 
 var body: Node3D
 var visual: Node3D
@@ -33,6 +46,8 @@ var pose_seed := 0.0
 var rest_yaw := 0.0
 var head_yaw := 0.0
 var head_pitch := 0.0
+var idle_bob_y := 0.0
+var talk_weight := 0.0
 var _t := 0.0
 var _last_yaw := 0.0
 var _looking := false
@@ -66,6 +81,7 @@ func update(delta: float, player_pos: Vector3, has_player: bool, dialogue: bool)
 	_t += delta
 	if body == null or not is_instance_valid(body):
 		return
+	talk_weight = move_toward(talk_weight, 1.0 if dialogue else 0.0, delta * TALK_BLEND_SPEED)
 	# If something else (the routine) rotated the body, adopt its yaw as the new rest yaw.
 	if not is_equal_approx(body.rotation.y, _last_yaw):
 		rest_yaw = wrapf(rest_yaw + angle_difference(_last_yaw, body.rotation.y), -PI, PI)
@@ -135,8 +151,11 @@ func _approach_head(delta: float, yaw_target: float, pitch_target: float) -> voi
 		var t := _t + pose_seed
 		var breath := sin(t * IDLE_BREATH_SPEED)
 		var sway := sin(t * IDLE_SWAY_SPEED)
+		var nod := 0.0
+		if talk_weight > 0.0:
+			nod = (sin(t * TALK_NOD_SPEED) * TALK_NOD_AMOUNT + sin(t * TALK_NOD_SWAY_SPEED) * TALK_NOD_SWAY) * talk_weight
 		(parts["head"] as Node3D).rotation = Vector3(
-			base.x + head_pitch + breath * IDLE_HEAD_BREATH,
+			base.x + head_pitch + breath * IDLE_HEAD_BREATH + nod,
 			base.y + head_yaw + sway * IDLE_SWAY,
 			base.z)
 
@@ -158,5 +177,21 @@ func _animate_idle() -> void:
 				n.rotation = Vector3(base.x + breath * IDLE_FORE_BREATH, base.y, base.z)
 			"fore_l":
 				n.rotation = Vector3(base.x + breath * 0.014, base.y + sway * IDLE_FORE_SWAY, base.z)
+	if talk_weight > 0.0:
+		var g := talk_weight
+		var gt := _t + pose_seed
+		if parts.has("arm_l"):
+			var arm := parts["arm_l"] as Node3D
+			arm.rotation += Vector3(TALK_ARM_LIFT + sin(gt * TALK_GESTURE_SPEED * 0.5) * TALK_ARM_SWAY, 0.0, 0.0) * g
+		if parts.has("fore_l"):
+			var fore := parts["fore_l"] as Node3D
+			fore.rotation += Vector3(TALK_FORE_LIFT + sin(gt * TALK_GESTURE_SPEED) * TALK_FORE_SWAY, 0.0, 0.0) * g
+	if parts.has("hand_l"):
+		var hand := parts["hand_l"] as Node3D
+		var hand_base: Vector3 = base_pose.get("hand_l", Vector3.ZERO)
+		var g2 := talk_weight
+		var ht := _t + pose_seed
+		hand.rotation = hand_base + Vector3(sin(ht * TALK_GESTURE_SPEED + 0.6) * TALK_HAND_WAVE, 0.0, sin(ht * TALK_GESTURE_SWAY_SPEED) * TALK_HAND_SWAY) * g2
 	if visual != null and is_instance_valid(visual):
-		visual.position.y = sin(t * IDLE_BOB_SPEED) * IDLE_BOB_HEIGHT
+		idle_bob_y = sin(t * IDLE_BOB_SPEED) * IDLE_BOB_HEIGHT
+		visual.position.y = idle_bob_y

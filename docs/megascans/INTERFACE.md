@@ -83,6 +83,9 @@ var nrm := ScanLibrary.texture("ground_forest_high", "nrm_r")
 var tint := Color(1.17, 1.15, 1.10)  # layer tint; lift it when the scan is darker than the old layer
 ```
 
+- Pale weathered stone for columns and steps: `carved_stone` (`rock_08`, 2 m tile, surface,
+  no `replaces`) — `material("carved_stone")` / `triplanar_material("carved_stone")` answer
+  null/plain and callers keep their fallback until `tools/fetch_assets.py` downloads it.
 - `ground_forest` (the start area's mossy forest floor) has `"cc0": ""`: it no longer swaps the
   original `forrest_ground_01` ground; a Megascans `ground_forest` in the manifest still wins
   (the manifest is checked first). `forest_floor` stays pinned on `ground_forest_high` for
@@ -95,6 +98,12 @@ var tint := Color(1.17, 1.15, 1.10)  # layer tint; lift it when the scan is dark
   (rock_face_01) scan meshes; the nearest peak pines use `pine_tree` (`pine_sapling_small`)
   scaled up in a MultiMesh with a visibility range. Every one of these is skipped (old
   procedural mesh/material stays) when the CC0 files are missing.
+- Conifers for the world (replacing the toy-cone pines): `conifer_small` (`fir_sapling`),
+  `conifer_medium` (`fir_sapling_medium`) and `conifer_young` (no CC0 source yet — returns
+  null/empty and callers keep their fallback). `tools/cc0_pins.json` pins the Poly Haven
+  sources and gltfpack writes `<slug>_lite.gltf` at about 8-15k triangles with the leaf
+  `alphaMode`/`alphaCutoff` copied back from the source glTF (gltfpack drops it). Models live
+  in `models/<slug>/` with their textures in `models/<slug>/textures/`.
 
 ## Rules
 

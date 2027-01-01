@@ -1,0 +1,42 @@
+# story_wick_lit - one lit wick-bowl left on the Lantern Stair (outcome wicks_lit): a two-step
+# worn stone plinth, a polished brass bowl with a rim band and two ring handles, dark oil, a
+# charred wick and a warm two-layer flame. Sculta Z-up, metres; origin at base; ~0.82 m tall.
+# Exported with --scene: every shell separate so no boolean splits the flame or bowl.
+# Material note: no bronze_/iron_ names (shared library metal scan is diamond tread plate);
+# jade_* (jade rule wins over brass/bronze) gives a polished warm brass look.
+smooth(40)
+
+def _stone(base) = base | mat("stone_plinth_wick", color=(0.41, 0.39, 0.35), roughness=0.93)
+def _stone_dark(base) = base | mat("stone_plinth_wick_dark", color=(0.32, 0.31, 0.29), roughness=0.95)
+def _brass(base) = base | mat("jade_brass_bowl", color=(0.66, 0.50, 0.24), roughness=0.38)
+def _brass_rim(base) = base | mat("jade_brass_rim", color=(0.74, 0.58, 0.28), roughness=0.30)
+def _oil(base) = base | mat("jade_oil_surface", color=(0.34, 0.17, 0.05), roughness=0.15)
+def _wick(base) = base | mat("stone_wick_char_lit", color=(0.11, 0.10, 0.09), roughness=0.90)
+def _flame_outer(base) = base | mat("flame_glow_wick_outer", color=(1.0, 0.58, 0.20), alpha=0.35, emissive=(1.0, 0.50, 0.14), emissive_strength=2.4, roughness=0.30, double_sided=true)
+def _flame_mid(base) = base | mat("flame_glow_wick_mid", color=(1.0, 0.74, 0.32), alpha=0.55, emissive=(1.0, 0.62, 0.22), emissive_strength=2.6, roughness=0.28, double_sided=true)
+def _flame_core(base) = base | mat("flame_core_wick", color=(1.0, 0.94, 0.72), alpha=0.92, emissive=(1.0, 0.88, 0.56), emissive_strength=2.8, roughness=0.25)
+
+# Worn octagonal stone plinth in two steps
+story_wick_lit_plinth = union([
+	_stone(cyl(0.36, 0.16, segs=10) | bevel(top_rim, 0.030, segs=2) | deform("noise", amount=0.009, scale=0.16, seed=3) | move(0.0, 0.0, 0.080)),
+	_stone_dark(cyl(0.27, 0.13, segs=10) | bevel(top_rim, 0.022, segs=2) | deform("noise", amount=0.006, scale=0.14, seed=7) | move(0.0, 0.0, 0.205))
+]) | align_z0(0)
+
+# Brass bowl (revolved closed profile: outer belly, thick lip, inner wall down to the oil well)
+story_wick_lit_bowl = _brass(revolve([(0.0, 0.255), (0.095, 0.255), (0.152, 0.292), (0.192, 0.362), (0.238, 0.456), (0.254, 0.476), (0.254, 0.496), (0.234, 0.496), (0.210, 0.466), (0.168, 0.392), (0.105, 0.345), (0.0, 0.345)], segs=28))
+story_wick_lit_rim = _brass_rim(torus(0.254, 0.014, segs=24, rings=6) | move(0.0, 0.0, 0.496))
+story_wick_lit_handle_l = _brass(torus(0.046, 0.010, segs=18, rings=5) | rot(0, 90, 0) | move(-0.262, 0.0, 0.452))
+story_wick_lit_handle_r = _brass(torus(0.046, 0.010, segs=18, rings=5) | rot(0, 90, 0) | move(0.262, 0.0, 0.452))
+
+# Oil surface in the bowl well, a curved charred wick, and its brass collar
+story_wick_lit_oil = _oil(cyl(0.213, 0.024, segs=24) | move(0.0, 0.0, 0.462))
+story_wick_lit_wick = _wick(sweep(circle2d(0.012, segs=10), bezier([(0.0, 0.0, 0.455), (0.008, 0.0, 0.500), (0.024, 0.0, 0.545), (0.040, 0.0, 0.578)], segs=10), scale_end=0.80))
+story_wick_lit_collar = _brass_rim(torus(0.030, 0.008, segs=18, rings=5) | move(0.0, 0.0, 0.486))
+
+# Translucent layered flame (outer envelope alpha 0.35, mid layer alpha 0.55, bright pale
+# core alpha 0.92, plus a small off-shoot lick): three nested shells readable as an additive
+# flame; material names keep the glow kind (flame_glow_* / *_core -> spirit_glow).
+story_wick_lit_flame_outer = _flame_outer(revolve([(0.0, 0.556), (0.034, 0.568), (0.060, 0.606), (0.068, 0.652), (0.054, 0.710), (0.030, 0.772), (0.012, 0.810), (0.0, 0.826)], segs=20))
+story_wick_lit_flame_mid = _flame_mid(revolve([(0.0, 0.572), (0.026, 0.583), (0.046, 0.616), (0.051, 0.656), (0.039, 0.708), (0.021, 0.756), (0.008, 0.786), (0.0, 0.798)], segs=18))
+story_wick_lit_flame_core = _flame_core(revolve([(0.0, 0.590), (0.018, 0.600), (0.028, 0.628), (0.024, 0.668), (0.012, 0.708), (0.0, 0.734)], segs=14))
+story_wick_lit_flame_lick = _flame_outer(revolve([(0.0, 0.0), (0.016, 0.014), (0.020, 0.045), (0.013, 0.078), (0.005, 0.100), (0.0, 0.108)], segs=10) | rot(0, -24, 0) | move(-0.026, 0.004, 0.636))

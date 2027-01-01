@@ -1,0 +1,48 @@
+# story_beast_cairn - spirit-beast cairn at the Old Weirs: stacked weathered stones, two bone
+# tusks, three claw grooves cut into the front middle stone with a faint dim jade glow in
+# their floors, and ragged moss patches draping the capstone and the foot (no solid lid).
+# Sculta Z-up, metres; origin at the base centre; ~0.7 m tall, ~0.9 m wide.
+smooth(40)
+
+def _st(base) = base | mat("stone_cairn", color=(0.45, 0.46, 0.41), roughness=0.93)
+def _st_dark(base) = base | mat("stone_cairn_dark", color=(0.33, 0.35, 0.32), roughness=0.95)
+def _st_cap(base) = base | mat("stone_cairn_cap", color=(0.49, 0.50, 0.45), roughness=0.91)
+def _moss(base) = base | mat("moss_stone_patch", color=(0.40, 0.60, 0.32), roughness=0.95)
+def _bone(base) = base | mat("bone_tusk", color=(0.84, 0.79, 0.66), roughness=0.62)
+def _groove_glow(base) = base | mat("spirit_claw_groove", color=(0.32, 0.54, 0.42), emissive=(0.20, 0.40, 0.28), roughness=0.35)
+
+# Stacked stones (worn, slightly off-round, each set a little off-centre)
+_base = _st_dark(sphere(1, segs=20, rings=10) | scale(0.36, 0.30, 0.135) | deform("noise", amount=0.032, scale=0.34, seed=7) | rot(0, 0, 8) | move(0.0, 0.0, 0.135))
+_mid2 = _st(sphere(1, segs=18, rings=9) | scale(0.195, 0.170, 0.090) | deform("noise", amount=0.022, scale=0.26, seed=19) | rot(0, 0, -18) | move(-0.03, 0.02, 0.450))
+_cap = _st_cap(sphere(1, segs=18, rings=9) | scale(0.140, 0.122, 0.082) | deform("noise", amount=0.020, scale=0.22, seed=23) | rot(0, 0, 12) | move(0.0, 0.0, 0.572))
+
+# Middle front stone with three thin claw grooves cut into its front (-y) face
+def _slash_tool(dx, dz, ang) = extrude2d([(-0.011, -0.055), (0.009, -0.055), (0.021, 0.048), (-0.005, 0.058)], -0.345, -0.218, plane="xz") | rot(0, ang, 0) | move(0.03 + dx, 0.0, 0.305 + dz)
+_mid1 = sphere(1, segs=20, rings=10) | scale(0.265, 0.225, 0.105) | deform("noise", amount=0.026, scale=0.30, seed=13) | rot(0, 0, 24) | move(0.03, -0.02, 0.305)
+_mid1_grooved = _st(_mid1 | cut(union([_slash_tool(-0.072, 0.004, 14), _slash_tool(0.0, -0.006, 11), _slash_tool(0.072, 0.002, 15)])))
+
+# Faint dim jade glow lying in the groove floors (thin strips recessed behind the stone face)
+def _slash_glow(dx, dz, ang) = extrude2d([(-0.008, -0.048), (0.006, -0.048), (0.017, 0.041), (-0.004, 0.050)], -0.226, -0.211, plane="xz") | rot(0, ang, 0) | move(0.03 + dx, 0.0, 0.305 + dz) | _groove_glow()
+_groove_inlay = union([_slash_glow(-0.072, 0.004, 14), _slash_glow(0.0, -0.006, 11), _slash_glow(0.072, 0.002, 15)])
+
+# Two curved bone tusks leaning on the stack (left taller, right shorter as if weathered)
+_tusk_l = _bone(sweep(circle2d(0.044, segs=12), bezier([(-0.285, 0.020, 0.005), (-0.375, 0.012, 0.235), (-0.345, 0.000, 0.480), (-0.235, -0.005, 0.625)], segs=12), scales=[1.25, 1.05, 0.82, 0.50, 0.06]))
+_tusk_r = _bone(sweep(circle2d(0.038, segs=12), bezier([(0.265, -0.035, 0.005), (0.365, -0.028, 0.190), (0.375, -0.010, 0.340), (0.320, 0.000, 0.445)], segs=12), scales=[1.25, 1.05, 0.78, 0.42, 0.06]))
+
+# Moss: ragged patches draping over the capstone top and hanging a little over its side,
+# plus a small patch on a shoulder of the base and a thin skirt at the foot
+_moss_top_a = _moss(sphere(1, segs=10, rings=5) | scale(0.078, 0.058, 0.020) | deform("noise", amount=0.012, scale=0.11, seed=31) | rot(0, 0, 24) | move(0.022, -0.012, 0.652))
+_moss_top_b = _moss(sphere(1, segs=10, rings=5) | scale(0.050, 0.042, 0.016) | deform("noise", amount=0.009, scale=0.09, seed=33) | rot(0, 0, -38) | move(-0.058, 0.040, 0.641))
+_moss_drape_a = _moss(sphere(1, segs=10, rings=5) | scale(0.030, 0.050, 0.062) | deform("noise", amount=0.010, scale=0.10, seed=37) | rot(0, 14, 6) | move(0.128, -0.030, 0.590))
+_moss_drape_b = _moss(sphere(1, segs=10, rings=5) | scale(0.026, 0.045, 0.050) | deform("noise", amount=0.009, scale=0.09, seed=39) | rot(0, -16, -10) | move(-0.122, 0.040, 0.585))
+_moss_drape_c = _moss(sphere(1, segs=10, rings=5) | scale(0.046, 0.024, 0.044) | deform("noise", amount=0.009, scale=0.09, seed=43) | rot(18, 0, 12) | move(0.010, 0.108, 0.590))
+_moss_side = _moss(sphere(1, segs=10, rings=5) | scale(0.068, 0.048, 0.022) | deform("noise", amount=0.010, scale=0.10, seed=47) | rot(10, 0, -32) | move(-0.175, 0.095, 0.402))
+_moss_foot = _moss(sphere(1, segs=10, rings=5) | scale(0.105, 0.070, 0.016) | deform("noise", amount=0.010, scale=0.12, seed=53) | move(0.190, -0.185, 0.088))
+_moss_all = union([_moss_top_a, _moss_top_b, _moss_drape_a, _moss_drape_b, _moss_drape_c, _moss_side, _moss_foot])
+
+# Small loose stones around the foot
+_peb1 = _st_dark(sphere(1, segs=10, rings=5) | scale(0.075, 0.060, 0.042) | deform("noise", amount=0.010, scale=0.10, seed=57) | move(-0.375, 0.165, 0.038))
+_peb2 = _st(sphere(1, segs=10, rings=5) | scale(0.060, 0.050, 0.034) | deform("noise", amount=0.008, scale=0.09, seed=59) | move(0.405, -0.115, 0.030))
+_peb3 = _st_dark(sphere(1, segs=10, rings=5) | scale(0.055, 0.048, 0.030) | deform("noise", amount=0.007, scale=0.08, seed=61) | move(0.295, 0.235, 0.026))
+
+story_beast_cairn = union([_base, _mid1_grooved, _mid2, _cap, _groove_inlay, _tusk_l, _tusk_r, _moss_all, _peb1, _peb2, _peb3]) | align_z0(0)

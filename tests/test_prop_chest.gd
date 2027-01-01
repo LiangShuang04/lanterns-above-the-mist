@@ -7,6 +7,7 @@ extends SceneTree
 
 const MODEL_FRAGMENT := "Chest_Wood.gltf"
 const OLD_DRAW_CALLS := 6
+const MAX_DRAW_CALLS := 7  # old boxes + the bronze seal ring
 const OLD_SIZE := Vector3(1.02, 0.74, 0.72)
 
 var failures := 0
@@ -29,13 +30,19 @@ func _mesh_nodes(node: Node) -> Array[MeshInstance3D]:
 		out.append(n as MeshInstance3D)
 	return out
 
+func _is_lamp_part(mi: MeshInstance3D) -> bool:
+	return mi.name == "Lamp" or mi.name == "SealRing"
+
 func _model_meshes(cache: SalvageCache) -> Array[MeshInstance3D]:
 	var out: Array[MeshInstance3D] = []
 	for mi in _mesh_nodes(cache):
-		if mi.name == "Lamp":
+		if _is_lamp_part(mi):
 			continue
 		out.append(mi)
 	return out
+
+func _wait(seconds: float) -> void:
+	await create_timer(seconds).timeout
 
 func _surface_count(cache: SalvageCache) -> int:
 	var total := 0
@@ -48,7 +55,7 @@ func _combined_aabb(cache: SalvageCache, skip_lamp: bool) -> AABB:
 	var box := AABB()
 	var have := false
 	for mi in _mesh_nodes(cache):
-		if skip_lamp and mi.name == "Lamp":
+		if skip_lamp and _is_lamp_part(mi):
 			continue
 		if mi.mesh == null:
 			continue
@@ -94,6 +101,9 @@ func _run() -> void:
 	var mesh_shared := true
 	var mat_shared := true
 	var lamp_unique := true
+	var ring_ok := true
+	var ring_shared := true
+	var first_ring_mat: StandardMaterial3D = null
 	var first_meshes := _model_meshes(caches[0])
 	var first_base_mat: Material = first_meshes[0].get_active_material(0) if first_meshes.size() > 0 and first_meshes[0].mesh.get_surface_count() > 0 else null
 	var first_metal_mat: Material = first_meshes[0].get_active_material(1) if first_meshes.size() > 0 and first_meshes[0].mesh.get_surface_count() > 1 else null
@@ -105,13 +115,21 @@ func _run() -> void:
 		var lamp := c.get_node_or_null("Lamp") as MeshInstance3D
 		var light := c.get_node_or_null("LampLight") as OmniLight3D
 		var lamp_mesh: SphereMesh = (lamp.mesh as SphereMesh) if lamp != null and lamp.mesh != null else null
-		lamp_ok = lamp_ok and lamp != null and lamp_mesh != null and absf(lamp_mesh.radius - 0.035) < 0.002 and absf(lamp_mesh.height - 0.07) < 0.004 and lamp_mesh.radial_segments >= 24 and lamp_mesh.rings >= 12 and lamp.position.z <= 0.295 and lamp.position.z >= 0.27 and lamp.material_override == c.lamp_mat and light != null and light.light_color.is_equal_approx(SalvageCache.LOCKED_COLOR) and c.lamp_mat.emission.is_equal_approx(SalvageCache.LOCKED_COLOR) and c.lamp_mat.emission_energy_multiplier <= 0.9
+		lamp_ok = lamp_ok and lamp != null and lamp_mesh != null and absf(lamp_mesh.radius - 0.035) < 0.002 and absf(lamp_mesh.height - 0.07) < 0.004 and lamp_mesh.radial_segments >= 24 and lamp_mesh.rings >= 12 and lamp.position.z <= 0.295 and lamp.position.z >= 0.27 and lamp.material_override == c.lamp_mat and light != null and light.light_color.is_equal_approx(SalvageCache.LOCKED_COLOR) and c.lamp_mat.emission.is_equal_approx(SalvageCache.LOCKED_COLOR) and c.lamp_mat.emission_energy_multiplier <= 0.6 and light.light_energy <= 0.6 and light.omni_range <= 3.0
+		var ring := c.get_node_or_null("SealRing") as MeshInstance3D
+		var torus: TorusMesh = (ring.mesh as TorusMesh) if ring != null and ring.mesh != null else null
+		var ring_mat := ring.material_override as StandardMaterial3D if ring != null else null
+		ring_ok = ring_ok and ring != null and torus != null and absf(torus.inner_radius - SalvageCache.SEAL_RING_INNER) < 0.002 and absf(torus.outer_radius - SalvageCache.SEAL_RING_OUTER) < 0.002 and torus.rings >= 20 and ring.position.distance_to(lamp.position) < 0.02 and absf(absf(ring.rotation.x) - PI * 0.5) < 0.01 and ring_mat != null and ring_mat.metallic >= 0.7 and ring_mat.roughness >= 0.35 and ring_mat.roughness <= 0.7 and ring_mat.albedo_texture != null and ring_mat.albedo_texture.resource_path.contains("rusty_metal_02") and not ring_mat.albedo_texture.resource_path.contains("metal_plate") and ring_mat.normal_enabled and ring_mat.normal_scale <= 0.8 and ring_mat.albedo_color.r > ring_mat.albedo_color.b
+		if c != caches[0]:
+			ring_shared = ring_shared and ring_mat == first_ring_mat
+		else:
+			first_ring_mat = ring_mat
 		var meshes := _model_meshes(c)
 		var surfaces_ok := meshes.size() == 2
 		for mi in meshes:
 			surfaces_ok = surfaces_ok and mi.mesh != null and mi.mesh.resource_path.contains(MODEL_FRAGMENT) and mi.mesh.get_surface_count() == 2
 		model_ok = model_ok and surfaces_ok
-		draw_ok = draw_ok and _surface_count(c) <= OLD_DRAW_CALLS
+		draw_ok = draw_ok and _surface_count(c) <= MAX_DRAW_CALLS
 		if meshes.size() == 2 and first_meshes.size() == 2:
 			for i in 2:
 				mesh_shared = mesh_shared and meshes[i].mesh == first_meshes[i].mesh
@@ -124,7 +142,8 @@ func _run() -> void:
 	check(groups_ok, "AC-1: all five caches keep groups interactable/salvage_cache/sealed_chest")
 	check(names_ok, "AC-1: node names kept (Chest_<id>, LidPivot, Lamp, LampLight)")
 	check(collider_ok, "AC-1: collider kept (BoxShape3D 0.9 x 0.6 x 0.6 at y 0.3)")
-	check(lamp_ok, "AC-1: seal pearl is half-size (r %.3f) mostly embedded at the front lock plate, crimson and softly glowing, with LampLight locked crimson" % 0.035)
+	check(lamp_ok, "AC-3: seal pearl is half-size (r %.3f) mostly embedded at the front lock plate, crimson with smaller glow (emission %.2f, light %.2f range %.1f)" % [0.035, SalvageCache.SEAL_LOCKED_GLOW, SalvageCache.SEAL_LOCKED_ENERGY, SalvageCache.LIGHT_RANGE])
+	check(ring_ok and ring_shared, "AC-3: seal pearl is set in a bronze TorusMesh ring using its own rusty_metal_02 material (low normal strength, not the metal_plate library scan), shared across caches")
 	var mat_look_ok := first_base_mat is StandardMaterial3D and first_metal_mat is StandardMaterial3D
 	if mat_look_ok:
 		var wood_mat := first_base_mat as StandardMaterial3D
@@ -137,7 +156,7 @@ func _run() -> void:
 	else:
 		check(false, "Amendment 1: model surfaces use StandardMaterial3D overrides")
 	check(model_ok, "AC-1: each cache shows Chest_Wood (2 skinned meshes, 2 surfaces each, wood + metal)")
-	check(draw_ok, "AC-2: draw calls per cache (%d surfaces) <= old boxes (%d)" % [_surface_count(caches[0]), OLD_DRAW_CALLS])
+	check(draw_ok, "AC-2: draw calls per cache (%d surfaces incl. seal ring) <= old boxes + ring (%d)" % [_surface_count(caches[0]), MAX_DRAW_CALLS])
 	check(mesh_shared, "AC-2: model meshes are the same resource on all five caches")
 	check(mat_shared, "AC-2: model wood and metal materials are shared across the five caches")
 	check(lamp_unique, "AC-1: seal material stays per-cache so one chest's seal colour does not change another")
@@ -152,16 +171,37 @@ func _run() -> void:
 	c0.opened.connect(func(_c): opened_count[0] += 1)
 	check(not c0.is_interactable() and c0.prompt() == SalvageCache.PROMPT_LOCKED, "AC-1: locked chest is not interactable and prompts sealed")
 	c0.unlock(false)
-	check(c0.unlocked and not c0.is_open and c0.is_interactable() and c0.prompt() == SalvageCache.PROMPT_OPEN and c0.lamp_mat.emission.is_equal_approx(SalvageCache.OPEN_COLOR) and c0.light.light_color.is_equal_approx(SalvageCache.OPEN_COLOR) and is_equal_approx(c0.light.light_energy, 1.0), "AC-1: unlock turns the seal and light jade and makes the chest interactable")
+	check(c0.unlocked and not c0.is_open and c0.is_interactable() and c0.prompt() == SalvageCache.PROMPT_OPEN and c0.lamp_mat.emission.is_equal_approx(SalvageCache.OPEN_COLOR) and c0.light.light_color.is_equal_approx(SalvageCache.OPEN_COLOR) and is_equal_approx(c0.lamp_mat.emission_energy_multiplier, SalvageCache.SEAL_OPEN_GLOW) and is_equal_approx(c0.light.light_energy, SalvageCache.SEAL_OPEN_ENERGY), "AC-1: unlock turns the seal and light jade and makes the chest interactable")
 	var opened_ok: bool = c0.open(null, null)
-	check(opened_ok and c0.is_open and opened_count[0] == 1 and not c0.is_interactable() and c0.prompt() == "" and is_equal_approx(c0.lamp_mat.emission_energy_multiplier, SalvageCache.SEAL_DIM_GLOW) and is_equal_approx(c0.light.light_energy, 0.35), "AC-1: opening dims the seal, emits opened once and stops interaction")
-	check(_lid_open(c0), "AC-1: opening swings the LidPivot to %.0f deg and rotates the model lid bone Chest_Top" % SalvageCache.OPEN_LID_DEG)
+	var start_red := c0.lamp_mat.emission.is_equal_approx(SalvageCache.LOCKED_COLOR) and c0.lamp_mat.emission.r > c0.lamp_mat.emission.g
+	var loot_now: Array = get_nodes_in_group("pickup")
+	var loot_hidden := not loot_now.is_empty() and loot_now.all(func(p): return not (p as Node3D).visible)
+	var lid_at_start := absf(c0.lid_pivot.rotation.x)
+	check(opened_ok and c0.is_open and opened_count[0] == 1 and not c0.is_interactable() and c0.prompt() == "", "AC-2: opening marks the chest open, emits opened once and stops interaction")
+	check(lid_at_start < 0.05 and loot_hidden and start_red, "AC-2: lid starts closed, seal starts red and rolled loot stays hidden while the lid opens (%d pickups)" % loot_now.size())
+	await _wait(0.22)
+	var mid_lid := absf(c0.lid_pivot.rotation.x)
+	var mid_emission := c0.lamp_mat.emission
+	var mid_moving := mid_lid > deg_to_rad(10.0) and mid_lid < deg_to_rad(-SalvageCache.OPEN_LID_DEG) + deg_to_rad(10.0)
+	var mid_fading := mid_emission.g > SalvageCache.LOCKED_COLOR.g + 0.15 and mid_emission.g > mid_emission.r * 0.9
+	var mid_hidden := loot_now.all(func(p): return not (p as Node3D).visible)
+	check(mid_moving and absf(mid_lid - deg_to_rad(-SalvageCache.OPEN_LID_DEG)) > 0.05, "AC-2: lid eases open mid-way after 0.22 s (%.1f deg)" % rad_to_deg(mid_lid))
+	check(mid_fading and mid_hidden, "AC-2: seal is fading from red toward jade mid-open (emission %.2f, %.2f, %.2f) and loot is not shown yet" % [mid_emission.r, mid_emission.g, mid_emission.b])
+	await _wait(0.8)
+	var end_lid_ok := _lid_open(c0)
+	var end_seal_ok := is_equal_approx(c0.lamp_mat.emission_energy_multiplier, SalvageCache.SEAL_DIM_GLOW) and is_equal_approx(c0.light.light_energy, SalvageCache.SEAL_DIM_ENERGY) and c0.lamp_mat.emission.is_equal_approx(SalvageCache.OPEN_COLOR) and c0.light.light_color.is_equal_approx(SalvageCache.OPEN_COLOR)
+	var loot_shown := not loot_now.is_empty() and loot_now.all(func(p): return (p as Node3D).visible and (p as Node3D).scale.is_equal_approx(Vector3.ONE))
+	check(end_lid_ok, "AC-2: after ~0.6 s the lid settles at %.0f deg (overshoot %.0f deg) on both LidPivot and the Chest_Top bone" % [SalvageCache.OPEN_LID_DEG, SalvageCache.LID_OVERSHOOT_DEG])
+	check(end_seal_ok, "AC-2: seal finishes jade and dims (glow %.2f, light %.2f)" % [SalvageCache.SEAL_DIM_GLOW, SalvageCache.SEAL_DIM_ENERGY])
+	check(loot_shown, "AC-2: loot appears (visible, full scale) only after the lid is open")
 	var again: bool = c0.open(null, null)
 	check(not again and opened_count[0] == 1, "AC-1: an opened chest opens only once")
 
 	var c1 := caches[1]
 	c1.mark_open_empty()
-	check(c1.unlocked and c1.is_open and _lid_open(c1) and is_equal_approx(c1.lamp_mat.emission_energy_multiplier, SalvageCache.SEAL_DIM_GLOW) and is_equal_approx(c1.light.light_energy, 0.35), "AC-1: mark_open_empty starts a restored chest open, lid swung and seal dimmed")
+	var c1_frozen := _lid_open(c1) and is_equal_approx(c1.lamp_mat.emission_energy_multiplier, SalvageCache.SEAL_DIM_GLOW) and is_equal_approx(c1.light.light_energy, SalvageCache.SEAL_DIM_ENERGY)
+	await _wait(0.1)
+	check(c1.unlocked and c1.is_open and c1_frozen and _lid_open(c1), "AC-2: mark_open_empty starts a restored chest open at once (open pose, lid swung, seal dimmed), no animation")
 
 	# Fallback: hide the model scene and build a new chest; it must use the stacked boxes.
 	SalvageCache._chest_scene = null
@@ -176,11 +216,13 @@ func _run() -> void:
 	var fb_draw := _surface_count(fb)
 	var fb_pivot := fb.get_node_or_null("LidPivot") as Node3D
 	var fb_collider := fb.get_node_or_null("CollisionShape3D") as CollisionShape3D
-	var fb_ok := fb.get_node_or_null("ChestModel") == null and fb_boxes.size() == 5 and fb_boxes.all(func(mi): return mi.mesh is BoxMesh) and fb_draw <= OLD_DRAW_CALLS
-	fb_ok = fb_ok and fb_pivot != null and fb_pivot.get_child_count() == 1 and fb_collider != null and fb.get_node_or_null("Lamp") is MeshInstance3D and fb.get_node_or_null("LampLight") is OmniLight3D
+	var fb_ring := fb.get_node_or_null("SealRing") as MeshInstance3D
+	var fb_ok := fb.get_node_or_null("ChestModel") == null and fb_boxes.size() == 5 and fb_boxes.all(func(mi): return mi.mesh is BoxMesh) and fb_draw <= MAX_DRAW_CALLS
+	fb_ok = fb_ok and fb_pivot != null and fb_pivot.get_child_count() == 1 and fb_collider != null and fb.get_node_or_null("Lamp") is MeshInstance3D and fb.get_node_or_null("LampLight") is OmniLight3D and fb_ring != null and fb_ring.mesh is TorusMesh
 	fb.unlock(false)
 	var fb_opened: bool = fb.open(null, null)
-	check(fb_ok and fb_opened and absf(fb_pivot.rotation.x - deg_to_rad(SalvageCache.OPEN_LID_DEG)) < 0.001 and fb.is_open, "AC-2: fallback box build works when the model cannot load (%d box meshes, %d surfaces)" % [fb_boxes.size(), fb_draw])
+	await _wait(0.9)
+	check(fb_ok and fb_opened and absf(fb_pivot.rotation.x - deg_to_rad(SalvageCache.OPEN_LID_DEG)) < 0.001 and fb.is_open, "AC-2: fallback box build works when the model cannot load (%d box meshes, %d surfaces), lid animates open" % [fb_boxes.size(), fb_draw])
 
 	holder.free()
 	world.free()
