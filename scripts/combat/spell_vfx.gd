@@ -14,7 +14,6 @@ const SHADER_ROCK := preload("res://scripts/combat/spell_rock.gdshader")
 const SHADER_LIGHTNING := preload("res://scripts/combat/spell_lightning.gdshader")
 const SHADER_WATER := preload("res://scripts/combat/spell_water.gdshader")
 const SHADER_RIPPLE := preload("res://scripts/combat/spell_ripple.gdshader")
-const SHADER_SPARROW := preload("res://scripts/combat/spell_sparrow.gdshader")
 
 const KENNEY_DIR := "res://assets/vfx/kenney/"
 const BAKED_DIR := "res://assets/vfx/baked/"
@@ -69,8 +68,8 @@ const LIGHT_ENERGY_IMPACT := 5.5
 const LIGHT_RANGE_CAST := 3.2
 const LIGHT_RANGE_IMPACT := 8.0
 const CUTOFF_DIST := 55.0
-const BOLT_WIDTH := 0.13
-const BOLT_BRANCH_WIDTH := 0.05
+const BOLT_WIDTH := 0.2
+const BOLT_BRANCH_WIDTH := 0.085
 const BOLT_REJIT := 0.04
 const BOLT_FLICKER := 0.12
 const BOLT_AFTERGLOW := 0.15
@@ -78,8 +77,6 @@ const CAST_GLOW_MIN := 0.07
 const CAST_GLOW_MAX := 0.34
 const CAST_GLOW_FADE := 0.15
 const CAST_GLOW_LIFT := 0.13
-const CAST_HAND_OUTSTRETCHED := 0.44
-const PILLAR_DUST_TAIL := 1.1
 const BELL_MAX_RADIUS := 3.5
 const BELL_MAX_ALPHA := 0.35
 
@@ -111,7 +108,7 @@ var _mark_alpha: Array[float] = []
 var _mark_emit: Array[float] = []
 var _spark_ground: GPUParticlesCollisionBox3D
 var _ray := PhysicsRayQueryParameters3D.new()
-var _sparrow_mat: ShaderMaterial
+var _sparrow_mat: StandardMaterial3D
 var _ice_mat: ShaderMaterial
 var _rock_mat: ShaderMaterial
 var _bolt_mat: ShaderMaterial
@@ -127,7 +124,6 @@ var _cast_pos := Vector3.ZERO
 var _cast_color := Color(1.0, 0.55, 0.2)
 var _cast_element := "fire"
 var _cast_puff_roots: Array[Node3D] = []
-var _cast_puff_done := false
 var _bird_mesh: ArrayMesh
 var _needle_mesh: ArrayMesh
 var _rock_mesh: ArrayMesh
@@ -173,10 +169,15 @@ func _build_cast_glow() -> void:
 	_cast_glow_mat = mat
 
 func _build_materials() -> void:
-	_sparrow_mat = ShaderMaterial.new()
-	_sparrow_mat.shader = SHADER_SPARROW
-	var bird_atlas := _load_baked("atlas_flame_bird")
-	_sparrow_mat.set_shader_parameter("atlas", bird_atlas if bird_atlas != null else _tex.get("flame", _soft_tex))
+	_sparrow_mat = StandardMaterial3D.new()
+	_sparrow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_sparrow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_sparrow_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	_sparrow_mat.albedo_texture = _tex.get("flame", _soft_tex)
+	_sparrow_mat.albedo_color = Color(1.2, 0.9, 0.55, 1.0)
+	_sparrow_mat.vertex_color_use_as_albedo = true
+	_sparrow_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_sparrow_mat.disable_receive_shadows = true
 	_ice_mat = ShaderMaterial.new()
 	_ice_mat.shader = SHADER_ICE
 	_rock_mat = ShaderMaterial.new()
@@ -375,17 +376,6 @@ func _make_spec(kind: String) -> Dictionary:
 				"scale_min": 0.55, "scale_max": 1.1, "damp_min": 0.9, "damp_max": 1.4,
 				"angle_min": 0.0, "angle_max": 360.0, "angvel_min": -15.0, "angvel_max": 15.0,
 				"turb": 0.35, "turb_scale": 1.2, "ramp": "fade_in_out", "collision": false, "bounce": 0.0,
-				"grow": true,
-			}
-		"dust_cloud":
-			s = {
-				"tex": "smoke", "additive": false, "color": Color(0.56, 0.49, 0.39, 0.4),
-				"amount": 26, "lifetime": 1.6, "one_shot": true, "explosiveness": 0.5,
-				"shape": "sphere", "radius": 0.35, "dir": Vector3.UP, "spread": 85.0,
-				"vel_min": 0.25, "vel_max": 0.95, "gravity": Vector3(0.0, 0.06, 0.0),
-				"scale_min": 0.5, "scale_max": 1.05, "damp_min": 1.0, "damp_max": 1.5,
-				"angle_min": 0.0, "angle_max": 360.0, "angvel_min": -12.0, "angvel_max": 12.0,
-				"turb": 0.3, "turb_scale": 1.1, "ramp": "fade_in_out", "collision": false, "bounce": 0.0,
 				"grow": true,
 			}
 		"spark":
@@ -1027,9 +1017,8 @@ func take_projectile(kind: String) -> Node3D:
 	if node.has_meta("trail"):
 		var trail = node.get_meta("trail")
 		if trail:
-			trail.emitting = false
-	_stop_emitters(node)
-	node.set_meta("start_pending", true)
+			trail.emitting = true
+	_start_emitters(node)
 	return node
 
 func place(node: Node3D, pos: Vector3, dir: Vector3) -> void:
@@ -1042,13 +1031,6 @@ func place(node: Node3D, pos: Vector3, dir: Vector3) -> void:
 	var up := Vector3.UP if absf(d.y) < 0.98 else Vector3.RIGHT
 	node.scale = Vector3.ONE
 	node.look_at_from_position(pos, pos + d, up)
-	if bool(node.get_meta("start_pending", false)):
-		node.remove_meta("start_pending")
-		if node.has_meta("trail"):
-			var trail = node.get_meta("trail")
-			if trail:
-				trail.emitting = true
-		_start_emitters(node)
 
 func release_projectile(node: Node3D) -> void:
 	if node == null or not is_instance_valid(node):
@@ -1059,9 +1041,12 @@ func release_projectile(node: Node3D) -> void:
 
 func impact(pos: Vector3, element: String) -> void:
 	if _is_cast_at(pos):
-		# Cast start: SpellCaster samples the hand while it still rests at the hip during the
-		# wind-up, so nothing is emitted here. _update_cast_glow raises the glow, puff and warm
-		# light only once the hand is outstretched in front of the body at the palm.
+		# Cast start: the persistent cast glow and the small puff both follow the casting hand
+		# (Player.get_hand("right")); SpellCaster samples the hand before the wind-up raises it,
+		# so the passed pos is ignored and nothing is emitted at the resting hip.
+		var hand := _cast_hand_point()
+		if hand != Vector3.INF:
+			_spawn_cast_puff(hand, element, true)
 		return
 	var surface := _surface_below(pos)
 	var node := _take("pulse")
@@ -1161,37 +1146,23 @@ func play_thunder(points: Array, element: String) -> void:
 	var hand := _cast_hand_point()
 	if hand != Vector3.INF:
 		first_pt = hand
-	var main_segs := 16
+	var main_segs := 10
 	var branch_count := 2
 	var branch_segs := 3
-	var fork_segs := 2
-	match links:
-		1:
-			main_segs = 16
-			branch_count = 2
-			branch_segs = 3
-			fork_segs = 2
-		2:
-			main_segs = 9
-			branch_count = 2
-			branch_segs = 2
-			fork_segs = 1
-		3:
-			main_segs = 6
-			branch_count = 1
-			branch_segs = 3
-			fork_segs = 1
-		4:
-			main_segs = 4
-			branch_count = 1
-			branch_segs = 2
-			fork_segs = 1
-		_:
-			main_segs = 3
-			branch_count = 1
-			branch_segs = 1
-			fork_segs = 0
-	var pool_cap := int(POOL_SIZES.get("bolt", 0))
+	if links == 2:
+		main_segs = 7
+		branch_count = 2
+	elif links == 3:
+		main_segs = 6
+		branch_count = 1
+	elif links == 4:
+		main_segs = 5
+		branch_count = 1
+		branch_segs = 2
+	elif links >= 5:
+		main_segs = 4
+		branch_count = 1
+		branch_segs = 2
 	for i in links:
 		var a: Vector3 = first_pt if i == 0 else points[i]
 		var b: Vector3 = points[i + 1]
@@ -1204,46 +1175,26 @@ func play_thunder(points: Array, element: String) -> void:
 			side = Vector3.RIGHT
 		side = side.normalized()
 		var up := side.cross(dir).normalized()
-		var amp := minf(dist * 0.11, 0.62)
+		var amp := minf(dist * 0.16, 0.85)
 		var main_pts := _make_main_pts(a, b, side, up, amp, main_segs)
 		var branches: Array = []
+		var branch_pts_list: Array = []
 		for br in branch_count:
 			var idx := clampi(_rng.randi_range(2, maxi(2, main_pts.size() - 3)), 1, main_pts.size() - 2)
-			var blen := clampf(dist * _rng.randf_range(0.10, 0.17), 0.35, 1.1)
-			var sgn := 1.0 if br % 2 == 0 else -1.0
-			var bdir := (side * sgn * _rng.randf_range(0.8, 1.1) + up * _rng.randf_range(-0.25, 0.45) + dir * _rng.randf_range(-0.35, 0.45)).normalized()
-			branches.append({"parent": -1, "attach": idx, "attach_pt": 0, "blen": blen, "bdir": bdir, "segs": branch_segs, "sgn": sgn})
-		if fork_segs > 0:
-			for br in branch_count:
-				var brd: Dictionary = branches[br]
-				var fork_len := float(brd.blen) * _rng.randf_range(0.42, 0.6)
-				var sgn2: float = float(brd.sgn)
-				var parent_dir: Vector3 = brd.bdir
-				var fdir: Vector3 = (parent_dir * 0.45 + side * -sgn2 * _rng.randf_range(0.6, 0.95) + up * _rng.randf_range(-0.15, 0.45) + dir * _rng.randf_range(-0.2, 0.3)).normalized()
-				var attach_pt := _rng.randi_range(1, maxi(1, branch_segs))
-				branches.append({"parent": br, "attach": -1, "attach_pt": attach_pt, "blen": fork_len, "bdir": fdir, "segs": fork_segs, "sgn": sgn2})
-		var branch_pts_list: Array = []
-		for bi in branches.size():
-			var brd: Dictionary = branches[bi]
-			var start: Vector3
-			if int(brd.parent) >= 0:
-				var ppts: Array = branch_pts_list[int(brd.parent)]
-				start = ppts[clampi(int(brd.attach_pt), 0, ppts.size() - 1)]
-			else:
-				start = main_pts[int(brd.attach)]
-			branch_pts_list.append(_make_branch_pts(start, side, up, brd.bdir, float(brd.blen), int(brd.segs)))
+			var blen := clampf(dist * _rng.randf_range(0.18, 0.3), 0.7, 2.3)
+			var bdir := (side * (1.0 if br % 2 == 0 else -1.0) * _rng.randf_range(0.7, 1.0) + up * _rng.randf_range(-0.55, 0.6) + dir * _rng.randf_range(-0.25, 0.55)).normalized()
+			branches.append({"attach": idx, "blen": blen, "bdir": bdir})
+			branch_pts_list.append(_make_branch_pts(main_pts[idx], side, up, bdir, blen, branch_segs))
 		var tracks: Array = []
 		for s in range(main_pts.size() - 1):
 			tracks.append({"main": true, "i": s})
-		for bi in branches.size():
-			for s in range(int(branches[bi].segs)):
-				tracks.append({"main": false, "br": bi, "i": s})
-		if tracks.size() > pool_cap:
-			tracks.resize(pool_cap)
+		for br in branch_count:
+			for s in range(branch_segs):
+				tracks.append({"main": false, "br": br, "i": s})
 		var link := {
 			"a": a, "b": b, "side": side, "up": up, "dir": dir, "dist": dist,
 			"amp": amp, "main_segs": main_segs, "branches": branches,
-			"tracks": tracks, "blink": true,
+			"branch_segs": branch_segs, "tracks": tracks, "blink": true,
 			"rejit": BOLT_REJIT, "nodes": [], "mats": [],
 		}
 		for t_i in tracks.size():
@@ -1294,67 +1245,32 @@ func _cast_hand_point() -> Vector3:
 			return (h as Node3D).global_position
 	return Vector3.INF
 
-func _uneven_fractions(segs: int) -> Array[float]:
-	var out: Array[float] = [0.0]
-	if segs <= 1:
-		out.append(1.0)
-		return out
-	var weights: Array[float] = []
-	var total := 0.0
-	for i in segs:
-		var w := _rng.randf_range(0.45, 1.55)
-		weights.append(w)
-		total += w
-	var acc := 0.0
-	for i in segs:
-		acc += weights[i]
-		out.append(acc / total)
-	out[out.size() - 1] = 1.0
-	return out
-
 func _make_main_pts(a: Vector3, b: Vector3, side: Vector3, up: Vector3, amp: float, segs: int) -> Array[Vector3]:
 	var pts: Array[Vector3] = [a]
-	var fracs := _uneven_fractions(segs)
 	var sign_flip := 1.0 if _rng.randf() < 0.5 else -1.0
 	for s in range(1, segs):
-		var f: float = clampf(fracs[s], 0.0, 1.0)
+		var f := float(s) / float(segs)
 		var env := sin(PI * f)
 		sign_flip = -sign_flip
-		var big := _rng.randf_range(0.45, 1.1) * amp * env
-		var micro := _rng.randf_range(0.12, 0.34) * amp * env
-		var off := side * (sign_flip * big + _rng.randf_range(-micro, micro)) + up * _rng.randf_range(-0.75, 0.75) * amp * env
+		var off := side * sign_flip * _rng.randf_range(0.45, 1.0) * amp * env + up * _rng.randf_range(-0.7, 0.7) * amp * env
 		pts.append(a + (b - a) * f + off)
 	pts.append(b)
 	return pts
 
 func _make_branch_pts(start: Vector3, side: Vector3, up: Vector3, bdir: Vector3, blen: float, segs: int) -> Array[Vector3]:
 	var pts: Array[Vector3] = [start]
-	var fracs := _uneven_fractions(segs)
-	var side_axis := bdir.cross(up)
-	if side_axis.length_squared() < 0.001:
-		side_axis = side
-	side_axis = side_axis.normalized()
 	for s in range(1, segs):
-		var f: float = clampf(fracs[s], 0.0, 1.0)
-		var env := sin(PI * f)
-		var boff := side_axis * _rng.randf_range(-0.45, 0.45) * blen * env + up * _rng.randf_range(-0.3, 0.3) * blen * env
+		var f := float(s) / float(segs)
+		var boff := side * _rng.randf_range(-0.3, 0.3) * blen + up * _rng.randf_range(-0.3, 0.3) * blen
 		pts.append(start + bdir * blen * f + boff)
 	pts.append(start + bdir * blen)
 	return pts
 
 func _reshape_link(link: Dictionary) -> void:
 	var main_pts := _make_main_pts(link.a, link.b, link.side, link.up, float(link.amp), int(link.main_segs))
-	var branches: Array = link.branches
 	var branch_pts_list: Array = []
-	for bi in branches.size():
-		var brd: Dictionary = branches[bi]
-		var start: Vector3
-		if int(brd.parent) >= 0:
-			var ppts: Array = branch_pts_list[int(brd.parent)]
-			start = ppts[clampi(int(brd.attach_pt), 0, ppts.size() - 1)]
-		else:
-			start = main_pts[int(brd.attach)]
-		branch_pts_list.append(_make_branch_pts(start, link.side, link.up, brd.bdir, float(brd.blen), int(brd.segs)))
+	for br in link.branches:
+		branch_pts_list.append(_make_branch_pts(main_pts[int(br.attach)], link.side, link.up, br.bdir, float(br.blen), int(link.branch_segs)))
 	for tr in link.tracks:
 		if not tr.has("effect") or not tr.has("node"):
 			continue
@@ -1464,19 +1380,6 @@ func _place_cast_glow(hand: Node3D, player: Node3D) -> void:
 
 ## The cast glow polls SpellCaster._pending: it gathers at the casting hand while the wind-up
 ## runs, grows to <= 0.35 m, then fades out within 0.15 s of release (no hook in SpellCaster).
-## True once the casting hand has left the body: during the bolt wind-up the palm is drawn
-## back beside the hip (close to the torso), so nothing may glow or emit there.
-func _cast_hand_outstretched(player: Node3D, hand: Node3D) -> bool:
-	if hand == null or not is_instance_valid(hand):
-		return false
-	var ref := Vector3.ZERO
-	if player != null:
-		ref = player.global_position + Vector3.UP * 1.25
-		var parts = player.get("parts")
-		if parts is Dictionary and parts.get("torso") is Node3D and is_instance_valid(parts["torso"]):
-			ref = (parts["torso"] as Node3D).global_position
-	return hand.global_position.distance_to(ref) >= CAST_HAND_OUTSTRETCHED
-
 func _update_cast_glow(delta: float) -> void:
 	if _cast_glow == null:
 		return
@@ -1504,20 +1407,11 @@ func _update_cast_glow(delta: float) -> void:
 			_cast_t = 0.0
 			_cast_total = maxf(remain, 0.05)
 			_cast_element = element
-			_cast_puff_done = false
 			_cast_color = ELEMENT_COLORS.get(element, Color(1.0, 0.55, 0.2))
 			_cast_glow_mat.set_shader_parameter("tint", _cast_color)
 		_cast_t += delta
 		var prog := clampf(_cast_t / maxf(_cast_total, 0.05), 0.0, 1.0)
-		var hand_node := _player_hand_node(player)
-		if hand_node != null and not _cast_hand_outstretched(player, hand_node):
-			# Wind-up: hand still beside the hip/belt. Nothing flame-like appears there.
-			_cast_glow.visible = false
-			return
-		_place_cast_glow(hand_node, player)
-		if not _cast_puff_done:
-			_cast_puff_done = true
-			_spawn_cast_puff(_cast_pos, _cast_element, true)
+		_place_cast_glow(_player_hand_node(player), player)
 		_move_cast_puffs(_cast_pos)
 		var size := lerpf(CAST_GLOW_MIN, CAST_GLOW_MAX, sqrt(prog))
 		_cast_glow.scale = Vector3.ONE * minf(size, CAST_GLOW_MAX)
@@ -1572,18 +1466,11 @@ func _anim_pillar(e: Dictionary, node: Node3D) -> bool:
 		s = 1.0
 	elif age < rise + hold + sink:
 		s = maxf(0.02, 1.0 - (age - rise - hold) / sink)
-	elif age < rise + hold + sink + PILLAR_DUST_TAIL:
-		s = 0.02
 	else:
 		return true
 	var w: float = e.get("wide", 1.0)
 	var widen := 1.0 - (1.0 - s) * 0.25
-	var mesh: MeshInstance3D = node.get_meta("mesh") if node.has_meta("mesh") else null
-	if mesh != null:
-		mesh.scale = Vector3(w * widen, s, w * widen)
-	var rock_em: GPUParticles3D = node.get_meta("rock_emitter") if node.has_meta("rock_emitter") else null
-	if rock_em != null:
-		rock_em.position = Vector3(0.0, 0.35 * s, 0.0)
+	node.scale = Vector3(w * widen, s, w * widen)
 	return false
 
 func _anim_bell(e: Dictionary, node: Node3D) -> bool:
@@ -1722,14 +1609,12 @@ func _make_needle() -> Node3D:
 
 func _make_pillar() -> Node3D:
 	var n := Node3D.new()
-	var mesh := _mesh(n, _rock_mesh, _rock_mat)
-	var rock_em := _add_emitter(n, "rock")
-	rock_em.position = Vector3(0.0, 0.35, 0.0)
-	var dust_em := _add_emitter(n, "dust_cloud")
-	dust_em.position = Vector3(0.0, 0.38, 0.0)
-	n.set_meta("emitters", [rock_em, dust_em])
-	n.set_meta("mesh", mesh)
-	n.set_meta("rock_emitter", rock_em)
+	_mesh(n, _rock_mesh, _rock_mat)
+	var ems := _add_kinds_emitters(n, ["rock", "dust"])
+	for raw in ems:
+		var em := raw as GPUParticles3D
+		if em != null:
+			em.position = Vector3(0.0, 0.35, 0.0)
 	return n
 
 func _make_bolt() -> Node3D:
@@ -1801,16 +1686,33 @@ func _st_tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, ca: Color, cb:
 func _make_bird_mesh() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_bird_quad(st, Vector3(-0.36, 0.0, -0.36), Vector3(0.36, 0.0, -0.36), Vector3(0.36, 0.0, 0.36), Vector3(-0.36, 0.0, 0.36))
-	_bird_quad(st, Vector3(0.0, 0.30, -0.36), Vector3(0.0, -0.20, -0.36), Vector3(0.0, -0.20, 0.36), Vector3(0.0, 0.30, 0.36))
+	_flame_plane(st, Vector3.RIGHT, 0.82, Vector3(0.0, 0.0, 0.0))
+	_flame_plane(st, Vector3.UP, 0.52, Vector3(0.0, 0.09, 0.0))
 	return st.commit()
 
-func _bird_quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:
-	var uvs := [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]
-	var pts := [a, b, c, d]
-	for idx in [0, 1, 2, 0, 2, 3]:
-		st.set_uv(uvs[idx])
-		st.add_vertex(pts[idx])
+func _flame_vertex(st: SurfaceTool, r: int, c: int, cols: int, rows: int, span_axis: Vector3, span: float, shift: Vector3) -> void:
+	var fv := float(r) / float(rows - 1)
+	var gu := float(c) / float(cols - 1)
+	var z := lerpf(-0.60, 0.48, fv)
+	var taper := 0.35 + 0.65 * sin(PI * clampf(fv, 0.0, 1.0))
+	var s := (gu - 0.5) * 2.0
+	var pos := Vector3(0.0, 0.0, z) + shift + span_axis * (s * span * 0.5 * taper)
+	var u := 0.02 + gu * 0.46
+	st.set_uv(Vector2(u, fv))
+	st.set_color(Color(1.0, 0.84, 0.45).lerp(Color(1.0, 0.26, 0.03), clampf(absf(s) * 1.15, 0.0, 1.0)))
+	st.add_vertex(pos)
+
+func _flame_plane(st: SurfaceTool, span_axis: Vector3, span: float, shift: Vector3) -> void:
+	var cols := 4
+	var rows := 4
+	for r in range(rows - 1):
+		for c in range(cols - 1):
+			_flame_vertex(st, r, c, cols, rows, span_axis, span, shift)
+			_flame_vertex(st, r + 1, c, cols, rows, span_axis, span, shift)
+			_flame_vertex(st, r + 1, c + 1, cols, rows, span_axis, span, shift)
+			_flame_vertex(st, r, c, cols, rows, span_axis, span, shift)
+			_flame_vertex(st, r + 1, c + 1, cols, rows, span_axis, span, shift)
+			_flame_vertex(st, r, c + 1, cols, rows, span_axis, span, shift)
 
 func _make_needle_mesh() -> ArrayMesh:
 	var st := SurfaceTool.new()

@@ -8,7 +8,6 @@ var world: Node3D
 
 class FakeCaster extends Node3D:
 	var hand: Node3D
-	var parts: Dictionary = {}
 	func get_hand(side: String) -> Node3D:
 		return hand if side in ["right", "r"] else null
 
@@ -73,7 +72,6 @@ func _run() -> void:
 	_check_prewarm()
 	_check_textures()
 	_check_particles()
-	_check_amendment1()
 	_check_cast_and_positions()
 	_check_lights()
 	_check_marks()
@@ -377,94 +375,14 @@ func _cast_emitter_far(hand: Vector3) -> float:
 					far = maxf(far, em.global_position.distance_to(hand))
 	return far
 
-func _stop_all_cast_emitters() -> void:
-	for element in vfx._cast_slots:
-		for slot in vfx._cast_slots[element]:
-			for raw in slot.emitters:
-				var em := raw as GPUParticles3D
-				if em != null:
-					em.emitting = false
-
-func _check_amendment1() -> void:
-	vfx._process(20.0)
-	_stop_all_cast_emitters()
-	# Cinder Sparrows: fire-bird flipbook silhouette, narrow trail, emitters start at launch.
-	var sparrow := vfx._pools["sparrow"][0] as Node3D
-	var bird := sparrow.get_child(0) as MeshInstance3D
-	var bird_mat := bird.material_override as ShaderMaterial if bird != null else null
-	check(bird_mat != null and bird_mat.shader != null and bird_mat.shader.code.find("frame") >= 0, "sparrow uses the fire-bird wing-beat shader")
-	var atlas: Texture2D = bird_mat.get_shader_parameter("atlas") if bird_mat != null else null
-	var atlas_ok := false
-	if atlas != null:
-		var img := atlas.get_image()
-		if img != null:
-			if img.is_compressed():
-				img.decompress()
-			atlas_ok = img.get_width() == img.get_height() * 2
-	check(atlas_ok, "sparrow atlas is a two-frame flame-bird flipbook")
-	var box := bird.mesh.get_aabb() if bird != null and bird.mesh != null else AABB()
-	check(absf(box.size.x - 0.72) <= 0.12, "sparrow silhouette keeps its ~0.7 m wingspan (%.2f m)" % box.size.x)
-	var node := vfx.take_projectile("sparrow")
-	var pre_emitting := false
-	for raw in node.get_meta("emitters"):
-		var em := raw as GPUParticles3D
-		if em != null and em.emitting:
-			pre_emitting = true
-	var trail := node.get_meta("trail") as Trail3D
-	check(not pre_emitting and (trail == null or not trail.emitting), "take_projectile does not fire embers before the launch position is set")
-	var palm := Vector3(31.0, 1.5, 29.0)
-	vfx.place(node, palm, Vector3.FORWARD)
-	var post_ok := trail != null and trail.emitting
-	for raw in node.get_meta("emitters"):
-		var em := raw as GPUParticles3D
-		if em != null and (not em.emitting or em.global_position.distance_to(palm) > 0.25):
-			post_ok = false
-	check(post_ok, "sparrow trail and ember emitters start at the launch palm")
-	vfx.release_projectile(node)
-	# Loomlight Thunder: more uneven kinks, shorter forked branches, within the 30-bolt pool.
-	vfx.play_thunder([Vector3(0.0, 1.2, 0.0), Vector3(0.0, 0.05, 9.0)], "lightning")
-	var segs := vfx.bolt_segments()
-	var lens: Array[float] = []
-	var total := 0.0
-	var max_len := 0.0
-	for s in segs:
-		var a: Vector3 = s[0]
-		var b: Vector3 = s[1]
-		var l := a.distance_to(b)
-		lens.append(l)
-		total += l
-		max_len = maxf(max_len, l)
-	var mean := total / maxf(1.0, float(lens.size()))
-	var var_sum := 0.0
-	for l in lens:
-		var_sum += (l - mean) * (l - mean)
-	var cv := sqrt(var_sum / maxf(1.0, float(lens.size()))) / maxf(mean, 0.001)
-	check(segs.size() >= 22 and segs.size() <= vfx.pool_size("bolt"), "lightning uses %d segments, inside the %d-segment bolt pool" % [segs.size(), vfx.pool_size("bolt")])
-	check(cv >= 0.3 and max_len <= 1.45, "lightning segment lengths are uneven (cv %.2f, longest %.2f m) with short forked branches" % [cv, max_len])
-	# Stonewake: plain stone (no orange emission) and a dust cloud at the base.
-	var pillar := vfx._pools["pillar"][0] as Node3D
-	var pm := pillar.get_meta("mesh") as MeshInstance3D if pillar.has_meta("mesh") else null
-	var rock_mat := pm.material_override as ShaderMaterial if pm != null else null
-	check(rock_mat != null and rock_mat.shader != null and rock_mat.shader.code.find("EMISSION") < 0, "stonewake rock shader has no emission (plain broken stone)")
-	var ems: Array = pillar.get_meta("emitters")
-	var dust_em := ems[1] as GPUParticles3D if ems.size() >= 2 else null
-	check(dust_em != null and dust_em.position.y <= 0.42 and dust_em.amount >= 24 and dust_em.lifetime >= 1.2, "stonewake pillar carries a dust cloud emitter at its base (amount %d, %.1f s)" % [dust_em.amount if dust_em != null else 0, dust_em.lifetime if dust_em != null else 0.0])
-	vfx._process(20.0)
-
 func _check_cast_hand_glow() -> void:
 	vfx._process(20.0)
-	_stop_all_cast_emitters()
 	var caster := FakeCaster.new()
 	caster.name = "Player"
 	caster.position = Vector3(30.0, 0.0, 30.0)
-	var torso := Node3D.new()
-	torso.name = "Torso"
-	torso.position = Vector3(0.0, 1.35, 0.0)
-	caster.add_child(torso)
-	caster.parts["torso"] = torso
 	var hand := Node3D.new()
 	hand.name = "PalmGrip"
-	hand.position = Vector3(0.18, 1.08, 0.16)
+	hand.position = Vector3(0.32, 1.02, 0.18)
 	caster.add_child(hand)
 	caster.hand = hand
 	var timer := FakeCastTimer.new()
@@ -477,41 +395,21 @@ func _check_cast_hand_glow() -> void:
 	vfx.impact(hand_pos, "fire")
 	vfx._process(0.05)
 	var glow: MeshInstance3D = vfx._cast_glow
-	# Wind-up: the hand is drawn back beside the hip; nothing flame-like may show there.
-	var windup_far := _cast_emitter_far(hand.global_position)
-	check(not glow.visible and windup_far == 0.0 and vfx.active_light_count() == 0, "wind-up with the hand at the hip shows no glow, no cast emitter and no light at the belt")
-	for i in 2:
-		await physics_frame
-		vfx._process(0.05)
-	check(not glow.visible and _cast_emitter_far(hand.global_position) == 0.0, "still nothing emits while the hand stays drawn back near the hip")
-	# Swing out: the hand is now outstretched; glow, puff and warm light start at the palm.
 	var tint: Color = vfx._cast_glow_mat.get_shader_parameter("tint")
 	check(tint.r > 0.85 and tint.g > 0.25 and tint.g < 0.7 and tint.b < 0.3 and tint.r > tint.g * 1.4, "cast glow tint is fire orange, not white (%.2f, %.2f, %.2f)" % [tint.r, tint.g, tint.b])
 	var max_far := 0.0
 	var max_scale := 0.0
 	var glow_on_hand := true
-	var first_emitting := -1
-	for i in 6:
-		hand.position = hand.position.lerp(Vector3(0.18, 1.42, -0.52), 0.45)
+	for i in 8:
+		hand.position.y += 0.09
 		await physics_frame
 		vfx._process(0.05)
-		var emitted := 0
-		for element in vfx._cast_slots:
-			for slot in vfx._cast_slots[element]:
-				for raw in slot.emitters:
-					var em := raw as GPUParticles3D
-					if em != null and em.emitting:
-						emitted += 1
-		if emitted > 0 and first_emitting < 0:
-			first_emitting = i
-		if glow.visible:
-			max_far = maxf(max_far, _cast_emitter_far(hand.global_position))
-			max_scale = maxf(max_scale, glow.scale.x)
-			if glow.global_position.distance_to(hand.global_position) > 0.3:
-				glow_on_hand = false
-	check(glow.visible and first_emitting >= 0, "cast glow and puff start once the hand is outstretched")
-	check(max_far <= 0.25, "no cast-time emitter sits more than 0.25 m from the outstretched casting hand (max %.2f m)" % max_far)
-	check(glow_on_hand and max_scale >= 0.3 and max_scale <= 0.35, "cast glow follows the outstretched hand and grows to ~0.3 m (%.2f m)" % max_scale)
+		max_far = maxf(max_far, _cast_emitter_far(hand.global_position))
+		max_scale = maxf(max_scale, glow.scale.x)
+		if glow.visible and glow.global_position.distance_to(hand.global_position) > 0.3:
+			glow_on_hand = false
+	check(max_far <= 0.25, "no cast-time emitter sits more than 0.25 m from the casting hand (max %.2f m)" % max_far)
+	check(glow_on_hand and max_scale >= 0.3 and max_scale <= 0.35, "cast glow follows the raised hand and grows to ~0.3 m (%.2f m)" % max_scale)
 	var light_near := false
 	var light_warm := false
 	var light_small := false
@@ -521,7 +419,7 @@ func _check_cast_hand_glow() -> void:
 			light_near = true
 			light_warm = l.light_color.r > l.light_color.b and l.light_color.r >= l.light_color.g
 			light_small = l.omni_range <= 4.5
-	check(light_near and light_warm and light_small, "a small warm pooled OmniLight sits on the outstretched casting hand")
+	check(light_near and light_warm and light_small, "a small warm pooled OmniLight sits on the casting hand")
 	var intensity: float = vfx._cast_glow_mat.get_shader_parameter("intensity")
 	check(intensity >= 2.5, "cast glow is bright for daylight viewing (intensity %.1f)" % intensity)
 	timer._pending = {}
