@@ -16,7 +16,13 @@ extends RefCounted
 ## Kinds:
 ##   wood         weathered timber / lacquer, grain stretched along Y (weathered_brown_planks -> concrete_wall_008)
 ##   bamboo       smooth stalk, fibres stretched along Y (cotton_jersey -> weathered_brown_planks)
-##   stone        marble / mountain masonry, coarse grain (marble_01, monastery_stone_floor, mossy_rock -> concrete_wall_008)
+##   stone        weathered carved masonry for real walls: a fetched mossy_stone_wall scan
+##                tiles at 7 m (scan_tile, ~28-33 cm stones); without a scan the old 0.9 m tile
+##                (marble_01, monastery_stone_floor, mossy_rock -> concrete_wall_008)
+##   stone_carved pale carved granite/limestone for columns, drums and steps: the carved_stone
+##                need (CC0 rock_08, 2 m real size) keeps its own warm albedo (raw_albedo)
+##                tinted directly (about 0.85, mean albedo 0.35-0.45) instead of being
+##                desaturated; falls back to concrete_wall_008
 ##   roof_tile    dark glazed temple tiles, clearcoat gloss (monastery_stone_floor -> concrete_wall_008)
 ##   jade         translucent-looking stone: subsurface scatter, clearcoat, rim, backlight (marble_01 -> concrete_wall_008)
 ##   bronze       warm brown-gold metal: aged rusty_metal_02 normal/roughness maps, our own
@@ -71,7 +77,12 @@ const KINDS: Dictionary = {
 	},
 	"stone": {
 		"slugs": ["marble_01", "monastery_stone_floor", "mossy_rock", "concrete_wall_008", "rocky_terrain_02"],
-		"tile": 0.9, "scan_tile": 7.0, "rough": 0.9, "metal": 0.0, "normal_scale": 1.9,
+		"tile": 0.9, "scan_tile": 7.0, "rough": 0.9, "metal": 0.0, "normal_scale": 2.3,
+	},
+	"stone_carved": {
+		"slugs": ["carved_stone", "monastery_stone_floor", "concrete_wall_008", "rocky_terrain_02"],
+		"tile": 0.9, "scan_tile": 2.0, "rough": 0.9, "metal": 0.0, "normal_scale": 2.0,
+		"raw_albedo": true,
 	},
 	"roof_tile": {
 		"slugs": ["roof_tile", "monastery_stone_floor", "concrete_wall_008"],
@@ -229,6 +240,19 @@ static func get_material(kind: String, tint: Color = Color(1, 1, 1), world: bool
 			diff = raw
 			mean = _raw_mean(slug, raw)
 	var albedo := Color(_to_srgb(tint_eff.r / maxf(mean.r, 0.001)), _to_srgb(tint_eff.g / maxf(mean.g, 0.001)), _to_srgb(tint_eff.b / maxf(mean.b, 0.001)), 1.0)
+	if cfg.get("raw_albedo", false):
+		# Carved stone keeps the scan's own warm stone albedo (no desaturation, no mean
+		# normalisation): the tint multiplies it directly (about 0.85 -> mean albedo 0.35-0.45).
+		var raw_tex: Texture2D = ScanLibrary.texture(slug, "albedo") if scan else null
+		if raw_tex == null:
+			raw_tex = _load_tex(slug, "diff")
+		if raw_tex != null:
+			diff = raw_tex
+			albedo = Color(tint.r, tint.g, tint.b, 1.0)
+			if scan_rough == null:
+				var arm_tex := ScanLibrary.texture(slug, "arm")
+				if arm_tex != null:
+					scan_rough = arm_tex
 
 	var mat: BaseMaterial3D
 	if arm != null:
@@ -244,7 +268,7 @@ static func get_material(kind: String, tint: Color = Color(1, 1, 1), world: bool
 		sm.metallic = float(cfg["metal"])
 		if scan_rough != null:
 			sm.roughness_texture = scan_rough
-			sm.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GRAYSCALE
+			sm.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
 		mat = sm
 
 	mat.albedo_texture = diff
