@@ -64,6 +64,9 @@ func _init() -> void:
 func _ready() -> void:
 	add_to_group("dialogue_ui")
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	var vitals := Game.vitals()
+	if vitals != null and not vitals.died.is_connected(_on_player_died):
+		vitals.died.connect(_on_player_died)
 	_build()
 
 func _build() -> void:
@@ -519,8 +522,14 @@ func _unlock() -> void:
 			_player.set("input_locked", _prev_input_locked)
 		else:
 			_player.process_mode = _prev_mode
+	_had_input_locked = false
+	_prev_input_locked = null
 	_player = null
 	Input.mouse_mode = _mouse_before
+
+func _on_player_died() -> void:
+	if _open:
+		close()
 
 func _find_player() -> Node:
 	var loop := Engine.get_main_loop() as SceneTree

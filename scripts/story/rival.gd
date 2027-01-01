@@ -38,6 +38,9 @@ const SEARCH_RADII := [4.6, 5.6, 6.6, 3.9, 7.6]
 const SEARCH_STEPS := 16
 const PROMPT_Y := 0.68
 const MARK_OFFSET := Vector3(1.7, 0.0, 1.1)
+## Clear-spot search limits: a mark or note stays within 5 m of the duel site.
+const MARK_SEARCH_RADIUS := 2.6
+const NOTE_SEARCH_RADIUS := 2.5
 
 var story: Node
 var world: Node3D
@@ -290,6 +293,31 @@ func _mark_note_read(entry: Dictionary) -> void:
 			if mat is StandardMaterial3D:
 				Story.paint_note(mat as StandardMaterial3D, true)
 
+func _note_offset(flag: String) -> Vector3:
+	return Vector3(-1.3, 0.0, 1.6) if flag == FLAG_SPARED else Vector3(1.9, 0.0, -1.4)
+
+func _place_note_clear(entry: Dictionary, preferred: Vector2, phase: int, extra: Array[AABB]) -> Node3D:
+	var id := str(entry.get("id", ""))
+	var read := _is_flag_set(id)
+	var prop_data := Story.make_note_prop(id, read, "rival_note", "RivalNote_")
+	var prop: Node3D = prop_data["node"]
+	var mats: Array[StandardMaterial3D] = prop_data["mats"]
+	var yaw := float(phase) * 1.3 + 0.4
+	var box := QuestOutcomes.local_aabb(prop)
+	var xf := QuestOutcomes.place_transform(world, terrain, preferred, box, yaw, NOTE_SEARCH_RADIUS, 0.0, extra)
+	var at := Vector3(xf.origin.x, _ground_y(xf.origin.x, xf.origin.z), xf.origin.z)
+	add_child(prop)
+	prop.global_position = at + Vector3(0.0, Story.NOTE_LIFT, 0.0)
+	prop.rotation.y = yaw
+	_notes.append({
+		"node": prop,
+		"mats": mats,
+		"id": id,
+		"title": str(entry.get("title", id)),
+		"text": str(entry.get("text", "")),
+	})
+	return prop
+
 func _spawn_outcome_note(flag: String, site: Vector3) -> Node3D:
 	var id := outcome_note_id(flag)
 	if id == "":
@@ -300,13 +328,13 @@ func _spawn_outcome_note(flag: String, site: Vector3) -> Node3D:
 	var entry := _note_def(id)
 	if entry.is_empty():
 		return null
-	var at := site
-	if flag == FLAG_SPARED:
-		at += Vector3(-1.3, 0.0, 1.6)
-	else:
-		at += Vector3(1.9, 0.0, -1.4)
-	at.y = _ground_y(at.x, at.z)
-	return _place_note(entry, at, Story.NOTE_LIFT, _notes.size())
+	var off := _note_offset(flag)
+	var preferred := Vector2(site.x + off.x, site.z + off.z)
+	var extra: Array[AABB] = []
+	var mark := marker_for(flag)
+	if mark != null:
+		extra.append(QuestOutcomes.transformed_aabb(QuestOutcomes.local_aabb(mark), mark.global_transform))
+	return _place_note_clear(entry, preferred, _notes.size(), extra)
 
 # ---------------------------------------------------------------- outcome marks
 
@@ -329,14 +357,16 @@ func _spawn_outcome_mark(flag: String, site: Vector3) -> Node3D:
 	mark.name = "RivalMarkSpared" if flag == FLAG_SPARED else "RivalMarkToken"
 	mark.add_to_group("rival_mark")
 	mark.add_to_group("rival_mark_spared" if flag == FLAG_SPARED else "rival_mark_token")
-	if flag == FLAG_SPARED:
-		_build_spared_mark(mark)
-	else:
-		_build_token_mark(mark)
 	add_child(mark)
-	var at := site + MARK_OFFSET
-	at.y = _ground_y(at.x, at.z)
-	mark.global_position = at
+	var kind := "rival_spared" if flag == FLAG_SPARED else "rival_token"
+	if not QuestOutcomes.attach_model(mark, kind):
+		if flag == FLAG_SPARED:
+			_build_spared_mark(mark)
+		else:
+			_build_token_mark(mark)
+	var box := QuestOutcomes.local_aabb(mark)
+	var preferred := Vector2(site.x + MARK_OFFSET.x, site.z + MARK_OFFSET.z)
+	mark.global_transform = QuestOutcomes.place_transform(world, terrain, preferred, box, 0.0, MARK_SEARCH_RADIUS, 0.0)
 	_marks[flag] = mark
 	return mark
 

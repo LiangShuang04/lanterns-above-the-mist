@@ -37,6 +37,9 @@ const TALK_NOD_SPEED := 3.8
 const TALK_NOD_AMOUNT := 0.055
 const TALK_NOD_SWAY_SPEED := 1.9
 const TALK_NOD_SWAY := 0.025
+const SPEAK_BLEND_SPEED := 4.0
+const UI_GROUP := "dialogue_ui"
+const UI_RETRY := 0.25
 
 var body: Node3D
 var visual: Node3D
@@ -48,6 +51,14 @@ var head_yaw := 0.0
 var head_pitch := 0.0
 var idle_bob_y := 0.0
 var talk_weight := 0.0
+var speak_weight := 0.0
+var _ui: Node
+var _ui_retry := 0.0
+var _speak_line := -1
+var _speak_time := 0.0
+var _speak_amp := 1.0
+var _speak_rhythm := 1.0
+var _speak_nod := 1.0
 var _t := 0.0
 var _last_yaw := 0.0
 var _looking := false
@@ -82,6 +93,7 @@ func update(delta: float, player_pos: Vector3, has_player: bool, dialogue: bool)
 	if body == null or not is_instance_valid(body):
 		return
 	talk_weight = move_toward(talk_weight, 1.0 if dialogue else 0.0, delta * TALK_BLEND_SPEED)
+	_update_speech(delta, dialogue)
 	# If something else (the routine) rotated the body, adopt its yaw as the new rest yaw.
 	if not is_equal_approx(body.rotation.y, _last_yaw):
 		rest_yaw = wrapf(rest_yaw + angle_difference(_last_yaw, body.rotation.y), -PI, PI)
@@ -120,6 +132,102 @@ func update(delta: float, player_pos: Vector3, has_player: bool, dialogue: bool)
 	_approach_head(delta, yaw_target, pitch_target)
 	_animate_idle()
 
+func talk_variant() -> Dictionary:
+	return {"amplitude": _speak_amp, "rhythm": _speak_rhythm, "nod": _speak_nod}
+
+func _update_speech(delta: float, dialogue: bool) -> void:
+	if _ui_retry > 0.0:
+		_ui_retry = maxf(0.0, _ui_retry - delta)
+	if not dialogue:
+		speak_weight = move_toward(speak_weight, 0.0, delta * SPEAK_BLEND_SPEED)
+		_speak_line = -1
+		return
+	var ui := _dialogue_ui()
+	var key := -1
+	var typing := true
+	if ui != null:
+		key = _ui_line_key(ui)
+		typing = _ui_typing(ui)
+	if key >= 0:
+		if key != _speak_line:
+			_speak_line = key
+			_roll_variant(key)
+	else:
+		if _speak_line != -1:
+			_speak_line = -1
+			_roll_default()
+	speak_weight = move_toward(speak_weight, 1.0 if typing else 0.0, delta * SPEAK_BLEND_SPEED)
+	if typing:
+		_speak_time += delta
+
+func _roll_default() -> void:
+	_speak_time = 0.0
+	_speak_amp = 1.0
+	_speak_rhythm = 1.0
+	_speak_nod = 1.0
+
+func _roll_variant(key: int) -> void:
+	_speak_time = 0.0
+	var s := int(round(pose_seed * 1000.0)) * 73856093 + key * 19349663 + 83492791
+	var rng := RandomNumberGenerator.new()
+	rng.seed = s & 0x7fffffff
+	_speak_amp = rng.randf_range(0.65, 1.25)
+	_speak_rhythm = rng.randf_range(0.75, 1.35)
+	if rng.randf() < 0.28:
+		_speak_nod = 0.0
+	else:
+		_speak_nod = rng.randf_range(0.7, 1.3)
+
+func _dialogue_ui() -> Node:
+	if _ui != null and is_instance_valid(_ui) and _ui.is_inside_tree() and _ui.is_in_group(UI_GROUP):
+		return _ui
+	_ui = null
+	if _ui_retry > 0.0 or not is_inside_tree():
+		return null
+	_ui = get_tree().get_first_node_in_group(UI_GROUP)
+	if _ui == null:
+		_ui_retry = UI_RETRY
+	return _ui
+
+func _ui_line_key(ui: Node) -> int:
+	var has_line := false
+	var line := 0
+	var lv: Variant = ui.get("_line_i")
+	if lv is int or lv is float:
+		line = int(lv)
+		has_line = true
+	var page := 0
+	var pv: Variant = ui.get("_page_i")
+	if pv is int or pv is float:
+		page = int(pv)
+	var text_hash := 0
+	var tv: Variant = ui.get("_text")
+	if tv is RichTextLabel:
+		text_hash = (tv as RichTextLabel).text.hash()
+	elif tv is Label:
+		text_hash = (tv as Label).text.hash()
+	if not has_line and text_hash == 0:
+		return -1
+	return (line * 4099 + page * 131 + text_hash) & 0x7fffffff
+
+func _ui_typing(ui: Node) -> bool:
+	if ui.has_method("is_open") and not bool(ui.call("is_open")):
+		return false
+	var note: Variant = ui.get("_note_panel")
+	if note is CanvasItem and (note as CanvasItem).visible:
+		return false
+	var t: Variant = ui.get("_typing")
+	if t is bool:
+		return bool(t)
+	if t is int or t is float:
+		return float(t) != 0.0
+	var tv: Variant = ui.get("_text")
+	if tv is RichTextLabel:
+		return (tv as RichTextLabel).visible_ratio < 0.999
+	if tv is Label:
+		return false
+	return true
+
 func _looking_back_off() -> bool:
 	return not is_equal_approx(body.rotation.y, rest_yaw) if body != null else false
 
@@ -152,8 +260,9 @@ func _approach_head(delta: float, yaw_target: float, pitch_target: float) -> voi
 		var breath := sin(t * IDLE_BREATH_SPEED)
 		var sway := sin(t * IDLE_SWAY_SPEED)
 		var nod := 0.0
-		if talk_weight > 0.0:
-			nod = (sin(t * TALK_NOD_SPEED) * TALK_NOD_AMOUNT + sin(t * TALK_NOD_SWAY_SPEED) * TALK_NOD_SWAY) * talk_weight
+		if talk_weight > 0.0 and speak_weight > 0.0 and _speak_nod > 0.0:
+			var nt := _speak_time * _speak_rhythm
+			nod = (sin(nt * TALK_NOD_SPEED) * TALK_NOD_AMOUNT + sin(nt * TALK_NOD_SWAY_SPEED) * TALK_NOD_SWAY) * talk_weight * speak_weight * _speak_amp * _speak_nod
 		(parts["head"] as Node3D).rotation = Vector3(
 			base.x + head_pitch + breath * IDLE_HEAD_BREATH + nod,
 			base.y + head_yaw + sway * IDLE_SWAY,
@@ -177,21 +286,25 @@ func _animate_idle() -> void:
 				n.rotation = Vector3(base.x + breath * IDLE_FORE_BREATH, base.y, base.z)
 			"fore_l":
 				n.rotation = Vector3(base.x + breath * 0.014, base.y + sway * IDLE_FORE_SWAY, base.z)
-	if talk_weight > 0.0:
-		var g := talk_weight
-		var gt := _t + pose_seed
+	if talk_weight > 0.0 and speak_weight > 0.0:
+		var g := talk_weight * speak_weight
+		var gt := _speak_time * _speak_rhythm
+		var ga := _speak_amp
 		if parts.has("arm_l"):
 			var arm := parts["arm_l"] as Node3D
-			arm.rotation += Vector3(TALK_ARM_LIFT + sin(gt * TALK_GESTURE_SPEED * 0.5) * TALK_ARM_SWAY, 0.0, 0.0) * g
+			arm.rotation += Vector3((TALK_ARM_LIFT + sin(gt * TALK_GESTURE_SPEED * 0.5) * TALK_ARM_SWAY) * ga, 0.0, 0.0) * g
 		if parts.has("fore_l"):
 			var fore := parts["fore_l"] as Node3D
-			fore.rotation += Vector3(TALK_FORE_LIFT + sin(gt * TALK_GESTURE_SPEED) * TALK_FORE_SWAY, 0.0, 0.0) * g
+			fore.rotation += Vector3((TALK_FORE_LIFT + sin(gt * TALK_GESTURE_SPEED) * TALK_FORE_SWAY) * ga, 0.0, 0.0) * g
 	if parts.has("hand_l"):
 		var hand := parts["hand_l"] as Node3D
 		var hand_base: Vector3 = base_pose.get("hand_l", Vector3.ZERO)
-		var g2 := talk_weight
-		var ht := _t + pose_seed
-		hand.rotation = hand_base + Vector3(sin(ht * TALK_GESTURE_SPEED + 0.6) * TALK_HAND_WAVE, 0.0, sin(ht * TALK_GESTURE_SWAY_SPEED) * TALK_HAND_SWAY) * g2
+		if talk_weight > 0.0 and speak_weight > 0.0:
+			var g2 := talk_weight * speak_weight
+			var ht := _speak_time * _speak_rhythm
+			hand.rotation = hand_base + Vector3(sin(ht * TALK_GESTURE_SPEED + 0.6) * TALK_HAND_WAVE, 0.0, sin(ht * TALK_GESTURE_SWAY_SPEED) * TALK_HAND_SWAY) * g2 * _speak_amp
+		else:
+			hand.rotation = hand_base
 	if visual != null and is_instance_valid(visual):
 		idle_bob_y = sin(t * IDLE_BOB_SPEED) * IDLE_BOB_HEIGHT
 		visual.position.y = idle_bob_y

@@ -80,6 +80,7 @@ const REQUIRED_FACTIONS := [
 	"The Quiet Tide",
 	"Cranecliff Pavilion",
 	"The Mist-touched",
+	"The Shardscale Guild",
 ]
 const REQUIRED_CHARACTERS := ["elder_mu", "rival_shu", "herbalist_lin", "trader_an"]
 const ROSTER := {
@@ -268,7 +269,7 @@ func _check_lore() -> void:
 	var factions: Variant = d.get("factions")
 	var f_ids := {}
 	var f_names := {}
-	var factions_ok: bool = factions is Array and factions.size() == 5
+	var factions_ok: bool = factions is Array and factions.size() == 6
 	if factions is Array:
 		for f in factions:
 			if not f is Dictionary:
@@ -292,9 +293,9 @@ func _check_lore() -> void:
 				for eid in en:
 					if not enemy_ids.has(eid) and not nm_enemy_ids.has(eid):
 						factions_ok = false
-	check(factions_ok, "lore: 5 factions with all text fields and valid enemy ids")
+	check(factions_ok, "lore: 6 factions with all text fields and valid enemy ids")
 	var missing_factions: Array = REQUIRED_FACTIONS.filter(func(n): return not f_names.has(n))
-	check(missing_factions.is_empty(), "lore: all five canon factions present (missing: %s)" % str(missing_factions))
+	check(missing_factions.is_empty(), "lore: all six canon factions present (missing: %s)" % str(missing_factions))
 
 	# characters
 	var chars: Variant = d.get("characters")
