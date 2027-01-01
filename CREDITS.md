@@ -508,3 +508,17 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Quaternius animals (Story 040)
+
+Pack animals for the beast comparison in `assets/models/animals_q/`.
+
+- Author: Quaternius — https://quaternius.com
+- Pack: Ultimate Animated Animal Pack
+- Licence: CC0 1.0 Universal (public domain)
+- Source zip sha256: `da156ed5e22b5ec72397db8eccf1e1cf4f43c145a7240605277386bcf3898dc9`
+- Files: `assets/models/animals_q/wolf.glb`, `fox.glb`, `donkey.glb`, `bull.glb`, `stag.glb`,
+  `shibainu.glb` — converted from the pack's `gltf/glTF/{Wolf,Fox,Donkey,Bull,Stag,ShibaInu}.gltf`
+  with `tools/import_animals_q.gd` as `.glb`; only the six animals used by `data/beast_pack.json`
+  are imported. Their flat pack colours are replaced in game by our own fur/hide materials.
+

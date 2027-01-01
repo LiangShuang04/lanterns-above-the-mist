@@ -1,0 +1,157 @@
+{
+  "version": 1,
+  "sets": ["ours", "pack"],
+  "default_set": "ours",
+  "pairs": {
+    "rust_hound": {
+      "pack": "Wolf",
+      "ours_height": 1.054,
+      "reason": "lean grey pack-hunting hound -> grey wolf"
+    },
+    "pangolin": {
+      "pack": "Fox",
+      "ours_height": 1.054,
+      "reason": "low long-bodied scaled beast with pointed snout and huge tail -> fox"
+    },
+    "cairnback_mimic": {
+      "pack": "Donkey",
+      "ours_height": 1.599,
+      "reason": "stocky heavy four-legged ambusher -> donkey"
+    },
+    "slagtusk": {
+      "pack": "Bull",
+      "ours_height": 1.86,
+      "reason": "massive charging boar -> bull"
+    },
+    "hollow_antler_king": {
+      "pack": "Stag",
+      "ours_height": 3.843,
+      "reason": "crowned antlered elk king -> stag"
+    },
+    "rimebelly_toad": {
+      "pack": "ShibaInu",
+      "ours_height": 0.779,
+      "reason": "plump squat low quadruped -> shiba inu"
+    }
+  },
+  "animals": {
+    "Wolf": {
+      "file": "res://assets/models/animals_q/wolf.glb",
+      "native_height": 2.681,
+      "native_min_y": -0.01,
+      "yaw_offset_deg": 180.0,
+      "walk_mps": 1.76,
+      "gallop_mps": 6.94,
+      "attack_clip": "Attack"
+    },
+    "Fox": {
+      "file": "res://assets/models/animals_q/fox.glb",
+      "native_height": 2.677,
+      "native_min_y": -0.002,
+      "yaw_offset_deg": 180.0,
+      "walk_mps": 1.76,
+      "gallop_mps": 6.94,
+      "attack_clip": "Attack"
+    },
+    "Donkey": {
+      "file": "res://assets/models/animals_q/donkey.glb",
+      "native_height": 3.954,
+      "native_min_y": 0.005,
+      "yaw_offset_deg": 180.0,
+      "walk_mps": 2.28,
+      "gallop_mps": 10.12,
+      "attack_clip": "Attack_Headbutt"
+    },
+    "Bull": {
+      "file": "res://assets/models/animals_q/bull.glb",
+      "native_height": 4.587,
+      "native_min_y": -0.056,
+      "yaw_offset_deg": 180.0,
+      "walk_mps": 2.31,
+      "gallop_mps": 8.22,
+      "attack_clip": "Attack_Headbutt"
+    },
+    "Stag": {
+      "file": "res://assets/models/animals_q/stag.glb",
+      "native_height": 5.378,
+      "native_min_y": 0.01,
+      "yaw_offset_deg": 180.0,
+      "walk_mps": 2.31,
+      "gallop_mps": 10.12,
+      "attack_clip": "Attack_Headbutt"
+    },
+    "ShibaInu": {
+      "file": "res://assets/models/animals_q/shibainu.glb",
+      "native_height": 3.096,
+      "native_min_y": 0.004,
+      "yaw_offset_deg": 180.0,
+      "walk_mps": 1.76,
+      "gallop_mps": 5.78,
+      "attack_clip": "Attack"
+    }
+  },
+  "clips": {
+    "idle": ["Idle", "Idle_2"],
+    "walk": ["Walk"],
+    "run": ["Gallop"],
+    "attack": ["Attack", "Attack_Headbutt", "Attack_Kick"],
+    "hit": ["Idle_HitReact1", "Idle_HitReact2"],
+    "death": ["Death"],
+    "eat": ["Eating"]
+  },
+  "materials": {
+    "_default": {
+      "eye": "glass",
+      "pupil": "glass",
+      "hoof": "leather",
+      "hooves": "leather",
+      "horn": "bone",
+      "horns": "bone",
+      "antler": "bone",
+      "claw": "bone",
+      "beak": "bone",
+      "hair": "hide",
+      "mane": "hide",
+      "muzzle": "hide",
+      "nose": "hide",
+      "body": "hide",
+      "main": "hide",
+      "fur": "hide",
+      "hide": "hide"
+    },
+    "Stag": {
+      "Material.011": "glass",
+      "Material.001": "bone",
+      "Material.003": "hide",
+      "Material.010": "hide",
+      "Material": "hide"
+    }
+  },
+  "run_threshold": 0.55,
+  "foot_slide_tolerance": 0.08,
+  "compare": {
+    "min_radius": 14.0,
+    "max_radius": 28.0,
+    "prop_clearance": 4.0,
+    "flatness_span": 1.2,
+    "local_flatness": 0.35,
+    "calm_actor_radius": 38.0,
+    "pair_spacing": 4.4,
+    "mate_spacing": 2.0,
+    "ours_walk_speed": 1.1,
+    "walk_range": 2.2,
+    "stand_distance": 12.0,
+    "label_font_size": 56,
+    "label_pixel_size": 0.005,
+    "sign_font_size": 46,
+    "sign_pixel_size": 0.004,
+    "timeline": [
+      ["walk", 4.0],
+      ["idle", 0.6],
+      ["eat", 3.0],
+      ["attack_ours", 1.8],
+      ["attack_pack", 1.8],
+      ["idle", 1.0]
+    ]
+  }
+}
