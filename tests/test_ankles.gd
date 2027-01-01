@@ -2,7 +2,9 @@ extends "res://tests/run_tests.gd"
 ## Story 001: ankles follow the shins.
 ##
 ## Drives the REAL player (physics on) over flat ground, a 20 degree slope and
-## steps, at idle, walk, run and landing, and samples every frame:
+## steps, at idle, walk, run and landing, and samples once per physics tick
+## (not per rendered frame, so counts and per-tick slip do not depend on the
+## machine's rendering speed):
 ##   AC-1  the foot-to-shin angle stays within 3 degrees of the rest pose,
 ##   AC-2  no sole corner (heel/toe of the foot mesh) sinks more than 2 cm,
 ##   AC-3  planted-foot drift is no worse than the pre-fix baseline.
@@ -26,9 +28,9 @@ const SLOPE_DEG := 20.0
 const STEP_RISE := 0.18
 const STEP_RUN := 0.9
 const STEP_COUNT := 4
-## Worst planted-foot slip per frame in metres, measured on the pre-fix code
-## with this exact metric (REPORT.md). AC-3: the fix must not skate worse than
-## baseline + 5 mm.
+## Worst planted-foot slip per physics tick in metres, measured on the pre-fix
+## code with this exact metric (REPORT.md). AC-3: the fix must not skate worse
+## than baseline + 5 mm.
 const BASE_DRIFT := {
 	"flat_idle": 0.0,
 	"flat_walk": 0.0,
@@ -48,6 +50,20 @@ const Gait = preload("res://scripts/character/run_gait.gd")
 const EXPECTED := ["flat_idle", "flat_walk", "flat_run", "flat_land", "slope_idle",
 	"slope_walk_up", "slope_run_up", "slope_walk_down", "slope_run_down",
 	"steps_idle", "steps_walk_down", "steps_walk_top", "steps_land_up"]
+
+## Emits once per physics tick AFTER every node's _physics_process has run, so
+## awaiting it resumes exactly once per tick with the tick's final pose ready.
+class PhysicsTicker extends Node:
+	signal ticked
+
+	func _init() -> void:
+		process_physics_priority = 1000000
+		process_mode = Node.PROCESS_MODE_ALWAYS
+
+	func _physics_process(_delta: float) -> void:
+		ticked.emit()
+
+var ticker: PhysicsTicker
 
 ## side -> Array of {"node": MeshInstance3D, "corners": Array[Vector3]} in mesh space.
 var soles := {}
@@ -71,6 +87,16 @@ func _initialize() -> void:
 		push_error("Test suite timed out")
 		quit(1)
 	)
+
+## Wait `count` physics ticks, resuming after each tick's updates. Never waits
+## on process_frame, so a slow or fast renderer cannot merge or skip ticks.
+func frames(count: int) -> void:
+	if ticker == null:
+		ticker = PhysicsTicker.new()
+		ticker.name = "AnklePhysicsTicker"
+		root.add_child(ticker)
+	for i in range(count):
+		await ticker.ticked
 
 func _run() -> void:
 	var main := load("res://scenes/main.tscn").instantiate() as Node3D
@@ -168,7 +194,7 @@ func _diagnostics(player: CharacterBody3D) -> void:
 			var world: AABB = node.global_transform * (node.mesh as Mesh).get_aabb()
 			print("foot_%s mesh world aabb min y %.4f (sole vs ground %.4f)" % [side, world.position.y, world.position.y - (hit.get("position", player.global_position) as Vector3).y])
 
-## One frame of AC-1/AC-2/AC-3 sampling for both feet.
+## One physics tick of AC-1/AC-2/AC-3 sampling for both feet.
 func _sample_frame(player: CharacterBody3D, key: String) -> void:
 	for side in ["l", "r"]:
 		var foot: Node3D = player.parts["foot_" + side]
@@ -192,10 +218,10 @@ func _sample_frame(player: CharacterBody3D, key: String) -> void:
 			if last_ground.has(id):
 				var last: Dictionary = last_ground[id]
 				var delta: float = f - (last.f as float)
-				# Only consecutive frames of the same stance/plant window count:
-				# no sampling gap (player.time), no phase wrap, and in walk/idle
-				# the plant anchor itself must not have moved (a re-plant is a
-				# step, not skating — the same rule run_tests uses).
+				# Only consecutive physics ticks of the same stance/plant window
+				# count: no sampling gap (player.time), no phase wrap, and in
+				# walk/idle the plant anchor itself must not have moved (a
+				# re-plant is a step, not skating — the same rule run_tests uses).
 				var fresh: bool = player.time - (last.t as float) < 0.04
 				var contiguous: bool = delta > -0.5 and delta < 0.2 if mode == "run" else plant_point.distance_to(last.point) < 0.001
 				if fresh and contiguous:
@@ -415,22 +441,22 @@ func _sole_metrics(player: CharacterBody3D, side: String) -> Dictionary:
 func _report() -> void:
 	print("---- ankle sampling summary ----")
 	for key in EXPECTED:
-		check(sample_counts.get(key, 0) > 20, "coverage %s: %d sampled frames" % [key, sample_counts.get(key, 0)])
+		check(sample_counts.get(key, 0) > 20, "coverage %s: %d sampled ticks" % [key, sample_counts.get(key, 0)])
 	for key in worst_angle:
-		print("angle %-16s worst %.2f deg over %d frames" % [key, worst_angle[key], sample_counts.get(key, 0)])
+		print("angle %-16s worst %.2f deg over %d ticks" % [key, worst_angle[key], sample_counts.get(key, 0)])
 	for key in worst_sink:
 		print("sink  %-16s worst %.4f m" % [key, worst_sink[key]])
 	for key in worst_drift:
-		print("drift %-16s worst %.4f m/frame (baseline %.4f)" % [key, worst_drift[key], BASE_DRIFT.get(key, 0.0)])
+		print("drift %-16s worst %.4f m/tick (baseline %.4f)" % [key, worst_drift[key], BASE_DRIFT.get(key, 0.0)])
 	for key in worst_angle:
 		check(worst_angle[key] <= ANGLE_LIMIT_DEG and sample_counts.get(key, 0) > 20,
-			"AC-1 %s: foot-to-shin deviation %.2f deg <= %.1f (%d frames)" % [key, worst_angle[key], ANGLE_LIMIT_DEG, sample_counts.get(key, 0)])
+			"AC-1 %s: foot-to-shin deviation %.2f deg <= %.1f (%d ticks)" % [key, worst_angle[key], ANGLE_LIMIT_DEG, sample_counts.get(key, 0)])
 	for key in worst_sink:
 		check(worst_sink[key] <= SINK_LIMIT and sample_counts.get(key, 0) > 20,
-			"AC-2 %s: sole sink %.4f m <= %.2f (%d frames)" % [key, worst_sink[key], SINK_LIMIT, sample_counts.get(key, 0)])
+			"AC-2 %s: sole sink %.4f m <= %.2f (%d ticks)" % [key, worst_sink[key], SINK_LIMIT, sample_counts.get(key, 0)])
 	for key in worst_drift:
 		check(worst_drift[key] <= BASE_DRIFT.get(key, 0.0) + 0.005,
-			"AC-3 %s: planted slip %.4f m/frame <= baseline %.4f + 0.005" % [key, worst_drift[key], BASE_DRIFT.get(key, 0.0)])
+			"AC-3 %s: planted slip %.4f m/tick <= baseline %.4f + 0.005" % [key, worst_drift[key], BASE_DRIFT.get(key, 0.0)])
 	print("sole  idle tilt %.2f deg contact %.4f m (%d samples); walk tilt %.2f deg contact %.4f m (%d samples)" % [worst_sole_flat_idle, worst_sole_contact_idle, sole_samples_idle, worst_sole_flat_walk, worst_sole_contact_walk, sole_samples_walk])
 	check(sole_samples_idle > 20, "SOLE-FLAT idle coverage: %d samples" % sole_samples_idle)
 	check(worst_sole_contact_idle <= SOLE_CONTACT_TOL, "SOLE-FLAT idle: heel+toe corners within %.2f m of the floor (worst %.4f m)" % [SOLE_CONTACT_TOL, worst_sole_contact_idle])
