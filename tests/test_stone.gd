@@ -659,7 +659,7 @@ func _run() -> void:
 	check(not shader_src.contains("0.3 * trim") and not shader_src.contains("0.55, form"), "ruin shader no longer gives trim/formation metallic 0.3-0.55")
 	check(not shader_src.contains("0.5 * smoothstep(0.35, 0.7, tb)"), "ruin shader trim is not rusty metal")
 	check(not shader_src.contains("vec3(0.21, 0.145, 0.085)") and not shader_src.contains("vec3(0.33, 0.24, 0.12)"), "ruin shader trim has no rust browns")
-	check(shader_src.contains("metal = mix(metal, 0.0, form);") and shader_src.contains("metal = mix(metal, 0.0, mmask);") and shader_src.contains("metal = mix(metal, 0.0, scar * scorch);"), "formation, moss and burn scars on rock stay non-metallic")
+	check(shader_src.contains("metal = mix(metal, 0.0, mmask);") and not shader_src.contains("formation_emission") and not shader_src.contains("lightning_scorch") and not shader_src.contains("scar * scorch"), "dead scorch/formation branches are gone, moss on rock stays non-metallic")
 	var dressing_src := FileAccess.get_file_as_string("res://scripts/dressing.gd")
 	check(not dressing_src.contains("rusty_metal_02") and not dressing_src.contains("vertex colour red = rust"), "dressing no longer puts rusty metal or rust on ruins")
 	check(dressing_src.contains("st.set_color(Color(0, 0, 0))") and dressing_src.contains("st.set_color(Color(1, 0, 0))"), "dressing marks stone faces (0) separately from the dark trim (red)")

@@ -1,10 +1,13 @@
 // Broken ruin walls and slabs: pale carved granite like the temple, from the carved_stone
 // scan (CC0 rock_08, 2 m real tile through ScanLibrary) laid on by WORLD position so nothing
 // stretches. The trim-sheet textures stay as the fallback when the scan is not fetched, and
-// vertex colour red still marks rebar / dark trim so a ruin is one mesh, one material, one
-// call. Crisp stepped block joints on vertical faces, neutral stone with only fine speckle
-// (no broad colour blotches), dull-olive moss only low at the foot and on shaded north (-Z)
-// faces with ragged noisy edges, and no green/teal tint or coloured glow anywhere in albedo.
+// vertex colour red still marks the dark trim (stone or dull aged bronze) so a ruin is one
+// mesh, one material, one call. Crisp stepped block joints on vertical faces with varying
+// course heights (0.35-0.60 m), some joints missing, a few hairline cracks crossing blocks,
+// slight tone difference per block and joints broken where the slab splits, neutral stone
+// with only fine speckle (no broad colour blotches), dull-olive moss only low at the foot
+// and on shaded north (-Z) faces with ragged noisy edges, and no green/teal tint or
+// coloured glow anywhere in albedo.
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
@@ -22,9 +25,7 @@ uniform vec3 tint : source_color = vec3(1.0);
 uniform vec3 dust_color : source_color = vec3(0.58, 0.56, 0.53);
 uniform float bump = 1.0;
 uniform float moss_strength = 1.0;
-uniform float lightning_scorch = 1.0;
 uniform float relief_strength = 1.0;
-uniform float formation_emission = 1.0;
 uniform float rain_wetness = 1.0;
 uniform float rain_wet = 0.0;
 instance uniform float base_y = 0.0;
@@ -105,24 +106,38 @@ void fragment() {
 	float top_wear = smoothstep(top_y - 0.18, top_y, wp.y) * vert * (1.0 - trim);
 	col *= 1.0 + 0.05 * top_wear;
 
-	// stepped block joints on vertical faces: courses 0.50 m, staggered blocks 1.05 m,
-	// thin recessed dark grooves with a slight bevel and per-block neutral tone (chipped,
-	// uneven joint edges from micro noise)
-	float ch = 0.50;
+	// stepped block joints on vertical faces: courses vary 0.35-0.60 m (base 0.475 m with a
+	// per-course boundary jitter), staggered blocks ~1.05 m, some joints missing, a few
+	// hairline cracks crossing blocks, thin recessed dark grooves with a slight bevel and
+	// per-block neutral tone (chipped uneven joint edges from micro noise)
+	float ch_base = 0.475;
+	float ch_var = 0.12;
+	float row = floor(uv.y / ch_base);
+	float y_lo = row * ch_base + (hash(vec2(row, 5.7)) - 0.5) * ch_var;
+	float y_hi = (row + 1.0) * ch_base + (hash(vec2(row + 1.0, 5.7)) - 0.5) * ch_var;
+	float ch = max(y_hi - y_lo, 0.30);
+	float fy = clamp((uv.y - y_lo) / ch, 0.0, 1.0);
 	float bw = 1.05;
-	float row = floor(uv.y / ch);
-	float fy = fract(uv.y / ch);
 	float off = hash(vec2(row, 2.7)) * bw;
 	float bx = floor((uv.x + off) / bw);
 	float fx = fract((uv.x + off) / bw);
-	float jd = min(min(fx, 1.0 - fx) * bw, min(fy, 1.0 - fy) * ch);
-	jd += (micro - 0.5) * 0.014;
-	float joint_mask = vert * (1.0 - trim) * clamp(relief_strength, 0.0, 1.0);
-	float groove = (1.0 - smoothstep(0.004, 0.020, jd)) * joint_mask;
-	float bevel = (1.0 - smoothstep(0.020, 0.045, jd)) * joint_mask;
-	float block_tone = mix(0.96, 1.04, hash(vec2(bx, row * 1.7 + 3.1))) * vert + (1.0 - vert);
+	float dv = min(fx, 1.0 - fx) * bw + (micro - 0.5) * 0.014;
+	float dh = min(fy, 1.0 - fy) * ch + (micro - 0.5) * 0.014;
+	// some joints are missing: the groove and bevel fade out on that block edge
+	float miss_v = step(0.78, hash(vec2(bx * 1.7 + 2.0, row + 11.0)));
+	float miss_h = step(0.82, hash(vec2(bx + 7.0, row * 2.3 + 4.0)));
+	float intact = smoothstep(0.0, 0.55, top_y - wp.y);
+	float joint_mask = vert * (1.0 - trim) * clamp(relief_strength, 0.0, 1.0) * intact;
+	float groove = max((1.0 - smoothstep(0.004, 0.020, dv)) * (1.0 - miss_v), (1.0 - smoothstep(0.004, 0.020, dh)) * (1.0 - miss_h)) * joint_mask;
+	float bevel = max((1.0 - smoothstep(0.020, 0.045, dv)) * (1.0 - miss_v), (1.0 - smoothstep(0.020, 0.045, dh)) * (1.0 - miss_h)) * joint_mask;
+	// a few hairline cracks in world space that cut straight across the block grid
+	float crack_field = abs(vnoise(uv * vec2(1.9, 1.3) + vec2(7.3, 2.1)) - 0.5);
+	float crack_zone = smoothstep(0.58, 0.74, vnoise(uv * 0.55 + np * 0.13 + vec2(3.7, 8.1)));
+	float crack = (1.0 - smoothstep(0.004, 0.014, crack_field)) * crack_zone * vert * (1.0 - trim) * clamp(relief_strength, 0.0, 1.0);
+	float block_tone = mix(0.94, 1.05, hash(vec2(bx, row * 1.7 + 3.1))) * vert + (1.0 - vert);
 	col *= block_tone;
 	col *= 1.0 - 0.62 * groove;
+	col *= 1.0 - 0.45 * crack;
 	col *= 1.0 - 0.10 * bevel;
 
 	// neutral grime rising from the ground, ragged edge (no green cast)
@@ -133,14 +148,6 @@ void fragment() {
 	float up = smoothstep(0.55, 0.90, n.y) * (0.5 + 0.5 * micro);
 	float dust = clamp(up * 0.08, 0.0, 1.0) * (1.0 - trim);
 	col = mix(col, dust_color, dust);
-
-	// no afterglow: old scorch and spirit-formation effects are off (uniforms kept for the
-	// material interface; never a green/teal tint in the slab albedo)
-	float scorch = 0.0;
-	if (lightning_scorch < -1.0) { scorch = 0.5; }
-	float scar = scorch;
-	float form = 0.0;
-	if (formation_emission < -1.0) { form = 0.5; }
 
 	// moss: dull olive, only low at the foot and on shaded north (-Z) faces, ragged noisy
 	// edges, stays well under 25% of the surface
@@ -167,16 +174,14 @@ void fragment() {
 
 	// matte carved stone: roughness never below 0.80 when dry, metallic 0 on stone
 	float rough = clamp(arm.g, 0.0, 1.0);
-	rough = mix(rough, 0.95, groove * 0.6);
+	rough = mix(rough, 0.95, max(groove, crack) * 0.6);
 	rough = mix(rough, 1.0, dust);
 	rough = mix(rough, 0.96, mmask);
 	rough = mix(rough, 0.85, 0.8 * trim);
 	rough = max(rough, 0.80);
 	float metal = 0.0;
 	metal = 0.12 * trim;
-	metal = mix(metal, 0.0, form);
 	metal = mix(metal, 0.0, mmask);
-	metal = mix(metal, 0.0, scar * scorch);
 
 	// subtle rain wetness on upward faces, plus weather rain soak/gloss on stone
 	float wet = 0.0;
