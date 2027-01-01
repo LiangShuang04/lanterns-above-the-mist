@@ -2059,7 +2059,8 @@ static func _bake_mesh(world_verts: PackedVector3Array, tris: PackedInt32Array, 
 		var a := world_verts[ia]
 		var b := world_verts[ib]
 		var c := world_verts[ic]
-		var fn := (b - a).cross(c - a)
+		# Godot triangles are clockwise: the outward normal is (c - a) x (b - a).
+		var fn := (c - a).cross(b - a)
 		# weld positions so seam-split vertices share the same smooth normal
 		for v: Vector3 in [a, b, c]:
 			norm_acc[v] = norm_acc.get(v, Vector3.ZERO) + fn

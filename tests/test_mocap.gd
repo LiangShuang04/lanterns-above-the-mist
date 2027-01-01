@@ -326,6 +326,18 @@ func _hero_dir(hero_body: HeroBody, a: String, b: String) -> Vector3:
 
 func _test_source_match(hero_body: HeroBody) -> void:
 	print("-- AC-1 every sampled segment direction matches the npz joints within %.0f deg (one common yaw per take)" % DIR_LIMIT_DEG)
+	var absent: Array[String] = []
+	for name in CLIPS:
+		if not TAKES.has(name):
+			continue
+		var take_name := str(TAKES[name])
+		if absent.has(take_name):
+			continue
+		if not FileAccess.file_exists(ProjectSettings.globalize_path("res://.dl/%s.npz" % take_name)):
+			absent.append(take_name)
+	if not absent.is_empty():
+		print("SKIP: source npz files absent under res://.dl/ (%s); source comparison skipped" % ", ".join(absent))
+		return
 	var takes: Dictionary = {}
 	for name in CLIPS:
 		if not TAKES.has(name):
