@@ -7,6 +7,15 @@ var failures := 0
 var _sfx: Node
 var _rig: Node3D
 
+class CastActor extends Node3D:
+	var state := "idle"
+
+class DummyTarget extends Node3D:
+	var health := 100.0
+	var max_health := 100.0
+	func take_hit(amount: float, _from: Vector3, _impulse := Vector3.ZERO) -> void:
+		health -= amount
+
 func _initialize() -> void:
 	call_deferred("_run")
 	create_timer(60.0).timeout.connect(func():
@@ -229,6 +238,70 @@ func _run() -> void:
 		if not _sfx.has_event(ev):
 			hit_missing.append(ev)
 	check(hit_missing.is_empty(), "lead note: hit_flesh, hit_cloth, hit_stone, hit_metal and hit_wood exist (missing %s)" % [hit_missing])
+
+	# --- wiring: each spell asks for its own cast and impact event -----------
+	_stop_all()
+	var spells := Game.spells()
+	spells.reset()
+	for sid in ["hoarfrost_needles", "stonewake", "loomlight_thunder"]:
+		spells.learn(sid)
+	var actor := CastActor.new()
+	actor.name = "AcousticsCastActor"
+	actor.position = Vector3(0, 300, 0)
+	_rig.add_child(actor)
+	var caster: SpellCaster = SpellCaster.attach(actor) as SpellCaster
+	await frames(2)
+	var cast_missing: Array[String] = []
+	var impact_missing: Array[String] = []
+	for sid in spell_ids:
+		var slot: int = spells.slots.find(sid)
+		spells.clear_cooldowns()
+		Game.vitals().reset()
+		_sfx._last.clear()
+		var started: bool = caster.cast(slot)
+		if not started or not _sfx._last.has(sid + "_cast"):
+			cast_missing.append(sid)
+		caster._finish_cast()
+		await process_frame
+		_sfx._last.clear()
+		var target := DummyTarget.new()
+		target.name = "AcousticsSpellTarget"
+		target.position = actor.position + Vector3(0, 0, -3)
+		_rig.add_child(target)
+		var hit: bool = caster._damage(target, 1.0, actor.global_position, Vector3.ZERO, sid, "fire")
+		if not hit or not _sfx._last.has(sid + "_impact"):
+			impact_missing.append(sid)
+		target.queue_free()
+		await process_frame
+	check(cast_missing.is_empty() and impact_missing.is_empty(), "wiring: each spell asks for its own <id>_cast and <id>_impact event (missing casts %s, impacts %s)" % [cast_missing, impact_missing])
+
+	# three quick hits on one target share one impact sound; another target gets its own
+	_stop_all()
+	spells.clear_cooldowns()
+	Game.vitals().reset()
+	var stacked := DummyTarget.new()
+	stacked.name = "AcousticsStackTarget"
+	stacked.position = actor.position + Vector3(0, 0, -3)
+	_rig.add_child(stacked)
+	await process_frame
+	caster._impact_last.clear()
+	_sfx._last.clear()
+	caster._damage(stacked, 1.0, actor.global_position, Vector3.ZERO, "cinder_sparrows", "fire")
+	var one_voice: int = _sfx.active_voices()
+	for i in 3:
+		_sfx._last.erase("cinder_sparrows_impact")  # defeat Sfx's own 40 ms guard: test the spell's 0.06 s gate
+		caster._damage(stacked, 1.0, actor.global_position, Vector3.ZERO, "cinder_sparrows", "fire")
+	var stacked_voices: int = _sfx.active_voices()
+	var other := DummyTarget.new()
+	other.name = "AcousticsOtherTarget"
+	other.position = actor.position + Vector3(0, 0, -4)
+	_rig.add_child(other)
+	await process_frame
+	_sfx._last.erase("cinder_sparrows_impact")
+	caster._damage(other, 1.0, actor.global_position, Vector3.ZERO, "cinder_sparrows", "fire")
+	var other_voices: int = _sfx.active_voices()
+	check(one_voice == 1 and stacked_voices == 1, "impact sound plays once per target when three hits land inside 0.06 s (voices %d -> %d)" % [one_voice, stacked_voices])
+	check(other_voices == stacked_voices + 1, "a different target hit in the same 0.06 s gets its own impact sound (voices %d -> %d)" % [stacked_voices, other_voices])
 	_finish()
 
 func _finish() -> void:
