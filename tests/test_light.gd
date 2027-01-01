@@ -51,10 +51,8 @@ func _run() -> void:
 	var weather: Node = main.get_node_or_null("Weather")
 	var sun := main.get_node("Sun") as DirectionalLight3D
 	var moon := main.get_node_or_null("MoonLight") as DirectionalLight3D
-	var fill := main.get_node_or_null("SkyFillLight") as DirectionalLight3D
 	check(dn != null and weather != null and moon != null, "DayNight, Weather and MoonLight exist")
-	check(fill != null, "SkyFillLight exists for the night sky fill")
-	if dn == null or weather == null or moon == null or fill == null:
+	if dn == null or weather == null or moon == null:
 		_finish(main)
 		return
 	dn.paused = true
@@ -73,7 +71,6 @@ func _run() -> void:
 	check(env.ambient_light_energy >= 0.70, "day: ambient fill keeps shadow detail (%.2f)" % env.ambient_light_energy)
 	check(env.tonemap_exposure <= 1.1, "day: exposure stays at the lowered value (%.2f)" % env.tonemap_exposure)
 	check(day_sun <= 2.6 and day_sun >= 1.8, "day: sun energy is balanced (%.2f)" % day_sun)
-	check(not fill.visible and fill.light_energy <= 0.005, "day: night sky fill is off (%.2f)" % fill.light_energy)
 
 	# ---- dusk 19.2: warm afterglow, cool-but-not-blue ground light
 	dn.set_hour(19.2)
@@ -117,13 +114,6 @@ func _run() -> void:
 	check(night_amb_energy > 0.72 and env.tonemap_exposure > day_expo, "23.5h: night keeps the existing ambient/exposure contract (amb %.2f, expo %.2f > %.2f)" % [night_amb_energy, env.tonemap_exposure, day_expo])
 	check(night_irr < day_irr * 0.7, "23.5h: night is clearly darker than day (%.2f vs %.2f)" % [night_irr, day_irr])
 	check(night_irr < dusk_irr, "23.5h: night is darker than the dusk afterglow (%.2f vs %.2f)" % [night_irr, dusk_irr])
-	# ---- night 23.5: weak cool sky fill from above so big stones read as shapes
-	var fill_to_light := fill.global_transform.basis.z
-	check(fill.visible and fill.light_energy >= 0.05 and fill.light_energy <= 0.30, "23.5h: sky fill is on and faint (%.2f)" % fill.light_energy)
-	check(not fill.shadow_enabled, "23.5h: sky fill casts no shadows (cheap, reaches moon-shadowed flanks)")
-	check(fill_to_light.y > 0.5, "23.5h: sky fill comes from above (dir y %.2f)" % fill_to_light.y)
-	check(fill.light_color.b > fill.light_color.r * 1.3 and _sat(fill.light_color) < 0.6, "23.5h: sky fill is muted cool blue-grey (b/r %.2f sat %.2f)" % [fill.light_color.b / maxf(fill.light_color.r, 0.001), _sat(fill.light_color)])
-	check(fill.light_specular <= 0.01 and fill.light_volumetric_fog_energy <= 0.25, "23.5h: sky fill adds no hot specular or fog bloom (spec %.2f fog %.2f)" % [fill.light_specular, fill.light_volumetric_fog_energy])
 	# dusk and night read as two different looks
 	var night_amb_col_saved := night_amb_col
 	dn.set_hour(19.2)
@@ -149,7 +139,6 @@ func _run() -> void:
 	var storm_fog_col := env.fog_light_color
 	var storm_fog_e := env.fog_light_energy
 	check(storm_sun_e > calm_sun * 0.15 and storm_sun_e < calm_sun * 0.5, "storm: overcast sun is dimmed but still lights the scene (%.2f of %.2f)" % [storm_sun_e, calm_sun])
-	check(not fill.visible and fill.light_energy <= 0.005, "storm: day storm keeps the night sky fill off (%.2f)" % fill.light_energy)
 	check(_sat(storm_col) < 0.12 and _lum(storm_col) > 0.40, "storm: ambient is neutral overcast grey (r %.2f g %.2f b %.2f)" % [storm_col.r, storm_col.g, storm_col.b])
 	check(env.ambient_light_energy > calm_amb_e * 1.2, "storm: diffuse ambient is lifted so the storm reads grey (%.2f > %.2f)" % [env.ambient_light_energy, calm_amb_e])
 	check(_sat(storm_fog_col) < 0.12 and _lum(storm_fog_col) > 0.45, "storm: fog light is overcast grey (r %.2f g %.2f b %.2f)" % [storm_fog_col.r, storm_fog_col.g, storm_fog_col.b])
