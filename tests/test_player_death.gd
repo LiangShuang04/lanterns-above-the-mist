@@ -59,6 +59,7 @@ func _run() -> void:
 	await _ui_and_enemy_checks()
 	await _respawn_checks()
 	await _quickload_check()
+	await _direct_revive_checks()
 	main.queue_free()
 	await frames(3)
 	print("Result: %d failure(s)" % failures)
@@ -422,3 +423,50 @@ func _quickload_check() -> void:
 	var works: bool = alive and upright and moved > 0.5 and player.play_attack("light") > 0.0
 	await frames(60)
 	check(works, "AC-5: after F9 quickload alive=%s upright=%s (state=%s) moves %.2f m, attacks" % [alive, upright, player.state, moved])
+
+func _revive_direct_set() -> void:
+	Game.vitals().health = 80.0
+	Game.vitals().dead = false
+
+func _revive_reset() -> void:
+	Game.vitals().reset()
+
+func _direct_revive_checks() -> void:
+	await _make_platform()
+	await _direct_revive_case("Direct revive (vitals.dead = false)", _revive_direct_set)
+	await _direct_revive_case("Direct revive (vitals.reset)", _revive_reset)
+
+func _direct_revive_case(label: String, revive: Callable) -> void:
+	release_all()
+	if player.flight != null and player.flight.active:
+		player.flight.dismount("toggle")
+	Game.vitals().reset()
+	await _settle()
+	kill_player()
+	await frames(20)
+	var down: bool = player.state == "ragdoll" and player.ragdoll != null and not player.body.visible
+	if player.flight != null and player.flight.active:
+		player.flight.dismount("toggle")
+	revive.call()
+	var spot: Vector3 = PLATFORM_SPOT + Vector3(3.0, 0.1, 0.0)
+	player.global_position = spot
+	player.velocity = Vector3.ZERO
+	await frames(4)
+	var left: bool = player.state != "ragdoll" and player.ragdoll == null and player.body.visible
+	var stayed: bool = Vector2(player.global_position.x - spot.x, player.global_position.z - spot.z).length() < 0.5
+	var free: bool = not player.action_blocked("move_forward") and not player.action_blocked("attack") and not player.action_blocked("jump")
+	for i in 40:
+		if player.is_on_floor() and player.state in ["idle", "walk"]:
+			break
+		await frames(1)
+	var can_attack: bool = player.play_attack("light") > 0.0
+	await frames(50)
+	release_all()
+	player.get_node("CameraRig").yaw = 0.0
+	var start: Vector3 = player.global_position
+	Input.action_press("move_forward")
+	await frames(25)
+	Input.action_release("move_forward")
+	var moved: float = Vector2(player.global_position.x - start.x, player.global_position.z - start.z).length()
+	check(down and left and stayed and free and can_attack and moved > 0.5, "%s: down=%s, left ragdoll=%s (state=%s), stayed at teleport=%s, free=%s, attacks=%s, moves %.2f m" % [
+		label, down, left, player.state, stayed, free, can_attack, moved])

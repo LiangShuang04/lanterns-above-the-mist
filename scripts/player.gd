@@ -145,6 +145,7 @@ var mantle_forward := Vector3.FORWARD
 var mantle_approach := Vector3.ZERO
 var ragdoll: Node3D
 var ragdoll_time := 0.0
+var _death_ragdoll := false
 var coyote_clock := 0.0
 var jump_buffer := 0.0
 var attack_buffer := ""
@@ -401,6 +402,7 @@ func _on_died() -> void:
 	if not is_dead():
 		return
 	_clear_action_state()
+	_death_ragdoll = true
 	if state == "ragdoll":
 		return
 	attack_clock = -1.0
@@ -421,6 +423,7 @@ func _on_died() -> void:
 ## Dead body: the ragdoll owns the pose and keeps lying there (no recovery timer, no input).
 func _death_step(delta: float) -> void:
 	_clear_action_state()
+	_death_ragdoll = true
 	if state != "ragdoll":
 		_on_died()
 	time += delta
@@ -432,10 +435,45 @@ func _death_step(delta: float) -> void:
 	_animate(delta, 0.0)
 	ragdoll.drive(delta, parts)
 
+## Death can be undone by any path (respawn, load, vitals.reset or a direct
+## `dead = false`) with no signal, so the player polls is_dead() and leaves the
+## ragdoll on the first live physics tick.
+func _revive_from_death() -> void:
+	_death_ragdoll = false
+	_clear_action_state()
+	attack_clock = -1.0
+	attack_kind = ""
+	cast_clock = -1.0
+	cast_kind = ""
+	dodge_clock = -1.0
+	air_dashing = false
+	air_dash_clock = 0.0
+	meditating = false
+	invulnerable = false
+	emote_id = ""
+	emote_clock = 0.0
+	emote_duration = 0.0
+	reach_time = -1.0
+	recovering = false
+	recovery_pose.clear()
+	if state == "ragdoll" or ragdoll != null:
+		if ragdoll != null and is_instance_valid(ragdoll):
+			ragdoll.queue_free()
+		ragdoll = null
+		ragdoll_time = 0.0
+		body.visible = true
+		$CollisionShape3D.set_deferred("disabled", false)
+		velocity = Vector3.ZERO
+		fall_peak = global_position.y
+		_set_state("fall" if not is_on_floor() else "idle")
+
 func _physics_process(delta: float) -> void:
 	if is_dead():
+		_death_ragdoll = true
 		_death_step(delta)
 		return
+	if _death_ragdoll:
+		_revive_from_death()
 	_track_ui_block()
 	time += delta
 	state_age += delta
