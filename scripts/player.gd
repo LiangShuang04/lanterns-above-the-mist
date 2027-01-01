@@ -21,6 +21,12 @@ const RUN_SPEED := 8.0
 const RUN_STANCE := 0.065
 const COYOTE_TIME := 0.12
 const INPUT_BUFFER := 0.15
+## Revive snaps the feet to the floor only when ground is this close; a revive
+## further up falls as usual. The gap lets one slide register floor contact.
+const REVIVE_GROUND_PROBE_UP := 0.05
+const REVIVE_GROUND_PROBE_DOWN := 0.35
+const REVIVE_GROUND_SNAP_GAP := 0.02
+const REVIVE_GROUND_SNAP_SPEED := 2.0
 const RUN_LEAN := 0.227
 const AIR_DASH_TIME := 0.22
 const AIR_DASH_SPEED := 13.0
@@ -145,6 +151,7 @@ var mantle_forward := Vector3.FORWARD
 var mantle_approach := Vector3.ZERO
 var ragdoll: Node3D
 var ragdoll_time := 0.0
+var _death_ragdoll := false
 var coyote_clock := 0.0
 var jump_buffer := 0.0
 var attack_buffer := ""
@@ -257,6 +264,9 @@ func _ready() -> void:
 	seal.name = "Seal"
 	add_child(seal)
 	fall_peak = global_position.y
+	var vitals := Game.vitals()
+	if vitals != null and vitals.has_signal("died") and not vitals.died.is_connected(_on_died):
+		vitals.died.connect(_on_died)
 
 ## Shared PBR materials (graphics team), loaded duck-typed at runtime: the branch may
 ## not have scripts/graphics/materials.gd yet. Returns the changed surface count.
@@ -365,8 +375,13 @@ func _track_ui_block() -> void:
 		dodge_buffer = Vector3.ZERO
 		dodge_buffer_clock = 0.0
 
+## Shared death/control check: everything that reads player input goes through here.
+func is_dead() -> bool:
+	var v := Game.vitals()
+	return v != null and bool(v.get("dead"))
+
 func action_blocked(action: String) -> bool:
-	return _ui_open() or ui_blocked_actions.has(action)
+	return is_dead() or _ui_open() or ui_blocked_actions.has(action)
 
 func action_just_pressed(action: String) -> bool:
 	if not InputMap.has_action(action) or action_blocked(action):
@@ -378,7 +393,123 @@ func action_pressed(action: String) -> bool:
 		return false
 	return Input.is_action_pressed(action)
 
+func _clear_action_state() -> void:
+	jump_pending = false
+	jump_buffer = 0.0
+	attack_buffer = ""
+	attack_buffer_clock = 0.0
+	dodge_buffer = Vector3.ZERO
+	dodge_buffer_clock = 0.0
+	move_hold = 0.0
+	run_weight = 0.0
+	stagger = 0.0
+	flinch = Vector3.ZERO
+
+func _on_died() -> void:
+	if not is_dead():
+		return
+	_clear_action_state()
+	_death_ragdoll = true
+	if state == "ragdoll":
+		return
+	attack_clock = -1.0
+	attack_kind = ""
+	cast_clock = -1.0
+	cast_kind = ""
+	dodge_clock = -1.0
+	air_dashing = false
+	air_dash_clock = 0.0
+	meditating = false
+	invulnerable = false
+	emote_id = ""
+	emote_clock = 0.0
+	emote_duration = 0.0
+	reach_time = -1.0
+	set_ragdoll(true)
+
+## Dead body: the ragdoll owns the pose and keeps lying there (no recovery timer, no input).
+func _death_step(delta: float) -> void:
+	_clear_action_state()
+	_death_ragdoll = true
+	if state != "ragdoll":
+		_on_died()
+	time += delta
+	state_age += delta
+	if state != "ragdoll" or ragdoll == null or not is_instance_valid(ragdoll):
+		return
+	ragdoll_time += delta
+	global_position = ragdoll.bodies["pelvis"].global_position - Vector3.UP * 0.93
+	_animate(delta, 0.0)
+	ragdoll.drive(delta, parts)
+
+## Death can be undone by any path (respawn, load, vitals.reset or a direct
+## `dead = false`) with no signal, so the player polls is_dead() and leaves the
+## ragdoll on the first live physics tick.
+## is_on_floor() is stale after the ragdoll: probe the ground, snap the feet
+## onto it and slide once so floor contact is fresh on this tick. Returns true
+## when the player is standing on the ground after the slide.
+func _refresh_revive_floor() -> bool:
+	var hit := _ray(global_position + Vector3.UP * REVIVE_GROUND_PROBE_UP, global_position - Vector3.UP * REVIVE_GROUND_PROBE_DOWN)
+	var grounded := false
+	if not hit.is_empty():
+		var normal: Vector3 = hit.get("normal", Vector3.UP)
+		if normal.dot(up_direction) >= cos(floor_max_angle):
+			global_position = Vector3(hit.position) + Vector3.UP * REVIVE_GROUND_SNAP_GAP
+			grounded = true
+	velocity = Vector3(0.0, -REVIVE_GROUND_SNAP_SPEED, 0.0) if grounded else Vector3.ZERO
+	move_and_slide()
+	velocity = Vector3.ZERO
+	return grounded and is_on_floor()
+
+func _revive_from_death() -> void:
+	_death_ragdoll = false
+	_clear_action_state()
+	attack_clock = -1.0
+	attack_kind = ""
+	cast_clock = -1.0
+	cast_kind = ""
+	dodge_clock = -1.0
+	air_dashing = false
+	air_dash_clock = 0.0
+	meditating = false
+	invulnerable = false
+	emote_id = ""
+	emote_clock = 0.0
+	emote_duration = 0.0
+	reach_time = -1.0
+	recovering = false
+	recovery_pose.clear()
+	if state == "ragdoll" or ragdoll != null:
+		if ragdoll != null and is_instance_valid(ragdoll):
+			ragdoll.queue_free()
+		ragdoll = null
+		ragdoll_time = 0.0
+		body.visible = true
+		$CollisionShape3D.disabled = false
+		velocity = Vector3.ZERO
+		landing_compression = 0.0
+		landing_penalty = 0.0
+		land_clip_strength = 0.0
+		land_clip_clock = 0.0
+		jump_pending = false
+		wall_cooldown = 0.0
+		var grounded := _refresh_revive_floor()
+		fall_peak = global_position.y
+		if grounded:
+			coyote_clock = COYOTE_TIME
+			air_dash_available = true
+			_set_state("idle")
+		else:
+			coyote_clock = 0.0
+			_set_state("fall")
+
 func _physics_process(delta: float) -> void:
+	if is_dead():
+		_death_ragdoll = true
+		_death_step(delta)
+		return
+	if _death_ragdoll:
+		_revive_from_death()
 	_track_ui_block()
 	time += delta
 	state_age += delta
@@ -1288,6 +1419,8 @@ func _arm_ik(side: String, target: Vector3) -> void:
 
 ## Reach uses a fixed world target. Unreachable points do not emit a false success.
 func reach_for(point: Vector3, duration: float = 0.6) -> void:
+	if is_dead():
+		return
 	reach_point = point
 	reach_duration = maxf(duration, 0.2)
 	reach_time = 0.0
@@ -1362,6 +1495,8 @@ func _mantle(_delta: float) -> void:
 
 ## External combat code can pass an impulse; hard impacts activate the joint rig.
 func apply_hit(impulse: Vector3) -> void:
+	if is_dead():
+		return
 	if flight and flight.active:
 		flight.on_hit()
 	if state == "meditate":
@@ -1377,6 +1512,8 @@ func apply_hit(impulse: Vector3) -> void:
 
 func set_ragdoll(on: bool) -> void:
 	if on == (state == "ragdoll"):
+		return
+	if not on and is_dead():
 		return
 	if on:
 		if flight and flight.active:
@@ -1457,7 +1594,7 @@ func _dress(root: Node) -> void:
 ## Returns zero when busy; accepted attacks emit exactly once at the contact time.
 ## A request made while busy is buffered for INPUT_BUFFER seconds.
 func play_attack(kind: String) -> float:
-	if kind not in ["light", "heavy"]:
+	if is_dead() or kind not in ["light", "heavy"]:
 		return 0.0
 	if state == "emote":
 		stop_emote()
@@ -1478,7 +1615,7 @@ func play_attack(kind: String) -> float:
 
 ## Casting: returns seconds until the release, emits cast_released once at that time.
 func play_cast(kind: String) -> float:
-	if not MoveKit.CAST_TIMES.has(kind) or state in ["attack", "dodge", "climb", "ragdoll", "cast", "meditate", "fly", "plunge", "wallrun"]:
+	if is_dead() or not MoveKit.CAST_TIMES.has(kind) or state in ["attack", "dodge", "climb", "ragdoll", "cast", "meditate", "fly", "plunge", "wallrun"]:
 		return 0.0
 	jump_pending = false
 	jump_buffer = 0.0
@@ -1496,6 +1633,8 @@ func play_cast(kind: String) -> float:
 
 ## Seated cross-legged cultivation pose with a slight hover and breathing.
 func set_meditating(on: bool) -> void:
+	if is_dead():
+		return
 	if on:
 		if state in ["ragdoll", "climb", "fly", "plunge", "wallrun"]:
 			return
@@ -1521,7 +1660,7 @@ func set_meditating(on: bool) -> void:
 			_set_state("idle")
 
 func dodge(direction: Vector3) -> void:
-	if state in ["climb", "ragdoll", "fly", "plunge", "wallrun"]:
+	if is_dead() or state in ["climb", "ragdoll", "fly", "plunge", "wallrun"]:
 		return
 	var dir := Vector3(direction.x, 0.0, direction.z)
 	if dir.length_squared() < 0.1:
@@ -1564,6 +1703,8 @@ func dodge(direction: Vector3) -> void:
 	dodge_started.emit(false, dir)
 
 func hit_react(from: Vector3, strength: float) -> void:
+	if is_dead():
+		return
 	if flight and flight.active:
 		flight.on_hit()
 	if invulnerable or strength <= 0.0:
@@ -1868,7 +2009,7 @@ func emote_list() -> Array:
 	return Emotes.ids()
 
 func play_emote(id: String) -> float:
-	if not Emotes.has_id(id):
+	if is_dead() or not Emotes.has_id(id):
 		return 0.0
 	if state in ["ragdoll", "climb", "fly", "plunge", "attack", "dodge", "cast", "wallrun"]:
 		return 0.0

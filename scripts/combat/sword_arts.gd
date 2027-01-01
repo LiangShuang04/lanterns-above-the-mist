@@ -208,7 +208,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("sword_art") and not event.is_echo():
 		if player == null or not is_instance_valid(player):
 			return
-		if Game.vitals().dead:
+		if Game.vitals().dead or (player.has_method("action_blocked") and bool(player.call("action_blocked", "sword_art"))):
 			return
 		if CastGuard.blocked(self):
 			return

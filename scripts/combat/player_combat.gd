@@ -39,7 +39,16 @@ func _ready() -> void:
 	# _input runs before CameraRig._unhandled_input: the capture click cannot arm a blow.
 	process_physics_priority = 1
 
+func _action_blocked() -> bool:
+	if player != null and is_instance_valid(player) and player.has_method("action_blocked"):
+		return bool(player.call("action_blocked", "attack"))
+	var v := Game.vitals()
+	return v != null and bool(v.get("dead"))
+
 func _input(event: InputEvent) -> void:
+	if _action_blocked():
+		holding = false
+		return
 	if event.is_action_pressed("attack") and not event.is_echo():
 		if mouse_captured() and recovery <= 0 and pending.is_empty() and active_kind.is_empty():
 			holding = true
@@ -55,7 +64,7 @@ func _physics_process(delta: float) -> void:
 		if hitstop_left > 0.0:
 			return
 		_release_hitstop()
-	if not mouse_captured() or Game.vitals().dead or player.get("state") in ["dodge", "ragdoll"]:
+	if not mouse_captured() or _action_blocked() or player.get("state") in ["dodge", "ragdoll"]:
 		holding = false
 		pending = ""
 		active_kind = ""
@@ -102,7 +111,7 @@ static func moveset_for(weapon_id: String) -> Dictionary:
 	return movesets.get(weapon_id, movesets["fists"]).duplicate(true)
 
 func begin_attack(kind: String) -> bool:
-	if kind not in ["light", "heavy"] or not mouse_captured() or recovery > 0 or not pending.is_empty() or not active_kind.is_empty() or Game.vitals().dead or player.get("state") in ["dodge", "ragdoll"]:
+	if kind not in ["light", "heavy"] or not mouse_captured() or recovery > 0 or not pending.is_empty() or not active_kind.is_empty() or _action_blocked() or player.get("state") in ["dodge", "ragdoll"]:
 		return false
 	var weapon := Game.inventory().equipped_item("weapon")
 	var weapon_id := str(weapon.get("id", "fists"))
@@ -131,6 +140,8 @@ func begin_attack(kind: String) -> bool:
 	return true
 
 func land_attack(kind: String) -> void:
+	if _action_blocked():
+		return
 	var amount := float(weapon_stats.get("damage", 5)) * (1.8 if kind == "heavy" else 1.0)
 	var gp := get_node_or_null("/root/Progression")
 	if gp:

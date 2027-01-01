@@ -263,7 +263,7 @@ func _release_focus() -> void:
 		get_viewport().gui_release_focus()
 
 func open() -> void:
-	if visible or Gameplay.cinematic_active(self) or UiScreen.any_open(get_tree(), self):
+	if visible or Gameplay.cinematic_active(self) or UiScreen.any_open(get_tree(), self) or Game.vitals().dead:
 		return
 	visible = true
 	_pad_stoke = false
@@ -452,7 +452,7 @@ func _kiln() -> Node:
 
 func _prompt_tick() -> void:
 	var show := false
-	if not Gameplay.cinematic_active(self) and not UiScreen.any_open(get_tree(), self):
+	if not Gameplay.cinematic_active(self) and not UiScreen.any_open(get_tree(), self) and not Game.vitals().dead:
 		var f := _kiln() as Node3D
 		var player := world.get_node_or_null("Player") as Node3D if world else null
 		if f and player and player.global_position.distance_to(f.global_position) < 2.7:

@@ -711,6 +711,8 @@ func _process(delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not event.is_action_pressed("interact"):
 		return
+	if Game.vitals().dead:
+		return
 	if _active_note.is_empty() or not _note_available(_active_note):
 		return
 	if ui == null:

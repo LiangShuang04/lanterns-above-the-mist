@@ -236,6 +236,8 @@ func focus_current() -> void:
 			close_button.grab_focus()
 
 func toggle() -> void:
+	if not visible and Game.vitals().dead:
+		return
 	visible = not visible
 	if visible:
 		_mouse_before = Input.mouse_mode
