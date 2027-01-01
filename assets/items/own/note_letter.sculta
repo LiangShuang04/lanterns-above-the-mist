@@ -1,18 +1,36 @@
-# note_letter - original sealed letter: curled thick paper sheet with dark edges, folded flap, fold crease and a red wax seal.
-# Z-up, metres, ground at z=0. Materials are named for the Materials library (cloth_*, leather_*).
+# note_letter - original sealed letter: thin curled aged-paper sheet with dark worn edges, folded flap, fold crease, ink handwriting strokes flush on the sheet and a red wax seal.
+# Z-up, metres, ground at z=0. Paper and edges are named for the Materials library (cloth_*); letter_ink stays a flat matte ink.
 smooth(35)
-def paper(mesh) = mesh | mat("cloth_paper", color=(0.80, 0.75, 0.61), metallic=0.0, roughness=0.93)
-def edge(mesh) = mesh | mat("cloth_paper_edge", color=(0.56, 0.51, 0.39), metallic=0.0, roughness=0.95)
-def flap(mesh) = mesh | mat("cloth_paper_flap", color=(0.70, 0.65, 0.51), metallic=0.0, roughness=0.94)
+def paper(mesh) = mesh | mat("cloth_paper", color=(0.69, 0.565, 0.385), metallic=0.0, roughness=0.94)
+def edge(mesh) = mesh | mat("cloth_paper_edge", color=(0.40, 0.33, 0.24), metallic=0.0, roughness=0.95)
+def flap(mesh) = mesh | mat("cloth_paper_flap", color=(0.61, 0.49, 0.33), metallic=0.0, roughness=0.94)
+def ink(mesh) = mesh | mat("letter_ink", color=(0.17, 0.13, 0.10), metallic=0.0, roughness=0.90)
 def wax(mesh) = mesh | mat("leather_wax_seal", color=(0.58, 0.14, 0.10), metallic=0.0, roughness=0.55)
 def stamp(mesh) = mesh | mat("leather_seal_stamp", color=(0.32, 0.07, 0.05), metallic=0.0, roughness=0.62)
-def zs(x, y) = 0.0052 + 0.45 * (y - 0.012) * (y - 0.012) + 0.22 * x * x
+def lrp(a, b, t) = a + (b - a) * t
+def zs(x, y) = 0.0019 + 0.45 * (y - 0.012) * (y - 0.012) + 0.22 * x * x
 def grid(xs, ys, dz) = [[(x, y, zs(x, y) + dz) for x in xs] for y in ys]
-_sheet = edge(sheet(grid([-0.075, 0.0, 0.075], [-0.083, -0.03, 0.04, 0.107], 0.0), t=0.010))
-_face = paper(sheet(grid([-0.073, 0.0, 0.073], [-0.081, -0.03, 0.04, 0.105], 0.004), t=0.004))
-_flap = flap(sheet(grid([-0.070, 0.0, 0.070], [-0.081, -0.035, 0.003], 0.0075), t=0.005))
-_fold = edge(sheet(grid([-0.075, 0.0, 0.075], [0.002, 0.006], 0.0068), t=0.0035))
-_seal = wax(cyl(0.034, 0.017, segs=20, at=(0, -0.096, 0.0205)))
-_boss = wax(sphere(0.020, segs=14, rings=7) | scale(1, 1, 0.42) | move(0, -0.096, 0.0325))
-_mark = stamp(box(0.017, 0.017, 0.003, at=(0, -0.096, 0.0385), rot=(0, 0, 45)))
-letter = union([_sheet, _face, _flap, _fold, _seal, _boss, _mark])
+def zx(x, y) = lrp(zs(-0.073, y), zs(0.0, y), (x + 0.073) / 0.073) if x <= 0.0 else lrp(zs(0.0, y), zs(0.073, y), x / 0.073)
+def zf(x, y) = lrp(zx(x, -0.081), zx(x, -0.03), (y + 0.081) / 0.051) if y <= -0.03 else (lrp(zx(x, -0.03), zx(x, 0.04), (y + 0.03) / 0.07) if y <= 0.04 else lrp(zx(x, 0.04), zx(x, 0.105), (y - 0.04) / 0.065))
+def sx(x) = -0.01606 if x <= 0.0 else 0.01606
+def sy(y) = -0.0607 if y <= -0.03 else (-0.0063 if y <= 0.04 else 0.0544)
+def c_(a) = cos(a * pi / 180)
+def s_(a) = sin(a * pi / 180)
+def su(x, y, a) = sx(x) * c_(a) + sy(y) * s_(a)
+def sv(x, y, a) = -sx(x) * s_(a) + sy(y) * c_(a)
+def stroke(len, wid, x, y, ang) = ink(box(len, wid, 0.0009, at=(x, y, zf(x, y) + 0.0021), rot=(sv(x, y, ang) * 57.2958, -su(x, y, ang) * 57.2958, ang)))
+_sheet = edge(sheet(grid([-0.075, 0.0, 0.075], [-0.083, -0.03, 0.04, 0.107], 0.0), t=0.0034))
+_face = paper(sheet(grid([-0.073, 0.0, 0.073], [-0.081, -0.03, 0.04, 0.105], 0.0010), t=0.0018))
+_flap = flap(sheet(grid([-0.070, 0.0, 0.070], [-0.081, -0.035, 0.003], 0.0018), t=0.0018))
+_fold = edge(sheet(grid([-0.075, 0.0, 0.075], [0.002, 0.006], 0.0021), t=0.0012))
+_seal = wax(cyl(0.034, 0.017, segs=12, at=(0, -0.096, 0.0135)))
+_boss = wax(sphere(0.020, segs=10, rings=4) | scale(1, 1, 0.42) | move(0, -0.096, 0.0255))
+_mark = stamp(box(0.017, 0.017, 0.003, at=(0, -0.096, 0.032), rot=(0, 0, 45)))
+_s1 = stroke(0.050, 0.0038, -0.032, 0.021, 1.5)
+_s2 = stroke(0.040, 0.0032, 0.022, 0.021, -1.0)
+_s4 = stroke(0.058, 0.0040, -0.004, 0.034, 0.8)
+_s6 = stroke(0.065, 0.0034, -0.028, 0.047, -1.2)
+_s9 = stroke(0.052, 0.0032, 0.004, 0.060, 1.0)
+_s10 = stroke(0.070, 0.0038, -0.034, 0.073, 0.6)
+_s11 = stroke(0.042, 0.0030, -0.020, 0.086, 0.0)
+letter = union([_sheet, _face, _flap, _fold, _seal, _boss, _mark, _s1, _s2, _s4, _s6, _s9, _s10, _s11])
