@@ -60,6 +60,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 func toggle() -> void:
+	if not visible and Game.vitals().dead:
+		return
 	visible = not visible
 	toggled.emit(visible)
 	if visible:

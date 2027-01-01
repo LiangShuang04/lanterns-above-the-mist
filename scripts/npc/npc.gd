@@ -1012,6 +1012,8 @@ func _distance_to_player() -> float:
 func _can_talk() -> bool:
 	if data.is_empty():
 		return false
+	if Game.vitals() != null and Game.vitals().dead:
+		return false
 	if _ui_open() or _player_target():
 		return false
 	if not _in_front_of_camera():

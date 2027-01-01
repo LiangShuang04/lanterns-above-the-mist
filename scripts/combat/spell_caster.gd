@@ -112,6 +112,12 @@ func _on_selected_changed(index: int) -> void:
 func _on_qi_changed(q: float, m: float) -> void:
 	qi_changed.emit(q, m)
 
+func _action_blocked() -> bool:
+	if player != null and is_instance_valid(player) and player.has_method("action_blocked"):
+		return bool(player.call("action_blocked", "cast"))
+	var v := Game.vitals()
+	return v != null and bool(v.get("dead"))
+
 func _input(event: InputEvent) -> void:
 	if player == null:
 		return
@@ -140,7 +146,7 @@ func _input(event: InputEvent) -> void:
 			Game.sfx("ui_click")
 			return
 	if event.is_action_pressed("cast") and not event.is_echo():
-		if not Game.vitals().dead:
+		if not _action_blocked():
 			_cast_hold = 0.0
 	elif event.is_action_released("cast") and _cast_hold >= 0.0:
 		var held := _cast_hold
@@ -157,7 +163,7 @@ func lt_modifier_active() -> bool:
 	return _lt_held
 
 func _technique_cast(slot: int) -> void:
-	if CastGuard.blocked(self) or Game.vitals().dead:
+	if CastGuard.blocked(self) or _action_blocked():
 		return
 	var s := Game.spells()
 	if s == null:
@@ -222,7 +228,7 @@ func cast(slot: int, charged := false) -> bool:
 	if player == null or not is_instance_valid(player):
 		return false
 	var v := Game.vitals()
-	if v == null or v.dead:
+	if v == null or v.dead or _action_blocked():
 		return false
 	if str(player.get("state")) in ["dodge", "ragdoll", "climb", "fly", "plunge", "meditate", "emote", "wallrun"]:
 		return false
@@ -300,6 +306,9 @@ func _update_pending(delta: float) -> void:
 
 func _finish_cast() -> void:
 	if _pending.is_empty() or _pending.released:
+		return
+	if _action_blocked():
+		_pending = {}
 		return
 	_pending.released = true
 	var p := _pending

@@ -256,6 +256,9 @@ func _ready() -> void:
 	seal.name = "Seal"
 	add_child(seal)
 	fall_peak = global_position.y
+	var vitals := Game.vitals()
+	if vitals != null and vitals.has_signal("died") and not vitals.died.is_connected(_on_died):
+		vitals.died.connect(_on_died)
 
 ## Shared PBR materials (graphics team), loaded duck-typed at runtime: the branch may
 ## not have scripts/graphics/materials.gd yet. Returns the changed surface count.
@@ -364,8 +367,13 @@ func _track_ui_block() -> void:
 		dodge_buffer = Vector3.ZERO
 		dodge_buffer_clock = 0.0
 
+## Shared death/control check: everything that reads player input goes through here.
+func is_dead() -> bool:
+	var v := Game.vitals()
+	return v != null and bool(v.get("dead"))
+
 func action_blocked(action: String) -> bool:
-	return _ui_open() or ui_blocked_actions.has(action)
+	return is_dead() or _ui_open() or ui_blocked_actions.has(action)
 
 func action_just_pressed(action: String) -> bool:
 	if not InputMap.has_action(action) or action_blocked(action):
@@ -377,7 +385,57 @@ func action_pressed(action: String) -> bool:
 		return false
 	return Input.is_action_pressed(action)
 
+func _clear_action_state() -> void:
+	jump_pending = false
+	jump_buffer = 0.0
+	attack_buffer = ""
+	attack_buffer_clock = 0.0
+	dodge_buffer = Vector3.ZERO
+	dodge_buffer_clock = 0.0
+	move_hold = 0.0
+	run_weight = 0.0
+	stagger = 0.0
+	flinch = Vector3.ZERO
+
+func _on_died() -> void:
+	if not is_dead():
+		return
+	_clear_action_state()
+	if state == "ragdoll":
+		return
+	attack_clock = -1.0
+	attack_kind = ""
+	cast_clock = -1.0
+	cast_kind = ""
+	dodge_clock = -1.0
+	air_dashing = false
+	air_dash_clock = 0.0
+	meditating = false
+	invulnerable = false
+	emote_id = ""
+	emote_clock = 0.0
+	emote_duration = 0.0
+	reach_time = -1.0
+	set_ragdoll(true)
+
+## Dead body: the ragdoll owns the pose and keeps lying there (no recovery timer, no input).
+func _death_step(delta: float) -> void:
+	_clear_action_state()
+	if state != "ragdoll":
+		_on_died()
+	time += delta
+	state_age += delta
+	if state != "ragdoll" or ragdoll == null or not is_instance_valid(ragdoll):
+		return
+	ragdoll_time += delta
+	global_position = ragdoll.bodies["pelvis"].global_position - Vector3.UP * 0.93
+	_animate(delta, 0.0)
+	ragdoll.drive(delta, parts)
+
 func _physics_process(delta: float) -> void:
+	if is_dead():
+		_death_step(delta)
+		return
 	_track_ui_block()
 	time += delta
 	state_age += delta
@@ -1287,6 +1345,8 @@ func _arm_ik(side: String, target: Vector3) -> void:
 
 ## Reach uses a fixed world target. Unreachable points do not emit a false success.
 func reach_for(point: Vector3, duration: float = 0.6) -> void:
+	if is_dead():
+		return
 	reach_point = point
 	reach_duration = maxf(duration, 0.2)
 	reach_time = 0.0
@@ -1361,6 +1421,8 @@ func _mantle(_delta: float) -> void:
 
 ## External combat code can pass an impulse; hard impacts activate the joint rig.
 func apply_hit(impulse: Vector3) -> void:
+	if is_dead():
+		return
 	if flight and flight.active:
 		flight.on_hit()
 	if state == "meditate":
@@ -1376,6 +1438,8 @@ func apply_hit(impulse: Vector3) -> void:
 
 func set_ragdoll(on: bool) -> void:
 	if on == (state == "ragdoll"):
+		return
+	if not on and is_dead():
 		return
 	if on:
 		if flight and flight.active:
@@ -1456,7 +1520,7 @@ func _dress(root: Node) -> void:
 ## Returns zero when busy; accepted attacks emit exactly once at the contact time.
 ## A request made while busy is buffered for INPUT_BUFFER seconds.
 func play_attack(kind: String) -> float:
-	if kind not in ["light", "heavy"]:
+	if is_dead() or kind not in ["light", "heavy"]:
 		return 0.0
 	if state == "emote":
 		stop_emote()
@@ -1477,7 +1541,7 @@ func play_attack(kind: String) -> float:
 
 ## Casting: returns seconds until the release, emits cast_released once at that time.
 func play_cast(kind: String) -> float:
-	if not MoveKit.CAST_TIMES.has(kind) or state in ["attack", "dodge", "climb", "ragdoll", "cast", "meditate", "fly", "plunge", "wallrun"]:
+	if is_dead() or not MoveKit.CAST_TIMES.has(kind) or state in ["attack", "dodge", "climb", "ragdoll", "cast", "meditate", "fly", "plunge", "wallrun"]:
 		return 0.0
 	jump_pending = false
 	jump_buffer = 0.0
@@ -1495,6 +1559,8 @@ func play_cast(kind: String) -> float:
 
 ## Seated cross-legged cultivation pose with a slight hover and breathing.
 func set_meditating(on: bool) -> void:
+	if is_dead():
+		return
 	if on:
 		if state in ["ragdoll", "climb", "fly", "plunge", "wallrun"]:
 			return
@@ -1520,7 +1586,7 @@ func set_meditating(on: bool) -> void:
 			_set_state("idle")
 
 func dodge(direction: Vector3) -> void:
-	if state in ["climb", "ragdoll", "fly", "plunge", "wallrun"]:
+	if is_dead() or state in ["climb", "ragdoll", "fly", "plunge", "wallrun"]:
 		return
 	var dir := Vector3(direction.x, 0.0, direction.z)
 	if dir.length_squared() < 0.1:
@@ -1563,6 +1629,8 @@ func dodge(direction: Vector3) -> void:
 	dodge_started.emit(false, dir)
 
 func hit_react(from: Vector3, strength: float) -> void:
+	if is_dead():
+		return
 	if flight and flight.active:
 		flight.on_hit()
 	if invulnerable or strength <= 0.0:
@@ -1867,7 +1935,7 @@ func emote_list() -> Array:
 	return Emotes.ids()
 
 func play_emote(id: String) -> float:
-	if not Emotes.has_id(id):
+	if is_dead() or not Emotes.has_id(id):
 		return 0.0
 	if state in ["ragdoll", "climb", "fly", "plunge", "attack", "dodge", "cast", "wallrun"]:
 		return 0.0

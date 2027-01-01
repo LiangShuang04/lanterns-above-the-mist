@@ -569,7 +569,7 @@ func toggle() -> void:
 		open()
 
 func open() -> void:
-	if is_open:
+	if is_open or Game.vitals().dead:
 		return
 	is_open = true
 	_mouse_before = Input.mouse_mode

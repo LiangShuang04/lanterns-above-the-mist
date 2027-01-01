@@ -689,6 +689,8 @@ func _tick(delta: float) -> void:
 				transition("alert")
 		else:
 			last_seen += sense_clock
+	if not has_rival() and Game.vitals().dead and state in ["alert", "windup", "attack", "recover", "flee"]:
+		_abort_to_idle()
 	if not has_rival() and state in ["chase", "flee"] and (Game.vitals().dead or last_seen > 8 or distance > float(data.sight_range) * 2):
 		transition("idle")
 	if hsm:

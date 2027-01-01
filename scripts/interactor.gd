@@ -67,9 +67,16 @@ func _physics_process(delta: float) -> void:
 		toast.modulate.a = clampf(_toast_t / 0.4, 0.0, 1.0)
 
 func _blocked() -> bool:
-	if _talk_open():
+	if _talk_open() or _is_dead():
 		return true
 	return player == null or not is_instance_valid(player) or not player.can_process()
+
+func _is_dead() -> bool:
+	if player == null or not is_instance_valid(player):
+		return true
+	if player.has_method("is_dead"):
+		return bool(player.call("is_dead"))
+	return Game.vitals() != null and Game.vitals().dead
 
 func _clear_target_and_prompt() -> void:
 	if is_instance_valid(target):
@@ -135,7 +142,7 @@ func _nearest() -> Pickup:
 
 ## Reach (if the body can), then take as many as fit. Returns how many were taken.
 func take(p: Pickup) -> int:
-	if _talk_open():
+	if _talk_open() or _is_dead():
 		return 0
 	if p == null or not is_instance_valid(p) or not p.is_visible_in_tree():
 		return 0
