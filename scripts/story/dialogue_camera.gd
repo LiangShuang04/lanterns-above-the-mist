@@ -45,6 +45,16 @@ const MIN_FOCUS_DISTANCE := 0.35
 const MIN_GROUND_CLEAR := 0.35
 const CLOSE_SCALES := [1.0, 0.75, 0.5]
 
+const FILL_LIGHT_GROUP := "dialogue_fill_light"
+const FILL_COLOR := Color(1.0, 0.88, 0.72, 1.0)
+const FILL_ENERGY := 0.55
+const FILL_RANGE := 2.4
+const FILL_FACE_HEIGHT := 1.55
+const FILL_OFFSET := 0.55
+const FILL_UP := 0.12
+const FILL_SPECULAR := 0.2
+const LOOK_SPEED := 4.0
+
 enum Phase { IDLE, MOVING_IN, HOLD, MOVING_OUT }
 
 var enabled := ENABLED
@@ -53,6 +63,7 @@ var phase: int = Phase.IDLE
 
 var _cam: Camera3D
 var _dof: CameraAttributesPractical
+var _fill: OmniLight3D
 var _prev_camera: Camera3D
 var _player: Node3D
 var _speaker: Node3D
@@ -68,6 +79,8 @@ var _prev_animated := false
 var _yielding := false
 var _yield_prev: Camera3D
 var _yield_over: Camera3D
+var _look_speaker: Node3D
+var _look_player: Node3D
 
 ## Creates (once) and starts the dialogue camera for a DialogueUI host. Returns null
 ## when there is no speaker node (notes, narration) or when disabled.
@@ -90,9 +103,11 @@ static func open_for(host: Node, speaker: Node) -> DialogueCamera:
 	if not dc.enabled or not _settings_enabled():
 		if dc.phase != Phase.IDLE:
 			dc.stop()
+		dc.engage_look(speaker as Node3D)
 		return dc
 	var player := dc._find_player()
 	if player == null:
+		dc.engage_look(speaker as Node3D)
 		return dc
 	dc.start(speaker as Node3D, player)
 	return dc
@@ -135,6 +150,9 @@ static func _settings_enabled() -> bool:
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 
+func _exit_tree() -> void:
+	clear_look()
+
 func is_active() -> bool:
 	return phase != Phase.IDLE
 
@@ -144,14 +162,20 @@ func is_holding() -> bool:
 func get_camera() -> Camera3D:
 	return _cam
 
+func get_fill_light() -> OmniLight3D:
+	return _fill
+
 func start(speaker: Node3D, player: Node3D = null) -> void:
-	if not enabled or not _settings_enabled():
-		return
 	if speaker == null or not is_instance_valid(speaker):
 		return
 	if player == null:
 		player = _find_player()
 	if player == null or not is_instance_valid(player):
+		return
+	if not enabled or not _settings_enabled():
+		if phase != Phase.IDLE:
+			_restore_now()
+		engage_look(speaker, player)
 		return
 	if _yielding:
 		if _yield_prev != null and is_instance_valid(_yield_prev) and _cam != null and is_instance_valid(_cam) and is_inside_tree() and get_viewport().get_camera_3d() == _cam:
@@ -162,6 +186,7 @@ func start(speaker: Node3D, player: Node3D = null) -> void:
 		_restore_now()
 	_player = player
 	_speaker = speaker
+	engage_look(speaker, player)
 	_prev_camera = get_viewport().get_camera_3d() if is_inside_tree() else null
 	_rig = player.get_node_or_null("CameraRig") as Node3D
 	if _rig != null:
@@ -169,6 +194,7 @@ func start(speaker: Node3D, player: Node3D = null) -> void:
 		_rig.process_mode = Node.PROCESS_MODE_DISABLED
 	_ensure_camera()
 	_apply_dof()
+	_ensure_fill()
 	if _prev_camera != null:
 		_from_transform = _prev_camera.global_transform
 		_from_fov = _prev_camera.fov
@@ -180,6 +206,7 @@ func start(speaker: Node3D, player: Node3D = null) -> void:
 	_cam.current = true
 	_to_transform = _plan_shot(speaker, player)
 	_out_from = _to_transform
+	_update_fill(0.0)
 	_prev_animated = false
 	_elapsed = 0.0
 	phase = Phase.MOVING_IN
@@ -189,6 +216,7 @@ func start(speaker: Node3D, player: Node3D = null) -> void:
 ## pose (re-read every frame, so walking, turning a view or being teleported during the
 ## glide stays seamless), then the gameplay camera is simply made current again.
 func stop() -> void:
+	clear_look()
 	if phase == Phase.IDLE:
 		return
 	if _prev_camera != null and is_instance_valid(_prev_camera) and _rig != null and is_instance_valid(_rig) and _is_under(_prev_camera, _rig):
@@ -206,6 +234,7 @@ func stop() -> void:
 		_finish_return()
 
 func _physics_process(delta: float) -> void:
+	_update_player_look()
 	if _yielding:
 		_track_yield()
 		if phase == Phase.IDLE:
@@ -218,12 +247,20 @@ func _physics_process(delta: float) -> void:
 			if _cam != null and is_instance_valid(_cam):
 				_cam.global_transform = _blend(_from_transform, _to_transform, e)
 				_cam.fov = lerpf(_from_fov, SHOT_FOV, e)
+			_update_fill(e)
 			if k >= 1.0:
 				if _cam != null and is_instance_valid(_cam):
 					_cam.global_transform = _to_transform
 					_cam.fov = SHOT_FOV
+				_update_fill(1.0)
 				phase = Phase.HOLD
 				shot_ready.emit()
+		Phase.HOLD:
+			if _cam == null or not is_instance_valid(_cam) or get_viewport().get_camera_3d() != _cam:
+				# Another system (e.g. Cinematics) took the camera during the held shot.
+				_abort_return()
+				return
+			_update_fill(1.0)
 		Phase.MOVING_OUT:
 			if _cam == null or not is_instance_valid(_cam) or _prev_camera == null or not is_instance_valid(_prev_camera) or get_viewport().get_camera_3d() != _cam:
 				# Another system (e.g. Cinematics) took the camera; yield without stealing it back.
@@ -236,6 +273,7 @@ func _physics_process(delta: float) -> void:
 			var e := _ease(k)
 			_cam.global_transform = _blend(_out_from, live, e)
 			_cam.fov = lerpf(_out_fov, live_fov, e)
+			_update_fill(1.0 - e)
 			if k >= 1.0:
 				_cam.global_transform = _prev_camera.global_transform
 				_cam.fov = _prev_camera.fov
@@ -291,6 +329,8 @@ func _restore_now() -> void:
 
 func _cleanup() -> void:
 	_restore_rig()
+	_remove_fill()
+	clear_look()
 	if _cam != null and is_instance_valid(_cam):
 		_cam.attributes = null
 	_prev_animated = false
@@ -315,6 +355,45 @@ static func _is_under(node: Node, ancestor: Node) -> bool:
 			return true
 		n = n.get_parent()
 	return false
+
+func engage_look(speaker: Node3D, player: Node3D = null) -> void:
+	if speaker == null or not is_instance_valid(speaker):
+		return
+	if player == null or not is_instance_valid(player):
+		player = _find_player()
+	if player == null or not is_instance_valid(player):
+		return
+	if _look_player != null and _look_player != player and is_instance_valid(_look_player):
+		if _look_player.has_method("clear_look"):
+			_look_player.call("clear_look")
+	_look_speaker = speaker
+	_look_player = player
+	_update_player_look()
+
+func clear_look() -> void:
+	_look_speaker = null
+	if _look_player != null and is_instance_valid(_look_player):
+		if _look_player.has_method("clear_look"):
+			_look_player.call("clear_look")
+	_look_player = null
+
+func _update_player_look() -> void:
+	if _look_player == null and _look_speaker == null:
+		return
+	if _look_speaker == null or not is_instance_valid(_look_speaker):
+		clear_look()
+		return
+	if _look_player == null or not is_instance_valid(_look_player):
+		_look_speaker = null
+		_look_player = null
+		return
+	if not _look_player.has_method("look_at_point"):
+		return
+	_look_player.call("look_at_point", _speaker_head(), LOOK_SPEED)
+
+func _speaker_head() -> Vector3:
+	var base := _look_speaker.global_position if _look_speaker.is_inside_tree() else _look_speaker.position
+	return base + Vector3.UP * SPEAKER_HEAD_HEIGHT
 
 func _ensure_camera() -> void:
 	if _cam != null and is_instance_valid(_cam):
@@ -346,6 +425,55 @@ func _apply_dof() -> void:
 	if _dof == null:
 		_dof = dof_attributes()
 	_cam.attributes = _dof
+
+func _ensure_fill() -> void:
+	if _fill != null and is_instance_valid(_fill):
+		return
+	_fill = OmniLight3D.new()
+	_fill.name = "SpeakerFill"
+	_fill.add_to_group(FILL_LIGHT_GROUP)
+	_fill.light_color = FILL_COLOR
+	_fill.light_energy = 0.0
+	_fill.light_specular = FILL_SPECULAR
+	_fill.omni_range = FILL_RANGE
+	_fill.omni_attenuation = 1.0
+	_fill.shadow_enabled = false
+	add_child(_fill)
+
+func _remove_fill() -> void:
+	if _fill != null and is_instance_valid(_fill):
+		_fill.light_energy = 0.0
+		_fill.remove_from_group(FILL_LIGHT_GROUP)
+		_fill.queue_free()
+	_fill = null
+
+func _update_fill(strength: float) -> void:
+	if _fill == null or not is_instance_valid(_fill):
+		return
+	var s := clampf(strength, 0.0, 1.0)
+	_fill.light_energy = FILL_ENERGY * s
+	_fill.visible = s > 0.001
+	if _speaker != null and is_instance_valid(_speaker):
+		var pos := _fill_position()
+		if _fill.is_inside_tree():
+			_fill.global_position = pos
+		else:
+			_fill.position = pos
+
+func _fill_position() -> Vector3:
+	var face := _speaker.global_position + Vector3.UP * FILL_FACE_HEIGHT
+	var to_cam := Vector3.ZERO
+	if _cam != null and is_instance_valid(_cam):
+		to_cam = _cam.global_position - face
+		to_cam.y = 0.0
+	if to_cam.length_squared() < 0.0001:
+		to_cam = -_speaker.global_transform.basis.z
+		to_cam.y = 0.0
+	if to_cam.length_squared() > 0.0001:
+		to_cam = to_cam.normalized()
+	else:
+		to_cam = Vector3.BACK
+	return _above_ground(face + to_cam * FILL_OFFSET + Vector3.UP * FILL_UP)
 
 func _find_player() -> Node3D:
 	if not is_inside_tree():

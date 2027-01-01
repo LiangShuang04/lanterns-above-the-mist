@@ -9,6 +9,16 @@ const NEAR_FRONT := Vector3(1.8, 0.0, -3.2)
 const BEHIND := Vector3(0.0, 0.0, 4.0)
 const FAR := Vector3(30.0, 0.0, 0.0)
 
+class FakeDialogueUI extends Node:
+	var _open := true
+	var _typing := true
+	var _line_i := 0
+	var _page_i := 0
+	var _text: Label
+	var _note_panel: Control
+	func is_open() -> bool:
+		return _open
+
 func check(condition: bool, message: String) -> void:
 	print("%s: %s" % ["PASS" if condition else "FAIL", message])
 	if not condition:
@@ -67,6 +77,7 @@ func _run() -> void:
 	_ac3_idle()
 	_ac4_far()
 	_dialogue_turn_and_talk()
+	_talk_follows_ui()
 	await _integration()
 	await _walk_integration()
 	print("Result: %d failure(s)" % failures)
@@ -374,6 +385,113 @@ func _dialogue_turn_and_talk() -> void:
 	check(max_w_down <= NpcLook.TALK_BLEND_SPEED * STEP * 1.05, "dialogue amendment: gesture blends out gradually (max %.3f/frame)" % max_w_down)
 	check(absf(fore.rotation.x - 0.62) < 0.05 and absf(hand.rotation.x - 0.10) < 0.03, "dialogue amendment: hand/forearm return to the idle pose (fore %.2f, hand %.2f)" % [fore.rotation.x, hand.rotation.x])
 	check(absf(head2.rotation.x - idle_head) < 0.08, "dialogue amendment: head nods stop after dialogue (pitch %.3f vs idle %.3f)" % [head2.rotation.x, idle_head])
+	(b[0] as Node).queue_free()
+
+func _talk_follows_ui() -> void:
+	var fake := FakeDialogueUI.new()
+	fake.name = "FakeDialogueUI"
+	root.add_child(fake)
+	fake.add_to_group(NpcLook.UI_GROUP)
+	var b := _make_body(0.7)
+	var parts2: Dictionary = b[2]
+	var fore: Node3D = parts2["fore_l"]
+	var hand: Node3D = parts2["hand_l"]
+	var head: Node3D = parts2["head"]
+	var look: NpcLook = b[3]
+	fake._typing = true
+	fake._line_i = 0
+	fake._page_i = 0
+	_step(look, NEAR_FRONT, 30, true, true)
+	check(look.speak_weight > 0.99, "talk UI: gesture is active while the line is typed out (weight %.3f)" % look.speak_weight)
+	check(look.talk_weight > 0.99, "talk UI: dialogue blend weight is full")
+	var fore_min := 99.0
+	var fore_max := -99.0
+	var hand_min := 99.0
+	var hand_max := -99.0
+	for i in 45:
+		look.update(STEP, NEAR_FRONT, true, true)
+		fore_min = minf(fore_min, fore.rotation.x)
+		fore_max = maxf(fore_max, fore.rotation.x)
+		hand_min = minf(hand_min, hand.rotation.x)
+		hand_max = maxf(hand_max, hand.rotation.x)
+	check(fore_max - fore_min > 0.08, "talk UI: forearm gestures while typing (range %.2f rad)" % (fore_max - fore_min))
+	check(hand_max - hand_min > 0.06, "talk UI: hand waves while typing (range %.2f rad)" % (hand_max - hand_min))
+	fake._typing = false
+	_step(look, NEAR_FRONT, 40, true, true)
+	check(look.speak_weight <= 0.001, "talk UI: gesture stops when the text is finished (weight %.3f)" % look.speak_weight)
+	var f0 := fore.rotation.x
+	var h0 := hand.rotation.x
+	var hd0 := head.rotation.x
+	var max_hand_move := 0.0
+	var max_fore_move := 0.0
+	var max_head_move := 0.0
+	for i in 30:
+		look.update(STEP, NEAR_FRONT, true, true)
+		max_fore_move = maxf(max_fore_move, absf(fore.rotation.x - f0))
+		max_hand_move = maxf(max_hand_move, absf(hand.rotation.x - h0))
+		max_head_move = maxf(max_head_move, absf(head.rotation.x - hd0))
+	check(max_hand_move < 0.002, "talk UI: hand gesture is paused once the text is finished (max move %.4f rad)" % max_hand_move)
+	check(max_fore_move < 0.015 and max_head_move < 0.015, "talk UI: forearm and head only breathe once the text is finished (fore %.4f, head %.4f rad)" % [max_fore_move, max_head_move])
+	check(absf(hand.rotation.x - 0.10) < 0.02, "talk UI: hand rests while paused (%.3f)" % hand.rotation.x)
+	# between pages: still not typing across a page change -> stays paused
+	fake._page_i = 1
+	_step(look, NEAR_FRONT, 20, true, true)
+	check(look.speak_weight <= 0.001, "talk UI: stays paused between pages (weight %.3f)" % look.speak_weight)
+	var v_before := look.talk_variant()
+	fake._typing = true
+	fake._line_i = 1
+	fake._page_i = 0
+	_step(look, NEAR_FRONT, 25, true, true)
+	check(look.speak_weight > 0.99, "talk UI: resumes when the next line starts typing (weight %.3f)" % look.speak_weight)
+	var v_after := look.talk_variant()
+	check(v_after != v_before, "talk UI: per-line variant changes between lines (%s -> %s)" % [str(v_before), str(v_after)])
+	# many lines: amplitude and rhythm vary, some lines nod and some do not
+	var amps := {}
+	var rhythms := {}
+	var no_nod := 0
+	var with_nod := 0
+	var still_lines := 0
+	var nod_lines := 0
+	for k in 28:
+		fake._typing = true
+		fake._line_i = k + 2
+		fake._page_i = 0
+		look.update(STEP, NEAR_FRONT, true, true)
+		var v := look.talk_variant()
+		amps[snappedf(float(v["amplitude"]), 0.01)] = true
+		rhythms[snappedf(float(v["rhythm"]), 0.01)] = true
+		var minx := 99.0
+		var maxx := -99.0
+		for i in 40:
+			look.update(STEP, NEAR_FRONT, true, true)
+			minx = minf(minx, head.rotation.x)
+			maxx = maxf(maxx, head.rotation.x)
+		if float(v["nod"]) <= 0.0:
+			no_nod += 1
+			if maxx - minx < 0.02:
+				still_lines += 1
+		else:
+			with_nod += 1
+			if maxx - minx > 0.02:
+				nod_lines += 1
+	check(amps.size() >= 5, "talk UI: amplitude varies per line (%d distinct)" % amps.size())
+	check(rhythms.size() >= 5, "talk UI: rhythm varies per line (%d distinct)" % rhythms.size())
+	check(no_nod > 0 and with_nod > 0, "talk UI: some lines have no nod, others nod (%d without, %d with)" % [no_nod, with_nod])
+	check(still_lines == no_nod, "talk UI: no-nod lines keep the head pitch still while typing (%d/%d)" % [still_lines, no_nod])
+	check(nod_lines == with_nod, "talk UI: nodding lines move the head pitch while typing (%d/%d)" % [nod_lines, with_nod])
+	fake._open = false
+	_step(look, NEAR_FRONT, 30, true, true)
+	check(look.speak_weight <= 0.001, "talk UI: gesture stops when the UI is closed (weight %.3f)" % look.speak_weight)
+	fake._open = true
+	fake._typing = true
+	fake._line_i = 99
+	var t0 := Time.get_ticks_usec()
+	for i in 600:
+		look.update(STEP, NEAR_FRONT, true, true)
+	var per_ms := float(Time.get_ticks_usec() - t0) / 600.0 / 1000.0
+	check(per_ms < 0.3, "talk UI: update cost with typing UI %.4f ms/frame (<= 0.3)" % per_ms)
+	root.remove_child(fake)
+	fake.queue_free()
 	(b[0] as Node).queue_free()
 
 func _integration() -> void:
