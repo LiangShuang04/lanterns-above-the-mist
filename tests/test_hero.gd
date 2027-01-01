@@ -58,9 +58,196 @@ func _run() -> void:
 	_test_ac6(hero)
 	_test_ac7(hero)
 	_test_ac8()
+	await _test_crowd_robe()
+	await _test_crowd_shared()
+	await _test_crowd_lod()
+	await _test_crowd_cost()
 	hero.queue_free()
 	await process_frame
 	_finish()
+
+func _test_crowd_robe() -> void:
+	print("-- 002e AC-1 robe dye option (off by default)")
+	var plain := HeroBody.create({}, false)
+	var with_robe := HeroBody.create({}, false, true)
+	root.add_child(plain)
+	root.add_child(with_robe)
+	await process_frame
+	check(plain.built and with_robe.built, "both robe-test bodies built")
+	check(plain.robe_id() == "", "default body does not apply the player's saved robe dye (robe_id '%s')" % plain.robe_id())
+	var saved := RobeDyes.load_id()
+	check(with_robe.robe_id() == saved, "body created with use_player_robe=true applies the player's saved dye '%s'" % with_robe.robe_id())
+	plain.queue_free()
+	with_robe.queue_free()
+	await process_frame
+
+func _test_crowd_shared() -> void:
+	print("-- 002e AC-2 shared library, per-rig state machine, independent state")
+	var trees_before := HeroBody._tree_cache.size()
+	var libs_before := HeroBody._library_cache.size()
+	var a := HeroBody.create({}, false)
+	var b := HeroBody.create({}, false)
+	root.add_child(a)
+	root.add_child(b)
+	await process_frame
+	check(a.built and b.built, "two bodies built")
+	check(HeroBody._tree_cache.size() == trees_before and HeroBody._library_cache.size() == libs_before, "second body of the same rig reuses the cached library and state-machine template (no rebuild)")
+	var lib_a := a.animation_player.get_animation_library("")
+	var lib_b := b.animation_player.get_animation_library("")
+	check(lib_a != null and lib_a == lib_b, "AnimationLibrary resource is shared between bodies of the same rig")
+	if lib_a != null:
+		var idle_a := lib_a.get_animation("idle")
+		check(idle_a != null and idle_a == lib_b.get_animation("idle"), "clips are shared, not duplicated per body")
+	check(a.animation_tree.tree_root != b.animation_tree.tree_root, "state-machine instance is per body (transitions and filter stay independent)")
+	check(a._transitions["locomotion>cast"] != b._transitions["locomotion>cast"], "transition resources are not shared across bodies")
+	a.play("idle", 0.0)
+	b.play("cast", 0.0)
+	for i in 30:
+		a.advance(1.0 / 60.0)
+		b.advance(1.0 / 60.0)
+	check(a.current_clip() == "idle" and b.current_clip() == "cast", "two bodies stay in different states (a=%s, b=%s)" % [a.current_clip(), b.current_clip()])
+	a.play("sword_1", 0.0)
+	b.play("run", 0.0)
+	for i in 20:
+		a.advance(1.0 / 60.0)
+		b.advance(1.0 / 60.0)
+	check(a.current_clip() == "sword_1" and b.current_clip() == "run" and a._node != b._node, "a swaps to sword_1 while b runs (a=%s, b=%s)" % [a.current_clip(), b.current_clip()])
+	b.play("cast", 0.3)
+	a.play("cast", 0.0)
+	var all_distinct := true
+	for key in a._transitions:
+		if b._transitions.get(key) == a._transitions[key]:
+			all_distinct = false
+	var a_has_zero := false
+	for key in a._transitions:
+		if is_equal_approx((a._transitions[key] as AnimationNodeStateMachineTransition).xfade_time, 0.0):
+			a_has_zero = true
+	var b_has_03 := false
+	for key in b._transitions:
+		if is_equal_approx((b._transitions[key] as AnimationNodeStateMachineTransition).xfade_time, 0.3):
+			b_has_03 = true
+	check(all_distinct and a_has_zero and b_has_03, "cross-fade time is per body (a 0.0: %s, b 0.3: %s)" % [a_has_zero, b_has_03])
+	a.set_ground_speed(4.0)
+	b.set_ground_speed(0.0)
+	a.play("cast", 0.0)
+	b.play("cast", 0.0)
+	var filter_a := true
+	for item in a._upper_clip_nodes.get("cast", []):
+		filter_a = filter_a and (item as AnimationNode).filter_enabled
+	var filter_b := false
+	for item in b._upper_clip_nodes.get("cast", []):
+		filter_b = filter_b or (item as AnimationNode).filter_enabled
+	check(filter_a and not filter_b, "upper-body filter follows each body's own ground speed (a=%s, b=%s)" % [filter_a, filter_b])
+	a.queue_free()
+	b.queue_free()
+	await process_frame
+
+func _test_crowd_lod() -> void:
+	print("-- 002e AC-3 distance / visibility update rate")
+	var cam := Camera3D.new()
+	cam.name = "LodCamera"
+	root.add_child(cam)
+	cam.global_position = Vector3(0.0, 1.5, 10.0)
+	cam.current = true
+	var near := HeroBody.create({}, false)
+	var far := HeroBody.create({}, false)
+	root.add_child(near)
+	root.add_child(far)
+	near.global_position = Vector3(0.0, 0.0, 0.0)
+	far.global_position = Vector3(0.0, 0.0, -8.0)
+	await process_frame
+	await process_frame
+	check(near._screen_notifier is VisibleOnScreenNotifier3D and near._is_on_screen(cam), "VisibleOnScreenNotifier3D built and the near body is on screen")
+	near.play("walk", 0.0)
+	near.set_ground_speed(2.0)
+	near.advance(1.0 / 60.0)
+	var near_calls := near.advance_calls
+	near._lod_process(1.0 / 60.0)
+	check(near.lod_level() == "full" and near.advance_calls == near_calls + 1, "near body updates at full rate (level %s)" % near.lod_level())
+	# Off screen behind the camera.
+	far.global_position = Vector3(0.0, 1.0, 30.0)
+	for i in 3:
+		await process_frame
+	var off_calls := far.advance_calls
+	for i in 6:
+		far._lod_process(1.0 / 60.0)
+	check(far.lod_level() == "off" and far.advance_calls == off_calls, "off-screen body does not update (level %s, calls +%d)" % [far.lod_level(), far.advance_calls - off_calls])
+	# Half rate beyond 15 m: same motion after the same time, half the updates.
+	far.global_position = Vector3(0.0, 0.0, -8.0)
+	for i in 3:
+		await process_frame
+	var ref := HeroBody.create({}, false)
+	root.add_child(ref)
+	ref.global_position = Vector3(5.0, 0.0, 0.0)
+	await process_frame
+	far.play("walk", 0.0)
+	far.set_ground_speed(2.0)
+	ref.play("walk", 0.0)
+	ref.set_ground_speed(2.0)
+	far.advance(1.0 / 60.0)
+	ref.advance(1.0 / 60.0)
+	var far_calls := far.advance_calls
+	for i in 60:
+		far._lod_process(1.0 / 60.0)
+		ref.advance(1.0 / 60.0)
+	var far_updates := far.advance_calls - far_calls
+	check(far.lod_level() == "half" and far_updates == 30, "far body (> 15 m) updates at half rate (%d updates in 60 frames)" % far_updates)
+	var far_hand := (far.parts["hand_r"] as Node3D).global_position
+	var ref_hand := (ref.parts["hand_r"] as Node3D).global_position
+	var far_rel := far_hand - far.global_position
+	var ref_hand_rel := ref_hand - ref.global_position
+	check(far_rel.distance_to(ref_hand_rel) < 0.01, "half rate keeps the same motion speed (pose diff %.4f m)" % far_rel.distance_to(ref_hand_rel))
+	var auto_body := HeroBody.create({}, true)
+	root.add_child(auto_body)
+	auto_body.global_position = Vector3(1.0, 0.0, 0.0)
+	auto_body.play("walk", 0.0)
+	auto_body.set_ground_speed(2.0)
+	var auto_start := auto_body.advance_calls
+	for i in 3:
+		await process_frame
+	check(auto_body.lod_level() == "full" and auto_body.advance_calls > auto_start, "_process updates an auto body near the camera (%d updates)" % (auto_body.advance_calls - auto_start))
+	auto_body.global_position = Vector3(0.0, 1.0, 30.0)
+	for i in 2:
+		await process_frame
+	var auto_off := auto_body.advance_calls
+	for i in 4:
+		await process_frame
+	check(auto_body.lod_level() == "off" and auto_body.advance_calls == auto_off, "_process stops updating an auto body that leaves the screen (calls +%d)" % (auto_body.advance_calls - auto_off))
+	auto_body.queue_free()
+	cam.queue_free()
+	near.queue_free()
+	far.queue_free()
+	ref.queue_free()
+	await process_frame
+
+func _test_crowd_cost() -> void:
+	print("-- 002e AC-4 crowd cost with 12 bodies")
+	var heroes: Array[HeroBody] = []
+	var t_build := Time.get_ticks_usec()
+	for i in 12:
+		var h := HeroBody.create({}, false)
+		root.add_child(h)
+		heroes.append(h)
+	var build_ms := float(Time.get_ticks_usec() - t_build) / 1000.0
+	await process_frame
+	for h in heroes:
+		h.play("walk", 0.0)
+		h.set_ground_speed(2.0)
+	for h in heroes:
+		for j in 10:
+			h.advance(1.0 / 60.0)
+	var steps := 120
+	var t0 := Time.get_ticks_usec()
+	for s in steps:
+		for h in heroes:
+			h.advance(1.0 / 60.0)
+	var total_ms := float(Time.get_ticks_usec() - t0) / float(steps) / 1000.0
+	var per_body := total_ms / float(heroes.size())
+	print("Crowd cost: %.4f ms/body/frame, %.4f ms/frame total for %d bodies; build %.1f ms/body" % [per_body, total_ms, heroes.size(), build_ms / float(heroes.size())])
+	check(per_body < 0.15, "update cost %.4f ms/body/frame < 0.15 ms with 12 bodies" % per_body)
+	for h in heroes:
+		h.queue_free()
+	await process_frame
 
 func _finish() -> void:
 	print("Result: %d failure(s)" % failures)
