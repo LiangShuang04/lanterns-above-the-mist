@@ -250,7 +250,7 @@ func _test_surface_and_edits(host: Node3D) -> void:
 	check(not bad_gen.is_usable() and bad_gen.error_text().to_lower().contains("generator"), "different generator id is refused (%s)" % bad_gen.error_text())
 	host.remove_child(bad_gen)
 	bad_gen.free()
-	meta["generator"] = "world_gen_graph_v4_misty_peaks_cliffs"
+	meta["generator"] = "world_gen_graph_v5_weathered_landforms"
 	meta["schema"] = 999
 	mf = FileAccess.open(meta_path, FileAccess.WRITE)
 	mf.store_string(JSON.stringify(meta))
@@ -451,6 +451,8 @@ func _test_far_coordinate_smoke(host: Node3D) -> void:
 	check(await g.wait_until_ready(far, 20000), "3000,3000 (4.24 km from origin) coordinate smoke test: ground ready")
 	var surf: Dictionary = g.query_surface(3000, 3000)
 	check(surf.get("valid", false) and absf(surf.position.y - g.base_height_at(3000, 3000)) < 1.0, "3000,3000 surface matches base (%.2f vs %.2f)" % [surf.position.y, g.base_height_at(3000, 3000)])
+	var surf_w: Dictionary = g.query_surface(3024, 3016)
+	check(surf_w.get("valid", false) and absf(surf_w.position.y - g.base_height_at(3024, 3016)) < 1.0, "weathered 3024,3016 surface matches base (%.2f vs %.2f)" % [surf_w.position.y, g.base_height_at(3024, 3016)])
 	var top: float = g.query_height(3000.5, 3000.5)
 	var fcell := Vector3i(3001, int(floor(top)) + 2, 3001)
 	check(g.place_block(fcell, 3), "block placed at 3000,3000 logical cell")
@@ -463,6 +465,7 @@ func _test_far_coordinate_smoke(host: Node3D) -> void:
 	await physics_frame
 
 func _test_spawn_meadow(host: Node3D) -> void:
+	check(String(load("res://scripts/world_gen/ground.gd").GENERATOR_ID) == "world_gen_graph_v5_weathered_landforms", "generator id bumped to weathered landforms (v5)")
 	for seed in [1337, 4242, 555]:
 		var slot := _slot("wc_meadow")
 		var g := _new_ground(host, seed, slot)
@@ -481,6 +484,57 @@ func _test_spawn_meadow(host: Node3D) -> void:
 				max_slope = maxf(max_slope, rad_to_deg(atan(sqrt(dx * dx + dz * dz))))
 		check(max_slope < 8.0, "seed %d spawn meadow slope within 40 m: %.2f deg" % [seed, max_slope])
 		check(max_diff < 0.5, "seed %d spawn meadow flat within 40 m: %.2f m" % [seed, max_diff])
+		# Weathered landforms (story 017): analytic terrain outside spawn shows
+		# ridgelines, gullies (warped ridged noise), steep flanks and terrace benches.
+		var step := 8.0
+		var half := 40
+		var cols := 2 * half + 1
+		var hs: Array = []
+		var min_h := INF
+		var max_h := -INF
+		for iz in range(cols):
+			var row := PackedFloat64Array()
+			row.resize(cols)
+			for ix in range(cols):
+				var jx := float(ix - half) * step
+				var jz := float(iz - half) * step
+				var hh: float = g.base_height_at(jx, jz)
+				row[ix] = hh
+				min_h = minf(min_h, hh)
+				max_h = maxf(max_h, hh)
+			hs.append(row)
+		var crests := 0
+		var gullies := 0
+		var steep := 0
+		var high_cells := 0
+		var terrace_near := 0
+		for iz in range(1, cols - 1):
+			for ix in range(1, cols - 1):
+				var hv: float = hs[iz][ix]
+				var hx0: float = hs[iz][ix - 1]
+				var hx1: float = hs[iz][ix + 1]
+				var hz0: float = hs[iz - 1][ix]
+				var hz1: float = hs[iz + 1][ix]
+				var sdx: float = (hx1 - hx0) / (2.0 * step)
+				var sdz: float = (hz1 - hz0) / (2.0 * step)
+				var slope := rad_to_deg(atan(sqrt(sdx * sdx + sdz * sdz)))
+				if slope > 25.0:
+					steep += 1
+				if hv > 30.0:
+					high_cells += 1
+					var tt := hv / 5.0
+					if absf(tt - roundf(tt)) < 0.08:
+						terrace_near += 1
+				if hv > hx0 + 1.0 and hv > hx1 + 1.0 and hv > hz0 + 1.0 and hv > hz1 + 1.0:
+					crests += 1
+				if hv < hx0 - 1.0 and hv < hx1 - 1.0 and hv < hz0 - 1.0 and hv < hz1 - 1.0:
+					gullies += 1
+		var terrace_frac := float(terrace_near) / float(maxi(1, high_cells))
+		check(max_h - min_h > 25.0, "seed %d weathered relief %.1f m" % [seed, max_h - min_h])
+		check(crests >= 1, "seed %d ridgelines present: %d" % [seed, crests])
+		check(gullies >= 1, "seed %d gullies present: %d" % [seed, gullies])
+		check(steep >= 10, "seed %d steep weathered flanks: %d cells" % [seed, steep])
+		check(terrace_frac > 0.20, "seed %d terrace step clustering: %.3f" % [seed, terrace_frac])
 		host.remove_child(g)
 		g.free()
 
@@ -490,6 +544,8 @@ func _test_prototype() -> void:
 	if packed == null:
 		return
 	var scene: Node3D = packed.instantiate()
+	# Fresh slot: the scene's fixed slot may hold a save from an older generator id.
+	scene.get_node("Ground").call("configure", 1337, _slot("wc_proto"))
 	root.add_child(scene)
 	var ground = scene.get_node("Ground")
 	var player: CharacterBody3D = scene.get_node("Player")
