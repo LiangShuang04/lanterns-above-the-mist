@@ -69,22 +69,22 @@ func _run() -> void:
 	check(vstyle is StyleBoxEmpty, "vitals block draws no surrounding panel box (%s)" % str(vstyle))
 	for pair in [["HP", hud.health_bar], ["QI", hud.qi_bar]]:
 		var bar: DamageBar = pair[1]
-		var frame := bar.get_parent() as PanelContainer
+		var frame := bar.get_parent() as Control
 		var fstyle: StyleBox = frame.get_theme_stylebox("panel") if frame != null else null
 		var ok := fstyle is StyleBoxTexture and (fstyle as StyleBoxTexture).texture != null \
 			and (fstyle as StyleBoxTexture).texture.resource_path.ends_with("bar_frame.png") \
 			and (fstyle as StyleBoxTexture).modulate_color.a >= 0.2 and (fstyle as StyleBoxTexture).modulate_color.a <= 0.65
-		check(ok, "%s bar keeps only a faint bar_frame stroke (alpha %.2f)" % [pair[0], (fstyle as StyleBoxTexture).modulate_color.a if fstyle is StyleBoxTexture else -1.0])
+		check(ok and not (frame is PanelContainer), "%s bar keeps only a faint bar_frame stroke (alpha %.2f), frame is not a PanelContainer" % [pair[0], (fstyle as StyleBoxTexture).modulate_color.a if fstyle is StyleBoxTexture else -1.0])
 	check(hud.health_bar is DamageBar and hud.qi_bar is DamageBar, "HP and QI stay DamageBar")
 
 	# --- AC-3: compass is 40 % narrower, faint smear, no slab
 	check(absf(hud.compass.size.x - 240.0) <= 0.5, "compass is 240 px wide, 40 %% narrower than 400 (size %s, offsets %s..%s)" % [str(hud.compass.size), str(hud.compass.offset_left), str(hud.compass.offset_right)])
 	check(hud.compass.BG.a <= 0.65 and hud.compass.BG.a > 0.2, "compass smear is faint (ink alpha %.2f)" % hud.compass.BG.a)
-	check(hud.compass._smear == smear and smear is GradientTexture2D, "compass uses the one cached GradientTexture2D smear")
-	check(not src.contains("draw_rect(Rect2(Vector2.ZERO, size), BG)") and src.contains("draw_texture_rect(_smear"),
-		"compass draws the smear texture, not a slab rect")
+	check(hud.compass._smear == smear and smear is Texture2D and smear.resource_path.ends_with("assets/ui/hud/ink_stroke.png"), "compass uses the one cached ink_stroke brush smear (%s)" % (smear.resource_path if smear != null else "null"))
+	check(not src.contains("draw_rect(Rect2(Vector2.ZERO, size), BG)") and src.contains("draw_style_box(_smear_box"),
+		"compass draws the 9-sliced ink brush stroke, not a slab rect")
 	check(src.contains("draw_line(Vector2(0, size.y - 0.5), Vector2(w, size.y - 0.5)"), "compass keeps its thin tick line")
-	check(Hud.smear_texture() == smear, "smear texture is built once and shared")
+	check(Hud.smear_texture() == smear, "smear texture is loaded once and shared")
 
 	# --- AC-4: tracker entry boxes removed, one smear behind the whole tracker
 	hud.tracker.visible = true
@@ -118,9 +118,51 @@ func _run() -> void:
 		"banner paints a soft dark ink smear behind it (alpha %.2f)" % ((bstyle as StyleBoxTexture).modulate_color.a if bstyle is StyleBoxTexture else -1.0))
 	check(hud.banner_site.get_theme_font_size("font_size") >= 34 and hud.banner_site.get_theme_font("font") == UiTheme.title_font(),
 		"banner title uses title_font() at %d px (>= 34)" % hud.banner_site.get_theme_font_size("font_size"))
-	var grad := smear.gradient
-	check(grad.get_color(0).a >= 0.8 and grad.get_color(grad.get_point_count() - 1).a <= 0.05,
-		"smear gradient fades softly to transparent")
+	# --- Story 019 AC-1: the smear is an original ink-wash brush stroke PNG, lighter in the
+	# middle and about half as dark as the old radial smear
+	var st_img := Image.load_from_file(ProjectSettings.globalize_path("res://assets/ui/hud/ink_stroke.png"))
+	check(st_img != null, "tools/recolor_hud_textures.gd generated ink_stroke.png")
+	if st_img != null:
+		st_img.convert(Image.FORMAT_RGBA8)
+		var sw := st_img.get_width()
+		var sh := st_img.get_height()
+		var neutral := true
+		var max_a := 0.0
+		for y in sh:
+			for x in sw:
+				var c := st_img.get_pixel(x, y)
+				if c.a > 0.02:
+					max_a = maxf(max_a, c.a)
+					if absf(c.r - 1.0) > 0.01 or absf(c.g - 1.0) > 0.01 or absf(c.b - 1.0) > 0.01:
+						neutral = false
+		check(neutral and sw == 192 and sh == 48, "ink_stroke.png is neutral white %dx%d (tinted dark ink by callers)" % [sw, sh])
+		check(max_a >= 0.40 and max_a <= 0.62, "ink_stroke.png is about half as dark as the old 0.95 smear (max alpha %.2f)" % max_a)
+		var mid_sum := 0.0
+		var mid_n := 0
+		var band_sum := 0.0
+		var band_n := 0
+		for y in sh:
+			var ay := float(y) / float(sh - 1)
+			for x in range(36, sw - 36):
+				var a := st_img.get_pixel(x, y).a
+				if absf(ay - 0.5) <= 0.12:
+					mid_sum += a
+					mid_n += 1
+				elif absf(ay - 0.5) >= 0.22 and absf(ay - 0.5) <= 0.38:
+					band_sum += a
+					band_n += 1
+		var mid_a := mid_sum / float(maxi(mid_n, 1))
+		var band_a := band_sum / float(maxi(band_n, 1))
+		check(mid_a > 0.10 and mid_a < band_a, "ink_stroke.png wash is lighter in the middle (centre %.2f < band %.2f)" % [mid_a, band_a])
+		var head_dense := false
+		for y in sh:
+			if st_img.get_pixel(10, y).a > max_a * 0.7:
+				head_dense = true
+		var head_ragged := st_img.get_pixel(2, sh / 2).a <= 0.02
+		var dry_tail := st_img.get_pixel(sw - 2, sh / 2).a < max_a * 0.5
+		check(head_dense and head_ragged and dry_tail, "ink_stroke.png has a ragged dense head and a dry-brush tail (head col 10 dense %s, col 2 alpha %.2f, right edge alpha %.2f)" % [str(head_dense), st_img.get_pixel(2, sh / 2).a, st_img.get_pixel(sw - 2, sh / 2).a])
+		check(UiTheme.HUD_STROKE_MARGIN_X == 36 and UiTheme.HUD_STROKE_MARGIN_Y == 16 and hud.tracker_smear is NinePatchRect and hud.tracker_smear.patch_margin_left == 36,
+			"smear 9-slice margins 36 x 16 keep the dry ends fixed")
 
 	# --- Story 018: every smear tint is dark ink (luminance < 0.2), never white
 	var bcol := (bstyle as StyleBoxTexture).modulate_color if bstyle is StyleBoxTexture else Color.WHITE
@@ -130,6 +172,69 @@ func _run() -> void:
 		check(c.get_luminance() < 0.2, "%s smear tint is dark ink (luminance %.3f < 0.2, alpha %.2f)" % [pair[0], c.get_luminance(), c.a])
 	check(bcol == Color(UiTheme.INK, 0.88), "banner smear is UiTheme.INK at alpha 0.88 (%s)" % str(bcol))
 	check(tcol == Color(UiTheme.INK, 0.80), "tracker smear is UiTheme.INK at alpha 0.80 (%s)" % str(tcol))
+
+	# --- Story 019 AC-2: hotbar selected ring + cooldown ring, no filled disc
+	check(not src.contains("draw_colored_polygon(pts") and src.contains("_draw_cooldown_ring") and src.contains("_draw_selected_ring") and src.contains("_brushed_ring"),
+		"hotbar draws thin brushed rings for the selected slot and the cooldown (no filled cooldown polygon)")
+	check(not src.contains("_slot_sel"), "selected slot no longer uses the heavy glowing filled slot texture")
+
+	# --- Story 019 AC-3: weapon/armor panel uses the brush-stroke style, not a plain box
+	var eq_style := hud.equipment.get_theme_stylebox("panel")
+	check(eq_style is StyleBoxTexture and (eq_style as StyleBoxTexture).texture == smear \
+		and (eq_style as StyleBoxTexture).modulate_color.a >= 0.6 \
+		and (eq_style as StyleBoxTexture).modulate_color.get_luminance() < 0.2,
+		"weapon/armor panel background is the ink brush-stroke style (%s)" % str(eq_style))
+
+	# --- Story 019 AC-5: realm name has a dark outline so it reads over bright grass
+	check(hud.realm_label.get_theme_constant("outline_size") >= 3 \
+		and hud.realm_label.get_theme_color("font_outline_color").a >= 0.8 \
+		and hud.realm_label.get_theme_color("font_outline_color").get_luminance() < 0.1,
+		"realm name has a dark text outline (size %d)" % hud.realm_label.get_theme_constant("outline_size"))
+
+	# --- Story 019 AC-4: quest tracker wraps no single word alone and stays clear of the ink edge
+	var qdata: Array = JSON.parse_string(FileAccess.get_file_as_string("res://data/quests.json"))
+	var qfont := hud.tracker_step.get_theme_font("font")
+	var qfs := hud.tracker_step.get_theme_font_size("font_size")
+	var tfont := hud.tracker_title.get_theme_font("font")
+	var tfs := hud.tracker_title.get_theme_font_size("font_size")
+	var row_pad := 28.0
+	var tr_width := 384.0 - 22.0
+	var alone: Array[String] = []
+	var wrap_re := RegEx.create_from_string("\\s*\\(\\d+\\)\\s*$")
+	for q in qdata:
+		if not (q is Dictionary):
+			continue
+		var texts: Array = [[str((q as Dictionary).get("title", "")), tfont, tfs, "◆  "]]
+		for st in (q as Dictionary).get("steps", []):
+			if st is Dictionary:
+				var txt := str((st as Dictionary).get("text", ""))
+				var cnt := int((st as Dictionary).get("count", 1))
+				if cnt > 1:
+					txt = wrap_re.sub(txt, "") + "   %d/%d" % [cnt, cnt]
+				texts.append([txt, qfont, qfs, ""])
+		for t in texts:
+			var full: String = t[3] + str(t[0])
+			var width: float = tr_width - row_pad
+			var words := full.split(" ", false)
+			var lines: Array[String] = []
+			var line := ""
+			for w in words:
+				var cand: String = str(w) if line == "" else line + " " + str(w)
+				if line == "" or (t[1] as Font).get_string_size(cand, HORIZONTAL_ALIGNMENT_LEFT, -1, int(t[2])).x <= width:
+					line = cand
+				else:
+					lines.append(line)
+					line = str(w)
+			if line != "":
+				lines.append(line)
+			if lines.size() > 1:
+				for ln in lines:
+					if ln.split(" ", false).size() == 1:
+						alone.append("%s -> '%s'" % [full, ln])
+	check(alone.is_empty(), "no quest title/step leaves a single word alone on a wrapped line (%s)" % (str(alone) if not alone.is_empty() else "all fine"))
+	check(is_equal_approx(hud.tracker.offset_right, -22.0) and is_equal_approx(hud.tracker.offset_top, 224.0) \
+		and tr_width > 298.0 and row_pad >= 12.0 and UiTheme.HUD_STROKE_MARGIN_X <= 36,
+		"quest tracker keeps its right edge %.0f and top %.0f (under the minimap), widened left to %.0f px, text clear of the dry ends" % [hud.tracker.offset_right, hud.tracker.offset_top, tr_width])
 
 	# --- AC-6: toast and subtitle sit above hotbar + spell name, clear of each other
 	var radio_text := _longest(UiTheme.lines("radio_chatter"))

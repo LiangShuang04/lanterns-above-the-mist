@@ -201,6 +201,8 @@ const HUD_BAR_FILL_MARGIN_X := 8
 const HUD_BAR_FILL_MARGIN_Y := 6
 const HUD_ENTRY_MARGIN_X := 16
 const HUD_ENTRY_MARGIN_Y := 16
+const HUD_STROKE_MARGIN_X := 36
+const HUD_STROKE_MARGIN_Y := 16
 
 static var _hud_textures := {}
 static var _title_font: Font
@@ -264,6 +266,18 @@ static func bar_fill_style(color: Color) -> StyleBoxTexture:
 ## Row background for quest entries.
 static func entry_style() -> StyleBoxTexture:
 	return _hud_box("quest_entry", HUD_ENTRY_MARGIN_X, HUD_ENTRY_MARGIN_Y, 14.0, 6.0)
+
+## One ink-wash brush stroke (built by tools/recolor_hud_textures.gd as ink_stroke.png),
+## neutral white so the caller's dark tint colours it: dry-brush ends in the fixed 36 px
+## slices, lighter wash in the middle. 9-sliced so it holds at any width from 80 to 600 px.
+static func stroke_style(color: Color, content_x := 0.0, content_y := 0.0) -> StyleBoxTexture:
+	var s := _hud_box("ink_stroke", HUD_STROKE_MARGIN_X, HUD_STROKE_MARGIN_Y, content_x, content_y)
+	s.modulate_color = color
+	return s
+
+## Weapon/armor panel background: the same brush-stroke wash, no boxed rectangle.
+static func equipment_style() -> StyleBoxTexture:
+	return stroke_style(Color(INK, 0.92), 18.0, 12.0)
 
 ## Ma Shan Zheng for titles 26 px and up only.
 static func title_font() -> Font:
