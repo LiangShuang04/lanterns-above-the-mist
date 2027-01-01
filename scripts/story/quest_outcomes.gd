@@ -5,7 +5,22 @@ extends Node3D
 ## (Game.state().quests.read_notes), so the consequence survives save and load.
 
 const QUESTS_PATH := "res://data/quests.json"
+const MODEL_PATH := "res://assets/models/story_%s.glb"
 const POLL_EVERY := 0.2
+const SEAT_SINK := 0.015
+const SEAT_NORMAL_SPAN := 0.35
+const LABEL_RANGE := 4.0
+const LABEL_FADE := 0.8
+const LABEL_ALPHA_MIN := 0.01
+const LABEL_HEIGHT := 1.5
+const LABEL_COLOR := Color(0.96, 0.88, 0.72)
+## Model props keep the warm/cool glow their primitive stand-ins had.
+const KIND_LIGHTS := {
+	"weir_lamp": [Color(1.0, 0.72, 0.36), 1.8, 5.5, Vector3(0.0, 1.5, 0.0)],
+	"mint_patch": [Color(0.55, 0.95, 0.65), 0.7, 3.2, Vector3(0.0, 0.65, 0.0)],
+	"wick_lit": [Color(1.0, 0.70, 0.34), 2.2, 6.0, Vector3(0.0, 0.80, 0.0)],
+	"wick_rest": [Color(0.44, 0.68, 0.96), 0.6, 3.0, Vector3(0.0, 0.72, 0.0)],
+}
 
 var world: Node3D
 var terrain: Terrain3D
@@ -13,6 +28,7 @@ var rects: Array[Rect2] = []
 var _descs: Dictionary = {}
 var _order: Array[String] = []
 var _props: Dictionary = {}
+var _labels: Dictionary = {}
 var _state: Node
 var _poll_t := 0.0
 
@@ -87,6 +103,7 @@ func _process(delta: float) -> void:
 	if _poll_t >= POLL_EVERY:
 		_poll_t = 0.0
 		refresh()
+	_update_labels()
 
 ## Public so tests and tools can apply flags at once instead of waiting for the poll.
 func refresh() -> void:
@@ -102,12 +119,14 @@ func refresh() -> void:
 		elif not want and node != null:
 			node.queue_free()
 			_props.erase(flag)
+			_labels.erase(flag)
 	for flag in _props.keys():
 		if not str(flag) in _order:
 			var gone: Node3D = active_prop(str(flag))
 			if gone != null:
 				gone.queue_free()
 			_props.erase(flag)
+			_labels.erase(flag)
 
 func active_prop(flag: String) -> Node3D:
 	var n: Variant = _props.get(flag)
@@ -132,6 +151,7 @@ func _spawn_prop(flag: String) -> Node3D:
 	add_child(root)
 	root.global_position = pos
 	_build_kind(root, str(d.get("kind", "")))
+	seat_on_terrain(root, terrain)
 	var label_text := str(d.get("label", ""))
 	if label_text != "":
 		var tag := Label3D.new()
@@ -141,11 +161,178 @@ func _spawn_prop(flag: String) -> Node3D:
 		tag.pixel_size = 0.0035
 		tag.outline_size = 8
 		tag.outline_modulate = Color(0.05, 0.04, 0.03, 0.92)
-		tag.modulate = Color(0.96, 0.88, 0.72)
-		tag.position = Vector3(0.0, 1.5, 0.0)
+		tag.modulate = LABEL_COLOR
+		tag.position = Vector3(0.0, LABEL_HEIGHT, 0.0)
+		tag.visible = false
 		root.add_child(tag)
+		_labels[flag] = tag
 	_props[flag] = root
+	_update_labels()
 	return root
+
+func _player_node() -> Node3D:
+	var loop := Engine.get_main_loop() as SceneTree
+	if loop == null:
+		return null
+	var p := loop.get_first_node_in_group("player")
+	if p is Node3D:
+		return p as Node3D
+	if loop.root != null:
+		var alt := loop.root.find_child("Player", true, false)
+		if alt is Node3D:
+			return alt as Node3D
+	return null
+
+## The name tag fades in only when the player stands within LABEL_RANGE metres.
+func _update_labels() -> void:
+	if _labels.is_empty():
+		return
+	var player := _player_node()
+	for flag in _labels.keys():
+		var raw: Variant = _labels[flag]
+		if raw == null or not is_instance_valid(raw):
+			_labels.erase(flag)
+			continue
+		var tag := raw as Label3D
+		var prop := active_prop(str(flag))
+		if tag == null or prop == null or player == null:
+			if tag != null:
+				tag.visible = false
+			continue
+		var d := prop.global_position.distance_to(player.global_position)
+		var a := clampf((LABEL_RANGE - d) / LABEL_FADE, 0.0, 1.0)
+		if d >= LABEL_RANGE:
+			a = 0.0
+		var col := LABEL_COLOR
+		col.a = a
+		tag.modulate = col
+		tag.visible = a > LABEL_ALPHA_MIN
+
+## Loads assets/models/story_<kind>.glb, dresses it with the shared PBR library and
+## restores the translucent wick flame layers. Returns false when the model is missing.
+static func attach_model(root: Node3D, kind: String) -> bool:
+	var glb := MODEL_PATH % kind
+	if not ResourceLoader.exists(glb):
+		return false
+	var packed := load(glb) as PackedScene
+	if packed == null:
+		return false
+	var model := packed.instantiate() as Node3D
+	if model == null:
+		return false
+	model.name = "Model"
+	root.add_child(model)
+	Materials.dress(model)
+	_keep_flame_translucent(model)
+	return true
+
+static func _keep_flame_translucent(model: Node3D) -> void:
+	for raw in model.find_children("*", "MeshInstance3D", true, false):
+		var mi := raw as MeshInstance3D
+		if mi == null or mi.mesh == null:
+			continue
+		for s in mi.mesh.get_surface_count():
+			var src := mi.mesh.surface_get_material(s) as BaseMaterial3D
+			if src == null or not ("flame" in src.resource_name.to_lower()):
+				continue
+			var over := mi.get_surface_override_material(s) as StandardMaterial3D
+			if over == null:
+				continue
+			var mat := over.duplicate() as StandardMaterial3D
+			var col := mat.albedo_color
+			col.a = src.albedo_color.a
+			mat.albedo_color = col
+			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			if src.albedo_color.a < 0.9:
+				mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+			mat.emission_enabled = true
+			mat.emission = src.albedo_color
+			mat.emission_energy_multiplier = 2.6
+			mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+			mi.set_surface_override_material(s, mat)
+
+## Local-space bounds of every mesh under root (labels, lights and colliders ignored).
+static func local_aabb(root: Node3D) -> AABB:
+	var out := AABB()
+	var first := true
+	var stack: Array = [[root, Transform3D.IDENTITY]]
+	while not stack.is_empty():
+		var entry: Array = stack.pop_back()
+		var node: Node = entry[0] as Node
+		var xf: Transform3D = entry[1]
+		for c in node.get_children():
+			var ct := xf
+			if c is Node3D:
+				ct = xf * (c as Node3D).transform
+			if c is MeshInstance3D:
+				var mi := c as MeshInstance3D
+				if mi.mesh != null:
+					var b: AABB = ct * mi.mesh.get_aabb()
+					if first:
+						out = b
+						first = false
+					else:
+						out = out.merge(b)
+			if c.get_child_count() > 0:
+				stack.append([c, ct])
+	if first:
+		return AABB(Vector3.ZERO, Vector3.ZERO)
+	return out
+
+static func terrain_sampler(t: Terrain3D) -> Callable:
+	return func(x: float, z: float) -> float:
+		if t == null or t.data == null:
+			return 0.0
+		var h: float = t.data.get_height(Vector3(x, 0.0, z))
+		return h if is_finite(h) else 0.0
+
+## Tilts a prop to the ground normal around (x, z) and drops it so no base edge point
+## floats above the sampled surface (sunk by sink at most). `sample` is Callable(x, z) -> y.
+static func seated_transform(x: float, z: float, yaw: float, box: AABB, sample: Callable, sink := SEAT_SINK) -> Transform3D:
+	var e := SEAT_NORMAL_SPAN
+	var hx0: float = sample.call(x - e, z)
+	var hx1: float = sample.call(x + e, z)
+	var hz0: float = sample.call(x, z - e)
+	var hz1: float = sample.call(x, z + e)
+	var n := Vector3(-(hx1 - hx0), 2.0 * e, -(hz1 - hz0))
+	if n.length() < 0.0001 or not is_finite(n.x + n.y + n.z):
+		n = Vector3.UP
+	n = n.normalized()
+	var basis := Basis(Quaternion(Vector3.UP, n)) * Basis(Vector3.UP, yaw)
+	var base_y := box.position.y
+	var xs := [box.position.x, box.position.x + box.size.x * 0.5, box.end.x]
+	var zs := [box.position.z, box.position.z + box.size.z * 0.5, box.end.z]
+	var lowest := INF
+	for u in xs:
+		for v in zs:
+			var off := basis * Vector3(float(u), base_y, float(v))
+			var h: float = sample.call(x + off.x, z + off.z)
+			lowest = minf(lowest, h - off.y)
+	if not is_finite(lowest):
+		lowest = float(sample.call(x, z))
+	return Transform3D(basis, Vector3(x, lowest - sink, z))
+
+static func seat_on_terrain(root: Node3D, t: Terrain3D, sink := SEAT_SINK) -> void:
+	if root == null or not is_instance_valid(root):
+		return
+	var p := root.global_position
+	var yaw := root.rotation.y
+	root.global_transform = seated_transform(p.x, p.z, yaw, local_aabb(root), terrain_sampler(t), sink)
+
+## Largest height gap between a prop's base footprint and `sample` (positive = floating).
+static func base_gaps(root: Node3D, sample: Callable) -> Array[float]:
+	var out: Array[float] = []
+	var box := local_aabb(root)
+	var xf := root.global_transform
+	var base_y := box.position.y
+	var xs := [box.position.x, box.position.x + box.size.x * 0.5, box.end.x]
+	var zs := [box.position.z, box.position.z + box.size.z * 0.5, box.end.z]
+	for u in xs:
+		for v in zs:
+			var world := xf * Vector3(float(u), base_y, float(v))
+			var h: float = sample.call(world.x, world.z)
+			out.append(world.y - h)
+	return out
 
 func _mat(color: Color, emission := Color(0, 0, 0), energy := 0.0, rough := 0.85, metal := 0.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -187,7 +374,16 @@ func _sprig(parent: Node3D, at: Vector3, height: float, mat: Material) -> void:
 	leaf.height = height * 0.72
 	_add(parent, leaf, at + Vector3(0.0, height * 0.72, 0.0), mat)
 
+func _add_kind_light(root: Node3D, kind: String) -> void:
+	if not KIND_LIGHTS.has(kind):
+		return
+	var spec: Array = KIND_LIGHTS[kind]
+	_lamp_light(root, spec[0] as Color, float(spec[1]), float(spec[2]), spec[3] as Vector3)
+
 func _build_kind(root: Node3D, kind: String) -> void:
+	if attach_model(root, kind):
+		_add_kind_light(root, kind)
+		return
 	match kind:
 		"beast_cairn":
 			var stone := _mat(Color(0.42, 0.44, 0.38), Color(0.0, 0.0, 0.0), 0.0, 0.9)
