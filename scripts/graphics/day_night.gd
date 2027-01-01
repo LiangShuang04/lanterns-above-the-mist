@@ -60,12 +60,13 @@ const SUN_DAY_COL := Color(1.0, 0.94, 0.85)
 const SUN_HORIZON_COL := Color(1.0, 0.70, 0.48)   # warm peach at dawn and dusk
 const MOON_COL := Color(0.56, 0.66, 0.90)         # muted blue-grey moon (b > 1.5r)
 const MOON_DIR := Vector3(0.3785, 0.7671, -0.5180) # pre-normalised, the moon's direction
-## Night sky fill: a shadowless, low cool key from high above and a different azimuth than the
-## moon, so the moon-shadowed flank of big stones catches a little sky light and reads as a
-## shape instead of a black mass. Kept weak so the night image mean barely moves.
+## Night sky fill: a shadowless, low cool key from a side angle (near-horizontal, from the
+## camera's side of the world), so the vertical flanks of big stones catch a little cool
+## light and read as shapes instead of a black mass, while the flat ground gets only a
+## fraction of it. Kept weak so the night image mean barely moves; off in storms.
 const SKY_FILL_COL := Color(0.50, 0.62, 0.88)     # cool blue-grey (b > 1.5r)
-const SKY_FILL_ENERGY := 0.14
-const SKY_FILL_DIR := Vector3(-0.30, 0.86, 0.41)  # unit vector TO the fill light
+const SKY_FILL_ENERGY := 0.20
+const SKY_FILL_DIR := Vector3(0.30, 0.32, 0.90)   # TO the fill light: low (~19 deg) and side-on
 const SKY_DAY_TOP := Color(0.30, 0.44, 0.58)
 const SKY_DAY_HORIZON := Color(0.74, 0.80, 0.84)
 const SKY_DUSK_TOP := Color(0.34, 0.34, 0.46)
@@ -240,7 +241,7 @@ func _refresh() -> void:
 	var moon_fade := night * (1.0 - TWILIGHT_MOON_HIDE * twilight)
 	_moon.light_energy = MOON_ENERGY * moon_fade * (1.0 - 0.5 * _storm)
 	_moon.visible = _moon.light_energy > 0.01
-	_sky_fill.light_energy = SKY_FILL_ENERGY * night * (1.0 - 0.5 * _storm)
+	_sky_fill.light_energy = SKY_FILL_ENERGY * night * (1.0 - _storm)
 	_sky_fill.visible = _sky_fill.light_energy > 0.005
 	_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	_env.ambient_light_sky_contribution = 0.0

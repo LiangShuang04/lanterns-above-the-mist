@@ -117,13 +117,20 @@ func _run() -> void:
 	check(night_amb_energy > 0.72 and env.tonemap_exposure > day_expo, "23.5h: night keeps the existing ambient/exposure contract (amb %.2f, expo %.2f > %.2f)" % [night_amb_energy, env.tonemap_exposure, day_expo])
 	check(night_irr < day_irr * 0.7, "23.5h: night is clearly darker than day (%.2f vs %.2f)" % [night_irr, day_irr])
 	check(night_irr < dusk_irr, "23.5h: night is darker than the dusk afterglow (%.2f vs %.2f)" % [night_irr, dusk_irr])
-	# ---- night 23.5: weak cool sky fill from above so big stones read as shapes
+	# ---- night 23.5: weak cool sky fill from a low side angle so big stones read as shapes
 	var fill_to_light := fill.global_transform.basis.z
+	var fill_horiz := Vector2(fill_to_light.x, fill_to_light.z).length()
 	check(fill.visible and fill.light_energy >= 0.05 and fill.light_energy <= 0.30, "23.5h: sky fill is on and faint (%.2f)" % fill.light_energy)
 	check(not fill.shadow_enabled, "23.5h: sky fill casts no shadows (cheap, reaches moon-shadowed flanks)")
-	check(fill_to_light.y > 0.5, "23.5h: sky fill comes from above (dir y %.2f)" % fill_to_light.y)
+	check(fill_to_light.y >= 0.10 and fill_to_light.y <= 0.50 and fill_horiz > fill_to_light.y * 1.5, "23.5h: sky fill is a low side angle that hits vertical faces (dir y %.2f horiz %.2f)" % [fill_to_light.y, fill_horiz])
 	check(fill.light_color.b > fill.light_color.r * 1.3 and _sat(fill.light_color) < 0.6, "23.5h: sky fill is muted cool blue-grey (b/r %.2f sat %.2f)" % [fill.light_color.b / maxf(fill.light_color.r, 0.001), _sat(fill.light_color)])
 	check(fill.light_specular <= 0.01 and fill.light_volumetric_fog_energy <= 0.25, "23.5h: sky fill adds no hot specular or fog bloom (spec %.2f fog %.2f)" % [fill.light_specular, fill.light_volumetric_fog_energy])
+	# a night storm turns the fill off
+	weather.force(1.0)
+	check(not fill.visible and fill.light_energy <= 0.005, "23.5h: night storm turns the sky fill off (%.2f)" % fill.light_energy)
+	weather.force(0.0)
+	dn.set_hour(23.5)
+	check(fill.visible and fill.light_energy > 0.05, "23.5h: sky fill returns after the night storm (%.2f)" % fill.light_energy)
 	# dusk and night read as two different looks
 	var night_amb_col_saved := night_amb_col
 	dn.set_hour(19.2)
