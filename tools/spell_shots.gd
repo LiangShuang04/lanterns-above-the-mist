@@ -23,6 +23,7 @@ extends SceneTree
 ## Nothing is written inside res://.
 
 const MAIN_SCENE := "res://scenes/main.tscn"
+const MoveKit = preload("res://scripts/character/move_kit.gd")
 const SPELLS_PATH := "res://data/spells.json"
 const ARTS_PATH := "res://data/sword_arts.json"
 const TIMEOUT_S := 300.0
@@ -376,7 +377,8 @@ func _attack_times(a: Dictionary, dist: float) -> PackedFloat64Array:
 				"line":
 					out = PackedFloat64Array([cast_t, r + 0.15, r + 0.35, r + 1.35])
 				"chain":
-					out = PackedFloat64Array([cast_t, r + 0.12, r + 0.30, r + 1.30])
+					var release := MoveKit.cast_time("bolt")
+					out = PackedFloat64Array([cast_t, release + 0.05, release + 0.14, release + 1.14])
 				_:
 					out = PackedFloat64Array([cast_t, r + 0.20, r + 0.45, r + 1.45])
 		"art":
