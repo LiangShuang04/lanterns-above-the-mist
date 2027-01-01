@@ -3,6 +3,16 @@ extends SceneTree
 
 var failures := 0
 
+class StubLookPlayer extends Node3D:
+	var points: Array[Vector3] = []
+	var speeds: Array[float] = []
+	var clear_calls := 0
+	func look_at_point(point: Vector3, speed: float) -> void:
+		points.append(point)
+		speeds.append(speed)
+	func clear_look() -> void:
+		clear_calls += 1
+
 func check(condition: bool, message: String) -> void:
 	print("%s: %s" % ["PASS" if condition else "FAIL", message])
 	if not condition:
@@ -30,16 +40,18 @@ func _run() -> void:
 	await _prev_camera_test()
 	await _takeover_during_return_test()
 	await _yield_handback_test()
+	await _fill_light_test()
+	await _player_look_test()
 	await _world_test()
 	await _live_return_prompt_test()
 	print("Result: %d failure(s)" % failures)
 	quit(0 if failures == 0 else 1)
 
-func _make_world(walls: Array = []) -> Dictionary:
+func _make_world(walls: Array = [], player_override: Node3D = null) -> Dictionary:
 	var w := Node3D.new()
 	w.name = "ShotWorld"
 	root.add_child(w)
-	var player := Node3D.new()
+	var player: Node3D = player_override if player_override != null else Node3D.new()
 	player.name = "Player"
 	w.add_child(player)
 	player.position = Vector3.ZERO
@@ -601,6 +613,312 @@ func _yield_handback_test() -> void:
 	check(cam.transform.is_equal_approx(saved_local), "yield hand-back: gameplay camera local transform untouched")
 	check(cam.global_transform.is_equal_approx(rig_xform(w, d) * saved_local), "yield hand-back: gameplay camera is at the live moved pose")
 	await _free_world(d)
+
+func _fill_light_test() -> void:
+	var d := _make_world()
+	await frames(3)
+	var w := d["world"] as Node3D
+	var player := d["player"] as Node3D
+	var speaker := d["speaker"] as Node3D
+	var dc := _new_dc(w)
+	await frames(1)
+	check(dc.get_fill_light() == null, "fill light: none before the talk")
+	check(get_nodes_in_group(DialogueCamera.FILL_LIGHT_GROUP).is_empty(), "fill light: group empty before the talk")
+	dc.start(speaker, player)
+	var light := dc.get_fill_light()
+	check(light is OmniLight3D, "fill light: talk creates one OmniLight3D")
+	check(get_nodes_in_group(DialogueCamera.FILL_LIGHT_GROUP).size() == 1, "fill light: exactly one fill light in the group")
+	if light != null:
+		check(light.get_parent() == dc, "fill light: owned by the dialogue camera")
+		check(not light.shadow_enabled, "fill light: shadowless")
+		check(light.light_energy >= 0.0 and light.light_energy <= 0.9, "fill light: low energy (%.2f)" % light.light_energy)
+		check(light.omni_range > 0.5 and light.omni_range <= 3.0, "fill light: short range (%.2f m)" % light.omni_range)
+		check(light.light_color.r > light.light_color.g and light.light_color.g > light.light_color.b and light.light_color.r > 0.8, "fill light: warm colour (%s)" % str(light.light_color))
+		check(light.light_energy < 0.05, "fill light: starts dark and fades in with the glide (%.2f)" % light.light_energy)
+	check(DialogueCamera.FILL_ENERGY > 0.0 and DialogueCamera.FILL_ENERGY <= 1.0, "fill light: fill energy budget is low (%.2f)" % DialogueCamera.FILL_ENERGY)
+	var in_energies: Array[float] = []
+	var guard := 0
+	while dc.phase == DialogueCamera.Phase.MOVING_IN and guard < 90:
+		await frames(1)
+		if dc.get_fill_light() != null:
+			in_energies.append(dc.get_fill_light().light_energy)
+		guard += 1
+	var up := true
+	var prev_e := 0.0
+	for e in in_energies:
+		if e + 0.0005 < prev_e:
+			up = false
+		prev_e = e
+	check(dc.is_holding(), "fill light: reaches the held shot")
+	check(in_energies.size() >= 8 and up, "fill light: fades in monotonically during the glide (%d samples)" % in_energies.size())
+	if in_energies.size() >= 4:
+		check(in_energies[in_energies.size() / 4] < DialogueCamera.FILL_ENERGY * 0.6, "fill light: fade follows the ease-in (quarter energy %.2f)" % in_energies[in_energies.size() / 4])
+	var held := dc.get_fill_light()
+	check(held != null and held.light_energy > 0.4 and absf(held.light_energy - DialogueCamera.FILL_ENERGY) < 0.02, "fill light: full during the held shot (%.2f)" % (held.light_energy if held != null else -1.0))
+	var face := speaker.global_position + Vector3.UP * DialogueCamera.FILL_FACE_HEIGHT
+	if held != null:
+		var dist := held.global_position.distance_to(face)
+		check(dist < 1.0 and dist > 0.1, "fill light: sits near the speaker's face (%.2f m away)" % dist)
+		var cam_dir := dc.get_camera().global_position - face
+		cam_dir.y = 0.0
+		var light_dir := held.global_position - face
+		light_dir.y = 0.0
+		check(light_dir.length() > 0.05 and light_dir.normalized().dot(cam_dir.normalized()) > 0.8, "fill light: stands between the camera side and the speaker's face")
+		check(absf(held.global_position.y - (face.y + DialogueCamera.FILL_UP)) < 0.2, "fill light: lit at face height (y %.2f vs face %.2f)" % [held.global_position.y, face.y])
+		var t0 := Time.get_ticks_usec()
+		for i in 600:
+			dc.call("_update_fill", 1.0)
+		var per_ms := float(Time.get_ticks_usec() - t0) / 600.0 / 1000.0
+		check(per_ms < 0.3, "fill light: per-frame update cost %.4f ms (<= 0.3)" % per_ms)
+		check(absf(held.light_energy - DialogueCamera.FILL_ENERGY) < 0.02, "fill light: update keeps the held energy")
+	dc.stop()
+	var out_energies: Array[float] = []
+	var out_guard := 0
+	while dc.phase == DialogueCamera.Phase.MOVING_OUT and out_guard < 90:
+		await frames(1)
+		if dc.get_fill_light() != null:
+			out_energies.append(dc.get_fill_light().light_energy)
+		out_guard += 1
+	var down := true
+	prev_e = 1.0
+	for e in out_energies:
+		if e > prev_e + 0.0005:
+			down = false
+		prev_e = e
+	check(out_energies.size() >= 8 and down, "fill light: fades out monotonically during the glide back (%d samples)" % out_energies.size())
+	check(out_energies.is_empty() or out_energies[out_energies.size() - 1] < DialogueCamera.FILL_ENERGY * 0.1, "fill light: almost dark on the final glide frame")
+	check(dc.phase == DialogueCamera.Phase.IDLE, "fill light: glide back ends idle")
+	check(dc.get_fill_light() == null, "fill light: removed after the talk")
+	check(get_nodes_in_group(DialogueCamera.FILL_LIGHT_GROUP).is_empty(), "fill light: no fill light left in the group")
+	if held != null:
+		await frames(2)
+		check(not is_instance_valid(held), "fill light: node is freed after the talk")
+	# disabling the camera never creates a fill light
+	dc.enabled = false
+	dc.start(speaker, player)
+	check(dc.get_fill_light() == null, "fill light: disabled camera creates no light")
+	dc.enabled = true
+	await _free_world(d)
+
+	# quick reopen: the old light is removed and exactly one new one is used
+	var q := _make_world()
+	await frames(3)
+	var qw := q["world"] as Node3D
+	var qplayer := q["player"] as Node3D
+	var qspeaker := q["speaker"] as Node3D
+	var qdc := _new_dc(qw)
+	await frames(1)
+	qdc.start(qspeaker, qplayer)
+	await frames(10)
+	var first := qdc.get_fill_light()
+	check(first != null, "fill light: quick reopen first talk has a light")
+	qdc.stop()
+	await frames(5)
+	qdc.start(qspeaker, qplayer)
+	await frames(2)
+	check(qdc.get_fill_light() != null and qdc.get_fill_light() != first, "fill light: quick reopen replaces the light")
+	check(get_nodes_in_group(DialogueCamera.FILL_LIGHT_GROUP).size() == 1, "fill light: quick reopen keeps exactly one light")
+	await frames(45)
+	check(qdc.is_holding() and qdc.get_fill_light() != null and qdc.get_fill_light().light_energy > 0.4, "fill light: quick reopen second talk is lit")
+	qdc.stop()
+	await frames(45)
+	check(qdc.get_fill_light() == null and get_nodes_in_group(DialogueCamera.FILL_LIGHT_GROUP).is_empty(), "fill light: removed after the quick reopened talk")
+	await _free_world(q)
+
+	# cinematic takeover while gliding back aborts and removes the light
+	var t := _make_world()
+	await frames(3)
+	var tw := t["world"] as Node3D
+	var tplayer := t["player"] as Node3D
+	var tspeaker := t["speaker"] as Node3D
+	var tdc := _new_dc(tw)
+	await frames(1)
+	tdc.start(tspeaker, tplayer)
+	await frames(45)
+	check(tdc.is_holding() and tdc.get_fill_light() != null, "fill light: takeover test is lit while holding")
+	tdc.stop()
+	await frames(8)
+	var cinema := Camera3D.new()
+	cinema.name = "FillTakeover"
+	tw.add_child(cinema)
+	cinema.position = Vector3(9, 8, 11)
+	cinema.current = true
+	await frames(3)
+	check(tdc.phase == DialogueCamera.Phase.IDLE, "fill light: takeover during the glide back aborts the shot")
+	check(tdc.get_fill_light() == null and get_nodes_in_group(DialogueCamera.FILL_LIGHT_GROUP).is_empty(), "fill light: removed on cinematic takeover during the glide back")
+	await _free_world(t)
+
+	# cinematic takeover during the held shot aborts and removes the light
+	var h := _make_world()
+	await frames(3)
+	var hw := h["world"] as Node3D
+	var hplayer := h["player"] as Node3D
+	var hspeaker := h["speaker"] as Node3D
+	var hcam := h["camera"] as Camera3D
+	var hdc := _new_dc(hw)
+	await frames(1)
+	var hsaved := hcam.global_transform
+	hdc.start(hspeaker, hplayer)
+	await frames(45)
+	var hlight := hdc.get_fill_light()
+	check(hdc.is_holding() and hlight != null, "fill light: held shot takeover test is lit")
+	var hcinema := Camera3D.new()
+	hcinema.name = "FillHoldTakeover"
+	hw.add_child(hcinema)
+	hcinema.position = Vector3(7, 6, 12)
+	hcinema.current = true
+	await frames(3)
+	check(hdc.phase == DialogueCamera.Phase.IDLE, "fill light: takeover during the held shot ends the shot")
+	check(hdc.get_fill_light() == null and get_nodes_in_group(DialogueCamera.FILL_LIGHT_GROUP).is_empty(), "fill light: removed on cinematic takeover during the held shot")
+	check(hcam != null and hcam.global_transform.origin.distance_to(hsaved.origin) < 0.001, "fill light: gameplay camera untouched on takeover")
+	hcinema.current = false
+	hcam.current = true
+	await frames(2)
+	await _free_world(h)
+
+func _player_look_test() -> void:
+	var stub := StubLookPlayer.new()
+	var d := _make_world([], stub)
+	await frames(3)
+	var w := d["world"] as Node3D
+	var player := d["player"] as StubLookPlayer
+	var speaker := d["speaker"] as Node3D
+	var cam := d["camera"] as Camera3D
+	var dc := _new_dc(w)
+	await frames(1)
+	check(player.points.is_empty() and player.clear_calls == 0, "player look: untouched before the talk")
+	dc.start(speaker, player)
+	var head := speaker.global_position + Vector3.UP * DialogueCamera.SPEAKER_HEAD_HEIGHT
+	check(player.points.size() >= 1, "player look: starts looking at the speaker as soon as the talk opens")
+	if not player.points.is_empty():
+		check(player.points[player.points.size() - 1].distance_to(head) < 0.001, "player look: targets the speaker's head (%.3f m off)" % player.points[player.points.size() - 1].distance_to(head))
+		check(is_equal_approx(player.speeds[player.speeds.size() - 1], 4.0), "player look: asks for speed 4.0 (%.2f)" % player.speeds[player.speeds.size() - 1])
+	var before_count := player.points.size()
+	await frames(20)
+	check(player.points.size() > before_count + 5, "player look: keeps updating during the talk (%d -> %d calls)" % [before_count, player.points.size()])
+	check(dc.is_active(), "player look: camera shot is running")
+	speaker.position += Vector3(1.5, 0.0, 2.0)
+	await frames(2)
+	var head2 := speaker.global_position + Vector3.UP * DialogueCamera.SPEAKER_HEAD_HEIGHT
+	check(player.points[player.points.size() - 1].distance_to(head2) < 0.001, "player look: follows the speaker when it moves (%.3f m off)" % player.points[player.points.size() - 1].distance_to(head2))
+	var all_speed_4 := true
+	for s in player.speeds:
+		if not is_equal_approx(s, 4.0):
+			all_speed_4 = false
+	check(all_speed_4, "player look: every call uses speed 4.0")
+	dc.stop()
+	check(player.clear_calls == 1, "player look: clear_look on close (%d call)" % player.clear_calls)
+	var closed_count := player.points.size()
+	await frames(20)
+	check(player.points.size() == closed_count, "player look: no more look updates while gliding back after close (%d -> %d)" % [closed_count, player.points.size()])
+	await frames(40)
+	check(dc.phase == DialogueCamera.Phase.IDLE, "player look: glide back ends idle")
+	check(player.clear_calls == 1, "player look: clear_look not spammed after the shot ends (%d)" % player.clear_calls)
+	check(root.get_viewport().get_camera_3d() == cam, "player look: gameplay camera current again")
+	dc.start(speaker, player)
+	check(player.points.size() > closed_count, "player look: re-engages on quick reopen")
+	await frames(10)
+	dc.stop()
+	check(player.clear_calls == 2, "player look: clear_look again on the second close (%d)" % player.clear_calls)
+	await frames(45)
+	dc.start(speaker, player)
+	await frames(45)
+	check(dc.is_holding() and player.points.size() > 0, "player look: active at the held shot")
+	var calls_before := player.clear_calls
+	var cinema := Camera3D.new()
+	cinema.name = "LookTakeover"
+	w.add_child(cinema)
+	cinema.position = Vector3(8, 9, 10)
+	cinema.current = true
+	await frames(3)
+	check(dc.phase == DialogueCamera.Phase.IDLE, "player look: takeover during the held shot aborts")
+	check(player.clear_calls == calls_before + 1, "player look: clear_look on cinematic takeover (%d)" % player.clear_calls)
+	cinema.current = false
+	cam.current = true
+	await frames(2)
+	dc.start(speaker, player)
+	await frames(45)
+	dc.stop()
+	var calls_after_stop := player.clear_calls
+	var cinema2 := Camera3D.new()
+	cinema2.name = "LookTakeover2"
+	w.add_child(cinema2)
+	cinema2.position = Vector3(4, 5, 6)
+	cinema2.current = true
+	await frames(3)
+	check(dc.phase == DialogueCamera.Phase.IDLE, "player look: takeover during the glide back aborts")
+	check(player.clear_calls == calls_after_stop, "player look: no duplicate clear_look after takeover during glide back (%d)" % player.clear_calls)
+	cinema2.current = false
+	cam.current = true
+	await frames(2)
+	# disabled camera shot: look still engages, tracks and clears
+	dc.enabled = false
+	dc.start(speaker, player)
+	check(not dc.is_active(), "player look: disabled camera shot stays off")
+	var disabled_before := player.points.size()
+	check(disabled_before > 0, "player look: look still engages when the camera shot is disabled")
+	await frames(6)
+	check(player.points.size() > disabled_before, "player look: look keeps updating while the camera shot is disabled (%d -> %d)" % [disabled_before, player.points.size()])
+	speaker.position += Vector3(-0.5, 0.0, 0.25)
+	await frames(2)
+	var head3 := speaker.global_position + Vector3.UP * DialogueCamera.SPEAKER_HEAD_HEIGHT
+	check(player.points[player.points.size() - 1].distance_to(head3) < 0.001, "player look: follows the speaker with the camera shot disabled")
+	var clear_before := player.clear_calls
+	dc.stop()
+	check(player.clear_calls == clear_before + 1, "player look: clear_look on close with the camera shot disabled")
+	dc.enabled = true
+	# GameState setting dialogue_camera = false: look still engages and clears
+	var gs := Game.state()
+	if gs != null and "settings" in gs:
+		var st: Dictionary = gs.get("settings")
+		var had_key := st.has("dialogue_camera")
+		var prev_val: Variant = st.get("dialogue_camera")
+		st["dialogue_camera"] = false
+		var before_pts := player.points.size()
+		dc.start(speaker, player)
+		check(not dc.is_active(), "player look: setting dialogue_camera=false keeps the camera shot off")
+		await frames(4)
+		check(player.points.size() > before_pts, "player look: look still engages with dialogue_camera=false (%d -> %d)" % [before_pts, player.points.size()])
+		var cb := player.clear_calls
+		dc.stop()
+		check(player.clear_calls == cb + 1, "player look: clear_look on close with dialogue_camera=false")
+		if had_key:
+			st["dialogue_camera"] = prev_val
+		else:
+			st.erase("dialogue_camera")
+	else:
+		check(true, "player look: no GameState present for the dialogue_camera setting check")
+	await _free_world(d)
+
+	# open_for on a disabled camera still engages the look, close_for clears it
+	var stub2 := StubLookPlayer.new()
+	var d2 := _make_world([], stub2)
+	await frames(3)
+	var w2 := d2["world"] as Node3D
+	var speaker2 := d2["speaker"] as Node3D
+	var host := Node.new()
+	host.name = "FakeDialogueHost"
+	w2.add_child(host)
+	var dc2 := DialogueCamera.new()
+	dc2.name = "DialogueCamera"
+	dc2.add_to_group(DialogueCamera.GROUP)
+	dc2.enabled = false
+	w2.add_child(dc2)
+	await frames(1)
+	var opened := DialogueCamera.open_for(host, speaker2)
+	check(opened == dc2, "player look: open_for returns the disabled dialogue camera")
+	check(not dc2.is_active(), "player look: open_for with disabled camera keeps the shot off")
+	check(stub2.points.size() >= 1, "player look: open_for still engages the player look while disabled")
+	await frames(6)
+	var o_before := stub2.points.size()
+	await frames(2)
+	check(stub2.points.size() > o_before, "player look: open_for look keeps updating while disabled")
+	DialogueCamera.close_for(host)
+	check(stub2.clear_calls == 1, "player look: close_for clears the look while disabled (%d)" % stub2.clear_calls)
+	var after_close := stub2.points.size()
+	await frames(3)
+	check(stub2.points.size() == after_close, "player look: no look updates after close_for (%d -> %d)" % [after_close, stub2.points.size()])
+	await _free_world(d2)
 
 func rig_xform(_w: Node3D, d: Dictionary) -> Transform3D:
 	var rig := d.get("rig") as Node3D
