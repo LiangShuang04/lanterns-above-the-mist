@@ -1,0 +1,119 @@
+{
+  "version": 1,
+  "notes": "Story 014 biome field config, read by scripts/world_gen/biomes.gd. Units: x/z are logical world metres with the spawn at the origin; height is metres; slope is rise/run (0 = flat, 1 = 45 degrees). ground_slug is a Poly Haven texture folder under assets/polyhaven/textures (a downloaded Megascans scan may replace it at runtime, as in world.gd _terrain_textures). tree_density/rock_density are target instances per square metre at full biome strength. fog_tint is an RGB triple in 0..1 and fog_density the extra fog thickness at full strength, for the atmosphere blend.",
+  "spawn": {
+    "biome": "meadow",
+    "radius_m": 150.0,
+    "blend_m": 80.0
+  },
+  "biomes": [
+    {
+      "id": "meadow",
+      "ground_slug": "leafy_grass",
+      "tree_density": 0.02,
+      "rock_density": 0.02,
+      "fog_tint": [0.72, 0.78, 0.64],
+      "fog_density": 0.010,
+      "weight": {
+        "base": 0.52,
+        "amp": 0.30,
+        "noise_seed_offset": 0,
+        "noise_frequency": 0.0040,
+        "noise_octaves": 2,
+        "height": [0.0, 1000.0],
+        "height_fade_m": 8.0,
+        "slope": [0.0, 1.0]
+      }
+    },
+    {
+      "id": "bamboo_forest",
+      "ground_slug": "forest_floor",
+      "tree_density": 0.90,
+      "rock_density": 0.01,
+      "fog_tint": [0.55, 0.68, 0.45],
+      "fog_density": 0.020,
+      "weight": {
+        "base": 0.34,
+        "amp": 0.50,
+        "noise_seed_offset": 101,
+        "noise_frequency": 0.0055,
+        "noise_octaves": 2,
+        "height": [4.0, 34.0],
+        "height_fade_m": 6.0,
+        "slope": [0.0, 0.45]
+      }
+    },
+    {
+      "id": "pine_highland",
+      "ground_slug": "dry_decay_leaves",
+      "tree_density": 0.55,
+      "rock_density": 0.12,
+      "fog_tint": [0.62, 0.70, 0.66],
+      "fog_density": 0.014,
+      "weight": {
+        "base": 0.30,
+        "amp": 0.50,
+        "noise_seed_offset": 211,
+        "noise_frequency": 0.0048,
+        "noise_octaves": 2,
+        "height": [16.0, 60.0],
+        "height_fade_m": 8.0,
+        "slope": [0.0, 0.70]
+      }
+    },
+    {
+      "id": "karst",
+      "ground_slug": "rock_face_03",
+      "tree_density": 0.05,
+      "rock_density": 0.50,
+      "fog_tint": [0.70, 0.72, 0.74],
+      "fog_density": 0.012,
+      "weight": {
+        "base": 0.26,
+        "amp": 0.52,
+        "noise_seed_offset": 307,
+        "noise_frequency": 0.0060,
+        "noise_octaves": 2,
+        "height": [6.0, 52.0],
+        "height_fade_m": 6.0,
+        "slope": [0.22, 1.0]
+      }
+    },
+    {
+      "id": "snow_peak",
+      "ground_slug": "snow_02",
+      "tree_density": 0.01,
+      "rock_density": 0.30,
+      "fog_tint": [0.82, 0.86, 0.92],
+      "fog_density": 0.020,
+      "weight": {
+        "base": 0.24,
+        "amp": 0.46,
+        "noise_seed_offset": 401,
+        "noise_frequency": 0.0050,
+        "noise_octaves": 2,
+        "height": [40.0, 90.0],
+        "height_fade_m": 10.0,
+        "slope": [0.0, 0.90]
+      }
+    },
+    {
+      "id": "marsh",
+      "ground_slug": "mud_forest",
+      "tree_density": 0.15,
+      "rock_density": 0.00,
+      "fog_tint": [0.55, 0.60, 0.50],
+      "fog_density": 0.030,
+      "weight": {
+        "base": 0.30,
+        "amp": 0.48,
+        "noise_seed_offset": 503,
+        "noise_frequency": 0.0065,
+        "noise_octaves": 2,
+        "height": [0.0, 9.0],
+        "height_fade_m": 4.0,
+        "slope": [0.0, 0.18]
+      }
+    }
+  ]
+}

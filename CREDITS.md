@@ -522,3 +522,15 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Motion capture and hero model
+
+### Motion capture clips — our own recordings
+
+- Files: `data/anim/mocap/*`
+- Performances: our own videos, generated with Google Flow
+- 3D skeletons extracted with NVIDIA GEM-X — code under Apache 2.0, model weights under the NVIDIA Open Model License
+
+### Hero body shape — our own drawings
+
+- Image-to-3D from our own drawings with Direct3D-V3 (MIT)

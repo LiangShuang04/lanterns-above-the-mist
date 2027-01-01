@@ -250,7 +250,7 @@ func _test_surface_and_edits(host: Node3D) -> void:
 	check(not bad_gen.is_usable() and bad_gen.error_text().to_lower().contains("generator"), "different generator id is refused (%s)" % bad_gen.error_text())
 	host.remove_child(bad_gen)
 	bad_gen.free()
-	meta["generator"] = "world_gen_graph_v4_misty_peaks_cliffs"
+	meta["generator"] = "world_gen_graph_v5_weathered_landforms"
 	meta["schema"] = 999
 	mf = FileAccess.open(meta_path, FileAccess.WRITE)
 	mf.store_string(JSON.stringify(meta))
@@ -451,6 +451,8 @@ func _test_far_coordinate_smoke(host: Node3D) -> void:
 	check(await g.wait_until_ready(far, 20000), "3000,3000 (4.24 km from origin) coordinate smoke test: ground ready")
 	var surf: Dictionary = g.query_surface(3000, 3000)
 	check(surf.get("valid", false) and absf(surf.position.y - g.base_height_at(3000, 3000)) < 1.0, "3000,3000 surface matches base (%.2f vs %.2f)" % [surf.position.y, g.base_height_at(3000, 3000)])
+	var surf_w: Dictionary = g.query_surface(3024, 3016)
+	check(surf_w.get("valid", false) and absf(surf_w.position.y - g.base_height_at(3024, 3016)) < 1.0, "weathered 3024,3016 surface matches base (%.2f vs %.2f)" % [surf_w.position.y, g.base_height_at(3024, 3016)])
 	var top: float = g.query_height(3000.5, 3000.5)
 	var fcell := Vector3i(3001, int(floor(top)) + 2, 3001)
 	check(g.place_block(fcell, 3), "block placed at 3000,3000 logical cell")
@@ -463,6 +465,7 @@ func _test_far_coordinate_smoke(host: Node3D) -> void:
 	await physics_frame
 
 func _test_spawn_meadow(host: Node3D) -> void:
+	check(String(load("res://scripts/world_gen/ground.gd").GENERATOR_ID) == "world_gen_graph_v5_weathered_landforms", "generator id bumped to weathered landforms (v5)")
 	for seed in [1337, 4242, 555]:
 		var slot := _slot("wc_meadow")
 		var g := _new_ground(host, seed, slot)
@@ -481,8 +484,146 @@ func _test_spawn_meadow(host: Node3D) -> void:
 				max_slope = maxf(max_slope, rad_to_deg(atan(sqrt(dx * dx + dz * dz))))
 		check(max_slope < 8.0, "seed %d spawn meadow slope within 40 m: %.2f deg" % [seed, max_slope])
 		check(max_diff < 0.5, "seed %d spawn meadow flat within 40 m: %.2f m" % [seed, max_diff])
+		# Weathered landforms (story 017): analytic terrain outside spawn shows
+		# ridgelines, gullies (warped ridged noise), steep flanks and terrace benches.
+		var step := 8.0
+		var half := 40
+		var cols := 2 * half + 1
+		var hs: Array = []
+		var min_h := INF
+		var max_h := -INF
+		for iz in range(cols):
+			var row := PackedFloat64Array()
+			row.resize(cols)
+			for ix in range(cols):
+				var jx := float(ix - half) * step
+				var jz := float(iz - half) * step
+				var hh: float = g.base_height_at(jx, jz)
+				row[ix] = hh
+				min_h = minf(min_h, hh)
+				max_h = maxf(max_h, hh)
+			hs.append(row)
+		var crests := 0
+		var gullies := 0
+		var steep := 0
+		var high_cells := 0
+		var terrace_near := 0
+		for iz in range(1, cols - 1):
+			for ix in range(1, cols - 1):
+				var hv: float = hs[iz][ix]
+				var hx0: float = hs[iz][ix - 1]
+				var hx1: float = hs[iz][ix + 1]
+				var hz0: float = hs[iz - 1][ix]
+				var hz1: float = hs[iz + 1][ix]
+				var sdx: float = (hx1 - hx0) / (2.0 * step)
+				var sdz: float = (hz1 - hz0) / (2.0 * step)
+				var slope := rad_to_deg(atan(sqrt(sdx * sdx + sdz * sdz)))
+				if slope > 25.0:
+					steep += 1
+				if hv > 30.0:
+					high_cells += 1
+					var tt := hv / 5.0
+					if absf(tt - roundf(tt)) < 0.08:
+						terrace_near += 1
+				if hv > hx0 + 1.0 and hv > hx1 + 1.0 and hv > hz0 + 1.0 and hv > hz1 + 1.0:
+					crests += 1
+				if hv < hx0 - 1.0 and hv < hx1 - 1.0 and hv < hz0 - 1.0 and hv < hz1 - 1.0:
+					gullies += 1
+		var terrace_frac := float(terrace_near) / float(maxi(1, high_cells))
+		check(max_h - min_h > 25.0, "seed %d weathered relief %.1f m" % [seed, max_h - min_h])
+		check(crests >= 1, "seed %d ridgelines present: %d" % [seed, crests])
+		check(gullies >= 1, "seed %d gullies present: %d" % [seed, gullies])
+		check(steep >= 10, "seed %d steep weathered flanks: %d cells" % [seed, steep])
+		check(terrace_frac > 0.20, "seed %d terrace step clustering: %.3f" % [seed, terrace_frac])
 		host.remove_child(g)
 		g.free()
+
+## Story 031: default slot derived from GENERATOR_ID; an incompatible v4 save under the
+## old slot name must neither block startup nor be modified, and an explicitly named
+## incompatible old slot must be refused with a message naming that slot on screen and log.
+func _test_default_slot_after_generator_change() -> void:
+	var ground_script: Script = load("res://scripts/world_gen/ground.gd")
+	var probe = ground_script.new()
+	var gen_id := String(probe.GENERATOR_ID)
+	var derived := String(probe.call("default_slot"))
+	probe.free()
+	check(derived != "" and derived != "prototype_misty_v4" and derived.contains(gen_id), "default slot '%s' is derived from GENERATOR_ID (%s)" % [derived, gen_id])
+	var old_slot := "prototype_misty_v4"
+	var old_meta := "%s/%s_meta.json" % ["user://world_gen", old_slot]
+	var old_smooth := "%s/%s_smooth.sqlite" % ["user://world_gen", old_slot]
+	var old_blocks := "%s/%s_blocks.sqlite" % ["user://world_gen", old_slot]
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://world_gen"))
+	if not FileAccess.file_exists(old_meta):
+		var mf := FileAccess.open(old_meta, FileAccess.WRITE)
+		mf.store_string(JSON.stringify({"schema": 1, "generator": "world_gen_graph_v4", "world_seed": 1337, "slot": old_slot}))
+		mf.close()
+	if not FileAccess.file_exists(old_smooth):
+		var sf := FileAccess.open(old_smooth, FileAccess.WRITE)
+		sf.store_string("old-v4-smooth")
+		sf.close()
+	if not FileAccess.file_exists(old_blocks):
+		var bf := FileAccess.open(old_blocks, FileAccess.WRITE)
+		bf.store_string("old-v4-blocks")
+		bf.close()
+	var old_paths := [old_meta, old_smooth, old_blocks]
+	var old_meta_before := FileAccess.get_file_as_string(old_meta)
+	var old_sigs: Array = []
+	for p in old_paths:
+		var f := FileAccess.open(String(p), FileAccess.READ)
+		old_sigs.append([f.get_length(), FileAccess.get_modified_time(String(p))])
+		f.close()
+	var new_meta := "%s/%s_meta.json" % ["user://world_gen", derived]
+	var new_smooth := "%s/%s_smooth.sqlite" % ["user://world_gen", derived]
+	var new_blocks := "%s/%s_blocks.sqlite" % ["user://world_gen", derived]
+	var default_existed := FileAccess.file_exists(new_meta) or FileAccess.file_exists(new_smooth) or FileAccess.file_exists(new_blocks)
+	var packed: PackedScene = load("res://scenes/world_gen/prototype.tscn")
+	var scene: Node3D = packed.instantiate()
+	var ground = scene.get_node("Ground")
+	root.add_child(scene)
+	check(String(ground.get("slot")) == derived, "default prototype world uses derived slot '%s' (got '%s')" % [derived, String(ground.get("slot"))])
+	check(ground.is_usable(), "default world starts despite incompatible old-slot save present (%s)" % ground.error_text())
+	var spawn := Vector3(0, float(ground.call("base_height_at", 0, 0)) + 1.0, 0)
+	var ready := false
+	if ground.is_usable():
+		for i in range(1800):
+			await physics_frame
+			if ground.is_ready_at(spawn):
+				ready = true
+				break
+	check(ready, "default world terrain becomes ready at spawn")
+	var old_meta_after := FileAccess.get_file_as_string(old_meta)
+	check(old_meta_after == old_meta_before, "incompatible old-slot metadata is left untouched on disk")
+	var old_untouched := true
+	for i in old_paths.size():
+		var p := String(old_paths[i])
+		var f := FileAccess.open(p, FileAccess.READ)
+		if f == null or f.get_length() != int(old_sigs[i][0]) or FileAccess.get_modified_time(p) != int(old_sigs[i][1]):
+			old_untouched = false
+		if f != null:
+			f.close()
+	check(old_untouched and FileAccess.file_exists(old_meta) and FileAccess.file_exists(old_smooth) and FileAccess.file_exists(old_blocks), "old v4 slot files are left on disk untouched")
+	var made_meta = JSON.parse_string(FileAccess.get_file_as_string(new_meta))
+	check(made_meta is Dictionary and String(made_meta.get("generator", "")) == gen_id, "derived default slot records the current generator id")
+	scene.queue_free()
+	await process_frame
+	await physics_frame
+	if not default_existed:
+		for p in [new_meta, new_smooth, new_blocks]:
+			if FileAccess.file_exists(String(p)):
+				DirAccess.remove_absolute(ProjectSettings.globalize_path(String(p)))
+	# explicitly asking for the incompatible old slot: refused with a clear message naming it
+	var scene_old: Node3D = packed.instantiate()
+	var ground_old = scene_old.get_node("Ground")
+	ground_old.call("configure", 1337, old_slot)
+	root.add_child(scene_old)
+	var refusal: String = ground_old.error_text()
+	check(not ground_old.is_usable() and refusal.contains(old_slot), "old slot '%s' is refused with a message naming it (%s)" % [old_slot, refusal])
+	check(refusal.contains(derived), "old-slot refusal points at the derived default slot '%s'" % derived)
+	var label: Label = scene_old.get_node("UI/Status")
+	check(label != null and label.text.contains("refused") and label.text.contains(old_slot), "refusal is shown on screen naming the old slot (%s)" % (label.text if label != null else "no label"))
+	check(String(scene_old.get("_last_action")).contains(old_slot) or String(scene_old.get("_last_action")).contains("refused"), "refusal is recorded in the prototype's status action/log (%s)" % String(scene_old.get("_last_action")))
+	scene_old.queue_free()
+	await process_frame
 
 func _test_prototype() -> void:
 	var packed: PackedScene = load("res://scenes/world_gen/prototype.tscn")
@@ -490,6 +631,8 @@ func _test_prototype() -> void:
 	if packed == null:
 		return
 	var scene: Node3D = packed.instantiate()
+	# Fresh slot: the scene's fixed slot may hold a save from an older generator id.
+	scene.get_node("Ground").call("configure", 1337, _slot("wc_proto"))
 	root.add_child(scene)
 	var ground = scene.get_node("Ground")
 	var player: CharacterBody3D = scene.get_node("Player")
@@ -1017,6 +1160,7 @@ func _run() -> void:
 	await _test_generator_refusal(host)
 	host.queue_free()
 	await process_frame
+	await _test_default_slot_after_generator_change()
 	await _test_prototype()
 	await _test_save_safety()
 	await _test_edit_sounds()
