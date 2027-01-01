@@ -285,6 +285,30 @@ func _run() -> void:
 		ac.step(1.0 / 60.0)
 	check(ac.probes >= 1 and ac.probes <= 2, "AC-3 place probes run at most twice a second (%d in 1 s)" % ac.probes)
 
+	# --- AC-1/AC-2: a player out of the tree is never returned ----------------
+	var parked := Node3D.new()
+	parked.name = "Player"
+	root.add_child(parked)
+	await process_frame
+	ac._player = parked
+	check(ac._player_node() == parked, "player lookup returns the cached player while it is in the tree")
+	root.remove_child(parked)
+	await process_frame
+	check(ac._player_node() == null, "player lookup returns null for a cached player removed from the tree but not freed (no error)")
+	root.add_child(parked)
+	await process_frame
+	check(ac._player_node() == parked, "player lookup returns the cached player again once it is re-added to the tree")
+	root.remove_child(parked)
+	await process_frame
+	ac._player = null
+	ac._player_retry_ms = 0
+	root.add_child(parked)
+	await process_frame
+	check(ac._player_node() == parked, "player lookup finds the player again once it is re-added to the tree")
+	parked.queue_free()
+	ac._player = null
+	await frames(2)
+
 	# --- AC-5: cost per frame -----------------------------------------------
 	ac.listener_point = cave
 	ac._probe_wait = 0.0
