@@ -60,12 +60,6 @@ const SUN_DAY_COL := Color(1.0, 0.94, 0.85)
 const SUN_HORIZON_COL := Color(1.0, 0.70, 0.48)   # warm peach at dawn and dusk
 const MOON_COL := Color(0.56, 0.66, 0.90)         # muted blue-grey moon (b > 1.5r)
 const MOON_DIR := Vector3(0.3785, 0.7671, -0.5180) # pre-normalised, the moon's direction
-## Night sky fill: a shadowless, low cool key from high above and a different azimuth than the
-## moon, so the moon-shadowed flank of big stones catches a little sky light and reads as a
-## shape instead of a black mass. Kept weak so the night image mean barely moves.
-const SKY_FILL_COL := Color(0.50, 0.62, 0.88)     # cool blue-grey (b > 1.5r)
-const SKY_FILL_ENERGY := 0.14
-const SKY_FILL_DIR := Vector3(-0.30, 0.86, 0.41)  # unit vector TO the fill light
 const SKY_DAY_TOP := Color(0.30, 0.44, 0.58)
 const SKY_DAY_HORIZON := Color(0.74, 0.80, 0.84)
 const SKY_DUSK_TOP := Color(0.34, 0.34, 0.46)
@@ -85,7 +79,6 @@ const FOG_TWILIGHT_LIGHT := Color(0.72, 0.56, 0.52)  # warm pink afterglow haze
 var _env: Environment
 var _sun: DirectionalLight3D
 var _moon: DirectionalLight3D
-var _sky_fill: DirectionalLight3D
 var _sky_mat: ShaderMaterial              # gfx-sky's SkyDome material, or null
 var _proc_sky: ProceduralSkyMaterial      # fallback sky, or null
 var _sky_dome: Variant                    # the SkyDome script, or null
@@ -105,17 +98,6 @@ func _ready() -> void:
 	_moon.visible = false
 	_moon.look_at_from_position(Vector3.ZERO, -MOON_DIR, Vector3.UP)
 	get_parent().add_child(_moon)
-	_sky_fill = DirectionalLight3D.new()
-	_sky_fill.name = "SkyFillLight"
-	_sky_fill.light_color = SKY_FILL_COL
-	_sky_fill.light_energy = 0.0
-	_sky_fill.light_specular = 0.0
-	_sky_fill.light_volumetric_fog_energy = 0.15
-	_sky_fill.shadow_enabled = false
-	_sky_fill.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
-	_sky_fill.visible = false
-	_sky_fill.look_at_from_position(Vector3.ZERO, -SKY_FILL_DIR.normalized(), Vector3.UP)
-	get_parent().add_child(_sky_fill)
 
 func _process(delta: float) -> void:
 	if paused or _env == null:
@@ -240,8 +222,6 @@ func _refresh() -> void:
 	var moon_fade := night * (1.0 - TWILIGHT_MOON_HIDE * twilight)
 	_moon.light_energy = MOON_ENERGY * moon_fade * (1.0 - 0.5 * _storm)
 	_moon.visible = _moon.light_energy > 0.01
-	_sky_fill.light_energy = SKY_FILL_ENERGY * night * (1.0 - 0.5 * _storm)
-	_sky_fill.visible = _sky_fill.light_energy > 0.005
 	_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	_env.ambient_light_sky_contribution = 0.0
 	var amb_col := DAY_AMBIENT_COL.lerp(NIGHT_AMBIENT_COL, night)
