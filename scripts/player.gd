@@ -67,6 +67,19 @@ const BLADE_MATERIALS := {
 var _materials_script = null
 const RUN_ANKLE := 0.235
 const RUN_LIFT := 0.028
+## Story tiptoe fix: with the foot rigid on the shin, a bent leg tilts the boot
+## toe-down (tiptoe). Standing raises the hip by the difference between the
+## straight-leg hip height (RUN_ANKLE + thigh + shin) and the old crouch, so
+## the leg is nearly straight and the flat sole rests on the ground by itself.
+## Walking inverts the bob: the hip is highest at mid-stance (|sin(phase)|
+## peaks there for each leg), keeping the stance knee straight and the shin
+## vertical; touchdown keeps the old height so the planted foot does not skate.
+const STAND_RAISE := 0.038
+const MID_STANCE_RISE := 0.038
+## How far a sole corner may sit under the ground before the ankle is lifted,
+## and how many lift-and-resolve passes one frame may use (story 001).
+const SOLE_SINK := 0.01
+const SOLE_LIFT_TRIES := 4
 @onready var model: Node3D = $Model
 @onready var camera_rig: Node3D = $CameraRig
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)
@@ -88,6 +101,11 @@ var previous_pose := {}
 var springs := {}
 var spring_velocities := {}
 var feet := {}
+## Rest local basis of each foot inside its shin, and the sole contact points
+## of each boot (mesh-space corners following their mesh node). Story 001:
+## the foot keeps its rest local rotation — it follows the leg, never the ground.
+var foot_rest := {}
+var soles := {}
 var phase := 0.0
 var walk := 0.0
 var time := 0.0
@@ -178,6 +196,12 @@ func _ready() -> void:
 		previous_pose[n] = parts[n].quaternion
 		offsets[n] = Quaternion.IDENTITY
 		position_offsets[n] = Vector3.ZERO
+	for side in ["l", "r"]:
+		if not parts.has("foot_" + side):
+			continue
+		var foot_rest_tf: Transform3D = rests["foot_" + side]
+		foot_rest[side] = foot_rest_tf.basis
+		soles[side] = _sole_points(parts["foot_" + side])
 	for side in ["l", "r"]:
 		feet[side] = {"planted": false, "point": Vector3.ZERO, "normal": Vector3.UP, "start": Vector3.ZERO, "was_stance": false}
 	for side in ["l", "r"]:
@@ -794,7 +818,16 @@ func _animate(delta: float, speed: float) -> void:
 		var reach_u := reach_time / reach_duration
 		var reach_weight := smoothstep(0.0, 0.38, reach_u) * (1.0 - smoothstep(0.7, 1.0, reach_u))
 		crouch = maxf(crouch, clampf(global_position.y + 1.12 - reach_point.y, 0.0, 0.86) * reach_weight)
-	body.position.y = -0.035 - landing_compression - crouch - absf(s) * 0.018 * walk
+	# Story tiptoe fix: idle/walk raise the hip so the leg is nearly straight and
+	# the flat sole rests on the ground by itself (the foot is never rotated to
+	# the ground). The raise fades out with run_blend and is disabled in the air,
+	# on landing, wallrun and climb, so run/land/air keep the original hip math.
+	var gait_raise := ((1.0 - walk) * STAND_RAISE + absf(s) * MID_STANCE_RISE * walk) * (1.0 - run_blend)
+	var gait_bob := -absf(s) * 0.018 * walk * run_blend
+	if state == "land" or state == "jump" or state == "fall" or state == "wallrun" or state == "climb":
+		gait_raise = 0.0
+		gait_bob = -absf(s) * 0.018 * walk
+	body.position.y = -0.035 + gait_raise + gait_bob - landing_compression - crouch
 	body.rotation.x = 0.0
 	body.rotation.z = 0.0
 	if wallrun_weight > 0.001:
@@ -1013,6 +1046,71 @@ func _spring(key: String, target: Vector3, delta: float, stiffness: float) -> Ve
 	spring_velocities[key] = v
 	return value
 
+## Sole contact points of a boot: the min-Y face corners of every mesh under the
+## foot node, kept in mesh space so each follows its mesh node in world space.
+func _sole_points(foot: Node3D) -> Array:
+	var points: Array = []
+	var meshes: Array = []
+	if foot is MeshInstance3D and (foot as MeshInstance3D).mesh != null:
+		meshes.append(foot)
+	meshes.append_array(foot.find_children("*", "MeshInstance3D", true, false))
+	for m in meshes:
+		var mesh: Mesh = (m as MeshInstance3D).mesh
+		if mesh == null:
+			continue
+		var node := m as MeshInstance3D
+		var aabb: AABB = mesh.get_aabb()
+		var lo: Vector3 = aabb.position
+		var hi: Vector3 = aabb.end
+		for corner in [Vector3(lo.x, lo.y, lo.z), Vector3(hi.x, lo.y, lo.z),
+				Vector3(lo.x, lo.y, hi.z), Vector3(hi.x, lo.y, hi.z)]:
+			points.append({"node": node, "corner": corner})
+	return points
+
+## How far the lowest sole point of this foot is under the ground, in metres;
+## negative when the whole sole is above the ground.
+func _sole_sink(side: String) -> float:
+	var worst := -INF
+	for point in soles[side]:
+		var p: Vector3 = (point["node"] as MeshInstance3D).global_transform * (point["corner"] as Vector3)
+		var hit := _ray(p + Vector3.UP * 0.45, p - Vector3.UP * 0.45)
+		if hit.is_empty():
+			continue
+		worst = maxf(worst, (hit.position as Vector3).y - p.y)
+	return worst
+
+## After the leg IK has placed the boot, lift the ankle (never rotate the foot)
+## until the sole stays above the ground. Story 001: the foot keeps its rest
+## local rotation with the shin; the ground only moves the ankle up.
+func _ankle_clear(thigh: Node3D, shin: Node3D, boot: Node3D, ankle: Vector3, side: String, forward: Vector3) -> Vector3:
+	var target := ankle
+	for i in SOLE_LIFT_TRIES:
+		var sink := _sole_sink(side)
+		if sink <= SOLE_SINK:
+			break
+		target += Vector3.UP * (sink - SOLE_SINK)
+		IK.solve(thigh, shin, boot, target, forward)
+	return target
+
+## Lift a swinging boot so its sole clears the ground (story 001, AC-2). The
+## lift swings the whole leg at the hip: the knee angle and the foot's rest
+## angle inside the shin stay exactly as the gait set them, so the run keeps
+## its straight trailing leg at toe-off (story 001b). A foot that still will
+## not clear after the hip swings falls back to the ankle IK lift.
+func _lift_swing(thigh: Node3D, shin: Node3D, foot: Node3D, side: String, forward: Vector3) -> void:
+	var pelvis := thigh.get_parent() as Node3D
+	for i in SOLE_LIFT_TRIES:
+		var sink := _sole_sink(side)
+		if sink <= SOLE_SINK:
+			return
+		var p: Vector3 = (pelvis.global_transform.affine_inverse() * foot.global_position) - thigh.position
+		var denom: float = p.z if absf(p.z) > 0.08 else (0.08 if p.z >= 0.0 else -0.08)
+		var dphi: float = clampf(-(sink - SOLE_SINK) / denom, -0.15, 0.15)
+		thigh.basis = Basis(Vector3.RIGHT, dphi) * thigh.basis
+	var last_sink := _sole_sink(side)
+	if last_sink > SOLE_SINK:
+		_ankle_clear(thigh, shin, foot, foot.global_position + Vector3.UP * (last_sink - SOLE_SINK), side, forward)
+
 func _feet(_delta: float, speed: float, cycle_distance: float) -> void:
 	if previous_ground_speed < 0.1 and speed >= 0.1:
 		phase = 0.0
@@ -1038,25 +1136,31 @@ func _feet(_delta: float, speed: float, cycle_distance: float) -> void:
 		var hit := _ground(desired)
 		var normal: Vector3 = hit.get("normal", Vector3.UP)
 		var contact: Vector3 = hit.get("position", desired)
-		var ankle := contact + normal * 0.235
+		var ankle := contact + normal * RUN_ANKLE
 		if stance:
 			if not f.planted:
-				# Plant at the actual boot location on idle, forward contact on touchdown.
 				if speed < 0.1:
-					var idle_hit := _ground(foot.global_position - Vector3.UP * 0.235)
-					ankle = idle_hit.get("position", neutral) + Vector3.UP * 0.235
-				f.point = ankle
-				f.normal = normal
-				var contact_z := -forward.slide(normal).normalized()
-				f.basis = Basis(normal.cross(contact_z).normalized(), normal, contact_z)
-				f.planted = true
-				_footstep(speed)
-			# Teleports, sharp turns and stops may require an early toe-off.
-			if Vector2(f.point.x - neutral.x, f.point.z - neutral.z).length() > 0.55:
-				f.planted = false
-				f.point = neutral + Vector3.UP * 0.235
-			ankle = f.point
-			normal = f.normal
+					# Plant at the actual boot location on idle.
+					var idle_hit := _ground(foot.global_position - Vector3.UP * RUN_ANKLE)
+					ankle = idle_hit.get("position", neutral) + Vector3.UP * RUN_ANKLE
+					f.point = ankle
+					f.normal = normal
+					f.planted = true
+					_footstep(speed)
+				else:
+					# Plant at the forward contact on touchdown; the boot settles
+					# into its stance angle over the next frames while the ankle
+					# lift rises (story 001 keeps the foot rigid on the shin).
+					f.point = ankle
+					f.normal = normal
+					f.planted = true
+					_footstep(speed)
+			if f.planted:
+				# Teleports, sharp turns and stops may require an early toe-off.
+				if Vector2(f.point.x - neutral.x, f.point.z - neutral.z).length() > 0.55:
+					f.planted = false
+					f.point = neutral + Vector3.UP * RUN_ANKLE
+				ankle = f.point
 		else:
 			if f.planted or f.was_stance:
 				f.start = f.point
@@ -1066,16 +1170,12 @@ func _feet(_delta: float, speed: float, cycle_distance: float) -> void:
 		if speed < 0.1:
 			var u := clampf((idle_settle - (0.25 if side == "r" else 0.0)) / 0.25, 0, 1)
 			var home_hit := _ground(neutral)
-			var home: Vector3 = home_hit.get("position", neutral) + Vector3.UP * 0.235
+			var home: Vector3 = home_hit.get("position", neutral) + Vector3.UP * RUN_ANKLE
 			ankle = (f.point as Vector3).lerp(home, smoothstep(0, 1, u)) + Vector3.UP * sin(u * PI) * 0.035
 			if u >= 1.0:
 				f.point = home
 		f.was_stance = stance
-		var z_axis := -forward.slide(normal).normalized()
-		var alignment := Basis(normal.cross(z_axis).normalized(), normal, z_axis)
-		if not f.planted or not f.has("basis"):
-			f.basis = alignment
-		targets[side] = {"ankle": ankle, "basis": f.basis if f.planted else alignment}
+		targets[side] = {"ankle": ankle}
 	# Lower the shared hip until both planted legs can reach without stretching.
 	# Solve before either limb so the second leg cannot move the first one's anchor.
 	var drop := 0.0
@@ -1090,11 +1190,22 @@ func _feet(_delta: float, speed: float, cycle_distance: float) -> void:
 		var planar := Vector2(to_foot.x, to_foot.z).length_squared()
 		var allowed_height := sqrt(maxf(0.01, length * length - planar))
 		drop = maxf(drop, -to_foot.y - allowed_height)
-	body.position.y -= clampf(drop, 0.0, 0.05 if speed <= SPEED else 0.085)
+	# The cap lets the hip drop far enough on slopes that the planted boot can
+	# still reach its anchor; beyond that the IK would drag the foot (story 001).
+	body.position.y -= clampf(drop, 0.0, 0.16 if speed <= SPEED else 0.10)
 	for side in targets:
 		var boot: Node3D = parts["foot_" + side]
-		IK.solve(parts["thigh_" + side], parts["shin_" + side], boot, targets[side].ankle, forward)
-		boot.global_basis = targets[side].basis
+		var thigh: Node3D = parts["thigh_" + side]
+		var shin: Node3D = parts["shin_" + side]
+		IK.solve(thigh, shin, boot, targets[side].ankle, forward)
+		# Story 001: the foot keeps its rest local rotation inside the shin;
+		# the ankle lift below is the only ground contact left in the foot.
+		boot.basis = foot_rest[side]
+		var lifted := _ankle_clear(thigh, shin, boot, targets[side].ankle, side, forward)
+		if feet[side].planted:
+			# The plant anchor tracks the intentional ankle lift, so skating
+			# checks compare against the settled pose, not the touchdown instant.
+			feet[side].point = lifted
 
 func _footstep(speed: float) -> void:
 	if speed < 0.3 or Ambience.steps.is_empty():
@@ -1519,7 +1630,9 @@ func _run_hip_height(f_global: float) -> float:
 	for offset in [0.0, 0.5]:
 		var f := fposmod(f_global - offset, 1.0)
 		if f < Gait.STANCE:
-			return RUN_ANKLE + Gait.drop(Gait.hip_flex(f), Gait.knee_flex(f))
+			# Story 001b: rise onto the toe through late stance so the trailing
+			# leg extends instead of folding at the ankle lift.
+			return RUN_ANKLE + Gait.drop(Gait.hip_flex(f), Gait.knee_flex(f)) + Gait.TOE_HIP_RISE * Gait.toe_rise(f)
 	var start := 0.3 if f_global < 0.5 else 0.8
 	var u := clampf((f_global - start) / 0.2, 0.0, 1.0)
 	var h0 := RUN_ANKLE + Gait.drop(Gait.hip_flex(Gait.STANCE), Gait.knee_flex(Gait.STANCE))
@@ -1550,14 +1663,26 @@ func _run_pose(speed: float, weight: float) -> void:
 		var foot: Node3D = parts["foot_" + side]
 		thigh.quaternion = (thigh.quaternion as Quaternion).slerp(Quaternion.from_euler(Vector3(hip, 0, 0)), weight)
 		shin.quaternion = (shin.quaternion as Quaternion).slerp(Quaternion.from_euler(Vector3(-knee, 0, 0)), weight)
-		foot.quaternion = Quaternion.IDENTITY
+		# Story 001: the foot keeps its rest local rotation inside the shin and
+		# follows the leg; the ankle lift is the only ground contact left in it.
+		foot.basis = foot_rest[side]
 		var fk := foot.global_position
 		if f < Gait.STANCE:
 			var probe := _ground(Vector3(fk.x, global_position.y, fk.z))
 			var floor_y: float = probe.get("position", Vector3(fk.x, global_position.y, fk.z)).y
 			var ground_point := Vector3(fk.x, floor_y + RUN_ANKLE, fk.z)
-			IK.solve(thigh, shin, foot, fk.lerp(ground_point, weight), forward)
-		foot.global_basis = model.global_basis
+			var pinned := fk.lerp(ground_point, weight)
+			# Story 001b: the ankle path raises through late stance (less than
+			# the hip rise) so the heel leaves the ground and the toe stays the
+			# lowest sole point instead of the boot digging and the lift
+			# folding the trailing knee.
+			pinned += Vector3.UP * (Gait.TOE_ANKLE_RISE * Gait.toe_rise(f) * weight)
+			IK.solve(thigh, shin, foot, pinned, forward)
+			# Planted foot: lift the ankle in place, never swing the leg (that
+			# would slide the foot that is supposed to be gripping the ground).
+			_ankle_clear(thigh, shin, foot, pinned, side, forward)
+		else:
+			_lift_swing(thigh, shin, foot, side, forward)
 		# Arms: shoulder and elbow angles, same-side arm opposite its leg. The
 		# shoulder rolls inward so the hands swing near the body centre line.
 		var wave := Gait.arm_weight(f)
