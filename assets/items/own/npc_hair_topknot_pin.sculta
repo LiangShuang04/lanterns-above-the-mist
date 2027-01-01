@@ -1,0 +1,19 @@
+# npc_hair_topknot_pin - original short dull-bronze hair pin through the topknot: slim
+# tapered rod, turned finial, small jade beads, spacer collar and a red cord binding.
+# Z-up, metres, placed through the NPC topknot (Godot space: sculta (x, -z, y)).
+smooth(50)
+def bronze(mesh) = mesh | mat("bronze_hair_pin", color=(0.32, 0.28, 0.22), metallic=0.62, roughness=0.58)
+def bronze_dark(mesh) = mesh | mat("bronze_hair_dark", color=(0.22, 0.19, 0.15), metallic=0.6, roughness=0.66)
+def jade(mesh) = mesh | mat("jade_glow_hair", color=(0.55, 0.95, 0.78), roughness=0.25)
+def cord(mesh) = mesh | mat("cloth_accent_hair", color=(0.60, 0.13, 0.09), roughness=0.88)
+# short gently curved rod passing through the bun at (0, -0.072, 1.772)
+_rod = bronze(tube([(-0.072, -0.070, 1.767), (-0.034, -0.071, 1.770), (0.0, -0.072, 1.772), (0.034, -0.073, 1.775), (0.070, -0.074, 1.778)], r=0.004, segs=8))
+# turned head and end cap
+_head = bronze_dark(union([sphere(0.009, segs=12, rings=6) | scale(1.25, 1.0, 1.0) | move(0.076, -0.074, 1.779), torus(0.0062, 0.0028, segs=12, rings=5) | rot(0, 90, 0) | move(0.070, -0.074, 1.778), sphere(0.006, segs=8, rings=4) | move(-0.076, -0.070, 1.766)]))
+# small jade glow beads on the pin (asymmetric: bigger right, small left) and a spacer
+_jade_big = jade(sphere(0.0095, segs=14, rings=8) | move(0.058, -0.073, 1.777))
+_jade_small = jade(sphere(0.007, segs=12, rings=6) | move(-0.054, -0.070, 1.769))
+_spacer = bronze_dark(torus(0.0058, 0.0024, segs=12, rings=5) | rot(0, 90, 0) | move(0.042, -0.073, 1.775))
+# red cord bound at the middle of the pin with two short tails
+_cord = cord(union([torus(0.0062, 0.0028, segs=12, rings=5) | rot(0, 90, 0) | move(-0.006, -0.072, 1.771), tube([(-0.006, -0.072, 1.769), (-0.012, -0.080, 1.745), (-0.010, -0.086, 1.722)], r=0.0025, segs=6), tube([(-0.002, -0.072, 1.771), (0.004, -0.082, 1.748), (0.002, -0.090, 1.726)], r=0.0025, segs=6)]))
+topknot_pin = union([_rod, _head, _jade_big, _jade_small, _spacer, _cord]) | decimate(ratio=0.60)

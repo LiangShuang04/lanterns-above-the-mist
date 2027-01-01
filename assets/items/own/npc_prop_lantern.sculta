@@ -1,0 +1,31 @@
+# npc_prop_lantern - original hanging bronze lantern with glowing paper panels, ribs,
+# roof and base rings, carrying handle, cord loop and a red tassel.
+# Z-up, metres, placed at the NPC hand (Godot (0.34,0.86,-0.10) -> sculta (0.34,0.10,0.86)).
+smooth(45)
+def bronze(mesh) = mesh | mat("bronze_prop_frame", color=(0.42, 0.30, 0.16), metallic=0.72, roughness=0.46)
+def bronze_dark(mesh) = mesh | mat("bronze_prop_dark", color=(0.28, 0.20, 0.11), metallic=0.7, roughness=0.58)
+def glow(mesh) = mesh | mat("glass_glow_prop", color=(1.0, 0.82, 0.45), roughness=0.35)
+def wood(mesh) = mesh | mat("wood_prop_handle", color=(0.42, 0.30, 0.16), roughness=0.62)
+def tassel(mesh) = mesh | mat("cloth_accent_prop", color=(0.60, 0.13, 0.09), roughness=0.88)
+def tassel_dark(mesh) = mesh | mat("cloth_accent_dark_prop", color=(0.43, 0.09, 0.06), roughness=0.90)
+def _ring(rx, ry, cx, cy, z, n=18) = [(cx + rx * cos(i * 2 * pi / n), cy + ry * sin(i * 2 * pi / n)) for i in range(n)]
+# base and roof caps (octagonal-ish rounded)
+_base = bronze(loft([(z, _ring(rx, ry, 0.34, 0.10, z)) for (z, rx, ry) in [(0.786, 0.030, 0.030), (0.794, 0.052, 0.052), (0.812, 0.058, 0.058)]]))
+_roof = bronze(loft([(z, _ring(rx, ry, 0.34, 0.10, z)) for (z, rx, ry) in [(0.920, 0.060, 0.060), (0.934, 0.066, 0.066), (0.944, 0.052, 0.052), (0.956, 0.026, 0.026), (0.966, 0.014, 0.014)]]))
+# glowing paper body, bulging gently between the frame rings
+_paper = glow(loft([(z, _ring(rx, ry, 0.34, 0.10, z, 16)) for (z, rx, ry) in [(0.808, 0.050, 0.050), (0.835, 0.056, 0.056), (0.870, 0.057, 0.057), (0.902, 0.055, 0.055), (0.924, 0.049, 0.049)]]))
+# frame rings top and bottom of the paper body
+_ring_lo = bronze_dark(torus(0.055, 0.0055, segs=16, rings=4) | move(0.34, 0.10, 0.808))
+_ring_hi = bronze_dark(torus(0.055, 0.0055, segs=16, rings=4) | move(0.34, 0.10, 0.924))
+# six curved vertical ribs around the paper body
+def _rib(a) = tube([(0.34 + 0.058 * cos(a), 0.10 + 0.058 * sin(a), 0.812), (0.34 + 0.063 * cos(a), 0.10 + 0.063 * sin(a), 0.866), (0.34 + 0.058 * cos(a), 0.10 + 0.058 * sin(a), 0.920)], r=0.0045, segs=6)
+_ribs = bronze_dark(union([_rib(i * pi / 3 + 0.26) for i in range(6)]))
+# carrying handle: wire loop on top, a short cord binding the roof
+_handle = wood(torus(0.038, 0.0065, segs=16, rings=5) | rot(90, 0, 0) | move(0.34, 0.10, 0.996))
+_loop = bronze_dark(torus(0.012, 0.004, segs=10, rings=4) | rot(90, 0, 0) | move(0.34, 0.10, 0.966))
+# tassel: knot under the base, cap bead and five hanging strands
+_knot = tassel(sphere(0.016, segs=10, rings=5) | scale(1, 1, 0.8) | move(0.34, 0.10, 0.778))
+_tassel_cap = tassel_dark(cyl(0.014, 0.018, segs=10, at=(0.34, 0.10, 0.760)))
+def _strand(a, r_off) = tube([(0.34 + r_off * cos(a), 0.10 + r_off * sin(a), 0.752), (0.34 + (r_off + 0.006) * cos(a), 0.10 + (r_off + 0.006) * sin(a), 0.715), (0.34 + (r_off + 0.002) * cos(a), 0.10 + (r_off + 0.002) * sin(a), 0.680)], r=0.0045, segs=6)
+_strands = tassel(union([_strand(i * 2 * pi / 5, 0.008) for i in range(5)]))
+lantern = union([_base, _roof, _paper, _ring_lo, _ring_hi, _ribs, _handle, _loop, _knot, _tassel_cap, _strands]) | decimate(ratio=0.37)

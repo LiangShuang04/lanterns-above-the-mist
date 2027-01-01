@@ -1,0 +1,27 @@
+# npc_prop_staff - original sage's gnarled wooden staff: twisting shaft with knots and
+# bark burls, bronze ferrule and talon claws cupping a glowing jade orb, cord wrap and tassel.
+# Z-up, metres, placed at the NPC hand (Godot (0.31,0.96,-0.12) -> sculta (0.31,0.12,z)).
+smooth(50)
+def wood(mesh) = mesh | mat("wood_prop_staff", color=(0.62, 0.68, 0.76), roughness=0.72)
+def wood_dark(mesh) = mesh | mat("wood_prop_dark", color=(0.42, 0.46, 0.52), roughness=0.80)
+def bronze(mesh) = mesh | mat("bronze_prop_collar", color=(0.48, 0.34, 0.15), metallic=0.82, roughness=0.42)
+def jade(mesh) = mesh | mat("jade_glow_prop", color=(0.55, 0.95, 0.78), roughness=0.25)
+def cord(mesh) = mesh | mat("cloth_accent_prop", color=(0.60, 0.13, 0.09), roughness=0.88)
+def _ring(r, cx, cy, z, phase, n=10) = [(cx + (r + 0.0025 * sin(i * 2 * pi / n * 2 + z * 9 + phase)) * cos(i * 2 * pi / n), cy + (r + 0.0025 * sin(i * 2 * pi / n * 2 + z * 9 + phase)) * sin(i * 2 * pi / n)) for i in range(n)]
+# gnarled shaft: radius and centre drift slowly along the length, swelling at the knots
+_shaft = wood(loft([(z, _ring(r, 0.31 + dx, 0.12 + dy, z, 0.0 + z * 1.6)) for (z, r, dx, dy) in [(0.012, 0.019, 0.000, 0.000), (0.20, 0.024, 0.004, -0.003), (0.42, 0.021, -0.004, 0.004), (0.64, 0.026, -0.002, 0.006), (0.86, 0.022, 0.005, 0.002), (1.06, 0.027, 0.006, -0.004), (1.28, 0.023, 0.000, -0.006), (1.50, 0.026, -0.005, -0.002), (1.70, 0.021, -0.004, 0.003), (1.84, 0.023, 0.000, 0.000), (1.90, 0.018, 0.000, 0.000)]]))
+# bark burls and knots on the shaft
+_burls = wood_dark(union([ellipsoid(0.020, 0.018, 0.028, at=(0.296, 0.124, 0.64), segs=8, rings=4), ellipsoid(0.018, 0.020, 0.024, at=(0.316, 0.114, 1.06), segs=8, rings=4), ellipsoid(0.017, 0.016, 0.022, at=(0.305, 0.126, 1.50), segs=8, rings=4)]))
+# bronze ferrule at the foot and collar below the orb
+_ferrule = bronze(loft([(z, _ring(r, 0.31, 0.12, z, 0.0, 12)) for (z, r) in [(0.008, 0.019), (0.020, 0.026), (0.060, 0.024), (0.072, 0.022)]]))
+_collar = bronze(union([torus(0.027, 0.008, segs=14, rings=5) | move(0.31, 0.12, 1.848), loft([(z, _ring(r, 0.31, 0.12, z, 0.0, 12)) for (z, r) in [(1.855, 0.023), (1.872, 0.032), (1.890, 0.030), (1.900, 0.022)]])]))
+# four bronze talon claws cupping the jade orb
+def _claw(a) = tube([(0.31 + 0.028 * cos(a), 0.12 + 0.028 * sin(a), 1.880), (0.31 + 0.046 * cos(a), 0.12 + 0.046 * sin(a), 1.918), (0.31 + 0.036 * cos(a), 0.12 + 0.036 * sin(a), 1.955), (0.31 + 0.020 * cos(a), 0.12 + 0.020 * sin(a), 1.972)], r=0.0065, segs=6)
+_claws = bronze(union([_claw(i * pi / 2 + 0.4) for i in range(4)]))
+_orb = jade(sphere(0.042, segs=16, rings=8) | move(0.31, 0.12, 1.918))
+# red cord wrap below the collar, a knotted loop and a long tassel
+_wrap = cord(union([torus(0.027, 0.0055, segs=14, rings=4) | move(0.31, 0.12, 1.812), torus(0.028, 0.005, segs=14, rings=4) | move(0.31, 0.12, 1.794), torus(0.027, 0.005, segs=14, rings=4) | move(0.31, 0.12, 1.776)]))
+_knot = cord(sphere(0.012, segs=8, rings=4) | move(0.342, 0.126, 1.792))
+def _tassel_strand(a, r_off) = tube([(0.342 + r_off * cos(a), 0.126 + r_off * sin(a), 1.784), (0.346 + (r_off + 0.006) * cos(a), 0.128 + (r_off + 0.006) * sin(a), 1.740), (0.348 + (r_off + 0.002) * cos(a), 0.126 + (r_off + 0.002) * sin(a), 1.690)], r=0.004, segs=6)
+_tassel = cord(union([_tassel_strand(i * 2 * pi / 6, 0.007) for i in range(6)]))
+staff = union([_shaft, _burls, _ferrule, _collar, _claws, _orb, _wrap, _knot, _tassel]) | decimate(ratio=0.42)
