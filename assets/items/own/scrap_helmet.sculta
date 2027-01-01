@@ -1,24 +1,49 @@
-# scrap_helmet - original aged bronze helm of the mountain smiths: flared brim, ridged
-# dome, finial knob, nasal bar and riveted brow band, with verdigris in the recesses.
-# Z-up, metres, ground at z=0.
-smooth(35)
-def bronze(mesh) = mesh | mat("aged_bronze", color=(0.38, 0.28, 0.14), metallic=0.68, roughness=0.64)
-def dark(mesh) = mesh | mat("dark_bronze", color=(0.26, 0.19, 0.10), metallic=0.66, roughness=0.72)
-def verdigris(mesh) = mesh | mat("verdigris", color=(0.30, 0.45, 0.36), metallic=0.15, roughness=0.90)
-_brim = bronze(cyl(0.205, 0.028, segs=12) | scale(1.0, 0.72, 1.0) | move(0, 0, 0.018))
-_brim_edge = dark(torus(0.203, 0.008, segs=12, rings=3) | scale(1.0, 0.72, 1.0) | move(0, 0, 0.032))
-_dome = bronze(sphere(1, segs=12, rings=7) | scale(0.165, 0.128, 0.145) | move(0, 0, 0.115) | cut(box(2, 2, 2, at=(0, 0, -0.965))))
-_band = dark(cyl(0.152, 0.032, segs=12) | scale(1.0, 0.776, 1.0) | move(0, 0, 0.050))
-_ridge = dark(tube([(0, -0.132, 0.075), (0, -0.112, 0.165), (0, -0.058, 0.232), (0, 0, 0.258), (0, 0.058, 0.232), (0, 0.112, 0.165), (0, 0.132, 0.075)], r=0.013, segs=6))
-_stem = dark(cyl(0.018, 0.034, segs=8) | move(0, 0, 0.272))
-_knob = bronze(sphere(0.025, segs=7, rings=4) | scale(1, 1, 0.9) | move(0, 0, 0.300))
-_nasal = bronze(box(0.030, 0.026, 0.135, at=(0, -0.128, 0.085)))
-_rivets = union([
-  dark(sphere(0.009, segs=5, rings=3) | move(0.152, 0.0, 0.050)),
-  dark(sphere(0.009, segs=5, rings=3) | move(-0.152, 0.0, 0.050))
-])
-# verdigris gathers in the recesses: at the dome-to-band seam and the ridge foot.
-_seam = verdigris(torus(0.150, 0.006, segs=10, rings=3) | scale(1.0, 0.776, 1.0) | move(0, 0, 0.069))
-_ridge_foot = verdigris(sphere(0.020, segs=5, rings=3) | scale(1.2, 1.0, 0.45) | move(0, 0.132, 0.070))
-_verdigris_patches = union([_seam, _ridge_foot])
-helmet = union([_brim, _brim_edge, _dome, _band, _ridge, _stem, _knob, _nasal, _rivets, _verdigris_patches])
+# scrap_helmet - original aged bronze helm of the mountain smiths: rounded skull, low
+# narrow brim, riveted brow band, cheek guards, flared neck guard and a low crest, with
+# verdigris in the recesses. No top handle. Z-up, metres, ground at z=0.
+smooth(50)
+def aged(mesh) = mesh | mat("bronze_aged", color=(0.38, 0.28, 0.14), metallic=0.68, roughness=0.64)
+def dark(mesh) = mesh | mat("bronze_dark", color=(0.26, 0.19, 0.10), metallic=0.66, roughness=0.72)
+def worn(mesh) = mesh | mat("bronze_worn", color=(0.50, 0.38, 0.20), metallic=0.76, roughness=0.46)
+def patina(mesh) = mesh | mat("stone_patina", color=(0.30, 0.45, 0.36), metallic=0.15, roughness=0.90)
+def oval(m) = m | scale(1.0, 1.149, 1.0)
+
+# skull: smooth ellipsoid cap cut flat at the brow line (z = 0.040)
+_skull = aged(sphere(1, segs=24, rings=12) | scale(0.148, 0.170, 0.155) | move(0, 0, 0.108) | cut(box(2, 2, 2, at=(0, 0, -0.960))))
+# low narrow brim hugging the skull, with a worn rolled lip
+_brim = aged(oval(pipe(0.166, 0.126, 0.022)) | move(0, 0, 0.044))
+_lip = worn(oval(torus(0.163, 0.006, segs=32, rings=5)) | move(0, 0, 0.036))
+# dark brow band with a worn top edge
+_band = dark(oval(pipe(0.152, 0.130, 0.030)) | move(0, 0, 0.064))
+_band_top = worn(oval(torus(0.152, 0.0045, segs=32, rings=4)) | move(0, 0, 0.079))
+# cheek guards: curved plates hanging from the band on both sides toward the jaw
+_cheek_raw = oval(pipe(0.150, 0.136, 0.064)) | move(0, 0, 0.034)
+_cheek_r = aged(_cheek_raw | intersect(box(0.13, 0.115, 0.10, at=(0.092, -0.058, 0.030))))
+_cheek_l = aged(_cheek_raw | intersect(box(0.13, 0.115, 0.10, at=(-0.092, -0.058, 0.030))))
+# neck guard: flared plate at the back hanging from the band nearly to the ground
+_neck_solid = cone(0.192, 0.154, 0.084, segs=32) | cut(cone(0.170, 0.132, 0.100, segs=32))
+_neck = aged(oval(_neck_solid) | move(0, 0, 0.042) | intersect(box(0.50, 0.30, 0.20, at=(0, 0.18, 0.040))))
+_neck_rim = worn(oval(torus(0.190, 0.0055, segs=28, rings=4)) | move(0, 0, 0.007) | intersect(box(0.50, 0.30, 0.20, at=(0, 0.18, 0.040))))
+# low crest over the crown from front to back
+_crest = dark(tube([(0, -0.1665, 0.1237), (0, -0.1601, 0.1552), (0, -0.1362, 0.1978), (0, -0.0989, 0.2315), (0, -0.0520, 0.2532), (0, 0.0, 0.2607), (0, 0.0520, 0.2532), (0, 0.0989, 0.2315), (0, 0.1362, 0.1978), (0, 0.1601, 0.1552), (0, 0.1665, 0.1237)], r=0.009, segs=8) | scale(2.4, 1.0, 1.0))
+# rivets on the brow band and cheek guards (worn bright heads)
+_rivets = worn(union([
+  sphere(0.0075, segs=8, rings=4) | move(0.075, -0.149, 0.062),
+  sphere(0.0075, segs=8, rings=4) | move(-0.075, -0.149, 0.062),
+  sphere(0.0075, segs=8, rings=4) | move(0.145, -0.045, 0.062),
+  sphere(0.0075, segs=8, rings=4) | move(-0.145, -0.045, 0.062),
+  sphere(0.0075, segs=8, rings=4) | move(0.111, 0.115, 0.062),
+  sphere(0.0075, segs=8, rings=4) | move(-0.111, 0.115, 0.062),
+  sphere(0.0075, segs=8, rings=4) | move(0.149, -0.024, 0.044),
+  sphere(0.0075, segs=8, rings=4) | move(-0.149, -0.024, 0.044),
+  sphere(0.0075, segs=8, rings=4) | move(0.137, -0.072, 0.026),
+  sphere(0.0075, segs=8, rings=4) | move(-0.137, -0.072, 0.026)
+]))
+# verdigris gathers in the recesses: band seam, cheek edge and neck seam
+_seam = patina(oval(torus(0.1555, 0.0045, segs=32, rings=5)) | move(0, 0, 0.0800))
+_patches = patina(union([
+  sphere(0.012, segs=8, rings=4) | scale(1.6, 0.7, 0.9) | move(0.030, -0.168, 0.050),
+  sphere(0.010, segs=8, rings=4) | scale(0.8, 1.5, 0.9) | move(0.118, -0.102, 0.020),
+  sphere(0.012, segs=8, rings=4) | scale(1.5, 0.9, 0.8) | move(-0.075, 0.185, 0.030)
+]))
+helmet = union([_skull, _brim, _lip, _band, _band_top, _cheek_r, _cheek_l, _neck, _neck_rim, _crest, _rivets, _seam, _patches])

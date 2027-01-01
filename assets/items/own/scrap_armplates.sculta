@@ -1,15 +1,37 @@
-# scrap_armplates - original pair of leather-and-bronze forearm guards: two open cuffs
-# with a visible seam along the top, bronze rim bands and rivets, laid flat at an angle.
-# Z-up, metres, ground at z=0.
-smooth(35)
-def leather(mesh) = mesh | mat("vambrace_leather", color=(0.32, 0.21, 0.12), metallic=0.0, roughness=0.82)
-def bronze(mesh) = mesh | mat("vambrace_bronze", color=(0.66, 0.47, 0.21), metallic=0.80, roughness=0.42)
-def rivet(mesh) = mesh | mat("vambrace_rivet", color=(0.50, 0.36, 0.16), metallic=0.82, roughness=0.48)
-_shell = cyl(0.056, 0.230, segs=12) | scale(1.0, 0.80, 1.0) | cut(cyl(0.047, 0.300, segs=12) | scale(1.0, 0.80, 1.0)) | cut(box(0.120, 0.026, 0.300, at=(-0.052, 0, 0)))
-_band_hi = torus(0.058, 0.007, segs=12, rings=4) | scale(1.0, 0.80, 1.0) | move(0, 0, 0.085)
-_band_lo = torus(0.058, 0.007, segs=12, rings=4) | scale(1.0, 0.80, 1.0) | move(0, 0, -0.085)
-_rivets = sphere(0.010, segs=5, rings=3) | move(0.058, 0.0, 0.085)
-_cuff = union([leather(_shell), bronze(_band_hi), bronze(_band_lo), rivet(_rivets)])
-_right = _cuff | rot(0, 90, 0) | rot(0, 0, 9) | move(0, -0.066, 0.058)
-_left = _cuff | rot(0, 90, 0) | rot(0, 0, -7) | move(0, 0.066, 0.058)
-armplates = union([_right, _left])
+# scrap_armplates - original pair of leather-and-bronze forearm guards: two OPEN
+# half-shells (curved plates covering about 200 degrees) tapering from elbow to wrist,
+# each with a worn bronze rim band at both ends, two rivets per band, a bronze buckle
+# and two darker leather straps across the plate. One lies convex side up; the other
+# rests across it hollow side up, crossed at an angle. Z-up, metres, ground at z=0.
+# Split into named sub-parts per finish (sculta pattern 3: functional decomposition).
+smooth(50)
+def leather(mesh) = mesh | mat("leather_vambrace", color=(0.32, 0.21, 0.12), metallic=0.0, roughness=0.86)
+def strapm(mesh) = mesh | mat("leather_strap", color=(0.24, 0.16, 0.10), metallic=0.0, roughness=0.88)
+def bronze(mesh) = mesh | mat("bronze_trim", color=(0.66, 0.47, 0.21), metallic=0.80, roughness=0.42)
+def worn(mesh) = mesh | mat("bronze_worn_rim", color=(0.78, 0.60, 0.30), metallic=0.85, roughness=0.34)
+def rivet(mesh) = mesh | mat("bronze_rivet", color=(0.50, 0.36, 0.16), metallic=0.82, roughness=0.48)
+def halfshell(r_lo, r_hi, h, wall) = cone(r_lo, r_hi, h, segs=36) | cut(cone(r_lo - wall, r_hi - wall, h + 0.04, segs=36)) | cut(box(0.4, 0.2, 0.4, at=(0, -0.112, 0)))
+def up(m) = m | rot(90, 0, 0) | move(0, 0, 0.014)
+def down(m) = m | rot(-90, 0, 0) | move(0, 0, 0.153)
+def place_a(m) = up(m) | rot(0, 0, 20) | move(0.02, -0.06, 0)
+def place_b(m) = down(m) | rot(0, 0, -34) | move(-0.01, 0.06, 0)
+
+_plate = halfshell(0.058, 0.046, 0.240, 0.006)
+_strap1 = halfshell(0.06125, 0.05995, 0.026, 0.004) | move(0, 0, -0.062)
+_strap2 = halfshell(0.05555, 0.05425, 0.026, 0.004) | move(0, 0, 0.052)
+_trim_e = halfshell(0.06455, 0.06375, 0.016, 0.006) | move(0, 0, -0.113)
+_trim_w = halfshell(0.05325, 0.05245, 0.016, 0.006) | move(0, 0, 0.113)
+_buckle1 = box(0.030, 0.008, 0.020, at=(0, 0.0651, -0.062))
+_buckle2 = box(0.030, 0.008, 0.020, at=(0, 0.0594, 0.052))
+_rivets = union([
+  sphere(0.006, segs=8, rings=4) | move(0.0580, 0.0406, -0.113),
+  sphere(0.006, segs=8, rings=4) | move(-0.0580, 0.0406, -0.113),
+  sphere(0.006, segs=8, rings=4) | move(0.0487, 0.0341, 0.113),
+  sphere(0.006, segs=8, rings=4) | move(-0.0487, 0.0341, 0.113)
+])
+
+armplates_leather = union([place_a(leather(_plate)), place_b(leather(_plate))])
+armplates_straps = union([place_a(strapm(_strap1)), place_a(strapm(_strap2)), place_b(strapm(_strap1)), place_b(strapm(_strap2))])
+armplates_trim = union([place_a(bronze(_buckle1)), place_a(bronze(_buckle2)), place_b(bronze(_buckle1)), place_b(bronze(_buckle2))])
+armplates_rim = union([place_a(worn(_trim_e)), place_a(worn(_trim_w)), place_b(worn(_trim_e)), place_b(worn(_trim_w))])
+armplates_rivets = union([place_a(rivet(_rivets)), place_b(rivet(_rivets))])
