@@ -194,11 +194,45 @@ func _mat(color: Color, emission := Color(0, 0, 0), energy := 0.0, metal := 0.0,
 		m.emission_energy_multiplier = energy
 	return m
 
+const ACCESSORY_META := "npc_accessory"
+static var _accessory_mats: Dictionary = {}
+
+## Marks every accessory surface material with ACCESSORY_META so ModelDresser leaves it
+## alone, copying the cached library material once per (role, source) so NPCs with the
+## same look share their accessory materials.
+static func _accessory_material(src: Material, role: String) -> Material:
+	if src.has_meta(ACCESSORY_META):
+		return src
+	var key := "%s|%d" % [role, src.get_instance_id()]
+	if _accessory_mats.has(key):
+		return _accessory_mats[key]
+	var mat := src.duplicate() as Material
+	if mat == null:
+		return src
+	mat.set_meta(ACCESSORY_META, role)
+	_accessory_mats[key] = mat
+	return mat
+
+static func _protect_accessory(node: Node3D, role: String) -> void:
+	for m in node.find_children("*", "MeshInstance3D", true, false):
+		var mi := m as MeshInstance3D
+		if mi == null or mi.mesh == null:
+			continue
+		for i in mi.mesh.get_surface_count():
+			var src := mi.get_surface_override_material(i)
+			if src == null:
+				src = mi.get_active_material(i)
+			if src == null:
+				continue
+			mi.set_surface_override_material(i, _accessory_material(src, role))
+
 func _part(parent: Node3D, mesh: Mesh, pos: Vector3, material: Material, rot := Vector3.ZERO) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
 	mi.position = pos
 	mi.rotation = rot
+	if material != null:
+		material.set_meta(ACCESSORY_META, "accessory")
 	mi.material_override = material
 	parent.add_child(mi)
 	return mi
@@ -221,6 +255,42 @@ func _add_hat(kind: String, look: Dictionary) -> void:
 	var cloth := _mat(cloth_col)
 	var cloth_dark := _mat(cloth_col.darkened(0.25))
 	var metal := _mat(Color(0.36, 0.34, 0.31), Color(0, 0, 0), 0.0, 0.6, 0.5)
+	# Modelled hat (assets/items/own/npc_hat_<kind>.glb): tint from the look, then the
+	# material library dresses every surface (bronze/iron fittings included).
+	var hat_path := "res://assets/items/own/npc_hat_%s.glb" % kind
+	if ResourceLoader.exists(hat_path):
+		var hat_scene := load(hat_path) as PackedScene
+		var hat_node: Node3D = hat_scene.instantiate() as Node3D if hat_scene != null else null
+		if hat_node != null:
+			hat.add_child(hat_node)
+			var hat_meshes: Array[MeshInstance3D] = []
+			if hat_node is MeshInstance3D:
+				hat_meshes.append(hat_node as MeshInstance3D)
+			for hn in hat_node.find_children("*", "MeshInstance3D", true, false):
+				if hn is MeshInstance3D:
+					hat_meshes.append(hn as MeshInstance3D)
+			for hm in hat_meshes:
+				var hmesh := hm.mesh
+				if hmesh == null:
+					continue
+				for si in hmesh.get_surface_count():
+					var hsrc := hmesh.surface_get_material(si)
+					if not (hsrc is StandardMaterial3D):
+						continue
+					var hmat := (hsrc as StandardMaterial3D).duplicate() as StandardMaterial3D
+					var hname := hmat.resource_name.to_lower()
+					var hcol := hmat.albedo_color
+					if "accent" in hname:
+						hmat.albedo_color = Color(accent_color.r, accent_color.g, accent_color.b, hcol.a)
+					elif "hat_dark" in hname:
+						hmat.albedo_color = Color(cloth_col.darkened(0.25).r, cloth_col.darkened(0.25).g, cloth_col.darkened(0.25).b, hcol.a)
+					elif "hat" in hname and ("cloth" in hname or "leather" in hname or "wood" in hname):
+						hmat.albedo_color = Color(cloth_col.r, cloth_col.g, cloth_col.b, hcol.a)
+					hm.set_surface_override_material(si, hmat)
+			Materials.dress(hat)
+			_protect_accessory(hat, "hat")
+			return
+	# Primitive fallback when the model file is missing.
 	match kind:
 		"hood":
 			# Open hood: cloth cowl behind the head, a rim framing the face, a shoulder drape.
@@ -280,6 +350,38 @@ func _add_hair(look: Dictionary) -> void:
 	var hair_mat := _mat(hair_col, Color(0, 0, 0), 0.0, 0.0, 0.72)
 	if kind != "" and kind != "none":
 		var acc := _accessory_parent("HairAccessory")
+		# Modelled hair accessory (assets/items/own/npc_hair_<kind>.glb).
+		var hair_path := "res://assets/items/own/npc_hair_%s.glb" % kind
+		if ResourceLoader.exists(hair_path):
+			var hair_scene := load(hair_path) as PackedScene
+			var hair_node: Node3D = hair_scene.instantiate() as Node3D if hair_scene != null else null
+			if hair_node != null:
+				acc.add_child(hair_node)
+				var hair_meshes: Array[MeshInstance3D] = []
+				if hair_node is MeshInstance3D:
+					hair_meshes.append(hair_node as MeshInstance3D)
+				for hn in hair_node.find_children("*", "MeshInstance3D", true, false):
+					if hn is MeshInstance3D:
+						hair_meshes.append(hn as MeshInstance3D)
+				for hm in hair_meshes:
+					var hmesh := hm.mesh
+					if hmesh == null:
+						continue
+					for si in hmesh.get_surface_count():
+						var hsrc := hmesh.surface_get_material(si)
+						if not (hsrc is StandardMaterial3D):
+							continue
+						var hmat := (hsrc as StandardMaterial3D).duplicate() as StandardMaterial3D
+						var hname := hmat.resource_name.to_lower()
+						var hcol := hmat.albedo_color
+						if "accent" in hname:
+							hmat.albedo_color = Color(accent_color.r, accent_color.g, accent_color.b, hcol.a)
+						elif "hair" in hname:
+							hmat.albedo_color = Color(hair_col.r, hair_col.g, hair_col.b, hcol.a)
+						hm.set_surface_override_material(si, hmat)
+				Materials.dress(acc)
+				_protect_accessory(acc, "hair")
+				kind = ""
 		match kind:
 			"topknot_pin":
 				var pin := CylinderMesh.new()
@@ -325,6 +427,33 @@ func _add_hair(look: Dictionary) -> void:
 			bcol = Color(0.76, 0.74, 0.70)
 		var bacc := _accessory_parent("Beard")
 		var bmat := _mat(bcol, Color(0, 0, 0), 0.0, 0.0, 0.9)
+		# Modelled beard (assets/items/own/npc_beard.glb).
+		var beard_path := "res://assets/items/own/npc_beard.glb"
+		if ResourceLoader.exists(beard_path):
+			var beard_scene := load(beard_path) as PackedScene
+			var beard_node: Node3D = beard_scene.instantiate() as Node3D if beard_scene != null else null
+			if beard_node != null:
+				bacc.add_child(beard_node)
+				var beard_meshes: Array[MeshInstance3D] = []
+				if beard_node is MeshInstance3D:
+					beard_meshes.append(beard_node as MeshInstance3D)
+				for bn in beard_node.find_children("*", "MeshInstance3D", true, false):
+					if bn is MeshInstance3D:
+						beard_meshes.append(bn as MeshInstance3D)
+				for bm in beard_meshes:
+					var bmesh := bm.mesh
+					if bmesh == null:
+						continue
+					for si in bmesh.get_surface_count():
+						var bsrc := bmesh.surface_get_material(si)
+						if bsrc is StandardMaterial3D:
+							var bdup := (bsrc as StandardMaterial3D).duplicate() as StandardMaterial3D
+							if "hair" in bdup.resource_name.to_lower():
+								bdup.albedo_color = Color(bcol.r, bcol.g, bcol.b, bdup.albedo_color.a)
+							bm.set_surface_override_material(si, bdup)
+				Materials.dress(bacc)
+				_protect_accessory(bacc, "beard")
+				return
 		var chin := CylinderMesh.new()
 		chin.top_radius = 0.058
 		chin.bottom_radius = 0.012
@@ -342,6 +471,49 @@ func _add_prop(kind: String, look: Dictionary) -> void:
 	var wood := _mat(wood_col, Color(0, 0, 0), 0.0, 0.0, 0.7)
 	var metal := _mat(Color(0.38, 0.36, 0.33), Color(0, 0, 0), 0.0, 0.6, 0.5)
 	var cloth := _mat(robe_color.lerp(Color(0.28, 0.22, 0.15), 0.6))
+	# Modelled hand prop (assets/items/own/npc_prop_<kind>.glb).
+	var prop_path := "res://assets/items/own/npc_prop_%s.glb" % kind
+	if ResourceLoader.exists(prop_path):
+		var prop_scene := load(prop_path) as PackedScene
+		var prop_node: Node3D = prop_scene.instantiate() as Node3D if prop_scene != null else null
+		if prop_node != null:
+			prop.add_child(prop_node)
+			var prop_meshes: Array[MeshInstance3D] = []
+			if prop_node is MeshInstance3D:
+				prop_meshes.append(prop_node as MeshInstance3D)
+			for pn in prop_node.find_children("*", "MeshInstance3D", true, false):
+				if pn is MeshInstance3D:
+					prop_meshes.append(pn as MeshInstance3D)
+			for pm in prop_meshes:
+				var pmesh := pm.mesh
+				if pmesh == null:
+					continue
+				for si in pmesh.get_surface_count():
+					var psrc := pmesh.surface_get_material(si)
+					if not (psrc is StandardMaterial3D):
+						continue
+					var pmat := (psrc as StandardMaterial3D).duplicate() as StandardMaterial3D
+					var pname := pmat.resource_name.to_lower()
+					var pcol := pmat.albedo_color
+					if "accent" in pname:
+						var pac := accent_color.darkened(0.25) if "dark" in pname else accent_color
+						pmat.albedo_color = Color(pac.r, pac.g, pac.b, pcol.a)
+					elif "wood_prop" in pname:
+						var pwood := wood_col.darkened(0.25) if "dark" in pname else wood_col
+						pmat.albedo_color = Color(pwood.r, pwood.g, pwood.b, pcol.a)
+					elif "leather_prop" in pname:
+						var pleather := wood_col.darkened(0.28) if "dark" in pname else wood_col
+						pmat.albedo_color = Color(pleather.r, pleather.g, pleather.b, pcol.a)
+					elif "cloth_prop" in pname:
+						var pcloth := cloth.albedo_color
+						if "dark" in pname:
+							pcloth = pcloth.darkened(0.25)
+						pmat.albedo_color = Color(pcloth.r, pcloth.g, pcloth.b, pcol.a)
+					pm.set_surface_override_material(si, pmat)
+			Materials.dress(prop)
+			_protect_accessory(prop, "prop")
+			return
+	# Primitive fallback when the model file is missing.
 	match kind:
 		"lantern":
 			var body := CylinderMesh.new()
