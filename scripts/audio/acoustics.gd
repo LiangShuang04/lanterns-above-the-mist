@@ -97,7 +97,7 @@ func listener_position() -> Vector3:
 ## twice a second.
 func _player_node() -> Node3D:
 	if is_instance_valid(_player):
-		return _player
+		return _player if _player.is_inside_tree() else null
 	_player = null
 	var now := Time.get_ticks_msec()
 	if now < _player_retry_ms:
@@ -109,13 +109,14 @@ func _player_node() -> Node3D:
 	var scene := tree.current_scene
 	if scene != null:
 		var p := scene.get_node_or_null("Player")
-		if p is Node3D:
+		if p is Node3D and (p as Node3D).is_inside_tree():
 			_player = p as Node3D
 			return _player
 	var direct := tree.root.get_node_or_null("Player")
-	if direct is Node3D:
+	if direct is Node3D and (direct as Node3D).is_inside_tree():
 		_player = direct as Node3D
-	return _player
+		return _player
+	return null
 
 func _space_state() -> PhysicsDirectSpaceState3D:
 	if not is_inside_tree():
