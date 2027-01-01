@@ -22,6 +22,7 @@ const CATEGORIES := [
 	"weather_tribulation",
 ]
 const REALM_CATS := ["realm_low", "realm_middle", "realm_high"]
+const THREAT_CATS := ["frightened", "relieved"]
 const THIN_CATS := [
 	"time_dawn",
 	"time_day",
@@ -238,6 +239,9 @@ func _data_tests() -> void:
 		for cat in THIN_CATS:
 			var tarr: Variant = e.get(cat, null)
 			check(tarr is Array and (tarr as Array).size() >= 3, "%s.%s has 3+ lines (%d)" % [id, cat, (tarr as Array).size() if tarr is Array else -1])
+		for cat in THREAT_CATS:
+			var darr: Variant = e.get(cat, null)
+			check(darr is Array and (darr as Array).size() >= 2, "%s.%s has 2+ danger lines (%d)" % [id, cat, (darr as Array).size() if darr is Array else -1])
 	var quests_v: Variant = _parse("res://data/quests.json")
 	var side_ids: Array = []
 	if quests_v is Array:

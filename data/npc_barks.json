@@ -5,6 +5,8 @@
   "min_gap": 3.0,
   "hold_sec": 3.2,
   "fade_sec": 0.95,
+  "threat_cooldown": 12.0,
+  "threat_min_gap": 1.5,
   "npcs": {
     "elder_mu": {
       "default": [
@@ -17,6 +19,16 @@
         "The mountains keep their promises slowly. We keep ours however we can.",
         "Wipe your boots before you speak to me. The dust here is older than you.",
         "A keeper counts flames, not enemies. I am trying to remember that."
+      ],
+      "frightened": [
+        "Keep back from the terrace, child! That thing has no business near my lanterns.",
+        "My knees are old, but they know a fight when they hear one. Stand clear of the arch.",
+        "Hold your ground, keep the stones between you and it, and do not let it corner you."
+      ],
+      "relieved": [
+        "It has moved off. Let an old man find his breath and his dignity again.",
+        "Peace, then. The fog settles, and I remember how to stand straight.",
+        "Gone. Good. Come stand by the lamp with me a moment, if you are whole."
       ],
       "quest_early": [
         "The flask in your hands is worth more than my remaining years. Carry it to Lin.",
@@ -127,6 +139,16 @@
         "Tell me, oil-carrier: what would you weigh a mountain against?",
         "The wind from the sea is changing. Either that, or I need a warmer coat."
       ],
+      "frightened": [
+        "Cranecliff did not teach me to stand this close to a brawl without a plan. Back, slowly.",
+        "A thin margin, oil-carrier. Let us not be where the next swing lands.",
+        "Pavilion manners aside, I would rather face that from a little further away."
+      ],
+      "relieved": [
+        "It withdrew. My ledger will record a dignified retreat; yours, whatever you like.",
+        "That is the last of it, I take it. Good; I dislike owing a debt over a bruise.",
+        "Quiet again. Now I can pretend I was never concerned in the first place."
+      ],
       "quest_early": [
         "You climb with purpose now. Purpose suits you better than dust.",
         "Go on to the Hall's ruins. I will be here, being patient at you."
@@ -228,6 +250,16 @@
         "My cellar is small, and yet there is always room for one more flask in it.",
         "The market wakes early. You look like you have been awake longer than the market.",
         "A sharp knife, a clean bench, a patient hand. The rest is only waiting."
+      ],
+      "frightened": [
+        "Mind the drying racks! Whatever that is, keep it away from my jars and my herbs.",
+        "Not in here, not near the seedlings! Step back and let it pass us by.",
+        "Strange beast, sharp temper. I would rather not learn its anatomy the hard way."
+      ],
+      "relieved": [
+        "Gone? Good. Let me check none of my pots were knocked over in the fuss.",
+        "My heart is still going like a kettle. Give me a moment and some tea.",
+        "All quiet. The herbs do not care for a commotion, and neither do I."
       ],
       "quest_early": [
         "Gloomcaps grow thick where the mist rests on the shrines. Pick them whole, remember.",
@@ -352,6 +384,16 @@
         "You climb, you carry, you almost die — and then you come buy something. That is trade!",
         "My aunt says I talk too fast. I say the market moves too slow.",
         "I have three deliveries, two errands and one rumour. Which would you like first?"
+      ],
+      "frightened": [
+        "No sale is worth this! Back away, and mind the stall on your way past it!",
+        "A fight next to my goods? I am not insured for that sort of customer.",
+        "Keep it off my wares, friend! I will throw in a discount if we all survive."
+      ],
+      "relieved": [
+        "It is gone, and so is my headache. Now, where were we on that price?",
+        "Whew! Not a jar broken. I could kiss the pavement, but I have a reputation.",
+        "Safe again! Tell anyone I stood my ground, even if I did not."
       ],
       "quest_early": [
         "Two brass lamps, one up and one down. Brass is shy, so look in the foggy corners.",

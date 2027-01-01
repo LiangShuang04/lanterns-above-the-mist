@@ -39,6 +39,8 @@ var cooldown := 14.0
 var min_gap := 3.0
 var hold_sec := 3.2
 var fade_sec := 0.95
+var threat_cooldown := 12.0
+var threat_min_gap := 1.5
 var auto_enabled := true
 var rng := RandomNumberGenerator.new()
 
@@ -47,6 +49,7 @@ var _clock := 0.0
 var _last_t := -1000.0
 var _poll_t := 0.0
 var _npc_last := {}
+var _threat_last := {}
 var _last_line := {}
 var _last_bark := {}
 var _bubbles := {}
@@ -91,6 +94,8 @@ func _load_data() -> void:
 	min_gap = maxf(0.0, float(data.get("min_gap", min_gap)))
 	hold_sec = maxf(0.2, float(data.get("hold_sec", hold_sec)))
 	fade_sec = maxf(0.05, float(data.get("fade_sec", fade_sec)))
+	threat_cooldown = maxf(0.0, float(data.get("threat_cooldown", threat_cooldown)))
+	threat_min_gap = maxf(0.0, float(data.get("threat_min_gap", threat_min_gap)))
 
 func reload() -> void:
 	_load_data()
@@ -475,6 +480,33 @@ func force_bark(npc: Node3D, category := "") -> String:
 	barked.emit(npc_id, text)
 	return text
 
+## Danger barks (categories "frightened" / "relieved") from NpcThreat: allowed during combat,
+## but suppressed by dialogue/cinematics/pause and rate-limited per NPC and category and by
+## the global min gap.
+func threat_bark(npc: Node3D, category: String) -> String:
+	if npc == null or not is_instance_valid(npc):
+		return ""
+	var npc_id := _npc_id(npc)
+	if npc_id == "" or lines_for(npc_id, category).is_empty():
+		return ""
+	if blocked():
+		return ""
+	if _clock - _last_t < threat_min_gap:
+		return ""
+	var key := npc_id + "|" + category
+	if _clock - float(_threat_last.get(key, -1000.0)) < threat_cooldown:
+		return ""
+	var text := pick_line(npc_id, category)
+	if text == "":
+		return ""
+	_show(npc, text)
+	_last_bark[npc_id] = text
+	_threat_last[key] = _clock
+	_last_t = _clock
+	_npc_last[npc_id] = _clock
+	barked.emit(npc_id, text)
+	return text
+
 func _report_rumor(npc_id: String, text: String) -> void:
 	var beast_id := rumor_id_for_line(npc_id, text)
 	if beast_id == "":
@@ -563,6 +595,7 @@ func last_bark(npc_id: String) -> String:
 
 func reset_timers() -> void:
 	_npc_last.clear()
+	_threat_last.clear()
 	_last_line.clear()
 	_last_t = -1000.0
 	_combat_until = -1000.0
