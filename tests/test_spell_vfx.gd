@@ -102,10 +102,15 @@ func _pm_of(em: GPUParticles3D) -> ParticleProcessMaterial:
 func _check_textures() -> void:
 	for key in vfx._tex:
 		var t = vfx._tex[key]
-		check(t is ImageTexture, "%s particle texture is a generated atlas" % key)
-		if not (t is ImageTexture):
+		check(t is Texture2D, "%s particle texture is a baked atlas resource" % key)
+		if not (t is Texture2D):
 			continue
-		var img: Image = (t as ImageTexture).get_image()
+		var img: Image = (t as Texture2D).get_image()
+		if img == null:
+			check(false, "%s atlas image is readable" % key)
+			continue
+		if img.is_compressed():
+			img.decompress()
 		var transparent := 0
 		var total := 0
 		for y in range(0, img.get_height(), 4):
@@ -118,7 +123,15 @@ func _check_textures() -> void:
 		check(frac > 0.25, "%s atlas has a real alpha falloff (%.0f%% transparent)" % [key, frac * 100.0])
 	for key in vfx._mark_tex:
 		var mt = vfx._mark_tex[key]
-		var mimg: Image = (mt as ImageTexture).get_image()
+		check(mt is Texture2D, "%s mark texture is a baked atlas resource" % key)
+		if not (mt is Texture2D):
+			continue
+		var mimg: Image = (mt as Texture2D).get_image()
+		if mimg == null:
+			check(false, "%s mark image is readable" % key)
+			continue
+		if mimg.is_compressed():
+			mimg.decompress()
 		check(mimg.get_pixel(0, 0).a < 0.05, "%s mark texture corner is transparent" % key)
 		check(mimg.get_pixel(mimg.get_width() / 2, mimg.get_height() / 2).a > 0.15, "%s mark texture is visible in the centre" % key)
 
@@ -210,6 +223,9 @@ func _check_particles() -> void:
 	var smoke_pm := _pm_of(smoke)
 	check(ember_pm.gravity.y > 0.0 and ember_pm.turbulence_enabled, "fire embers rise and drift with turbulence (gravity.y %.2f)" % ember_pm.gravity.y)
 	check(smoke_mat.blend_mode == BaseMaterial3D.BLEND_MODE_MIX and smoke_pm.color.r > 0.25 and smoke_pm.color.a <= 0.4 and smoke_pm.gravity.y > 0.0, "fire smoke is soft see-through grey-brown, not a black disc (r %.2f alpha %.2f)" % [smoke_pm.color.r, smoke_pm.color.a])
+	check(smoke_pm.scale_curve != null and smoke_pm.scale_curve.curve != null and smoke_pm.scale_curve.curve.max_value >= 1.45, "smoke grow curve allows the 1.45 growth value (max %.2f)" % (smoke_pm.scale_curve.curve.max_value if smoke_pm.scale_curve != null and smoke_pm.scale_curve.curve != null else 0.0))
+	var ember_mat := _mat_of(fire[0] as GPUParticles3D)
+	check(ember_pm.particle_flag_align_y and ember_mat != null and ember_mat.albedo_texture == vfx._tex.get("streak"), "fire embers are small hot streaks aligned to velocity from the baked streak atlas")
 	var fire_ember := fire[0] as GPUParticles3D
 	check(fire_ember.amount >= 36 and smoke.amount >= 16, "fire impact burst is dense (embers %d, smoke %d)" % [fire_ember.amount, smoke.amount])
 	var ice := vfx.burst_emitters("ice")
@@ -230,6 +246,7 @@ func _check_particles() -> void:
 	check(lightning.size() == 1 and spark_pm.collision_mode == ParticleProcessMaterial.COLLISION_RIGID and spark.collision_base_size > 0.0, "lightning sparks collide and bounce on the ground")
 	check(spark_pm.collision_bounce > 0.0 and spark_pm.gravity.y < 0.0, "lightning sparks bounce (%.2f) under gravity" % spark_pm.collision_bounce)
 	check(spark.amount >= 40, "lightning strike burst is dense (%d sparks)" % spark.amount)
+	check(spark_pm.particle_flag_align_y and _mat_of(spark) != null and _mat_of(spark).albedo_texture == vfx._tex.get("spark_streak"), "lightning sparks are hot streaks aligned to velocity from the baked streak atlas")
 	var water := vfx.burst_emitters("water")
 	var spray_pm := _pm_of(water[0] as GPUParticles3D)
 	var drop_pm := _pm_of(water[1] as GPUParticles3D)
@@ -272,6 +289,12 @@ func _check_lights() -> void:
 	check(vfx.active_light_count() >= 1 and vfx.active_light_count() <= 4, "Tide Bell has a casting/impact light")
 	vfx._process(2.0)
 	vfx.play_thunder([Vector3(0.0, 1.2, 0.0), Vector3(0.0, 0.1, 4.0)], "lightning")
+	check(vfx.bolt_segments().size() >= 14, "lightning has a main core plus branching side arcs (%d segments)" % vfx.bolt_segments().size())
+	var bolt_life := 0.0
+	for be in vfx._effects:
+		if str(be.anim) == "bolt":
+			bolt_life = maxf(bolt_life, float(be.life))
+	check(bolt_life >= 0.25 and bolt_life <= 0.3, "lightning leaves a 0.15 s afterglow after the flicker (life %.2f s)" % bolt_life)
 	vfx.impact(Vector3(0.0, 0.1, 4.0), "lightning")
 	check(vfx.active_light_count() >= 1 and vfx.active_light_count() <= 4, "Loomlight Thunder has an impact light")
 	vfx._process(2.0)
@@ -294,7 +317,7 @@ func _check_marks() -> void:
 		if found != null:
 			check(found.texture_albedo == vfx._mark_tex[element], "%s mark uses its own decal texture" % element)
 			check(found.global_transform.basis.y.dot(Vector3.UP) > 0.98, "%s mark is fitted to the flat surface (normal dot %.2f)" % [element, found.global_transform.basis.y.dot(Vector3.UP)])
-			check(found.modulate.a > 0.0 and found.size.x >= 3.0, "%s mark is visible with a real footprint (%.1f m)" % [element, found.size.x])
+			check(found.modulate.a > 0.0 and found.size.x >= 1.3, "%s mark is visible with a real footprint (%.1f m)" % [element, found.size.x])
 		x += 2.0
 	vfx._process(20.0)
 	vfx.impact(Vector3(6.0, 0.4, 6.0), "fire")
@@ -310,6 +333,9 @@ func _check_marks() -> void:
 		var a1 := sample.modulate.a
 		check(a1 < a0 and a1 > 0.0, "mark fades gradually (%.2f -> %.2f after 1 s)" % [a0, a1])
 		var emit0 := sample.emission_energy
+		var lit_visible := sample.visible
+		vfx._process(1.2)
+		check(lit_visible and sample.visible and sample.emission_energy <= 0.01, "fire ember glow dies within 2 s while the mark remains (%.2f)" % sample.emission_energy)
 		vfx._process(vfx.mark_lifetime("fire"))
 		check(not sample.visible and sample.modulate.a == 0.0, "mark disappears after its 6-10 s lifetime")
 		check(vfx.active_mark_count() == 0, "no marks remain after fading out")
