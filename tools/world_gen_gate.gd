@@ -41,7 +41,9 @@ const FLY_QI_REMOUNT := 33.0
 const FLY_QI_REGEN_GAIN := 5.0
 ## Only dismount mid-air when this much above the required altitude (regen drop ~5 m).
 const FLY_DISMOUNT_BUFFER := 12.0
-## Full mode failure limits (story 024 AC-4).
+## Frame failure limits (story 024 AC-4, story 026 AC-1): applied to each rendered run
+## separately (walk + every fly run in full mode, each fly run in fly mode); never to
+## headless smoke runs.
 const MAX_WORST_FRAME_MS := 50.0
 const MIN_FLY_LOW_1PCT_FPS := 45.0
 
@@ -195,6 +197,12 @@ func _nested_delta(before: Variant, after: Variant) -> Dictionary:
 	return out
 
 func _slow_entry(frame_data: Dictionary, dt_ms: float, prev_perf: Dictionary, cur_perf: Dictionary, prev_voxel: Dictionary, cur_voxel: Dictionary) -> Dictionary:
+	var wall := wall_clock_now()
+	var vp_rid := root.get_viewport_rid()
+	var render_cpu_ms := RenderingServer.viewport_get_measured_render_time_cpu(vp_rid)
+	var render_gpu_ms := RenderingServer.viewport_get_measured_render_time_gpu(vp_rid)
+	var time_process_ms := Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
+	var time_physics_ms := Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0
 	var elapsed := (Time.get_ticks_usec() - int(frame_data.get("started_usec", 0))) / 1e6
 	var player = frame_data.get("player")
 	var flight = frame_data.get("flight")
@@ -238,6 +246,13 @@ func _slow_entry(frame_data: Dictionary, dt_ms: float, prev_perf: Dictionary, cu
 		"run": int(frame_data.get("run", 1)),
 		"t": elapsed,
 		"frame_ms": dt_ms,
+		"wall_unix_s": float(wall.get("wall_unix_s", 0.0)),
+		"wall_unix_ms": int(wall.get("wall_unix_ms", 0)),
+		"wall_datetime": String(wall.get("wall_datetime", "")),
+		"render_cpu_ms": render_cpu_ms,
+		"render_gpu_ms": render_gpu_ms,
+		"time_process_ms": time_process_ms,
+		"time_physics_ms": time_physics_ms,
 		"pos": [pos.x, pos.y, pos.z],
 		"state": state,
 		"on_floor": on_floor,
@@ -335,6 +350,7 @@ func _run() -> void:
 		await process_frame
 		var ws := DisplayServer.window_get_size()
 		window_actual = [ws.x, ws.y]
+		RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(), true)
 	else:
 		window_actual = [0, 0]
 	print("display: headless=%s window requested %dx%d actual %dx%d" % [headless, WINDOW_SIZE.x, WINDOW_SIZE.y, int(window_actual[0]), int(window_actual[1])])
@@ -510,9 +526,25 @@ func _run() -> void:
 			check(float(run_check.altitude_min) > 3.0, "%s stayed at least 3 m above terrain (min altitude %.2f m)" % [tag, float(run_check.altitude_min)])
 	else:
 		check(float(fly_stats.altitude_min) > 3.0, "fly stayed at least 3 m above terrain (min altitude %.2f m)" % float(fly_stats.altitude_min))
-	if not smoke and not fly_only:
-		check(float(overall_public.get("worst", 0.0)) < MAX_WORST_FRAME_MS, "worst frame < %.0f ms (measured %.2f ms)" % [MAX_WORST_FRAME_MS, float(overall_public.get("worst", 0.0))])
-		check(float(fly_stats.fps_low_1pct) >= MIN_FLY_LOW_1PCT_FPS, "fly 1%% low >= %.0f fps (measured %.1f fps)" % [MIN_FLY_LOW_1PCT_FPS, float(fly_stats.fps_low_1pct)])
+	if not smoke:
+		var frame_limit_runs: Array = []
+		if not fly_only:
+			frame_limit_runs.append({"tag": "walk", "stats": walk_stats})
+		for i in fly_runs.size():
+			var run_tag := ("fly run %d" % (i + 1)) if fly_only else "fly"
+			frame_limit_runs.append({"tag": run_tag, "stats": fly_runs[i]})
+		for item in frame_limit_runs:
+			var limit_stats: Dictionary = item.stats
+			var limit_tag := String(item.tag)
+			var verdict := evaluate_frame_limits(limit_stats.frame_series as Array, limit_tag, mode, headless)
+			if bool(verdict.applied):
+				var limit_failures: Array = verdict.failures as Array
+				check(not bool(verdict.failed), "frame limits %s: worst frame %.2f ms (limit < %.0f ms), 1%% low %.1f fps (limit >= %.0f fps)%s%s" % [limit_tag, float(limit_stats.frame_worst_ms), MAX_WORST_FRAME_MS, float(limit_stats.fps_low_1pct), MIN_FLY_LOW_1PCT_FPS, "" if limit_failures.is_empty() else " — FAILED: ", "; ".join(PackedStringArray(limit_failures))])
+			else:
+				var limit_notes: Array = verdict.notes as Array
+				check(true, "frame limits %s: not applied (%s)" % [limit_tag, "; ".join(PackedStringArray(limit_notes))])
+	else:
+		print("frame limits: not applied in %s smoke mode (worst frame and 1%% low limits are checked in full and fly modes)" % ("headless" if headless else "windowed"))
 	check(int(overall_public.get("samples", 0)) > 0, "frame timing measured (%d samples after %d warmup%s)" % [int(overall_public.get("samples", 0)), warmup, ", headless" if headless else ""])
 	if fly_only:
 		var mem_counts: Array = []
@@ -580,6 +612,7 @@ func _empty_leg(walking: bool, target: float) -> Dictionary:
 		"frame_p95_ms": 0.0, "frame_p99_ms": 0.0,
 		"fps_avg": 0.0, "fps_min": 0.0, "fps_low_1pct": 0.0,
 		"frame_series": [], "mem_series": [], "mem_start": {}, "mem_end": {},
+		"started_wall": {},
 		"slow_frames": [],
 		"altitude_min": 1e9, "altitude_max": -1e9,
 		"fall_events": [], "hole_events": [], "stuck_events": [], "teleport_events": [],
@@ -619,7 +652,54 @@ func _missing_fields(data: Dictionary, paths: Array) -> Array:
 			out.append(String(path))
 	return out
 
-func _frame_stats(samples: Array) -> Dictionary:
+## Wall-clock time with millisecond precision (story 026 AC-2): UNIX seconds from
+## Time.get_unix_time_from_system, integer epoch ms and an ISO-like UTC datetime string.
+static func wall_clock_now() -> Dictionary:
+	var unix := Time.get_unix_time_from_system()
+	var secs := int(floor(unix))
+	var ms := int(floor((unix - float(secs)) * 1000.0 + 0.000001))
+	if ms < 0:
+		ms = 0
+	elif ms > 999:
+		ms = 999
+	var base := Time.get_datetime_string_from_unix_time(secs, false)
+	return {
+		"wall_unix_s": unix,
+		"wall_unix_ms": secs * 1000 + ms,
+		"wall_datetime": "%s.%03dZ" % [base, ms],
+	}
+
+## Pure frame-limit check (story 026 AC-1; no engine state). Takes one run's raw frame
+## samples (ms) and returns {applied, failed, failures, notes}. Limits apply to each full
+## and fly run separately (headless full/fly adds a note but still applies them);
+## headless smoke never applies them and says so in notes.
+static func evaluate_frame_limits(samples: Array, tag: String, mode: String, headless: bool) -> Dictionary:
+	var notes: Array[String] = []
+	if mode == "smoke":
+		if headless:
+			notes.append("frame limits not applied in headless smoke mode")
+		else:
+			notes.append("frame limits not applied in smoke mode")
+		return {"applied": false, "failed": false, "failures": [], "notes": notes}
+	if mode != "full" and mode != "fly":
+		notes.append("frame limits not applied for unknown mode '%s'" % mode)
+		return {"applied": false, "failed": false, "failures": [], "notes": notes}
+	if headless:
+		notes.append("running headless: frame timing is not representative of a windowed GPU run")
+	var fs := _frame_stats(samples)
+	var failures: Array[String] = []
+	if int(fs.get("samples", 0)) == 0:
+		failures.append("%s: no frame samples recorded" % tag)
+		return {"applied": true, "failed": true, "failures": failures, "notes": notes}
+	var worst_ms := float(fs.get("worst", 0.0))
+	if worst_ms >= MAX_WORST_FRAME_MS:
+		failures.append("%s: worst frame %.2f ms >= %.0f ms limit" % [tag, worst_ms, MAX_WORST_FRAME_MS])
+	var low_fps := float(fs.get("low_1pct_fps", 0.0))
+	if low_fps < MIN_FLY_LOW_1PCT_FPS:
+		failures.append("%s: 1%% low %.1f fps < %.0f fps limit" % [tag, low_fps, MIN_FLY_LOW_1PCT_FPS])
+	return {"applied": true, "failed": not failures.is_empty(), "failures": failures, "notes": notes}
+
+static func _frame_stats(samples: Array) -> Dictionary:
 	if samples.is_empty():
 		return {"samples": 0, "avg": 0.0, "worst": 0.0, "p95": 0.0, "p99": 0.0, "avg_fps": 0.0, "min_fps": 0.0, "low_1pct_ms": 0.0, "low_1pct_fps": 0.0}
 	var sorted: Array = samples.duplicate()
@@ -859,6 +939,9 @@ func _required_altitude(ground: Node, profile: Dictionary, wp_idx: int, pos: Vec
 
 func _travel_leg(scene: Node, ground: Node, player: CharacterBody3D, target: float, cap_seconds: float, walking: bool, warmup: int, smoke: bool, run_index: int = 1) -> Dictionary:
 	var stats := _empty_leg(walking, target)
+	var leg_wall := wall_clock_now()
+	stats.started_wall = leg_wall
+	print("  leg start wall clock %s (unix %.3f ms=%d) leg=%s run=%d" % [String(leg_wall.wall_datetime), float(leg_wall.wall_unix_s), int(leg_wall.wall_unix_ms), "walk" if walking else "fly", run_index])
 	var leg_start := player.global_position
 	var yaw := 0.0
 	var rig := player.get_node_or_null("CameraRig")
@@ -1185,4 +1268,4 @@ func _report_leg(name: String, stats: Dictionary, target: float, smoke: bool) ->
 		for key in perf_delta:
 			if float(perf_delta[key]) != 0.0:
 				changed_perf[key] = perf_delta[key]
-		print("    slow %s t=%.2f s %.1f ms pos=(%.1f, %.1f, %.1f) state=%s alt=%.1f flying=%s perf_changed=%s pipeline=%s node_object=%s voxel_delta=%s%s" % [String(sf.get("leg", "")), float(sf.get("t", 0.0)), float(sf.get("frame_ms", 0.0)), float(pos[0]), float(pos[1]), float(pos[2]), String(sf.get("state", "")), float(sf.get("altitude", 0.0)), sf.get("flying", false), str(changed_perf), str(pipeline), str(node_delta), str(voxel_delta), (" voxel_error=" + String(sf.get("voxel_error", ""))) if String(sf.get("voxel_error", "")) != "" else ""])
+		print("    slow %s t=%.2f s %.1f ms wall=%s cpu=%.2f ms gpu=%.2f ms process=%.2f ms physics=%.2f ms pos=(%.1f, %.1f, %.1f) state=%s alt=%.1f flying=%s perf_changed=%s pipeline=%s node_object=%s voxel_delta=%s%s" % [String(sf.get("leg", "")), float(sf.get("t", 0.0)), float(sf.get("frame_ms", 0.0)), String(sf.get("wall_datetime", "")), float(sf.get("render_cpu_ms", 0.0)), float(sf.get("render_gpu_ms", 0.0)), float(sf.get("time_process_ms", 0.0)), float(sf.get("time_physics_ms", 0.0)), float(pos[0]), float(pos[1]), float(pos[2]), String(sf.get("state", "")), float(sf.get("altitude", 0.0)), sf.get("flying", false), str(changed_perf), str(pipeline), str(node_delta), str(voxel_delta), (" voxel_error=" + String(sf.get("voxel_error", ""))) if String(sf.get("voxel_error", "")) != "" else ""])
