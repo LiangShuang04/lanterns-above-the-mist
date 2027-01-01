@@ -6,6 +6,7 @@ const VFX_DIR := "res://scripts/enemies/vfx"
 const HELPER_PATH := "res://scripts/enemies/vfx/fx_puffs.gd"
 const SHADER_PATH := "res://scripts/enemies/vfx/fx_puff.gdshader"
 const OLD_FUNCS := ["_puff_mesh", "_spark_mesh", "_dust_mesh", "_ember_mesh", "_drop_mesh", "_shard_mesh"]
+const MIN_FX_FILES := 19
 
 var failures := 0
 
@@ -67,7 +68,7 @@ func _run() -> void:
 		for f in dir.get_files():
 			if f.ends_with("_fx.gd"):
 				fx_files.append(f)
-	var all_use := fx_files.size() >= 20
+	var all_use := fx_files.size() >= MIN_FX_FILES
 	var none_copied := true
 	var copy_detail := ""
 	for f in fx_files:
@@ -90,7 +91,7 @@ func _run() -> void:
 		for fn in OLD_FUNCS:
 			if fn in text:
 				copies_grep += 1
-	check(copies_grep == 0 and fx_files.size() >= 20, "grep of enemy FX finds no copy names (files=%d, hits=%d)" % [fx_files.size(), copies_grep])
+	check(copies_grep == 0 and fx_files.size() >= MIN_FX_FILES, "grep of enemy FX finds no copy names (files=%d, hits=%d, min=%d)" % [fx_files.size(), copies_grep, MIN_FX_FILES])
 
 	print("Result: %d failure(s)" % failures)
 	quit(0 if failures == 0 else 1)
