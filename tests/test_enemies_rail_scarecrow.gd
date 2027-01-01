@@ -280,11 +280,11 @@ func _run() -> void:
 	var plank_particles := 0
 	if death_node != null:
 		for child in death_node.get_children():
-			if child is MeshInstance3D and (child as MeshInstance3D).mesh is BoxMesh:
+			if child is MeshInstance3D and str((child as MeshInstance3D).name).begins_with("RailScarecrowDebris") and (child as MeshInstance3D).mesh is ArrayMesh:
 				plank_shards += 1
-			if child is GPUParticles3D and (child as GPUParticles3D).draw_pass_1 is BoxMesh:
+			if child is GPUParticles3D and (child as GPUParticles3D).draw_pass_1 is QuadMesh:
 				plank_particles += 1
-	check(plank_shards >= 8 and plank_particles >= 2, "AC-3: death bursts straw strands, planks and scattered debris (%d shards, %d shard emitters)" % [plank_shards, plank_particles])
+	check(plank_shards >= 8 and plank_particles >= 2, "AC-3: death drops chipped wood debris and straw/plank sprites (%d shards, %d sprite emitters)" % [plank_shards, plank_particles])
 	var warm_ok: bool = RailScarecrowFx.STRAW != HeronFx.GOLD and RailScarecrowFx.WOOD != HeronFx.INK and RailScarecrowFx.AMBER != HeronFx.CRIMSON_MOTE and RailScarecrowFx.WOOD.r > RailScarecrowFx.WOOD.g and RailScarecrowFx.WOOD.g > RailScarecrowFx.WOOD.b and RailScarecrowFx.STRAW.g > RailScarecrowFx.STRAW.b
 	check(warm_ok, "AC-3: RailScarecrowFx palette is dry straw / weathered wood / amber, distinct from the heron's crimson-gold")
 	if death_node != null and is_instance_valid(death_node):

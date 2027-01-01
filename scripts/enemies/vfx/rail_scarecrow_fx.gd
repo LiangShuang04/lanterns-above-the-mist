@@ -37,6 +37,7 @@ static func telegraph(model: Node3D, attack: String, duration: float) -> Node3D:
 	var terrain := _terrain_for(model)
 	var origin := _origin(model)
 	var dir := _facing(model)
+	root.set_meta("ground_duration", duration)
 	var tree := root.get_tree()
 	if tree:
 		Game.sfx(str(SFX.get(attack, "gust")), origin)
@@ -119,6 +120,7 @@ static func death(parent: Node3D, at: Transform3D) -> Node3D:
 	_burst(root, core_at, 30, 1.3, _straw_process(5.2, STRAW), _straw_draw(STRAW))
 	_burst(root, core_at, 18, 1.15, _straw_process(4.0, AMBER), _straw_draw(AMBER))
 	_burst(root, base_at + Vector3(0, 0.3, 0), 22, 1.5, _plank_process(2.8, WOOD), _plank_draw(WOOD))
+	_burst(root, base_at + Vector3(0, 0.35, 0), 20, 1.8, _puff_process(), FxPuffs.puff_mesh(Color(0.62, 0.55, 0.42, 0.42)))
 	var light := OmniLight3D.new()
 	light.light_color = AMBER
 	light.omni_range = 6.0
@@ -198,17 +200,7 @@ static func _ground_y(terrain: Terrain3D, pos: Vector3, fallback: float) -> floa
 
 # ---- ground shapes (world space, drape over terrain) ----
 
-static func _marker_material(tint: Color, alpha: float) -> StandardMaterial3D:
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.albedo_color = Color(tint.r, tint.g, tint.b, alpha)
-	mat.emission_enabled = true
-	mat.emission = tint
-	mat.emission_energy_multiplier = 1.6
-	mat.render_priority = 2
-	return mat
+
 
 static func _append_tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, terrain: Terrain3D, fallback: float, lift: float) -> void:
 	for p in [a, b, c]:
@@ -279,11 +271,13 @@ static func _disc_mesh(terrain: Terrain3D, center: Vector3, r_inner: float, r_ou
 			_append_tri(st, p00, p11, p10, terrain, fallback, lift)
 	return st.commit()
 
-static func _add_mesh(root: Node3D, node_name: String, mesh: Mesh, tint: Color, alpha: float) -> MeshInstance3D:
+static func _add_mesh(root: Node3D, node_name: String, mesh: Mesh, tint: Color, alpha: float, shape := 0, origin := Vector3.ZERO, dir := Vector3.FORWARD, extent := 1.0, half_extent := 1.0, is_fill := false, duration := 0.0, frost := false) -> MeshInstance3D:
+	if duration <= 0.0 and root != null and root.has_meta("ground_duration"):
+		duration = float(root.get_meta("ground_duration"))
 	var mi := MeshInstance3D.new()
 	mi.name = node_name
 	mi.mesh = mesh
-	mi.material_override = _marker_material(tint, alpha)
+	mi.material_override = GroundMark.material(tint, alpha, shape, origin, dir, extent, half_extent, is_fill, root, duration, frost)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(mi)
 	return mi
@@ -326,7 +320,7 @@ static func _add_light(root: Node3D, pos: Vector3, radius: float, tint: Color, d
 # ---- attack markers ----
 
 static func _gale_mark(root: Node3D, terrain: Terrain3D, origin: Vector3, dir: Vector3, duration: float) -> void:
-	_add_mesh(root, "StrawGaleFill", _sector_mesh(terrain, origin, dir, 0.35, GALE_RANGE, GALE_CONE_DEG, 0.0), STRAW, 0.20)
+	_add_mesh(root, "StrawGaleFill", _sector_mesh(terrain, origin, dir, 0.35, GALE_RANGE, GALE_CONE_DEG, 0.0), STRAW, 0.20, 2, origin, dir, GALE_RANGE, deg_to_rad(GALE_CONE_DEG) * 0.5, true, duration)
 	for i in GALE_LANES:
 		var angle := (float(i) - float(GALE_LANES - 1) * 0.5) * GALE_SPREAD_RAD
 		var lane_dir := dir.rotated(Vector3.UP, angle)
@@ -362,7 +356,7 @@ static func _gale_tufts(root: Node3D, terrain: Terrain3D, origin: Vector3, dir: 
 		tw.parallel().tween_property(tuft, "rotation:y", tuft.rotation.y + 2.4, span).set_trans(Tween.TRANS_SINE)
 
 static func _stake_circle_mark(root: Node3D, terrain: Terrain3D, center: Vector3, duration: float) -> void:
-	_add_mesh(root, "StakeDropCircleFill", _disc_mesh(terrain, center, 0.0, STAKE_RADIUS, 0.0), STRAW, 0.24)
+	_add_mesh(root, "StakeDropCircleFill", _disc_mesh(terrain, center, 0.0, STAKE_RADIUS, 0.0), STRAW, 0.24, 3, center, Vector3.FORWARD, STAKE_RADIUS, STAKE_RADIUS, true, duration)
 	_add_mesh(root, "StakeDropCircleRim", _disc_mesh(terrain, center, STAKE_RADIUS * 0.92, STAKE_RADIUS, 0.02), AMBER, 0.95)
 	_add_mesh(root, "StakeDropCircleCore", _disc_mesh(terrain, center, 0.0, STAKE_RADIUS * 0.14, 0.015), AMBER, 0.8)
 	_pulse_alpha(root, 0.24, 0.46, duration)
@@ -399,7 +393,7 @@ static func _stakes(root: Node3D, terrain: Terrain3D, center: Vector3, duration:
 		tw.parallel().tween_property(plank, "position:y", base.y + height * 0.5, span).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 static func _reel_mark(root: Node3D, terrain: Terrain3D, origin: Vector3, dir: Vector3, duration: float) -> void:
-	_add_mesh(root, "CrossbeamReelArcFill", _sector_mesh(terrain, origin, dir, 0.3, REEL_RADIUS, REEL_ARC_DEG, 0.0), STRAW, 0.22)
+	_add_mesh(root, "CrossbeamReelArcFill", _sector_mesh(terrain, origin, dir, 0.3, REEL_RADIUS, REEL_ARC_DEG, 0.0), STRAW, 0.22, 2, origin, dir, REEL_RADIUS, deg_to_rad(REEL_ARC_DEG) * 0.5, true, duration)
 	_add_mesh(root, "CrossbeamReelArcRim", _sector_mesh(terrain, origin, dir, REEL_RADIUS * 0.93, REEL_RADIUS, REEL_ARC_DEG, 0.02), AMBER, 0.95)
 	var half := deg_to_rad(REEL_ARC_DEG) * 0.5
 	for side in [-1.0, 1.0]:
@@ -414,20 +408,37 @@ static func _reel_beam(root: Node3D, origin: Vector3, dir: Vector3, duration: fl
 	pivot.name = "CrossbeamReelPivot"
 	root.add_child(pivot)
 	pivot.global_position = origin + Vector3.UP * 0.55
+	var thickness := 0.14
 	var beam := MeshInstance3D.new()
 	beam.name = "CrossbeamReelBeam"
-	beam.mesh = _plank_mesh(WOOD)
-	beam.scale = Vector3(0.14, 0.14, REEL_RADIUS)
+	beam.mesh = _wooden_beam_mesh(REEL_RADIUS, thickness)
+	beam.rotation = Vector3(-PI * 0.5, 0.0, 0.0)
+	beam.position = Vector3(0, 0, -REEL_RADIUS * 0.5)
 	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	pivot.add_child(beam)
-	beam.position = Vector3(0, 0, -REEL_RADIUS * 0.5)
+	for side in [-1.0, 1.0]:
+		for k in 2:
+			var rope := MeshInstance3D.new()
+			rope.name = "CrossbeamReelRope%d%s" % [k, "A" if side < 0.0 else "B"]
+			var torus := TorusMesh.new()
+			torus.inner_radius = thickness * 0.40
+			torus.outer_radius = thickness * 0.60
+			torus.rings = 14
+			torus.ring_segments = 5
+			torus.material = _rope_material()
+			rope.mesh = torus
+			rope.position = Vector3(0.0, side * (REEL_RADIUS * 0.5 - 0.18 - 0.065 * float(k)), 0.0)
+			rope.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			beam.add_child(rope)
 	var talisman := MeshInstance3D.new()
 	talisman.name = "CrossbeamReelTalisman"
-	talisman.mesh = _plank_mesh(AMBER)
-	talisman.scale = Vector3(0.35, 0.55, 0.06)
+	var paper := BoxMesh.new()
+	paper.size = Vector3(0.06, 0.2, 0.014)
+	paper.material = _talisman_material()
+	talisman.mesh = paper
 	talisman.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	beam.add_child(talisman)
-	talisman.position = Vector3(0, 0.1, -0.48)
+	talisman.position = Vector3(0.0, -0.25, thickness * 0.5 + 0.012)
 	var half := deg_to_rad(REEL_ARC_DEG) * 0.5
 	var facing := atan2(-dir.x, -dir.z)
 	pivot.rotation.y = facing - half
@@ -436,6 +447,96 @@ static func _reel_beam(root: Node3D, origin: Vector3, dir: Vector3, duration: fl
 	tw.set_loops(cycles)
 	tw.tween_property(pivot, "rotation:y", facing + half, 0.45).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	tw.tween_property(pivot, "rotation:y", facing - half, 0.45).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+# ---- weathered crossbeam (shaded wood, grain along its length, end caps, rope) ----
+
+static func _wood_material(tint: Color, scale := 1.0) -> Material:
+	var mat: Material = null
+	if ResourceLoader.exists("res://scripts/graphics/materials.gd"):
+		mat = Materials.get_material("wood", tint, false, scale)
+	if mat != null:
+		return mat
+	var fallback := StandardMaterial3D.new()
+	fallback.albedo_color = tint
+	fallback.roughness = 0.86
+	return fallback
+
+static func _rope_material() -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.64, 0.54, 0.38)
+	mat.roughness = 1.0
+	mat.metallic = 0.0
+	return mat
+
+static func _talisman_material() -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = AMBER
+	mat.roughness = 0.85
+	mat.emission_enabled = true
+	mat.emission = AMBER
+	mat.emission_energy_multiplier = 0.55
+	return mat
+
+static func _wooden_beam_mesh(length: float, thickness: float) -> ArrayMesh:
+	# Octagonal weathered beam along local Y (so the wood material's grain stretches along it):
+	# slightly tapered and bent, with separate cut end-cap surfaces.
+	var radial := 10
+	var rings := 7
+	var half_x := thickness * 0.5
+	var half_z := thickness * 0.42
+	var ring_verts: Array = []
+	for r in rings + 1:
+		var t := float(r) / float(rings)
+		var y := lerpf(-length * 0.5, length * 0.5, t)
+		var taper := 1.0 - 0.16 * pow(absf(t * 2.0 - 1.0), 2.2)
+		var bend_x := 0.014 * sin(t * 2.6)
+		var bend_z := 0.008 * sin(t * 4.1)
+		var ring: Array[Vector3] = []
+		for s in radial:
+			var angle := TAU * float(s) / float(radial)
+			var chip := 1.0 + 0.06 * sin(float(s) * 2.3 + t * 5.0)
+			var p := Vector3(cos(angle) * half_x * taper * chip + bend_x, y, sin(angle) * half_z * taper * chip + bend_z)
+			ring.append(p)
+		ring_verts.append(ring)
+	var body := SurfaceTool.new()
+	body.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for r in rings:
+		var a: Array[Vector3] = ring_verts[r]
+		var b: Array[Vector3] = ring_verts[r + 1]
+		for s in radial:
+			var s1 := (s + 1) % radial
+			body.add_vertex(a[s])
+			body.add_vertex(b[s])
+			body.add_vertex(b[s1])
+			body.add_vertex(a[s])
+			body.add_vertex(b[s1])
+			body.add_vertex(a[s1])
+	body.generate_normals()
+	var caps := SurfaceTool.new()
+	caps.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for end in [0, rings]:
+		var ring: Array[Vector3] = ring_verts[end]
+		var center := Vector3.ZERO
+		for p in ring:
+			center += p
+		center /= float(radial)
+		for s in radial:
+			var s1 := (s + 1) % radial
+			if end == 0:
+				caps.add_vertex(center)
+				caps.add_vertex(ring[s])
+				caps.add_vertex(ring[s1])
+			else:
+				caps.add_vertex(center)
+				caps.add_vertex(ring[s1])
+				caps.add_vertex(ring[s])
+	caps.generate_normals()
+	var mesh := ArrayMesh.new()
+	body.commit(mesh)
+	caps.commit(mesh)
+	mesh.surface_set_material(0, _wood_material(Color(0.60, 0.50, 0.38), 1.0))
+	mesh.surface_set_material(1, _wood_material(Color(0.74, 0.62, 0.46), 1.35))
+	return mesh
 
 # ---- debris props ----
 
@@ -468,23 +569,18 @@ static func _scatter_debris(root: Node3D, parent: Node3D, base_at: Vector3) -> v
 		var cx := root_pos.x + base_at.x + cos(angle) * radius
 		var cz := root_pos.z + base_at.z + sin(angle) * radius
 		var ground_y := _ground_y(terrain, Vector3(cx, 0.0, cz), root_pos.y + base_at.y)
-		var base := Vector3(cx, ground_y + 0.04, cz)
+		var base := Vector3(cx, ground_y + 0.07, cz)
 		var is_plank := i % 3 != 1
 		var mi := MeshInstance3D.new()
 		mi.name = "RailScarecrowDebris%d" % i
-		mi.mesh = _plank_mesh(WOOD if is_plank else STRAW)
-		if is_plank:
-			var height := rng.randf_range(0.5, 1.05)
-			mi.scale = Vector3(rng.randf_range(0.07, 0.11), 0.07, height)
-			mi.rotation = Vector3(rng.randf_range(-0.12, 0.12), rng.randf_range(0.0, TAU), rng.randf_range(-0.12, 0.12))
-			mi.position = base + Vector3(0, 0.05, 0)
-		else:
-			mi.scale = Vector3(0.06, 0.06, rng.randf_range(0.24, 0.4))
-			mi.rotation = Vector3(rng.randf_range(-0.2, 0.2), rng.randf_range(0.0, TAU), rng.randf_range(-0.2, 0.2))
-			mi.position = base + Vector3(0, 0.04, 0)
+		var kind := "wood" if is_plank else "cloth"
+		var tint := WOOD if is_plank else STRAW
+		var size := Vector3(rng.randf_range(0.20, 0.36), 0.06, rng.randf_range(0.35, 0.75)) if is_plank else Vector3(0.10, 0.05, rng.randf_range(0.22, 0.38))
+		mi.mesh = FxPuffs.chipped_mesh(tint, 900 + i, size, kind)
+		mi.rotation = Vector3(rng.randf_range(-0.16, 0.16), rng.randf_range(0.0, TAU), rng.randf_range(-0.16, 0.16))
+		mi.position = base - root_pos
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(mi)
-
 # ---- particles ----
 
 static func _burst(parent: Node3D, pos: Vector3, amount: int, lifetime: float, process: ParticleProcessMaterial, mesh: Mesh) -> GPUParticles3D:
@@ -499,6 +595,19 @@ static func _burst(parent: Node3D, pos: Vector3, amount: int, lifetime: float, p
 	parent.add_child(p)
 	p.emitting = true
 	return p
+
+static func _puff_process() -> ParticleProcessMaterial:
+	var m := ParticleProcessMaterial.new()
+	m.direction = Vector3(0, 1, 0)
+	m.spread = 75.0
+	m.initial_velocity_min = 0.3
+	m.initial_velocity_max = 0.9
+	m.gravity = Vector3(0, 0.15, 0)
+	m.damping_min = 0.6
+	m.damping_max = 1.6
+	m.scale_min = 0.7
+	m.scale_max = 1.4
+	return m
 
 static func _straw_process(speed: float, tint: Color) -> ParticleProcessMaterial:
 	var m := ParticleProcessMaterial.new()
@@ -525,12 +634,7 @@ static func _plank_process(speed: float, tint: Color) -> ParticleProcessMaterial
 	m.angular_velocity_max = 160.0
 	return m
 
-static func _straw_draw(tint: Color) -> BoxMesh:
-	var mesh := _plank_mesh(tint.lightened(0.2))
-	mesh.size = Vector3(0.025, 0.025, 0.12)
-	return mesh
-
-static func _plank_draw(tint: Color) -> BoxMesh:
-	var mesh := _plank_mesh(tint.lightened(0.15))
-	mesh.size = Vector3(0.05, 0.05, 0.2)
-	return mesh
+static func _straw_draw(tint: Color) -> Mesh:
+	return FxPuffs.spark_mesh(tint)
+static func _plank_draw(tint: Color) -> Mesh:
+	return FxPuffs.debris_mesh(tint, Vector2(0.20, 0.11))

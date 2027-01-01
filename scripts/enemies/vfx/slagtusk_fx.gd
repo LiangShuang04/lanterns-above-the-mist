@@ -40,9 +40,9 @@ static func death(parent: Node3D, at: Transform3D) -> Node3D:
 			core_at = root.to_local(weak_point.global_position)
 		if torso:
 			base_at = root.to_local(torso.global_position + Vector3(0, -0.70, 0))
-	_burst(root, core_at, 40, 1.4, _spark_mat(5.5, EMBER), _spark_mesh(EMBER))
-	_burst(root, base_at + Vector3(0, 0.4, 0), 30, 1.8, _dust_mat(1.1), _puff_mesh(DUST))
-	_burst(root, core_at, 24, 0.9, _spark_mat(4.0, MOLTEN), _spark_mesh(MOLTEN))
+	_burst(root, core_at, 40, 1.4, _spark_mat(5.5, EMBER), FxPuffs.spark_mesh(EMBER))
+	_burst(root, base_at + Vector3(0, 0.4, 0), 30, 1.8, _dust_mat(1.1), FxPuffs.puff_mesh(DUST))
+	_burst(root, core_at, 24, 0.9, _spark_mat(4.0, MOLTEN), FxPuffs.spark_mesh(MOLTEN))
 	var light := OmniLight3D.new()
 	light.light_color = EMBER
 	light.omni_range = 6.0
@@ -55,7 +55,7 @@ static func death(parent: Node3D, at: Transform3D) -> Node3D:
 		return root
 	var tw := root.create_tween()
 	tw.tween_property(light, "light_energy", 0.0, 1.5).set_ease(Tween.EASE_OUT)
-	_ground_ring(root, base_at, 2.2, EMBER, 1.2)
+	FxPuffs.soft_ring(root, base_at + Vector3(0, 0.2, 0), 2.2, EMBER, 28, 1.2)
 	_hurl_plates(root, base_at)
 	_drop_head(parent, root)
 	_sink_torso(parent)
@@ -81,7 +81,7 @@ static func telegraph(model: Node3D, attack: String, duration: float) -> Node3D:
 		"tusk_gore":
 			_hook_head(root, head, duration)
 			_pulse_light(root, HEAD_LOCAL + TUSK_LOCAL, 2.2, MOLTEN, duration)
-			_burst(root, HEAD_LOCAL + TUSK_LOCAL, 12, 0.4, _spark_mat(2.5, EMBER), _spark_mesh(EMBER))
+			_burst(root, HEAD_LOCAL + TUSK_LOCAL, 12, 0.4, _spark_mat(2.5, EMBER), FxPuffs.spark_mesh(EMBER))
 		"fault_stomp":
 			_rear_up(root, torso, duration)
 			_ground_ring(root, HOOF_GROUND, 3.2, Color(0.85, 0.55, 0.25), duration)
@@ -121,9 +121,9 @@ static func hit_spark(parent: Node3D, point: Vector3, on_weak_point: bool) -> No
 	else:
 		root.position = point
 	var tint := MOLTEN if on_weak_point else Color(1.0, 0.72, 0.35)
-	_burst(root, Vector3.ZERO, 36 if on_weak_point else 14, 0.45, _spark_mat(7.0 if on_weak_point else 4.0, tint), _spark_mesh(tint))
+	_burst(root, Vector3.ZERO, 36 if on_weak_point else 14, 0.45, _spark_mat(7.0 if on_weak_point else 4.0, tint), FxPuffs.spark_mesh(tint))
 	if on_weak_point:
-		_burst(root, Vector3.ZERO, 10, 0.5, _dust_mat(0.6), _puff_mesh(DUST))
+		_burst(root, Vector3.ZERO, 10, 0.5, _dust_mat(0.6), FxPuffs.puff_mesh(DUST))
 	var light := OmniLight3D.new()
 	light.light_color = tint
 	light.omni_range = 3.8 if on_weak_point else 2.2
@@ -324,55 +324,22 @@ static func _dust_mat(rise: float) -> ParticleProcessMaterial:
 	m.color = DUST
 	return m
 
-static func _puff_mesh(tint: Color) -> SphereMesh:
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.09
-	mesh.height = 0.18
-	mesh.radial_segments = 6
-	mesh.rings = 3
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = tint
-	mesh.material = mat
-	return mesh
-
-static func _spark_mesh(tint: Color) -> SphereMesh:
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.014
-	mesh.height = 0.028
-	mesh.radial_segments = 4
-	mesh.rings = 2
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = tint.lightened(0.3)
-	mesh.material = mat
-	return mesh
-
 static func _hurl_plates(root: Node3D, base_at: Vector3) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 13
 	for i in 5:
 		var shard := MeshInstance3D.new()
-		var box := BoxMesh.new()
-		box.size = Vector3(rng.randf_range(0.08, 0.16), rng.randf_range(0.03, 0.06), rng.randf_range(0.08, 0.14))
-		shard.mesh = box
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color(0.05, 0.045, 0.06)
-		mat.metallic = 0.3
-		mat.roughness = 0.15
-		shard.material_override = mat
+		shard.mesh = FxPuffs.chipped_mesh(Color(0.12, 0.10, 0.12), 800 + i, Vector3(rng.randf_range(0.14, 0.24), rng.randf_range(0.05, 0.09), rng.randf_range(0.12, 0.2)), "stone")
 		root.add_child(shard)
 		shard.position = base_at + Vector3(0, 0.6, 0)
-		var landing := base_at + Vector3(rng.randf_range(-1.5, 1.5), rng.randf_range(0.03, 0.1), rng.randf_range(-1.5, 1.5))
+		var landing := base_at + Vector3(rng.randf_range(-1.5, 1.5), rng.randf_range(0.06, 0.14), rng.randf_range(-1.5, 1.5))
 		var spin := Vector3(rng.randf_range(-7.0, 7.0), rng.randf_range(-7.0, 7.0), rng.randf_range(-7.0, 7.0))
 		var tw := root.create_tween()
 		tw.tween_property(shard, "position", landing + Vector3(0, 0.7, 0), 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		tw.parallel().tween_property(shard, "rotation", spin, 0.8)
 		tw.tween_property(shard, "position", landing, 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 		tw.tween_interval(0.7)
-		tw.tween_property(mat, "albedo_color:a", 0.0, 0.4)
-
+		tw.tween_property(shard, "scale", Vector3(0.2, 0.2, 0.2), 0.4)
 static func _drop_head(parent: Node3D, root: Node3D) -> void:
 	var head := parent.find_child("head", true, false) as Node3D
 	if head == null or not head.is_inside_tree():

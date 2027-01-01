@@ -45,9 +45,9 @@ static func death(parent: Node3D, at: Transform3D) -> Node3D:
 		if weak_point:
 			pearl_at = root.to_local(weak_point.global_position + PEARL_LOCAL)
 	_lantern_bursts(root, parent, tail)
-	_burst(root, pearl_at, 40, 1.4, _spark_mat(6.0, VIOLET), _spark_mesh(VIOLET))
-	_burst(root, pearl_at, 18, 0.9, _spark_mat(4.0, STORM), _spark_mesh(STORM))
-	_burst(root, Vector3(0, 1.4, 0), 30, 1.8, _mist_mat(1.1), _puff_mesh(MIST))
+	_burst(root, pearl_at, 40, 1.4, _spark_mat(6.0, VIOLET), FxPuffs.spark_mesh(VIOLET))
+	_burst(root, pearl_at, 18, 0.9, _spark_mat(4.0, STORM), FxPuffs.spark_mesh(STORM))
+	_burst(root, Vector3(0, 1.4, 0), 30, 1.8, _mist_mat(1.1), FxPuffs.puff_mesh(MIST))
 	var light := OmniLight3D.new()
 	light.light_color = VIOLET
 	light.omni_range = 9.0
@@ -89,7 +89,7 @@ static func telegraph(model: Node3D, attack: String, duration: float) -> Node3D:
 		"wing_slash":
 			_rear_wing(root, arm_r, duration)
 			_pulse_light(root, _arm_local(arm_r, WINGTIP_LOCAL), 2.8, GOLD, duration)
-			_burst(root, _arm_local(arm_r, WINGTIP_LOCAL), 14, 0.5, _spark_mat(3.0, GOLD), _spark_mesh(GOLD))
+			_burst(root, _arm_local(arm_r, WINGTIP_LOCAL), 14, 0.5, _spark_mat(3.0, GOLD), FxPuffs.spark_mesh(GOLD))
 		"tail_lash":
 			_whip_tails(root, tail, duration)
 			_ground_mark(root, Vector3(0, 0.12, 2.6), 2.2, GOLD, duration)
@@ -129,7 +129,7 @@ static func hit_spark(parent: Node3D, point: Vector3, on_weak_point: bool) -> No
 	else:
 		root.position = point
 	var tint := VIOLET if on_weak_point else Color(0.78, 0.86, 0.82)
-	_burst(root, Vector3.ZERO, 36 if on_weak_point else 14, 0.45, _spark_mat(7.0 if on_weak_point else 4.5, tint), _spark_mesh(tint))
+	_burst(root, Vector3.ZERO, 36 if on_weak_point else 14, 0.45, _spark_mat(7.0 if on_weak_point else 4.5, tint), FxPuffs.spark_mesh(tint))
 	var light := OmniLight3D.new()
 	light.light_color = tint
 	light.omni_range = 4.4 if on_weak_point else 2.4
@@ -172,14 +172,14 @@ static func _lantern_bursts(root: Node3D, parent: Node3D, tail: Node3D) -> void:
 		var at := lantern_local
 		if tail and root.is_inside_tree():
 			at = root.to_local(tail.global_position + lantern_local)
-		_burst(root, at, 10, 0.7, _swirl_mat(), _puff_mesh(Color(GOLD.r, GOLD.g, GOLD.b, 0.7)))
+		_burst(root, at, 10, 0.7, _swirl_mat(), FxPuffs.puff_mesh(Color(GOLD.r, GOLD.g, GOLD.b, 0.7)))
 	# The two wing-tip lanterns hang from the arm parts (arm-local (±3.17, -0.33, 0.92)).
 	for arm_name in ["arm_l", "arm_r"]:
 		var arm := parent.find_child(arm_name, true, false) as Node3D
 		if arm == null or not arm.is_inside_tree() or not root.is_inside_tree():
 			continue
 		var arm_at := root.to_local(arm.global_position + Vector3(3.17 * signf(arm.position.x), -0.33, 0.92))
-		_burst(root, arm_at, 10, 0.7, _swirl_mat(), _puff_mesh(Color(GOLD.r, GOLD.g, GOLD.b, 0.7)))
+		_burst(root, arm_at, 10, 0.7, _swirl_mat(), FxPuffs.puff_mesh(Color(GOLD.r, GOLD.g, GOLD.b, 0.7)))
 
 static func _swirl_mat() -> ParticleProcessMaterial:
 	var m := ParticleProcessMaterial.new()
@@ -373,79 +373,24 @@ static func _mist_mat(rise: float) -> ParticleProcessMaterial:
 	m.color = MIST
 	return m
 
-static func _puff_mesh(tint: Color) -> SphereMesh:
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.09
-	mesh.height = 0.18
-	mesh.radial_segments = 6
-	mesh.rings = 3
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = tint
-	mesh.material = mat
-	return mesh
-
-static func _spark_mesh(tint: Color) -> SphereMesh:
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.014
-	mesh.height = 0.028
-	mesh.radial_segments = 4
-	mesh.rings = 2
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = tint.lightened(0.3)
-	mesh.material = mat
-	return mesh
-
 static func _death_ring(root: Node3D, at: Vector3) -> void:
-	# One last expanding ring of storm light rolling out through the mist.
-	var ring := MeshInstance3D.new()
-	ring.name = "DeathRing"
-	var mesh := TorusMesh.new()
-	mesh.inner_radius = 0.86
-	mesh.outer_radius = 1.0
-	mesh.rings = 32
-	mesh.ring_segments = 6
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(VIOLET.r, VIOLET.g, VIOLET.b, 0.6)
-	mesh.material = mat
-	ring.mesh = mesh
-	ring.position = at + Vector3(0, -1.2, 0)
-	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	ring.scale = Vector3(0.6, 0.2, 0.6)
-	root.add_child(ring)
-	if not root.is_inside_tree():
-		return
-	var tw := root.create_tween()
-	tw.tween_property(ring, "scale", Vector3(9.0, 0.4, 9.0), 1.4).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(mat, "albedo_color:a", 0.0, 1.4)
-
+	FxPuffs.soft_ring(root, at + Vector3(0, -1.2, 0), 3.0, VIOLET, 32, 1.4)
 static func _hurl_lantern_shards(root: Node3D, base_at: Vector3) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 23
 	for i in 5:
 		var shard := MeshInstance3D.new()
-		var box := BoxMesh.new()
-		box.size = Vector3(rng.randf_range(0.06, 0.12), rng.randf_range(0.04, 0.08), rng.randf_range(0.06, 0.12))
-		shard.mesh = box
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = STONE
-		mat.roughness = 0.95
-		shard.material_override = mat
+		shard.mesh = FxPuffs.chipped_mesh(GOLD, 760 + i, Vector3(rng.randf_range(0.10, 0.18), rng.randf_range(0.08, 0.16), rng.randf_range(0.10, 0.16)), "glass")
 		root.add_child(shard)
-		shard.position = base_at + Vector3(0, 0.3, 0)
-		var landing := base_at + Vector3(rng.randf_range(-1.8, 1.8), rng.randf_range(-0.5, 0.2), rng.randf_range(-1.8, 1.8))
+		shard.position = base_at
+		var landing := base_at + Vector3(rng.randf_range(-1.2, 1.2), rng.randf_range(-0.3, 0.2), rng.randf_range(-1.2, 1.2))
 		var spin := Vector3(rng.randf_range(-6.0, 6.0), rng.randf_range(-6.0, 6.0), rng.randf_range(-6.0, 6.0))
 		var tw := root.create_tween()
-		tw.tween_property(shard, "position", landing + Vector3(0, 0.5, 0), 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		tw.parallel().tween_property(shard, "rotation", spin, 0.8)
-		tw.tween_property(shard, "position", landing, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		tw.tween_interval(0.8)
-		tw.tween_property(mat, "albedo_color:a", 0.0, 0.4)
-
+		tw.tween_property(shard, "position", landing + Vector3(0, 0.5, 0), 0.4).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.parallel().tween_property(shard, "rotation", spin, 0.9)
+		tw.tween_property(shard, "position", landing, 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.tween_interval(0.5)
+		tw.tween_property(shard, "scale", Vector3(0.15, 0.15, 0.15), 0.4)
 static func _droop_wings(parent: Node3D) -> void:
 	for arm_name in ["arm_l", "arm_r"]:
 		var arm := parent.find_child(arm_name, true, false) as Node3D

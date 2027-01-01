@@ -47,8 +47,8 @@ static func death(parent: Node3D, at: Transform3D) -> Node3D:
 		if torso:
 			base_at = root.to_local(torso.global_position + Vector3(0, -0.15, 0))
 	_burst(root, core_at, 40, 1.3, _spark_mat(5.0, PETAL), _petal_mesh(PETAL))
-	_burst(root, base_at + Vector3(0, 0.35, 0), 26, 1.7, _mist_mat(1.0), _puff_mesh(MIST))
-	_burst(root, core_at, 20, 0.9, _spark_mat(4.0, JADE), _drop_mesh(JADE))
+	_burst(root, base_at + Vector3(0, 0.35, 0), 26, 1.7, _mist_mat(1.0), FxPuffs.puff_mesh(MIST))
+	_burst(root, core_at, 20, 0.9, _spark_mat(4.0, JADE), FxPuffs.spark_mesh(JADE))
 	var light := OmniLight3D.new()
 	light.light_color = JADE
 	light.omni_range = 5.0
@@ -130,8 +130,8 @@ static func hit_spark(parent: Node3D, point: Vector3, on_weak_point: bool) -> No
 	else:
 		root.position = point
 	var tint := JADE if on_weak_point else PETAL
-	_burst(root, Vector3.ZERO, 34 if on_weak_point else 14, 0.45, _spark_mat(6.0 if on_weak_point else 4.0, tint), _drop_mesh(tint))
-	_burst(root, Vector3.ZERO, 12 if on_weak_point else 0, 0.5, _mist_mat(0.5), _puff_mesh(MIST))
+	_burst(root, Vector3.ZERO, 34 if on_weak_point else 14, 0.45, _spark_mat(6.0 if on_weak_point else 4.0, tint), FxPuffs.spark_mesh(tint))
+	_burst(root, Vector3.ZERO, 12 if on_weak_point else 0, 0.5, _mist_mat(0.5), FxPuffs.puff_mesh(MIST))
 	var light := OmniLight3D.new()
 	light.light_color = JADE if on_weak_point else tint
 	light.omni_range = 3.4 if on_weak_point else 2.2
@@ -266,14 +266,14 @@ static func _droplet_rain(root: Node3D, pos: Vector3, duration: float) -> void:
 	rain.one_shot = true
 	rain.explosiveness = 0.85
 	rain.process_material = _rain_mat()
-	rain.draw_pass_1 = _drop_mesh(DROP)
+	rain.draw_pass_1 = FxPuffs.spark_mesh(DROP)
 	rain.position = pos + Vector3(0, 0.75, 0)
 	root.add_child(rain)
 	if root.is_inside_tree():
 		rain.emitting = true
 
 static func _mist_puff(root: Node3D, pos: Vector3) -> void:
-	_burst(root, pos, 14, 0.7, _mist_mat(0.7), _puff_mesh(MIST))
+	_burst(root, pos, 14, 0.7, _mist_mat(0.7), FxPuffs.puff_mesh(MIST))
 
 static func _pulse_light(root: Node3D, pos: Vector3, radius: float, tint: Color, duration: float) -> void:
 	var light := OmniLight3D.new()
@@ -346,93 +346,22 @@ static func _rain_mat() -> ParticleProcessMaterial:
 	m.color = DROP
 	return m
 
-static func _puff_mesh(tint: Color) -> SphereMesh:
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.09
-	mesh.height = 0.18
-	mesh.radial_segments = 6
-	mesh.rings = 3
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = tint
-	mesh.material = mat
-	return mesh
-
-static func _drop_mesh(tint: Color) -> SphereMesh:
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.016
-	mesh.height = 0.032
-	mesh.radial_segments = 4
-	mesh.rings = 2
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = tint.lightened(0.25)
-	mesh.material = mat
-	return mesh
-
-static func _petal_mesh(tint: Color) -> QuadMesh:
-	var mesh := QuadMesh.new()
-	mesh.size = Vector2(0.05, 0.075)
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = tint.lightened(0.2)
-	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	mesh.material = mat
-	return mesh
-
+static func _petal_mesh(tint: Color) -> Mesh:
+	return FxPuffs.debris_mesh(tint, Vector2(0.15, 0.21))
 static func _water_ring(root: Node3D, base_at: Vector3, radius: float) -> void:
-	# A last water ring racing outward over the ground as the serpent falls.
-	var ring := MeshInstance3D.new()
-	ring.name = "DeathWaterRing"
-	var mesh := TorusMesh.new()
-	mesh.inner_radius = 0.86
-	mesh.outer_radius = 1.0
-	mesh.rings = 32
-	mesh.ring_segments = 6
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(DROP.r, DROP.g, DROP.b, 0.6)
-	mesh.material = mat
-	ring.mesh = mesh
-	ring.position = base_at + Vector3(0, 0.05, 0)
-	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	ring.scale = Vector3(radius * 0.2, 0.2, radius * 0.2)
-	root.add_child(ring)
-	if not root.is_inside_tree():
-		return
-	var tw := root.create_tween()
-	tw.tween_property(ring, "scale", Vector3(radius * 1.4, 0.3, radius * 1.4), 1.1).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(mat, "albedo_color:a", 0.0, 1.1)
-
+	FxPuffs.soft_ring(root, base_at + Vector3(0, 0.12, 0), maxf(radius * 0.65, 0.6), DROP, 32, 1.2)
 static func _hurl_droplets(root: Node3D, base_at: Vector3) -> void:
-	# Watery beads tumbling off the petals and skittering over the ground.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5
 	for i in 5:
 		var bead := MeshInstance3D.new()
-		var mesh := SphereMesh.new()
-		mesh.radius = rng.randf_range(0.025, 0.045)
-		mesh.height = mesh.radius * 2.0
-		mesh.radial_segments = 8
-		mesh.rings = 4
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color(0.62, 0.90, 0.82, 0.8)
-		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		mat.roughness = 0.2
-		bead.mesh = mesh
-		bead.material_override = mat
+		bead.mesh = FxPuffs.chipped_mesh(Color(0.55, 0.82, 0.76), 780 + i, Vector3(rng.randf_range(0.05, 0.09), rng.randf_range(0.05, 0.08), rng.randf_range(0.05, 0.09)), "glass")
 		root.add_child(bead)
 		bead.position = base_at + Vector3(0, 0.4, 0)
-		var landing := base_at + Vector3(rng.randf_range(-1.4, 1.4), rng.randf_range(0.02, 0.08), rng.randf_range(-1.4, 1.4))
+		var landing := base_at + Vector3(rng.randf_range(-1.4, 1.4), rng.randf_range(0.06, 0.12), rng.randf_range(-1.4, 1.4))
 		var tw := root.create_tween()
 		tw.tween_property(bead, "position", landing + Vector3(0, 0.5, 0), 0.32).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		tw.tween_property(bead, "position", landing, 0.42).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		tw.tween_interval(0.75)
-		tw.tween_property(mat, "albedo_color:a", 0.0, 0.4)
-
 static func _unfurl_gills(parent: Node3D) -> void:
 	# The frill petals sag open and down, the lotus collar wilts, as the serpent dies.
 	for gill_name in ["gill_l", "gill_r"]:

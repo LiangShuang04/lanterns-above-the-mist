@@ -43,9 +43,9 @@ static func death(parent: Node3D, at: Transform3D) -> Node3D:
 			core_at = root.to_local(weak_point.global_position)
 		if torso:
 			body_at = root.to_local(torso.global_position)
-	_scatter(root, core_at, 48, 1.6, _vortex_mat(2.2, 5.5, GOLD), _ember_mesh(GOLD))
-	_scatter(root, core_at, 20, 1.2, _vortex_mat(1.4, 3.0, VIOLET), _ember_mesh(VIOLET))
-	_burst(root, body_at + Vector3(0, -0.5, 0), 24, 1.9, _puff_mat(0.5), _puff_mesh(PUFF))
+	_scatter(root, core_at, 48, 1.6, _vortex_mat(2.2, 5.5, GOLD), FxPuffs.spark_mesh(GOLD))
+	_scatter(root, core_at, 20, 1.2, _vortex_mat(1.4, 3.0, VIOLET), FxPuffs.spark_mesh(VIOLET))
+	_burst(root, body_at + Vector3(0, -0.5, 0), 24, 1.9, _puff_mat(0.5), FxPuffs.puff_mesh(PUFF))
 	var light := OmniLight3D.new()
 	light.light_color = VIOLET
 	light.omni_range = 6.0
@@ -126,10 +126,10 @@ static func hit_spark(parent: Node3D, point: Vector3, on_weak_point: bool) -> No
 	else:
 		root.position = point
 	var tint := VIOLET if on_weak_point else GOLD
-	_burst(root, Vector3.ZERO, 32 if on_weak_point else 12, 0.45, _spark_mat(5.5 if on_weak_point else 3.5, tint), _ember_mesh(tint))
+	_burst(root, Vector3.ZERO, 32 if on_weak_point else 12, 0.45, _spark_mat(5.5 if on_weak_point else 3.5, tint), FxPuffs.spark_mesh(tint))
 	if on_weak_point:
 		# A struck core sheds a puff of wing-down with the sparks.
-		_burst(root, Vector3.ZERO, 12, 0.5, _puff_mat(0.6), _puff_mesh(PUFF))
+		_burst(root, Vector3.ZERO, 12, 0.5, _puff_mat(0.6), FxPuffs.puff_mesh(PUFF))
 	var light := OmniLight3D.new()
 	light.light_color = tint
 	light.omni_range = 3.8 if on_weak_point else 2.2
@@ -325,7 +325,7 @@ static func _orbit_swarm(root: Node3D, pos: Vector3, amount: int, duration: floa
 	p.lifetime = 0.9
 	p.one_shot = false
 	p.process_material = _vortex_mat(1.1, 0.4, GOLD)
-	p.draw_pass_1 = _ember_mesh(GOLD)
+	p.draw_pass_1 = FxPuffs.spark_mesh(GOLD)
 	p.position = pos
 	root.add_child(p)
 	p.emitting = true
@@ -341,7 +341,7 @@ static func _stream(root: Node3D, pos: Vector3, duration: float) -> void:
 	p.lifetime = 0.7
 	p.one_shot = false
 	p.process_material = _stream_mat()
-	p.draw_pass_1 = _ember_mesh(PALE)
+	p.draw_pass_1 = FxPuffs.spark_mesh(PALE)
 	p.position = pos
 	root.add_child(p)
 	p.emitting = true
@@ -354,7 +354,7 @@ static func _rise_swarm(root: Node3D, pos: Vector3, duration: float) -> void:
 	p.lifetime = 1.1
 	p.one_shot = false
 	p.process_material = _rise_mat()
-	p.draw_pass_1 = _ember_mesh(GOLD)
+	p.draw_pass_1 = FxPuffs.spark_mesh(GOLD)
 	p.position = pos
 	root.add_child(p)
 	p.emitting = true
@@ -449,31 +449,6 @@ static func _rise_mat() -> ParticleProcessMaterial:
 	m.scale_max = 1.1
 	m.color = GOLD
 	return m
-
-static func _puff_mesh(tint: Color) -> SphereMesh:
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.07
-	mesh.height = 0.14
-	mesh.radial_segments = 6
-	mesh.rings = 3
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = tint
-	mesh.material = mat
-	return mesh
-
-static func _ember_mesh(tint: Color) -> SphereMesh:
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.018
-	mesh.height = 0.036
-	mesh.radial_segments = 4
-	mesh.rings = 2
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = tint.lightened(0.3)
-	mesh.material = mat
-	return mesh
 
 # A dead swarm goes dark mote by mote: the gold wick flames flicker out along the whole
 # vortex while the violet heart gutters and dies.

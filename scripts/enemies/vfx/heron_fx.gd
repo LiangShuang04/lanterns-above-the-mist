@@ -26,8 +26,8 @@ static func death(parent: Node3D, at: Transform3D) -> Node3D:
 		root.global_transform = at
 	else:
 		root.transform = at
-	_burst(root, Vector3.ZERO, 40, 1.4, _spark_mat(5.0, GOLD), _spark_mesh(GOLD))
-	_burst(root, Vector3(0, 0.05, 0), 24, 1.6, _mist_mat(), _puff_mesh(MIST))
+	_burst(root, Vector3.ZERO, 40, 1.4, _spark_mat(5.0, GOLD), FxPuffs.spark_mesh(GOLD))
+	_burst(root, Vector3(0, 0.05, 0), 24, 1.6, _mist_mat(), FxPuffs.puff_mesh(MIST))
 	var light := OmniLight3D.new()
 	light.light_color = GOLD
 	light.omni_range = 5.5
@@ -102,9 +102,9 @@ static func hit_spark(parent: Node3D, point: Vector3, on_weak_point: bool) -> No
 	else:
 		root.position = point
 	var tint := GOLD if on_weak_point else Color(1.0, 0.85, 0.5)
-	_burst(root, Vector3.ZERO, 36 if on_weak_point else 14, 0.45, _spark_mat(7.0 if on_weak_point else 4.0, tint), _spark_mesh(tint))
+	_burst(root, Vector3.ZERO, 36 if on_weak_point else 14, 0.45, _spark_mat(7.0 if on_weak_point else 4.0, tint), FxPuffs.spark_mesh(tint))
 	if on_weak_point:
-		_burst(root, Vector3.ZERO, 12, 0.5, _mist_mat(), _puff_mesh(MIST))
+		_burst(root, Vector3.ZERO, 12, 0.5, _mist_mat(), FxPuffs.puff_mesh(MIST))
 	var light := OmniLight3D.new()
 	light.light_color = tint
 	light.omni_range = 4.0 if on_weak_point else 2.2
@@ -192,7 +192,7 @@ static func _motes(root: Node3D, pos: Vector3) -> void:
 	p.amount = 24
 	p.lifetime = 0.9
 	p.process_material = _mote_mat()
-	p.draw_pass_1 = _spark_mesh(GOLD)
+	p.draw_pass_1 = FxPuffs.spark_mesh(GOLD)
 	p.position = pos
 	root.add_child(p)
 	p.emitting = true
@@ -203,7 +203,7 @@ static func _gust_stream(root: Node3D, pos: Vector3) -> void:
 	p.amount = 30
 	p.lifetime = 0.7
 	p.process_material = _gust_mat()
-	p.draw_pass_1 = _puff_mesh(GUST)
+	p.draw_pass_1 = FxPuffs.puff_mesh(GUST)
 	p.position = pos
 	root.add_child(p)
 	p.emitting = true
@@ -271,54 +271,21 @@ static func _spark_mat(speed: float, tint: Color) -> ParticleProcessMaterial:
 	m.color = tint
 	return m
 
-static func _puff_mesh(tint: Color) -> SphereMesh:
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.055
-	mesh.height = 0.11
-	mesh.radial_segments = 6
-	mesh.rings = 3
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = tint
-	mesh.material = mat
-	return mesh
-
-static func _spark_mesh(tint: Color) -> SphereMesh:
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.013
-	mesh.height = 0.026
-	mesh.radial_segments = 4
-	mesh.rings = 2
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = tint.lightened(0.3)
-	mesh.material = mat
-	return mesh
-
 static func _hurl_feathers(root: Node3D) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 17
 	for i in 6:
 		var feather := MeshInstance3D.new()
-		var quad := BoxMesh.new()
-		quad.size = Vector3(rng.randf_range(0.07, 0.12), 0.006, rng.randf_range(0.03, 0.05))
-		feather.mesh = quad
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = INK
-		mat.roughness = 0.95
-		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		feather.material_override = mat
+		feather.mesh = FxPuffs.chipped_mesh(INK, 740 + i, Vector3(rng.randf_range(0.12, 0.20), 0.02, rng.randf_range(0.05, 0.09)), "hide")
 		root.add_child(feather)
-		var landing := Vector3(rng.randf_range(-0.7, 0.7), rng.randf_range(0.05, 0.3), rng.randf_range(-0.7, 0.7))
+		var landing := Vector3(rng.randf_range(-0.7, 0.7), rng.randf_range(0.08, 0.3), rng.randf_range(-0.7, 0.7))
 		var spin := Vector3(rng.randf_range(-7.0, 7.0), rng.randf_range(-7.0, 7.0), rng.randf_range(-7.0, 7.0))
 		var tw := root.create_tween()
 		tw.tween_property(feather, "position", landing + Vector3(0, 0.6, 0), 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		tw.parallel().tween_property(feather, "rotation", spin, 1.0)
 		tw.tween_property(feather, "position", landing, 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 		tw.tween_interval(0.6)
-		tw.tween_property(mat, "albedo_color:a", 0.0, 0.5)
-
+		tw.tween_property(feather, "scale", Vector3(0.15, 0.15, 0.15), 0.5)
 static func _sag_neck(parent: Node3D, root: Node3D) -> void:
 	var neck := parent.find_child("neck", true, false) as Node3D
 	var head := parent.find_child("head", true, false) as Node3D

@@ -270,11 +270,11 @@ func _run() -> void:
 	var shard_particles := 0
 	if death_node != null:
 		for child in death_node.get_children():
-			if child is MeshInstance3D and (child as MeshInstance3D).mesh is CylinderMesh:
+			if child is MeshInstance3D and str((child as MeshInstance3D).name).begins_with("CrystalShard") and (child as MeshInstance3D).mesh is ArrayMesh:
 				crystal_shards += 1
-			if child is GPUParticles3D and (child as GPUParticles3D).draw_pass_1 is CylinderMesh:
+			if child is GPUParticles3D and (child as GPUParticles3D).draw_pass_1 is QuadMesh:
 				shard_particles += 1
-	check(crystal_shards >= 8 and shard_particles >= 2, "AC-3: death bursts angular crystal shards and a crystal ring (%d shards, %d shard emitters)" % [crystal_shards, shard_particles])
+	check(crystal_shards >= 8 and shard_particles >= 2, "AC-3: death drops chipped crystal shards and spark/mist sprites (%d shards, %d sprite emitters)" % [crystal_shards, shard_particles])
 	var cold_ok: bool = ScrapSlingerFx.CRYSTAL != AbacusAdeptFx.VIOLET and ScrapSlingerFx.FROST != AbacusAdeptFx.AMBER and ScrapSlingerFx.FROST != AbacusAdeptFx.GOLD and ScrapSlingerFx.CRYSTAL.b > ScrapSlingerFx.CRYSTAL.r and ScrapSlingerFx.FROST.b > 0.9
 	check(cold_ok, "AC-3: ScrapSlingerFx palette is cold violet/frost, distinct from the Abacus Adept's violet/amber/gold")
 	if death_node != null and is_instance_valid(death_node):

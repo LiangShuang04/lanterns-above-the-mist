@@ -34,6 +34,7 @@ static func telegraph(model: Node3D, attack: String, duration: float) -> Node3D:
 	var terrain := _terrain_for(model)
 	var origin := _origin(model)
 	var dir := _facing(model)
+	root.set_meta("ground_duration", duration)
 	var tree := root.get_tree()
 	if tree:
 		Game.sfx(str(SFX.get(attack, "swing_light")), origin)
@@ -87,7 +88,7 @@ static func hit_spark(parent: Node3D, point: Vector3, on_weak_point: bool) -> No
 	else:
 		root.position = point
 	var tint := EMBER if on_weak_point else RUST
-	_burst(root, Vector3.ZERO, 26 if on_weak_point else 12, 0.42, _spark_mat(6.4 if on_weak_point else 4.0, tint), _spark_mesh(tint))
+	_burst(root, Vector3.ZERO, 26 if on_weak_point else 12, 0.42, _spark_mat(6.4 if on_weak_point else 4.0, tint), FxPuffs.spark_mesh(tint))
 	var light := OmniLight3D.new()
 	light.light_color = tint
 	light.omni_range = 3.4 if on_weak_point else 2.2
@@ -108,9 +109,9 @@ static func death(parent: Node3D, at: Transform3D) -> Node3D:
 		root.global_transform = at
 	else:
 		root.transform = at
-	_burst(root, Vector3(0, 1.0, 0), 34, 1.2, _spark_mat(5.0, RUST), _spark_mesh(RUST))
-	_burst(root, Vector3(0, 0.8, 0), 18, 0.85, _spark_mat(3.6, EMBER), _spark_mesh(EMBER))
-	_burst(root, Vector3(0, 0.35, 0), 24, 1.7, _grit_mat(1.0), _puff_mesh(ASH))
+	_burst(root, Vector3(0, 1.0, 0), 34, 1.2, _spark_mat(5.0, RUST), FxPuffs.spark_mesh(RUST))
+	_burst(root, Vector3(0, 0.8, 0), 18, 0.85, _spark_mat(3.6, EMBER), FxPuffs.spark_mesh(EMBER))
+	_burst(root, Vector3(0, 0.35, 0), 24, 1.7, _grit_mat(1.0), FxPuffs.puff_mesh(ASH))
 	_hook_trail_out(root)
 	var light := OmniLight3D.new()
 	light.light_color = EMBER
@@ -177,17 +178,7 @@ static func _ground_y(terrain: Terrain3D, pos: Vector3, fallback: float) -> floa
 
 # ---- ground shapes (world space, drape over terrain) ----
 
-static func _marker_material(tint: Color, alpha: float) -> StandardMaterial3D:
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.albedo_color = Color(tint.r, tint.g, tint.b, alpha)
-	mat.emission_enabled = true
-	mat.emission = tint
-	mat.emission_energy_multiplier = 1.6
-	mat.render_priority = 2
-	return mat
+
 
 static func _append_tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, terrain: Terrain3D, fallback: float, lift: float) -> void:
 	for p in [a, b, c]:
@@ -329,11 +320,13 @@ static func _add_quad(st: SurfaceTool, a: Vector3, b: Vector3, thickness: float,
 static func _draped(p: Vector3, terrain: Terrain3D, fallback: float, lift: float) -> Vector3:
 	return Vector3(p.x, _ground_y(terrain, p, fallback) + MARKER_LIFT + lift, p.z)
 
-static func _add_mesh(root: Node3D, node_name: String, mesh: Mesh, tint: Color, alpha: float) -> MeshInstance3D:
+static func _add_mesh(root: Node3D, node_name: String, mesh: Mesh, tint: Color, alpha: float, shape := 0, origin := Vector3.ZERO, dir := Vector3.FORWARD, extent := 1.0, half_extent := 1.0, is_fill := false, duration := 0.0, frost := false) -> MeshInstance3D:
+	if duration <= 0.0 and root != null and root.has_meta("ground_duration"):
+		duration = float(root.get_meta("ground_duration"))
 	var mi := MeshInstance3D.new()
 	mi.name = node_name
 	mi.mesh = mesh
-	mi.material_override = _marker_material(tint, alpha)
+	mi.material_override = GroundMark.material(tint, alpha, shape, origin, dir, extent, half_extent, is_fill, root, duration, frost)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(mi)
 	return mi
@@ -341,7 +334,7 @@ static func _add_mesh(root: Node3D, node_name: String, mesh: Mesh, tint: Color, 
 static func _lane_mark(root: Node3D, terrain: Terrain3D, origin: Vector3, dir: Vector3, length: float, width: float, duration: float) -> void:
 	var half := width * 0.5
 	var right := Vector3(-dir.z, 0.0, dir.x)
-	var fill := _add_mesh(root, "ScreeLaneFill", _ribbon_mesh(terrain, origin, dir, 0.0, half, 0.35, length, 0.0), RUST, 0.34)
+	var fill := _add_mesh(root, "ScreeLaneFill", _ribbon_mesh(terrain, origin, dir, 0.0, half, 0.35, length, 0.0), RUST, 0.34, 1, origin + dir * 0.35, dir, length, half, true, duration)
 	_add_mesh(root, "ScreeLaneRimL", _ribbon_mesh(terrain, origin, dir, -half, 0.07, 0.35, length, 0.02), EMBER, 0.95)
 	_add_mesh(root, "ScreeLaneRimR", _ribbon_mesh(terrain, origin, dir, half, 0.07, 0.35, length, 0.02), EMBER, 0.95)
 	var end_center := origin + dir * (0.35 + length)
@@ -358,7 +351,7 @@ static func _lane_mark(root: Node3D, terrain: Terrain3D, origin: Vector3, dir: V
 
 static func _arc_mark(root: Node3D, terrain: Terrain3D, origin: Vector3, dir: Vector3, radius: float, arc_deg: float, duration: float) -> void:
 	var half := deg_to_rad(arc_deg) * 0.5
-	var fill := _add_mesh(root, "RidgeArcFill", _sector_mesh(terrain, origin, dir, 0.3, radius, arc_deg, 0.0), RUST, 0.34)
+	var fill := _add_mesh(root, "RidgeArcFill", _sector_mesh(terrain, origin, dir, 0.3, radius, arc_deg, 0.0), RUST, 0.34, 2, origin, dir, radius, half, true, duration)
 	_add_mesh(root, "RidgeArcRim", _sector_mesh(terrain, origin, dir, radius * 0.92, radius, arc_deg, 0.02), EMBER, 0.95)
 	for side in [-1.0, 1.0]:
 		var edge_dir := dir.rotated(Vector3.UP, half * float(side))
@@ -369,7 +362,7 @@ static func _arc_mark(root: Node3D, terrain: Terrain3D, origin: Vector3, dir: Ve
 	_smoulder(root, trail_mat, duration)
 
 static func _circle_mark(root: Node3D, terrain: Terrain3D, center: Vector3, radius: float, duration: float) -> void:
-	var fill := _add_mesh(root, "GritVeilFill", _disc_mesh(terrain, center, 0.0, radius, 0.0), RUST, 0.34)
+	var fill := _add_mesh(root, "GritVeilFill", _disc_mesh(terrain, center, 0.0, radius, 0.0), RUST, 0.34, 3, center, Vector3.FORWARD, radius, radius, true, duration)
 	var rim := _add_mesh(root, "GritVeilRim", _disc_mesh(terrain, center, radius * 0.93, radius, 0.02), EMBER, 0.95)
 	var inner := _add_mesh(root, "GritVeilInner", _disc_mesh(terrain, center, radius * 0.52, radius * 0.58, 0.02), EMBER, 0.72)
 	_add_mesh(root, "GritVeilCore", _disc_mesh(terrain, center, radius * 0.10, radius * 0.18, 0.02), GRIT, 0.88)
@@ -379,7 +372,7 @@ static func _circle_mark(root: Node3D, terrain: Terrain3D, center: Vector3, radi
 	_veil_grit(root, center, radius, duration)
 
 static func _pulse_alpha(root: Node3D, mat: StandardMaterial3D, base_alpha: float, peak_alpha: float, duration: float) -> void:
-	if mat == null or not root.is_inside_tree():
+	if mat == null or mat.has_meta("ground_fill") or not root.is_inside_tree():
 		return
 	var cycles := maxi(int(duration / 0.3), 1)
 	var tw := root.create_tween()
@@ -393,6 +386,8 @@ static func _pulse_chevrons(root: Node3D, chevrons: Array[StandardMaterial3D], d
 	var span := maxf(duration, 0.3)
 	var loops := maxi(int(ceil(span / 0.36)), 1)
 	for i in chevrons.size():
+		if chevrons[i] == null:
+			continue
 		var tw := root.create_tween()
 		tw.set_loops(loops)
 		tw.tween_interval(0.12 * float(i))
@@ -426,7 +421,7 @@ static func _lane_grit(root: Node3D, _terrain: Terrain3D, origin: Vector3, dir: 
 	m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
 	m.emission_box_extents = Vector3(0.35, 0.04, length * 0.42)
 	p.process_material = m
-	p.draw_pass_1 = _puff_mesh(Color(GRIT.r, GRIT.g, GRIT.b, 0.65))
+	p.draw_pass_1 = FxPuffs.puff_mesh(Color(GRIT.r, GRIT.g, GRIT.b, 0.65))
 	p.position = origin + dir * (length * 0.5 + 0.35) + Vector3.UP * 0.12
 	p.rotation.y = atan2(-dir.x, -dir.z)
 	root.add_child(p)
@@ -450,52 +445,17 @@ static func _veil_grit(root: Node3D, center: Vector3, radius: float, duration: f
 	m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
 	m.emission_sphere_radius = radius * 0.68
 	p.process_material = m
-	p.draw_pass_1 = _puff_mesh(Color(ASH.r, ASH.g, ASH.b, 0.28))
+	p.draw_pass_1 = FxPuffs.puff_mesh(Color(ASH.r, ASH.g, ASH.b, 0.28))
 	p.position = center + Vector3.UP * 0.15
 	root.add_child(p)
 	p.emitting = true
 
 static func _hook_trail_out(root: Node3D) -> void:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var segs := 24
-	var prev_left := Vector3.ZERO
-	var prev_right := Vector3.ZERO
-	var prev_valid := false
-	for i in segs + 1:
-		var t := float(i) / float(segs)
-		var angle := -1.4 + 2.8 * t
-		var r := 1.5 - 0.7 * t * t * t
-		var d := Vector3(sin(angle), 0.0, cos(angle))
-		var side := Vector3(d.z, 0.0, -d.x)
-		var center := d * r + Vector3(0, 0.12 + 0.35 * (1.0 - t), 0)
-		var half_w := lerpf(0.24, 0.04, t)
-		var left := center - side * half_w
-		var right := center + side * half_w
-		if prev_valid:
-			st.add_vertex(prev_left)
-			st.add_vertex(prev_right)
-			st.add_vertex(right)
-			st.add_vertex(prev_left)
-			st.add_vertex(right)
-			st.add_vertex(left)
-		prev_left = left
-		prev_right = right
-		prev_valid = true
-	var mesh := st.commit()
 	var trail := MeshInstance3D.new()
 	trail.name = "HookTrail"
-	trail.mesh = mesh
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.albedo_color = Color(EMBER.r, EMBER.g, EMBER.b, 0.82)
-	mat.emission_enabled = true
-	mat.emission = EMBER
-	mat.emission_energy_multiplier = 2.4
-	trail.material_override = mat
+	trail.mesh = FxPuffs.soft_quad_mesh(EMBER, Vector2(2.8, 1.1))
 	trail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	trail.position = Vector3(0, 0.5, 0)
 	root.add_child(trail)
 	if not root.is_inside_tree():
 		return
@@ -503,8 +463,6 @@ static func _hook_trail_out(root: Node3D) -> void:
 	tw.set_parallel(true)
 	tw.tween_property(trail, "rotation:y", TAU * 1.25, 1.0).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw.tween_property(trail, "scale", Vector3(0.4, 0.4, 0.4), 1.0).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tw.tween_property(mat, "albedo_color:a", 0.0, 1.0).set_ease(Tween.EASE_IN)
-
 static func _add_light(root: Node3D, pos: Vector3, radius: float, tint: Color, duration: float) -> void:
 	var light := OmniLight3D.new()
 	light.light_color = tint
@@ -561,27 +519,3 @@ static func _grit_mat(rise: float) -> ParticleProcessMaterial:
 	m.color = Color(ASH.r, ASH.g, ASH.b, 0.55)
 	return m
 
-static func _puff_mesh(tint: Color) -> SphereMesh:
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.075
-	mesh.height = 0.15
-	mesh.radial_segments = 6
-	mesh.rings = 3
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = tint
-	mesh.material = mat
-	return mesh
-
-static func _spark_mesh(tint: Color) -> SphereMesh:
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.014
-	mesh.height = 0.028
-	mesh.radial_segments = 4
-	mesh.rings = 2
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = tint.lightened(0.3)
-	mesh.material = mat
-	return mesh

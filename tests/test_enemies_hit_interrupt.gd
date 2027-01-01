@@ -138,29 +138,29 @@ func _run() -> void:
 
 	# 1) FIRST TEST (fails before the fix): light hit after the first third of windup
 	#    must not cancel the attack; it still lands.
-	var light := run_attack_hit("scrap_sentinel", "slam", "hi_light_late#0", 9.0, Vector3.ZERO, 0.6)
+	var light := run_attack_hit("scrap_sentinel", "plinth_stamp", "hi_light_late#0", 9.0, Vector3.ZERO, 0.6)
 	check(str(light.state_before) == "windup" and str(light.state_after) == "windup" and bool(light.took_damage) and bool(light.hit_landed), "light hit after the first third keeps the windup going and the blow still lands (state %s -> %s, took=%s, landed=%s)" % [str(light.state_before), str(light.state_after), str(light.took_damage), str(light.hit_landed)])
 
 	# 2) Light hit during the first third of windup cancels it.
-	var light_early := run_attack_hit("scrap_sentinel", "slam", "hi_light_early#0", 9.0, Vector3.ZERO, 0.15)
+	var light_early := run_attack_hit("scrap_sentinel", "plinth_stamp", "hi_light_early#0", 9.0, Vector3.ZERO, 0.15)
 	check(str(light_early.state_before) == "windup" and str(light_early.state_after) != "windup" and not bool(light_early.hit_landed), "light hit in the first third of windup cancels it (state %s -> %s, landed=%s)" % [str(light_early.state_before), str(light_early.state_after), str(light_early.hit_landed)])
 
 	# 3) Light hit during attack carries on and resolves.
-	var light_attack := run_attack_hit("scrap_sentinel", "slam", "hi_light_attack#0", 9.0, Vector3.ZERO, 1.0)
+	var light_attack := run_attack_hit("scrap_sentinel", "plinth_stamp", "hi_light_attack#0", 9.0, Vector3.ZERO, 1.0)
 	check(str(light_attack.state_before) == "attack" and str(light_attack.state_after) == "attack" and bool(light_attack.hit_landed), "light hit during attack does not cancel it and the blow lands (state %s -> %s, landed=%s)" % [str(light_attack.state_before), str(light_attack.state_after), str(light_attack.hit_landed)])
 
 	# 4) Heavy hit by damage cancels a windup after the first third.
-	var heavy_damage := run_attack_hit("scrap_sentinel", "slam", "hi_heavy_dmg#0", 20.0, Vector3(0, 0, 1.0), 0.6)
+	var heavy_damage := run_attack_hit("scrap_sentinel", "plinth_stamp", "hi_heavy_dmg#0", 20.0, Vector3(0, 0, 1.0), 0.6)
 	check(str(heavy_damage.state_before) == "windup" and str(heavy_damage.state_after) != "windup", "heavy hit (damage >= 15%% of max health) cancels the windup after the first third (state %s -> %s)" % [str(heavy_damage.state_before), str(heavy_damage.state_after)])
 
 	# 5) Heavy hit by force cancels a windup after the first third.
-	var heavy_force := run_attack_hit("scrap_sentinel", "slam", "hi_heavy_force#0", 5.0, Vector3(0, 0, 9.0), 0.6)
+	var heavy_force := run_attack_hit("scrap_sentinel", "plinth_stamp", "hi_heavy_force#0", 5.0, Vector3(0, 0, 9.0), 0.6)
 	check(str(heavy_force.state_before) == "windup" and str(heavy_force.state_after) != "windup", "heavy hit (force >= heavy_force) cancels the windup after the first third (state %s -> %s)" % [str(heavy_force.state_before), str(heavy_force.state_after)])
 
 	# 6) Heavy hit cancels during attack/recover.
-	var heavy_attack := run_attack_hit("scrap_sentinel", "slam", "hi_heavy_attack#0", 20.0, Vector3(0, 0, 1.0), 1.0)
+	var heavy_attack := run_attack_hit("scrap_sentinel", "plinth_stamp", "hi_heavy_attack#0", 20.0, Vector3(0, 0, 1.0), 1.0)
 	check(str(heavy_attack.state_before) == "attack" and str(heavy_attack.state_after) != "attack", "heavy hit cancels during attack (state %s -> %s)" % [str(heavy_attack.state_before), str(heavy_attack.state_after)])
-	var recover_setup := setup_attack("scrap_sentinel", "slam", "hi_heavy_recover#0")
+	var recover_setup := setup_attack("scrap_sentinel", "plinth_stamp", "hi_heavy_recover#0")
 	var recover_actor: WastelandEnemy = recover_setup.actor
 	step_actor(recover_actor, int(ceil((float(recover_setup.windup) + float(recover_setup.active) + 0.05) * 60.0)))
 	var recover_state := recover_actor.state
@@ -170,9 +170,9 @@ func _run() -> void:
 	Game.vitals().reset()
 
 	# 7) Shield-blocked damage counts as light: huge damage + force after the first third carries on.
-	var blocked := run_attack_hit("scrap_sentinel", "slam", "hi_blocked#0", 100.0, Vector3(0, 0, 20.0), 0.6, 500.0)
+	var blocked := run_attack_hit("scrap_sentinel", "plinth_stamp", "hi_blocked#0", 100.0, Vector3(0, 0, 20.0), 0.6, 500.0)
 	check(str(blocked.state_before) == "windup" and str(blocked.state_after) == "windup" and bool(blocked.hit_landed) and float(blocked.shield_after) < 500.0, "shield-blocked huge hit counts as light after the first third and the blow lands (state %s -> %s, shield=%.0f, landed=%s)" % [str(blocked.state_before), str(blocked.state_after), float(blocked.shield_after), str(blocked.hit_landed)])
-	var blocked_early := run_attack_hit("scrap_sentinel", "slam", "hi_blocked_early#0", 100.0, Vector3(0, 0, 20.0), 0.15, 500.0)
+	var blocked_early := run_attack_hit("scrap_sentinel", "plinth_stamp", "hi_blocked_early#0", 100.0, Vector3(0, 0, 20.0), 0.15, 500.0)
 	check(str(blocked_early.state_before) == "windup" and str(blocked_early.state_after) != "windup" and not bool(blocked_early.hit_landed), "shield-blocked huge hit counts as light and cancels only in the first third (state %s -> %s, landed=%s)" % [str(blocked_early.state_before), str(blocked_early.state_after), str(blocked_early.hit_landed)])
 
 	# 8) Boss light hits never cancel, even in the first third.
@@ -193,7 +193,7 @@ func _run() -> void:
 	player.global_position = terrain_point(0, -6)
 	beast.engage_rival(raider)
 	raider.engage_rival(beast)
-	beast.begin_attack("slam")
+	beast.begin_attack("plinth_stamp")
 	var bond_before := beast.rival == raider and raider.rival == beast
 	var to_player := (player.global_position - beast.global_position)
 	to_player.y = 0.0

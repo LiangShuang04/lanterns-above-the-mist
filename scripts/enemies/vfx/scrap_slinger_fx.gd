@@ -39,6 +39,7 @@ static func telegraph(model: Node3D, attack: String, duration: float) -> Node3D:
 	var terrain := _terrain_for(model)
 	var origin := _origin(model)
 	var dir := _facing(model)
+	root.set_meta("ground_duration", duration)
 	var tree := root.get_tree()
 	if tree:
 		Game.sfx(str(SFX.get(attack, "swing_light")), origin)
@@ -132,6 +133,7 @@ static func death(parent: Node3D, at: Transform3D) -> Node3D:
 	_burst(root, core_at, 34, 1.35, _shard_process(5.8, CRYSTAL, true), _shard_draw(CRYSTAL))
 	_burst(root, core_at, 20, 0.95, _shard_process(4.2, FROST, true), _shard_draw(FROST))
 	_burst(root, base_at + Vector3(0, 0.25, 0), 26, 1.5, _shard_process(2.6, DEEP, true), _shard_draw(DEEP))
+	_burst(root, base_at + Vector3(0, 0.35, 0), 20, 1.8, _puff_process(), FxPuffs.puff_mesh(Color(FROST.r, FROST.g, FROST.b, 0.30)))
 	var light := OmniLight3D.new()
 	light.light_color = CRYSTAL
 	light.omni_range = 6.0
@@ -212,17 +214,7 @@ static func _ground_y(terrain: Terrain3D, pos: Vector3, fallback: float) -> floa
 
 # ---- ground shapes (world space, drape over terrain) ----
 
-static func _marker_material(tint: Color, alpha: float) -> StandardMaterial3D:
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.albedo_color = Color(tint.r, tint.g, tint.b, alpha)
-	mat.emission_enabled = true
-	mat.emission = tint
-	mat.emission_energy_multiplier = 1.6
-	mat.render_priority = 2
-	return mat
+
 
 static func _append_tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, terrain: Terrain3D, fallback: float, lift: float) -> void:
 	for p in [a, b, c]:
@@ -293,11 +285,13 @@ static func _disc_mesh(terrain: Terrain3D, center: Vector3, r_inner: float, r_ou
 			_append_tri(st, p00, p11, p10, terrain, fallback, lift)
 	return st.commit()
 
-static func _add_mesh(root: Node3D, node_name: String, mesh: Mesh, tint: Color, alpha: float) -> MeshInstance3D:
+static func _add_mesh(root: Node3D, node_name: String, mesh: Mesh, tint: Color, alpha: float, shape := 0, origin := Vector3.ZERO, dir := Vector3.FORWARD, extent := 1.0, half_extent := 1.0, is_fill := false, duration := 0.0, frost := false) -> MeshInstance3D:
+	if duration <= 0.0 and root != null and root.has_meta("ground_duration"):
+		duration = float(root.get_meta("ground_duration"))
 	var mi := MeshInstance3D.new()
 	mi.name = node_name
 	mi.mesh = mesh
-	mi.material_override = _marker_material(tint, alpha)
+	mi.material_override = GroundMark.material(tint, alpha, shape, origin, dir, extent, half_extent, is_fill, root, duration, frost)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(mi)
 	return mi
@@ -340,7 +334,7 @@ static func _add_light(root: Node3D, pos: Vector3, radius: float, tint: Color, d
 # ---- attack markers ----
 
 static func _fan_mark(root: Node3D, terrain: Terrain3D, origin: Vector3, dir: Vector3, duration: float) -> void:
-	_add_mesh(root, "SplinterFanFill", _sector_mesh(terrain, origin, dir, 0.35, FAN_RANGE, FAN_ARC_DEG, 0.0), CRYSTAL, 0.20)
+	_add_mesh(root, "SplinterFanFill", _sector_mesh(terrain, origin, dir, 0.35, FAN_RANGE, FAN_ARC_DEG, 0.0), CRYSTAL, 0.20, 2, origin, dir, FAN_RANGE, deg_to_rad(FAN_ARC_DEG) * 0.5, true, duration)
 	for i in FAN_COUNT:
 		var angle := (float(i) - float(FAN_COUNT - 1) * 0.5) * FAN_SPREAD_RAD
 		var lane_dir := dir.rotated(Vector3.UP, angle)
@@ -349,7 +343,7 @@ static func _fan_mark(root: Node3D, terrain: Terrain3D, origin: Vector3, dir: Ve
 	_pulse_alpha(root, 0.20, 0.42, duration)
 
 static func _circle_mark(root: Node3D, terrain: Terrain3D, center: Vector3, radius: float, duration: float) -> void:
-	_add_mesh(root, "LodestoneCircleFill", _disc_mesh(terrain, center, 0.0, radius, 0.0), CRYSTAL, 0.24)
+	_add_mesh(root, "LodestoneCircleFill", _disc_mesh(terrain, center, 0.0, radius, 0.0), CRYSTAL, 0.30, 3, center, Vector3.FORWARD, radius, radius, true, duration, true)
 	_add_mesh(root, "LodestoneCircleRim", _disc_mesh(terrain, center, radius * 0.92, radius, 0.02), FROST, 0.95)
 	_add_mesh(root, "LodestoneCircleCore", _disc_mesh(terrain, center, 0.0, radius * 0.14, 0.015), FROST, 0.8)
 	for i in 4:
@@ -359,7 +353,7 @@ static func _circle_mark(root: Node3D, terrain: Terrain3D, center: Vector3, radi
 	_pulse_alpha(root, 0.24, 0.46, duration)
 
 static func _ring_mark(root: Node3D, terrain: Terrain3D, origin: Vector3, duration: float) -> void:
-	_add_mesh(root, "ShardRingFill", _disc_mesh(terrain, origin, RING_START, RING_REACH, 0.0), CRYSTAL, 0.22)
+	_add_mesh(root, "ShardRingFill", _disc_mesh(terrain, origin, RING_START, RING_REACH, 0.0), CRYSTAL, 0.22, 3, origin, Vector3.FORWARD, RING_REACH, RING_REACH, true, duration)
 	_add_mesh(root, "ShardRingRim", _disc_mesh(terrain, origin, RING_REACH - 0.16, RING_REACH, 0.02), FROST, 0.95)
 	_add_mesh(root, "ShardRingInner", _disc_mesh(terrain, origin, RING_START, RING_START + 0.1, 0.02), FROST, 0.6)
 	_add_mesh(root, "ShardRingHub", _disc_mesh(terrain, origin, 0.0, RING_START, 0.0), DEEP, 0.4)
@@ -482,19 +476,24 @@ static func _crystal_ring(root: Node3D, parent: Node3D, base_at: Vector3) -> voi
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 404
 	for i in 10:
-		var angle := TAU * float(i) / 10.0 + rng.randf_range(-0.14, 0.14)
+		var angle := TAU * float(i) / 10.0 + rng.randf_range(-0.24, 0.24)
 		var radius := rng.randf_range(0.7, 1.5)
 		var cx := root_pos.x + base_at.x + cos(angle) * radius
 		var cz := root_pos.z + base_at.z + sin(angle) * radius
 		var ground_y := _ground_y(terrain, Vector3(cx, 0.0, cz), root_pos.y + base_at.y)
-		var base := Vector3(cx, ground_y + 0.04, cz)
-		var height := rng.randf_range(0.32, 0.78)
-		var width := rng.randf_range(0.1, 0.2)
 		var tint := FROST if i % 3 == 0 else (CRYSTAL if i % 3 == 1 else DEEP)
-		var mi := _spike(root, base, height, width, tint)
-		mi.rotation = Vector3(rng.randf_range(-0.18, 0.18), rng.randf_range(0.0, TAU), rng.randf_range(-0.18, 0.18))
-		_grow_spike(mi, base, height, 0.02 * float(i), 0.4, 0.9)
-
+		var size := Vector3(rng.randf_range(0.16, 0.30), rng.randf_range(0.10, 0.20), rng.randf_range(0.12, 0.22))
+		var mi := MeshInstance3D.new()
+		mi.name = "CrystalShard%d" % i
+		mi.mesh = FxPuffs.chipped_mesh(tint, 700 + i, size, "glass")
+		mi.position = Vector3(cx, ground_y + size.y * 0.4, cz) - root_pos
+		mi.rotation = Vector3(rng.randf_range(-0.3, 0.3), rng.randf_range(0.0, TAU), rng.randf_range(-0.3, 0.3))
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(mi)
+		mi.scale = Vector3(0.15, 0.15, 0.15)
+		var tw := mi.create_tween()
+		tw.tween_interval(0.02 * float(i))
+		tw.tween_property(mi, "scale", Vector3.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 static func _darken_core(parent: Node3D, root: Node3D) -> void:
 	var weak_point := parent.find_child("weak_point", true, false) as Node3D
 	if weak_point == null or not weak_point.is_inside_tree():
@@ -547,6 +546,19 @@ static func _burst(parent: Node3D, pos: Vector3, amount: int, lifetime: float, p
 	p.emitting = true
 	return p
 
+static func _puff_process() -> ParticleProcessMaterial:
+	var m := ParticleProcessMaterial.new()
+	m.direction = Vector3(0, 1, 0)
+	m.spread = 75.0
+	m.initial_velocity_min = 0.3
+	m.initial_velocity_max = 0.9
+	m.gravity = Vector3(0, 0.15, 0)
+	m.damping_min = 0.6
+	m.damping_max = 1.6
+	m.scale_min = 0.7
+	m.scale_max = 1.4
+	return m
+
 static func _shard_process(speed: float, tint: Color, radial: bool) -> ParticleProcessMaterial:
 	var m := ParticleProcessMaterial.new()
 	m.direction = Vector3(0, 1, 0)
@@ -566,12 +578,5 @@ static func _shard_process(speed: float, tint: Color, radial: bool) -> ParticleP
 	m.color = tint
 	return m
 
-static func _shard_draw(tint: Color) -> CylinderMesh:
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = 0.006
-	mesh.bottom_radius = 0.03
-	mesh.height = 0.11
-	mesh.radial_segments = 4
-	mesh.rings = 1
-	mesh.material = _crystal_mat(tint.lightened(0.25))
-	return mesh
+static func _shard_draw(tint: Color) -> Mesh:
+	return FxPuffs.spark_mesh(tint)

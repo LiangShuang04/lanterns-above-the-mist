@@ -42,9 +42,9 @@ static func death(parent: Node3D, at: Transform3D) -> Node3D:
 			core_at = root.to_local(weak_point.global_position + CORE_LOCAL)
 		if torso:
 			base_at = root.to_local(torso.global_position - TORSO_LOCAL)
-	_burst(root, core_at, 40, 1.3, _spark_mat(5.5, VIOLET), _spark_mesh(VIOLET))
-	_burst(root, core_at, 22, 0.9, _spark_mat(4.0, GOLD), _spark_mesh(GOLD))
-	_burst(root, base_at + Vector3(0, 0.4, 0), 26, 1.6, _mist_mat(1.0), _puff_mesh(MIST))
+	_burst(root, core_at, 40, 1.3, _spark_mat(5.5, VIOLET), FxPuffs.spark_mesh(VIOLET))
+	_burst(root, core_at, 22, 0.9, _spark_mat(4.0, GOLD), FxPuffs.spark_mesh(GOLD))
+	_burst(root, base_at + Vector3(0, 0.4, 0), 26, 1.6, _mist_mat(1.0), FxPuffs.puff_mesh(MIST))
 	var light := OmniLight3D.new()
 	light.light_color = VIOLET
 	light.omni_range = 6.0
@@ -79,7 +79,7 @@ static func telegraph(model: Node3D, attack: String, duration: float) -> Node3D:
 			_rock_arm(root, arm_r, duration)
 			_spin_orbit(root, beads_part, duration)
 			_pulse_light(root, _arm_local(arm_r, HAND_LOCAL), 2.6, AMBER, duration)
-			_burst(root, _arm_local(arm_r, HAND_LOCAL), 14, 0.5, _spark_mat(2.8, AMBER), _spark_mesh(AMBER))
+			_burst(root, _arm_local(arm_r, HAND_LOCAL), 14, 0.5, _spark_mat(2.8, AMBER), FxPuffs.spark_mesh(AMBER))
 		"abacus_sweep":
 			_wind_frame(root, model, duration)
 			_pulse_light(root, _core_local(weak_point), 3.0, VIOLET, duration)
@@ -122,7 +122,7 @@ static func hit_spark(parent: Node3D, point: Vector3, on_weak_point: bool) -> No
 	else:
 		root.position = point
 	var tint := VIOLET if on_weak_point else GOLD
-	_burst(root, Vector3.ZERO, 36 if on_weak_point else 14, 0.45, _spark_mat(7.0 if on_weak_point else 4.5, tint), _spark_mesh(tint))
+	_burst(root, Vector3.ZERO, 36 if on_weak_point else 14, 0.45, _spark_mat(7.0 if on_weak_point else 4.5, tint), FxPuffs.spark_mesh(tint))
 	var light := OmniLight3D.new()
 	light.light_color = tint
 	light.omni_range = 4.0 if on_weak_point else 2.2
@@ -232,33 +232,8 @@ static func _ledger_ring(root: Node3D, duration: float) -> void:
 	tw_rim.tween_property(mat, "albedo_color:a", 0.3, 0.17).set_ease(Tween.EASE_IN)
 
 static func _ledger_ring_out(root: Node3D, base_at: Vector3) -> void:
-	# The last tally settles at death: one ring expands from where the adept stood.
-	var ring := MeshInstance3D.new()
-	ring.name = "DeathLedger"
-	var mesh := TorusMesh.new()
-	mesh.inner_radius = 0.86
-	mesh.outer_radius = 1.0
-	mesh.rings = 32
-	mesh.ring_segments = 6
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(VIOLET.r, VIOLET.g, VIOLET.b, 0.6)
-	mesh.material = mat
-	ring.mesh = mesh
-	ring.position = base_at + Vector3(0, 0.25, 0)
-	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	ring.scale = Vector3(0.5, 0.25, 0.5)
-	root.add_child(ring)
-	if not root.is_inside_tree():
-		return
-	var tw := root.create_tween()
-	tw.tween_property(ring, "scale", Vector3(5.0, 0.4, 5.0), 1.2).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(mat, "albedo_color:a", 0.0, 1.2)
-
+	FxPuffs.soft_ring(root, base_at + Vector3(0, 0.25, 0), 2.2, VIOLET, 30, 1.4)
 static func _scatter_beads(parent: Node3D, root: Node3D, base_at: Vector3) -> void:
-	# The orbiting beads come loose: each drifts out, spins and drops; a handful of
-	# thrown counting-beads accompanies the scatter, all rooted to the death effect.
 	if not root.is_inside_tree():
 		return
 	var beads_part := parent.find_child("beads", true, false) as Node3D
@@ -278,26 +253,16 @@ static func _scatter_beads(parent: Node3D, root: Node3D, base_at: Vector3) -> vo
 	rng2.seed = 29
 	for i in 5:
 		var bead := MeshInstance3D.new()
-		var ball := SphereMesh.new()
-		ball.radius = 0.035
-		ball.height = 0.07
-		ball.radial_segments = 8
-		ball.rings = 4
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color(0.76, 0.72, 0.61)
-		mat.roughness = 0.6
-		ball.material = mat
-		bead.mesh = ball
+		bead.mesh = FxPuffs.chipped_mesh(VIOLET.lerp(Color(0.76, 0.72, 0.61), 0.55), 700 + i, Vector3(rng2.randf_range(0.06, 0.10), rng2.randf_range(0.05, 0.08), rng2.randf_range(0.05, 0.09)), "jade")
 		root.add_child(bead)
 		bead.position = base_at + Vector3(0, 0.9, 0)
-		var landing := base_at + Vector3(rng2.randf_range(-1.5, 1.5), rng2.randf_range(0.02, 0.08), rng2.randf_range(-1.5, 1.5))
+		var landing := base_at + Vector3(rng2.randf_range(-1.5, 1.5), rng2.randf_range(0.06, 0.12), rng2.randf_range(-1.5, 1.5))
 		var spin2 := Vector3(rng2.randf_range(-8.0, 8.0), rng2.randf_range(-8.0, 8.0), rng2.randf_range(-8.0, 8.0))
 		var tw := root.create_tween()
 		tw.tween_property(bead, "position", landing + Vector3(0, 0.55, 0), 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		tw.parallel().tween_property(bead, "rotation", spin2, 0.8)
 		tw.tween_property(bead, "position", landing, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 		tw.tween_interval(0.9)
-
 static func _slump_robes(parent: Node3D) -> void:
 	var torso := parent.find_child("torso", true, false) as Node3D
 	if torso == null or not torso.is_inside_tree():
@@ -399,27 +364,3 @@ static func _mist_mat(rise: float) -> ParticleProcessMaterial:
 	m.color = MIST
 	return m
 
-static func _puff_mesh(tint: Color) -> SphereMesh:
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.09
-	mesh.height = 0.18
-	mesh.radial_segments = 6
-	mesh.rings = 3
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = tint
-	mesh.material = mat
-	return mesh
-
-static func _spark_mesh(tint: Color) -> SphereMesh:
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.014
-	mesh.height = 0.028
-	mesh.radial_segments = 4
-	mesh.rings = 2
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = tint.lightened(0.3)
-	mesh.material = mat
-	return mesh
