@@ -13,6 +13,9 @@ const SPAWN_CELL := Vector2(0, 0)
 const STATUS_INTERVAL := 0.25
 const EDIT_KEYS := [KEY_Q, KEY_Z, KEY_B, KEY_N]
 const SAVE_RESAVE_MAX_ROUNDS := 8
+## Slot left in prototype.tscn by older generator builds; the default slot is now
+## derived from ground.GENERATOR_ID (one source of truth) and set in _enter_tree.
+const LEGACY_SCENE_SLOT := "prototype_misty_v4"
 
 const CLOUD_INNER := 150.0
 const CLOUD_OUTER := 980.0
@@ -45,6 +48,14 @@ var _day_night: Node
 var feature_stream: Node3D
 var water: Node3D
 var nav_tiles: Node3D
+
+func _enter_tree() -> void:
+	var g := get_node_or_null("Ground")
+	if g == null or bool(g.get("slot_explicit")):
+		return
+	var current := String(g.get("slot"))
+	if current == "" or current == LEGACY_SCENE_SLOT:
+		g.call("reset_default_slot")
 
 func _ready() -> void:
 	get_tree().auto_accept_quit = false

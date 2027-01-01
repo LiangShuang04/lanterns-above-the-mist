@@ -538,6 +538,93 @@ func _test_spawn_meadow(host: Node3D) -> void:
 		host.remove_child(g)
 		g.free()
 
+## Story 031: default slot derived from GENERATOR_ID; an incompatible v4 save under the
+## old slot name must neither block startup nor be modified, and an explicitly named
+## incompatible old slot must be refused with a message naming that slot on screen and log.
+func _test_default_slot_after_generator_change() -> void:
+	var ground_script: Script = load("res://scripts/world_gen/ground.gd")
+	var probe = ground_script.new()
+	var gen_id := String(probe.GENERATOR_ID)
+	var derived := String(probe.call("default_slot"))
+	probe.free()
+	check(derived != "" and derived != "prototype_misty_v4" and derived.contains(gen_id), "default slot '%s' is derived from GENERATOR_ID (%s)" % [derived, gen_id])
+	var old_slot := "prototype_misty_v4"
+	var old_meta := "%s/%s_meta.json" % ["user://world_gen", old_slot]
+	var old_smooth := "%s/%s_smooth.sqlite" % ["user://world_gen", old_slot]
+	var old_blocks := "%s/%s_blocks.sqlite" % ["user://world_gen", old_slot]
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://world_gen"))
+	if not FileAccess.file_exists(old_meta):
+		var mf := FileAccess.open(old_meta, FileAccess.WRITE)
+		mf.store_string(JSON.stringify({"schema": 1, "generator": "world_gen_graph_v4", "world_seed": 1337, "slot": old_slot}))
+		mf.close()
+	if not FileAccess.file_exists(old_smooth):
+		var sf := FileAccess.open(old_smooth, FileAccess.WRITE)
+		sf.store_string("old-v4-smooth")
+		sf.close()
+	if not FileAccess.file_exists(old_blocks):
+		var bf := FileAccess.open(old_blocks, FileAccess.WRITE)
+		bf.store_string("old-v4-blocks")
+		bf.close()
+	var old_paths := [old_meta, old_smooth, old_blocks]
+	var old_meta_before := FileAccess.get_file_as_string(old_meta)
+	var old_sigs: Array = []
+	for p in old_paths:
+		var f := FileAccess.open(String(p), FileAccess.READ)
+		old_sigs.append([f.get_length(), FileAccess.get_modified_time(String(p))])
+		f.close()
+	var new_meta := "%s/%s_meta.json" % ["user://world_gen", derived]
+	var new_smooth := "%s/%s_smooth.sqlite" % ["user://world_gen", derived]
+	var new_blocks := "%s/%s_blocks.sqlite" % ["user://world_gen", derived]
+	var default_existed := FileAccess.file_exists(new_meta) or FileAccess.file_exists(new_smooth) or FileAccess.file_exists(new_blocks)
+	var packed: PackedScene = load("res://scenes/world_gen/prototype.tscn")
+	var scene: Node3D = packed.instantiate()
+	var ground = scene.get_node("Ground")
+	root.add_child(scene)
+	check(String(ground.get("slot")) == derived, "default prototype world uses derived slot '%s' (got '%s')" % [derived, String(ground.get("slot"))])
+	check(ground.is_usable(), "default world starts despite incompatible old-slot save present (%s)" % ground.error_text())
+	var spawn := Vector3(0, float(ground.call("base_height_at", 0, 0)) + 1.0, 0)
+	var ready := false
+	if ground.is_usable():
+		for i in range(1800):
+			await physics_frame
+			if ground.is_ready_at(spawn):
+				ready = true
+				break
+	check(ready, "default world terrain becomes ready at spawn")
+	var old_meta_after := FileAccess.get_file_as_string(old_meta)
+	check(old_meta_after == old_meta_before, "incompatible old-slot metadata is left untouched on disk")
+	var old_untouched := true
+	for i in old_paths.size():
+		var p := String(old_paths[i])
+		var f := FileAccess.open(p, FileAccess.READ)
+		if f == null or f.get_length() != int(old_sigs[i][0]) or FileAccess.get_modified_time(p) != int(old_sigs[i][1]):
+			old_untouched = false
+		if f != null:
+			f.close()
+	check(old_untouched and FileAccess.file_exists(old_meta) and FileAccess.file_exists(old_smooth) and FileAccess.file_exists(old_blocks), "old v4 slot files are left on disk untouched")
+	var made_meta = JSON.parse_string(FileAccess.get_file_as_string(new_meta))
+	check(made_meta is Dictionary and String(made_meta.get("generator", "")) == gen_id, "derived default slot records the current generator id")
+	scene.queue_free()
+	await process_frame
+	await physics_frame
+	if not default_existed:
+		for p in [new_meta, new_smooth, new_blocks]:
+			if FileAccess.file_exists(String(p)):
+				DirAccess.remove_absolute(ProjectSettings.globalize_path(String(p)))
+	# explicitly asking for the incompatible old slot: refused with a clear message naming it
+	var scene_old: Node3D = packed.instantiate()
+	var ground_old = scene_old.get_node("Ground")
+	ground_old.call("configure", 1337, old_slot)
+	root.add_child(scene_old)
+	var refusal: String = ground_old.error_text()
+	check(not ground_old.is_usable() and refusal.contains(old_slot), "old slot '%s' is refused with a message naming it (%s)" % [old_slot, refusal])
+	check(refusal.contains(derived), "old-slot refusal points at the derived default slot '%s'" % derived)
+	var label: Label = scene_old.get_node("UI/Status")
+	check(label != null and label.text.contains("refused") and label.text.contains(old_slot), "refusal is shown on screen naming the old slot (%s)" % (label.text if label != null else "no label"))
+	check(String(scene_old.get("_last_action")).contains(old_slot) or String(scene_old.get("_last_action")).contains("refused"), "refusal is recorded in the prototype's status action/log (%s)" % String(scene_old.get("_last_action")))
+	scene_old.queue_free()
+	await process_frame
+
 func _test_prototype() -> void:
 	var packed: PackedScene = load("res://scenes/world_gen/prototype.tscn")
 	check(packed != null, "prototype.tscn loads")
@@ -1073,6 +1160,7 @@ func _run() -> void:
 	await _test_generator_refusal(host)
 	host.queue_free()
 	await process_frame
+	await _test_default_slot_after_generator_change()
 	await _test_prototype()
 	await _test_save_safety()
 	await _test_edit_sounds()
