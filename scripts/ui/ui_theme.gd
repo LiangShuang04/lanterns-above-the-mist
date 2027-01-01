@@ -203,6 +203,9 @@ const HUD_ENTRY_MARGIN_X := 16
 const HUD_ENTRY_MARGIN_Y := 16
 const HUD_STROKE_MARGIN_X := 36
 const HUD_STROKE_MARGIN_Y := 16
+## Story 022: bright label ink for the bottom-corner HUD texts over dark ink strokes.
+const HUD_LABEL := Color(0.95, 0.94, 0.88)
+const HUD_DENSE_ALPHA := 0.96
 
 static var _hud_textures := {}
 static var _title_font: Font
@@ -275,9 +278,21 @@ static func stroke_style(color: Color, content_x := 0.0, content_y := 0.0) -> St
 	s.modulate_color = color
 	return s
 
-## Weapon/armor panel background: the same brush-stroke wash, no boxed rectangle.
+## Story 022: the denser wash of the same ink brush stroke (ink_stroke_dense.png) for
+## texts that must hold 4.5:1 contrast over sunlit grass (vitals block, weapon panel).
+static func dense_stroke_style(color: Color, content_x := 0.0, content_y := 0.0) -> StyleBoxTexture:
+	var s := _hud_box("ink_stroke_dense", HUD_STROKE_MARGIN_X, HUD_STROKE_MARGIN_Y, content_x, content_y)
+	s.modulate_color = color
+	return s
+
+## Weapon/armor panel background: the dense brush-stroke wash, no boxed rectangle.
+## The right content margin (44 px) keeps even the longest item line clear of the
+## stroke's 36 px dry tail.
 static func equipment_style() -> StyleBoxTexture:
-	return stroke_style(Color(INK, 0.92), 18.0, 12.0)
+	var s := _hud_box("ink_stroke_dense", HUD_STROKE_MARGIN_X, HUD_STROKE_MARGIN_Y, 18.0, 12.0)
+	s.content_margin_right = 44.0
+	s.modulate_color = Color(INK, HUD_DENSE_ALPHA)
+	return s
 
 ## Ma Shan Zheng for titles 26 px and up only.
 static func title_font() -> Font:
