@@ -98,6 +98,12 @@ func _material_colors(id: String) -> Array[Dictionary]:
 		d["b"] = c.b
 	return out
 
+func _is_library_name(mat_name: String) -> bool:
+	for kind in Materials.KINDS:
+		if mat_name.begins_with(String(kind) + "_"):
+			return true
+	return false
+
 func _run() -> void:
 	var art = JSON.parse_string(FileAccess.get_file_as_string("res://data/item_art.json"))
 	check(art is Dictionary and art.get("items") is Dictionary, "item_art.json parses with an items table")
@@ -151,7 +157,7 @@ func _run() -> void:
 	check(bad_size.is_empty(), "changed items build models within their look.size (%s)" % str(bad_size))
 	check(bad_icon.is_empty(), "all changed items have a rendered icon (%s)" % str(bad_icon))
 	check(pouch_models.size() == 3, "the three pouch items use three distinct models (%s)" % str(pouch_models.keys()))
-	# AC-1: own models are own-sourced, present and <= 1500 triangles
+	# AC-1: own models are own-sourced, present and <= 4000 triangles (finish standard)
 	var bad_own: Array[String] = []
 	var over: Array[String] = []
 	var tris_by_id := {}
@@ -167,12 +173,37 @@ func _run() -> void:
 		var inst: Node = scene.instantiate() if scene != null else null
 		var tris := _tri_count(inst)
 		tris_by_id[id] = tris
-		if tris <= 0 or tris > 1500:
+		if tris <= 0 or tris > 4000:
 			over.append("%s=%d" % [id, tris])
 		if inst != null:
 			inst.free()
 	check(bad_own.is_empty(), "changed own models are own-sourced and load from assets/items/own (%s)" % str(bad_own))
-	check(over.is_empty(), "own models stay <= 1500 triangles (%s)" % str(over if not over.is_empty() else tris_by_id))
+	check(over.is_empty(), "own models stay <= 4000 triangles (%s)" % str(over if not over.is_empty() else tris_by_id))
+	# AC-1: own models are dressed with the Materials library on ground pickups and in icons
+	var undressed: Array[String] = []
+	var glossy: Array[String] = []
+	var stage := Node3D.new()
+	root.add_child(stage)
+	for id in OWN:
+		for icon_view in [false, true]:
+			var p := Pickup.create(id, 1)
+			p.icon_view = icon_view
+			stage.add_child(p)
+			await process_frame
+			if p._meshes.is_empty():
+				undressed.append("%s#nomesh" % id)
+				continue
+			for m in p._meshes:
+				var mat := m.material_override as BaseMaterial3D
+				if mat == null or mat.albedo_texture == null or not _is_library_name(mat.resource_name):
+					undressed.append("%s#%s" % [id, "icon" if icon_view else "ground"])
+					break
+				if mat.resource_name.begins_with("leather_") and (mat.roughness < 0.85 or mat.clearcoat_enabled):
+					glossy.append("%s:%s(%.2f)" % [id, mat.resource_name, mat.roughness])
+			p.queue_free()
+	stage.queue_free()
+	check(undressed.is_empty(), "own models are dressed with Materials on ground pickups and in icons (%s)" % str(undressed))
+	check(glossy.is_empty(), "dressed leather is matte (roughness >= 0.85, no clearcoat) (%s)" % str(glossy))
 	# aged bronze helm: warm dark bronze (roughness >= 0.55) with verdigris in the recesses;
 	# armplates: bright warm bronze trim over dark leather.
 	var helmet_bronze := false
