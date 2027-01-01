@@ -32,6 +32,21 @@ func _v3(v: Variant) -> Vector3:
 		return Vector3(v.r, v.g, v.b)
 	return Vector3.ZERO
 
+## Local maxima that stand eps metres above both neighbours (wrap-around): the number of
+## real crests around the ring, without counting jitter on flat tops.
+func _crest_peaks(samples: PackedFloat32Array, eps: float) -> int:
+	var n := samples.size()
+	if n < 5:
+		return 0
+	var peaks := 0
+	for i in n:
+		var a: float = samples[(i - 1 + n) % n]
+		var b: float = samples[i]
+		var c: float = samples[(i + 1) % n]
+		if b > a and b >= c and b - minf(a, c) > eps:
+			peaks += 1
+	return peaks
+
 func _run() -> void:
 	var main := load("res://scenes/main.tscn").instantiate() as Node3D
 	root.add_child(main)
@@ -174,6 +189,43 @@ func _run() -> void:
 			if (hi - lo) < 15.0:
 				relief_ok = false
 	check(relief_ok, "crest lines rise and fall into distinct peaks")
+
+	# ---- story 018: broad mountain masses, not a saw blade toward the sun
+	check(Dressing.RIDGE_SPECS.size() == 4 and crests.size() == 4, "four ridge layers keep one draw call each")
+	var knobs_ok := true
+	for spec in Dressing.RIDGE_SPECS:
+		if float(spec["f1"]) > 2.7 or float(spec["f2"]) > 5.0 or float(spec["f3"]) > 12.0:
+			knobs_ok = false
+	check(knobs_ok, "broad masses (f1 <= 2.7) with a much lower high-frequency share (f2 <= 5.0, f3 <= 12.0)")
+	var varied_ok := true
+	var peaks_ok := true
+	var best_flat := 0.0
+	for i in crests.size():
+		if not (crests[i] is PackedFloat32Array):
+			varied_ok = false
+			peaks_ok = false
+			continue
+		var a: PackedFloat32Array = crests[i]
+		var h: float = float(Dressing.RIDGE_SPECS[i]["height"])
+		var lo := INF
+		var hi := -INF
+		for v in a:
+			lo = minf(lo, v)
+			hi = maxf(hi, v)
+		if (hi - lo) < 0.28 * h or hi > 1.02 * h or lo < 0.15 * h:
+			varied_ok = false
+		var peaks := _crest_peaks(a, 0.12 * (hi - lo))
+		if peaks > 16:
+			peaks_ok = false
+		var flat_n := 0
+		for k in range(1, a.size()):
+			if absf(a[k] - a[k - 1]) <= 0.004 * h:
+				flat_n += 1
+		best_flat = maxf(best_flat, float(flat_n) / float(a.size()))
+		print("  layer %d: %d crest peaks, relief %.0f m of %.0f m" % [i, peaks, hi - lo, h])
+	check(varied_ok, "masses sit at clearly different heights (crest relief >= 28% of each layer height)")
+	check(peaks_ok, "no layer crest has more than a modest number of local peaks (<= 16 per layer)")
+	check(best_flat >= 0.03, "some masses carry flat or rounded crests (flat sample share up to %.2f)" % best_flat)
 
 	# day/night: light, haze and mist follow the environment fog colour
 	var dn := main.get_node_or_null("DayNight")

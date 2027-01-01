@@ -32,8 +32,14 @@ const PART_NAMES: Array[String] = [
 	"head", "arm_l", "arm_r", "fore_l", "fore_r", "hand_l", "hand_r", "backpack", "scarf",
 ]
 
+const LOD_FAR_DISTANCE := 15.0
+const LOD_HALF_SKIP_FRAMES := 2
+const LOD_AABB := AABB(Vector3(-0.5, 0.0, -0.5), Vector3(1.0, 1.9, 1.0))
+
 static var _data_cache: Dictionary = {}
 static var _source_cache: Dictionary = {}
+static var _library_cache: Dictionary = {}
+static var _tree_cache: Dictionary = {}
 
 var data: Dictionary = {}
 var rig_entry: Dictionary = {}
@@ -49,10 +55,16 @@ var palms: Dictionary = {}
 var state: String = "idle"
 var ground_speed: float = 0.0
 var auto_advance: bool = true
+var apply_saved_robe: bool = false
 var built: bool = false
+var advance_calls: int = 0
 
 var _rig_override: Dictionary = {}
 var _state_machine: AnimationNodeStateMachine
+var _screen_notifier: VisibleOnScreenNotifier3D
+var _lod_level: String = "full"
+var _lod_backlog: float = 0.0
+var _lod_skip: int = 0
 var _playback: AnimationNodeStateMachinePlayback
 var _transitions: Dictionary = {}
 var _blend_paths: Array[String] = []
@@ -70,10 +82,11 @@ var _sm_node: String = "locomotion"
 var _robe_base: Dictionary = {}
 var _robe_id: String = ""
 
-static func create(rig_override: Dictionary = {}, auto_process := true) -> HeroBody:
+static func create(rig_override: Dictionary = {}, auto_process := true, use_player_robe := false) -> HeroBody:
 	var hero := HeroBody.new()
 	hero._rig_override = rig_override
 	hero.auto_advance = auto_process
+	hero.apply_saved_robe = use_player_robe
 	return hero
 
 static func load_data() -> Dictionary:
@@ -90,7 +103,45 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	if built and auto_advance:
-		advance(delta)
+		_lod_process(delta)
+
+func _lod_process(delta: float) -> void:
+	var camera := get_viewport().get_camera_3d() if get_viewport() != null else null
+	var level := "full"
+	if camera != null and not _is_on_screen(camera):
+		level = "off"
+	elif camera != null and camera.global_position.distance_to(global_position) > LOD_FAR_DISTANCE:
+		level = "half"
+	_lod_level = level
+	if level == "off":
+		_lod_backlog = 0.0
+		_lod_skip = 0
+		return
+	if level == "full":
+		var dt := delta + _lod_backlog
+		_lod_backlog = 0.0
+		_lod_skip = 0
+		advance(dt)
+		return
+	_lod_backlog += delta
+	_lod_skip += 1
+	if _lod_skip >= LOD_HALF_SKIP_FRAMES:
+		_lod_skip = 0
+		var dt := _lod_backlog
+		_lod_backlog = 0.0
+		advance(dt)
+
+func _is_on_screen(camera: Camera3D) -> bool:
+	if _screen_notifier == null:
+		return true
+	if DisplayServer.get_name() == "headless":
+		# Headless has no renderer culling, so VisibleOnScreenNotifier3D never reports;
+		# use the camera frustum directly for tool/test runs.
+		return camera.is_position_in_frustum(global_position + Vector3(0.0, LOD_AABB.size.y * 0.5, 0.0))
+	return _screen_notifier.is_on_screen()
+
+func lod_level() -> String:
+	return _lod_level
 
 # ---- public API ---------------------------------------------------------------
 
@@ -168,6 +219,7 @@ func set_ground_speed(m_per_s: float) -> void:
 
 ## Advance the tree one step and refresh the skeleton (used by _process and by tests).
 func advance(delta: float) -> void:
+	advance_calls += 1
 	if animation_tree != null:
 		animation_tree.advance(delta)
 	if skeleton != null:
@@ -245,11 +297,19 @@ func _build() -> void:
 	_build_library()
 	_build_tree()
 	_build_parts(yaw)
+	_build_screen_notifier()
 	built = true
 	_robe_base.clear()
 	_robe_id = ""
-	apply_robe(RobeDyes.load_id())
+	if apply_saved_robe:
+		apply_robe(RobeDyes.load_id())
 	_apply_speed()
+
+func _build_screen_notifier() -> void:
+	_screen_notifier = VisibleOnScreenNotifier3D.new()
+	_screen_notifier.name = "ScreenNotifier"
+	_screen_notifier.aabb = LOD_AABB
+	add_child(_screen_notifier)
 
 func _find(n: Node, cls: String) -> Node:
 	if n.is_class(cls):
@@ -292,9 +352,19 @@ func _build_library() -> void:
 		animation_player = AnimationPlayer.new()
 		animation_player.name = "AnimationPlayer"
 		model_root.add_child(animation_player)
+	var skel_rel := _rel_path(model_root, skeleton)
+	var rig_key := mesh_path + "|" + bone_map_path + "|" + skel_rel
+	var library: AnimationLibrary = _library_cache.get(rig_key)
+	if library == null:
+		library = _build_library_resource(skel_rel)
+		_library_cache[rig_key] = library
+	if animation_player.has_animation_library(""):
+		animation_player.remove_animation_library("")
+	animation_player.add_animation_library("", library)
+
+func _build_library_resource(skel_rel: String) -> AnimationLibrary:
 	var sources: Dictionary = data.get("sources", {})
 	var clips: Dictionary = data.get("clips", {})
-	var skel_rel := _rel_path(model_root, skeleton)
 	var library := AnimationLibrary.new()
 	for clip_name in clips:
 		var info: Dictionary = clips[clip_name]
@@ -321,10 +391,7 @@ func _build_library() -> void:
 			else:
 				anim.track_set_path(t, NodePath(skel_rel + ":" + bone))
 		library.add_animation(clip_name, anim)
-	# Replace the imported default library with the unified one.
-	if animation_player.has_animation_library(""):
-		animation_player.remove_animation_library("")
-	animation_player.add_animation_library("", library)
+	return library
 
 func _build_tree() -> void:
 	animation_tree = AnimationTree.new()
@@ -332,70 +399,35 @@ func _build_tree() -> void:
 	model_root.add_child(animation_tree)
 	animation_tree.root_node = NodePath("..")
 	animation_tree.anim_player = NodePath("../AnimationPlayer")
-	_state_machine = AnimationNodeStateMachine.new()
-	_state_machine.allow_transition_to_self = true
-	var clips: Dictionary = data.get("clips", {})
-	var upper_list: Array = data.get("upper_body_states", [])
-	_upper_states.clear()
-	_states.clear()
-	_blend_paths.clear()
-	_speed_paths.clear()
-	_speed_points.clear()
-	_upper_clip_nodes.clear()
-	_variants.clear()
+	var skel_rel := _rel_path(model_root, skeleton)
+	var rig_key := mesh_path + "|" + bone_map_path + "|" + skel_rel
+	var tmpl: Dictionary = _tree_cache.get(rig_key, {})
+	if tmpl.is_empty():
+		tmpl = _build_tree_template()
+		_tree_cache[rig_key] = tmpl
+	_state_machine = (tmpl["sm"] as AnimationNodeStateMachine).duplicate(true) as AnimationNodeStateMachine
+	_states.assign(tmpl["states"])
+	_upper_states.assign(tmpl["upper_states"])
+	_variants = (tmpl["variants"] as Dictionary).duplicate(true)
+	_blend_paths.assign(tmpl["blend_paths"])
+	_speed_paths.assign(tmpl["speed_paths"])
+	_speed_points = (tmpl["speed_points"] as Array).duplicate(true)
 	_transitions.clear()
-	var loco_points: Array = data.get("locomotion", [])
-	var max_speed := 0.0
-	for p in loco_points:
-		var pd: Dictionary = p
-		_speed_points.append({
-			"state": str(pd.get("state", "idle")),
-			"speed": float(pd.get("speed", 0.0)),
-			"natural": float(pd.get("natural", 0.0)),
-		})
-		max_speed = maxf(max_speed, float(pd.get("speed", 0.0)))
-	for p in _speed_points:
-		var st := str((p as Dictionary).get("state", ""))
-		_states.append(st)
-	# Locomotion state: blend space -> time scale -> output.
-	_state_machine.add_node("locomotion", _loco_blend_tree("locomotion"))
-	_blend_paths.append("parameters/locomotion/blend/blend_position")
-	_speed_paths.append("parameters/locomotion/speed/scale")
-	# Two state-machine nodes per non-locomotion clip (A and A~): replaying an action
-	# alternates between them so every entry is a fresh resetting transition.
-	var all_nodes: Array[String] = ["locomotion"]
-	for clip_name in clips:
-		var name := str(clip_name)
-		if LOCOMOTION_STATES.has(name):
-			continue
-		_states.append(name)
-		var is_upper := upper_list.has(name)
-		if is_upper:
-			_upper_states.append(name)
-			_upper_clip_nodes[name] = []
-		var variants: Array[String] = [name, name + "~"]
-		for variant in variants:
-			all_nodes.append(variant)
-			if is_upper:
-				_state_machine.add_node(variant, _upper_blend_tree(variant, name))
-				_blend_paths.append("parameters/%s/loco/blend_position" % variant)
-				_speed_paths.append("parameters/%s/speed/scale" % variant)
-			else:
-				var node := AnimationNodeAnimation.new()
-				node.animation = StringName(name)
-				_state_machine.add_node(variant, node)
-		_variants[name] = variants
-	# Cross-fade transitions between every ordered pair of state-machine nodes.
-	var fade := float(data.get("crossfade", 0.15))
-	for from_name in all_nodes:
-		for to_name in all_nodes:
-			if from_name == to_name:
-				continue
-			var tr := AnimationNodeStateMachineTransition.new()
-			tr.xfade_time = fade
-			tr.reset = to_name != "locomotion"
-			_state_machine.add_transition(from_name, to_name, tr)
-			_transitions["%s>%s" % [from_name, to_name]] = tr
+	for i in _state_machine.get_transition_count():
+		var tr := _state_machine.get_transition(i)
+		if tr != null:
+			var key := "%s>%s" % [str(_state_machine.get_transition_from(i)), str(_state_machine.get_transition_to(i))]
+			_transitions[key] = tr
+	_upper_clip_nodes.clear()
+	for name in _upper_states:
+		var clip_list: Array = []
+		for variant in (_variants.get(name, []) as Array):
+			var node := _state_machine.get_node(StringName(str(variant))) as AnimationNodeBlendTree
+			if node != null:
+				var mix := node.get_node("mix")
+				if mix != null:
+					clip_list.append(mix)
+		_upper_clip_nodes[name] = clip_list
 	animation_tree.tree_root = _state_machine
 	for name in _upper_states:
 		for variant in (_variants.get(name, []) as Array):
@@ -407,34 +439,103 @@ func _build_tree() -> void:
 	_sm_node = "locomotion"
 	_node = "locomotion"
 	state = "idle"
-	_speed_points.sort_custom(func(a, b): return float((a as Dictionary).get("speed", 0.0)) < float((b as Dictionary).get("speed", 0.0)))
 
-func _make_blend_space() -> AnimationNodeBlendSpace1D:
+func _build_tree_template() -> Dictionary:
+	var sm := AnimationNodeStateMachine.new()
+	sm.allow_transition_to_self = true
+	var states: Array[String] = []
+	var upper_states: Array[String] = []
+	var blend_paths: Array[String] = []
+	var speed_paths: Array[String] = []
+	var speed_points: Array = []
+	var variants: Dictionary = {}
+	var clips: Dictionary = data.get("clips", {})
+	var upper_list: Array = data.get("upper_body_states", [])
+	var loco_points: Array = data.get("locomotion", [])
+	for p in loco_points:
+		var pd: Dictionary = p
+		speed_points.append({
+			"state": str(pd.get("state", "idle")),
+			"speed": float(pd.get("speed", 0.0)),
+			"natural": float(pd.get("natural", 0.0)),
+		})
+	speed_points.sort_custom(func(a, b): return float((a as Dictionary).get("speed", 0.0)) < float((b as Dictionary).get("speed", 0.0)))
+	for p in speed_points:
+		states.append(str((p as Dictionary).get("state", "")))
+	# Locomotion state: blend space -> time scale -> output.
+	sm.add_node("locomotion", _loco_blend_tree(speed_points))
+	blend_paths.append("parameters/locomotion/blend/blend_position")
+	speed_paths.append("parameters/locomotion/speed/scale")
+	# Two state-machine nodes per non-locomotion clip (A and A~): replaying an action
+	# alternates between them so every entry is a fresh resetting transition.
+	var all_nodes: Array[String] = ["locomotion"]
+	for clip_name in clips:
+		var name := str(clip_name)
+		if LOCOMOTION_STATES.has(name):
+			continue
+		states.append(name)
+		var is_upper := upper_list.has(name)
+		if is_upper:
+			upper_states.append(name)
+		var pair: Array[String] = [name, name + "~"]
+		for variant in pair:
+			all_nodes.append(variant)
+			if is_upper:
+				sm.add_node(variant, _upper_blend_tree(variant, name, speed_points))
+				blend_paths.append("parameters/%s/loco/blend_position" % variant)
+				speed_paths.append("parameters/%s/speed/scale" % variant)
+			else:
+				var node := AnimationNodeAnimation.new()
+				node.animation = StringName(name)
+				sm.add_node(variant, node)
+		variants[name] = pair
+	# Cross-fade transitions between every ordered pair of state-machine nodes.
+	var fade := float(data.get("crossfade", 0.15))
+	for from_name in all_nodes:
+		for to_name in all_nodes:
+			if from_name == to_name:
+				continue
+			var tr := AnimationNodeStateMachineTransition.new()
+			tr.xfade_time = fade
+			tr.reset = to_name != "locomotion"
+			sm.add_transition(from_name, to_name, tr)
+	return {
+		"sm": sm,
+		"states": states,
+		"upper_states": upper_states,
+		"variants": variants,
+		"blend_paths": blend_paths,
+		"speed_paths": speed_paths,
+		"speed_points": speed_points,
+		"all_nodes": all_nodes,
+	}
+
+func _make_blend_space(speed_points: Array) -> AnimationNodeBlendSpace1D:
 	var bs := AnimationNodeBlendSpace1D.new()
 	bs.min_space = 0.0
 	var max_speed := 0.0
-	for p in _speed_points:
+	for p in speed_points:
 		max_speed = maxf(max_speed, float((p as Dictionary).get("speed", 0.0)))
 	bs.max_space = maxf(max_speed, 0.001)
 	bs.sync = true
-	for p in _speed_points:
+	for p in speed_points:
 		var pd: Dictionary = p
 		var node := AnimationNodeAnimation.new()
 		node.animation = StringName(str(pd.get("state", "idle")))
 		bs.add_blend_point(node, float(pd.get("speed", 0.0)), -1, StringName(str(pd.get("state", "idle"))))
 	return bs
 
-func _loco_blend_tree(_state_name: String) -> AnimationNodeBlendTree:
+func _loco_blend_tree(speed_points: Array) -> AnimationNodeBlendTree:
 	var bt := AnimationNodeBlendTree.new()
-	bt.add_node("blend", _make_blend_space(), Vector2(0, 0))
+	bt.add_node("blend", _make_blend_space(speed_points), Vector2(0, 0))
 	bt.add_node("speed", AnimationNodeTimeScale.new(), Vector2(200, 0))
 	bt.connect_node("speed", 0, "blend")
 	bt.connect_node("output", 0, "speed")
 	return bt
 
-func _upper_blend_tree(variant_name: String, clip_name: String) -> AnimationNodeBlendTree:
+func _upper_blend_tree(variant_name: String, clip_name: String, speed_points: Array) -> AnimationNodeBlendTree:
 	var bt := AnimationNodeBlendTree.new()
-	bt.add_node("loco", _make_blend_space(), Vector2(0, 0))
+	bt.add_node("loco", _make_blend_space(speed_points), Vector2(0, 0))
 	bt.add_node("speed", AnimationNodeTimeScale.new(), Vector2(180, 0))
 	var clip_node := AnimationNodeAnimation.new()
 	clip_node.animation = StringName(clip_name)
@@ -443,16 +544,13 @@ func _upper_blend_tree(variant_name: String, clip_name: String) -> AnimationNode
 	var upper_bones: Array = data.get("upper_body_bones", [])
 	var lib := animation_player.get_animation_library("")
 	var anim: Animation = lib.get_animation(clip_name) if lib != null else null
-	mix.filter_enabled = ground_speed > UPPER_BODY_SPEED
+	mix.filter_enabled = false
 	if anim != null:
 		for t in anim.get_track_count():
 			var tp := str(anim.track_get_path(t))
 			var colon := tp.rfind(":")
 			var bone := tp.substr(colon + 1) if colon >= 0 else ""
 			mix.set_filter_path(NodePath(tp), upper_bones.has(bone))
-	var clip_list: Array = _upper_clip_nodes.get(clip_name, [])
-	clip_list.append(mix)
-	_upper_clip_nodes[clip_name] = clip_list
 	bt.add_node("mix", mix, Vector2(220, 80))
 	bt.connect_node("mix", 0, "speed")
 	bt.connect_node("speed", 0, "loco")
