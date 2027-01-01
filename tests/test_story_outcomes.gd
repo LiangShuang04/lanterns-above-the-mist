@@ -355,6 +355,23 @@ func _test_label_player_cache_ac1() -> void:
 	var flag := "outcome_wicks_lit"
 	_set_flag(flag)
 	await frames(8)
+	var real_players: Array[Node] = []
+	for raw in get_nodes_in_group("player"):
+		var node := raw as Node
+		if node != null and is_instance_valid(node):
+			real_players.append(node)
+			node.remove_from_group("player")
+	await _test_label_player_cache_probe(real_players)
+	_restore_player_group(real_players)
+
+func _restore_player_group(nodes: Array[Node]) -> void:
+	for raw in nodes:
+		var node := raw as Node
+		if node != null and is_instance_valid(node) and not node.is_in_group("player"):
+			node.add_to_group("player")
+
+func _test_label_player_cache_probe(real_players: Array[Node]) -> void:
+	var flag := "outcome_wicks_lit"
 	var probe := Node3D.new()
 	probe.name = "PlayerCacheProbe"
 	probe.add_to_group("player")
@@ -370,6 +387,7 @@ func _test_label_player_cache_ac1() -> void:
 		"AC-1: the cached probe in the tree is reused without new searches (%d -> %d)" % [s1, int(outcomes.get("_player_searches"))])
 	root.remove_child(probe)
 	probe.free()
+	_restore_player_group(real_players)
 	var s2 := int(outcomes.get("_player_searches"))
 	outcomes.call("_update_labels", QuestOutcomes.LABEL_CHECK_EVERY)
 	check(outcomes.get("_player") == player and int(outcomes.get("_player_searches")) == s2 + 1,
