@@ -279,5 +279,6 @@ func _run() -> void:
 	if dn != null and dn.has_method("set_hour"):
 		dn.call("set_hour", 23.5)
 	await _frames(30)
+	await create_timer(1.0).timeout   # let the zone banner reach full opacity in the night shot
 	await _capture_scene("night")
 	await _report()

@@ -15,7 +15,11 @@ extends SceneTree
 ##    torn edge;
 ##  - a faint ink brush stroke for bar_frame (no box, no line, no gold) and a neutral
 ##    light bar fill shaped like a single brush stroke with a dry tail inside the fixed
-##    right 9-slice slice.
+##    right 9-slice slice;
+##  - one original ink-wash brush stroke smear (ink_stroke.png, story 019): neutral white
+##    so each caller tints it with ink, dry-brush uneven edges and bristle grooves in the
+##    fixed 36 px end slices, wash lighter in the middle, about half as dark as the old
+##    radial smear. Dims 192x48, 9-slice margins 36 x 16.
 ## Deterministic; originals are only read.
 ## Run: godot --headless --path . --script res://tools/recolor_hud_textures.gd
 
@@ -59,6 +63,13 @@ const BAR_FILL_MARGIN_Y := 6
 
 const BAR_FRAME_ALPHA := 0.30
 
+# Story 019 ink-wash brush stroke smear; the 9-slice margins must match UiTheme's.
+const STROKE_W := 192
+const STROKE_H := 48
+const STROKE_MARGIN_X := 36
+const STROKE_MARGIN_Y := 16
+const STROKE_CORE := 0.56
+
 var _noise: FastNoiseLite
 
 func _initialize() -> void:
@@ -83,6 +94,8 @@ func _initialize() -> void:
 	ok = _stroke_frame("bar_frame.png", "bar_frame.png") and ok
 	# neutral light bar fill: a single brush stroke with a dry tail in its fixed right slice
 	ok = _brush_bar_fill("bar_fill_health.png", "bar_fill.png") and ok
+	# original ink-wash brush stroke smear behind compass, banner, tracker and equipment
+	ok = _ink_stroke("ink_stroke.png") and ok
 	if ok:
 		print("RECOLOR OK: 9 textures written to ", OUT_DIR)
 		quit(0)
@@ -279,6 +292,72 @@ func _stroke_frame(src_name: String, out_name: String) -> bool:
 		push_error("could not save %s (error %d)" % [dest, err])
 		return false
 	print("  %s -> %s %dx%d faint ink stroke (max alpha %.2f, %d px)" % [src_name, out_name, w, h, max_a, soft_count])
+	return true
+
+func _stroke_half_height(x: int) -> float:
+	# Ragged top/bottom brush edges in the fixed end slices; constant in the stretch middle
+	# so the 9-slice body never stretches a tear.
+	var half := float(STROKE_H - 1) * 0.5 - 1.0
+	if x < STROKE_MARGIN_X:
+		var n := _noise.get_noise_2d(float(x) * 0.42 + 21.0, 3.3)
+		return half * (0.86 + 0.14 * n)
+	if x >= STROKE_W - STROKE_MARGIN_X:
+		var n2 := _noise.get_noise_2d(float(x) * 0.38 + 87.0, 9.1)
+		return half * (0.80 + 0.20 * n2)
+	return half
+
+func _ink_stroke(out_name: String) -> bool:
+	var w := STROKE_W
+	var h := STROKE_H
+	var mid_y := float(h - 1) * 0.5
+	var tail_start := w - STROKE_MARGIN_X
+	var tail_span := float(w - 1 - tail_start)
+	var out := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	var max_a := 0.0
+	var alpha_sum := 0.0
+	for y in h:
+		# Bristle streaks run along x only: identical columns in the stretch middle.
+		var b1 := 0.5 + 0.5 * _noise.get_noise_2d(41.0, float(y) * 1.05)
+		var b2 := 0.5 + 0.5 * _noise.get_noise_2d(17.0, float(y) * 0.42 + 5.0)
+		var bristle := 0.78 + 0.22 * b1
+		var wash := 0.88 + 0.12 * b2
+		var tail_end := 0.38 + 0.62 * (0.5 + 0.5 * _noise.get_noise_2d(float(y) * 1.35 + 63.0, 12.7))
+		var head_start := 2.0 + 5.0 * (0.5 + 0.5 * _noise.get_noise_2d(float(y) * 1.1 + 31.0, 4.2))
+		for x in w:
+			var half := _stroke_half_height(x)
+			var u := absf(float(y) - mid_y) / maxf(half, 1.0)
+			if u >= 1.0:
+				out.set_pixel(x, y, Color(0.0, 0.0, 0.0, 0.0))
+				continue
+			var outer := clampf((1.0 - u) / 0.25, 0.0, 1.0)
+			outer = outer * outer * (3.0 - 2.0 * outer)
+			# lighter (thinner wash) in the middle band, denser ink towards the edges
+			var lighter := 0.70 + 0.30 * smoothstep(0.15, 0.80, u)
+			var a := STROKE_CORE * lighter * outer * bristle * wash
+			if x < STROKE_MARGIN_X:
+				# dense rounded head: ragged start and dry bristle grooves
+				var start_f := clampf((float(x) - head_start) / 5.0, 0.0, 1.0)
+				var groove := 0.82 + 0.18 * (0.5 + 0.5 * _noise.get_noise_2d(float(x) * 0.75 + 7.0, float(y) * 1.3))
+				a *= start_f * groove
+			elif x >= tail_start:
+				# dry-brush tail: each bristle row fades out at its own end
+				var t := float(x - tail_start) / tail_span
+				var along := clampf((1.0 - t / tail_end) * 1.8, 0.0, 1.0)
+				var groove2 := 0.62 + 0.38 * (0.5 + 0.5 * _noise.get_noise_2d(float(x) * 1.1 + 53.0, float(y) * 1.9))
+				a *= along * groove2
+			a = clampf(a, 0.0, 1.0)
+			if a <= ALPHA_FLOOR:
+				out.set_pixel(x, y, Color(0.0, 0.0, 0.0, 0.0))
+				continue
+			out.set_pixel(x, y, Color(1.0, 1.0, 1.0, a))
+			max_a = maxf(max_a, a)
+			alpha_sum += a
+	var dest := ProjectSettings.globalize_path(OUT_DIR + out_name)
+	var err := out.save_png(dest)
+	if err != OK:
+		push_error("could not save %s (error %d)" % [dest, err])
+		return false
+	print("  %s %dx%d ink-wash brush stroke (max alpha %.2f, mean %.3f, 9-slice margins %d x %d)" % [out_name, w, h, max_a, alpha_sum / float(w * h), STROKE_MARGIN_X, STROKE_MARGIN_Y])
 	return true
 
 func _brush_half_height(x: int, w: int, h: int) -> float:
