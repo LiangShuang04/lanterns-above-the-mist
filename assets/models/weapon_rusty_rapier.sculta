@@ -1,5 +1,6 @@
-# rusty_rapier - slender iron jian: mid-grey forged steel diamond-section blade tapering to a real point, dark patina collar,
-# aged bronze winged guard with jade pin, tarnished gold collar, charcoal cord-wrapped leather grip, bronze pommel with jade bead.
+# rusty_rapier - slender iron jian: long slim mid-grey forged steel diamond-section blade with parallel edges for the first
+# four fifths of its length and a clean point over the last fifth, dark patina collar, aged bronze winged guard with jade pin,
+# tarnished gold collar, charcoal cord-wrapped leather grip, bronze pommel with jade bead.
 # Z-up, metres, grip centre at origin, +Z (design +Y) along weapon, -Y (design +Z) striking side.
 smooth(78)
 def _dr(w, t) = [(0.0, -w * 0.5), (t, 0.0), (0.0, w * 0.5), (-t, 0.0)]
@@ -10,8 +11,8 @@ _p3 = cyl(0.0170, 0.0340, segs=10) | deform("noise", amount=0.00028, scale=0.035
 _p4 = sphere(1, segs=10, rings=5) | scale(0.0120, 0.0120, 0.0100) | deform("noise", amount=0.00010, scale=0.035, seed=46) | move(0.00000, 0.00000, -0.09400) | mat("jade_moss", color=(0.310, 0.420, 0.350), metallic=0.05, roughness=0.32)
 _p5 = union([box(0.0300, 0.0940, 0.0220) | bevel(all, 0.0050, segs=1) | deform("noise", amount=0.00028, scale=0.035, seed=53) | move(0.00000, 0.00000, 0.06600), sphere(1, segs=10, rings=5) | scale(0.0140, 0.0180, 0.0140) | move(0.00000, 0.04000, 0.06800), sphere(1, segs=10, rings=5) | scale(0.0140, 0.0180, 0.0140) | move(0.00000, -0.04000, 0.06800)]) | mat("bronze_worn", color=(0.415, 0.278, 0.128), metallic=0.88, roughness=0.43)
 _p6 = sphere(1, segs=10, rings=5) | scale(0.0110, 0.0110, 0.0110) | deform("noise", amount=0.00010, scale=0.035, seed=60) | move(0.00000, -0.04700, 0.06600) | mat("jade_moss", color=(0.310, 0.420, 0.350), metallic=0.05, roughness=0.32)
-_p7 = union([cyl(0.0170, 0.0720, segs=10) | deform("noise", amount=0.00040, scale=0.035, seed=67) | move(0.00000, 0.00000, 0.10900), torus(0.0155, 0.0050, segs=10, rings=5) | deform("noise", amount=0.00018, scale=0.035, seed=74) | move(0.00000, 0.00000, 0.14000)]) | mat("gold_aged", color=(0.560, 0.450, 0.250), metallic=0.90, roughness=0.36)
-_p8 = loft([(z, _dr(w, t)) for (z, w, t) in [(0.140, 0.050, 0.0040), (0.220, 0.046, 0.0038), (0.320, 0.040, 0.0034), (0.410, 0.032, 0.0028), (0.470, 0.022, 0.0022), (0.505, 0.012, 0.0015), (0.517, 0.004, 0.0008), (0.520, 0.0004, 0.0002)]]) | mat("steel_iron", color=(0.420, 0.440, 0.460), metallic=0.85, roughness=0.40)
-_p9 = box(0.0095, 0.0520, 0.0260) | bevel(all, 0.0015, segs=1) | move(0.00000, 0.00000, 0.17200) | mat("steel_patina", color=(0.200, 0.190, 0.180), metallic=0.75, roughness=0.62)
+_p7 = union([cyl(0.0180, 0.0380, segs=10) | deform("noise", amount=0.00040, scale=0.035, seed=67) | move(0.00000, 0.00000, 0.09500), torus(0.0155, 0.0042, segs=10, rings=5) | deform("noise", amount=0.00018, scale=0.035, seed=74) | move(0.00000, 0.00000, 0.11000)]) | mat("gold_aged", color=(0.560, 0.450, 0.250), metallic=0.90, roughness=0.36)
+_p8 = loft([(z, _dr(w, t)) for (z, w, t) in [(0.090, 0.032, 0.0032), (0.140, 0.032, 0.0031), (0.230, 0.032, 0.0030), (0.330, 0.032, 0.0029), (0.434, 0.032, 0.0027), (0.462, 0.030, 0.0025), (0.482, 0.025, 0.0022), (0.498, 0.018, 0.0016), (0.511, 0.010, 0.0010), (0.518, 0.004, 0.0005), (0.520, 0.0006, 0.0002)]]) | mat("steel_iron", color=(0.420, 0.440, 0.460), metallic=0.85, roughness=0.40)
+_p9 = box(0.0088, 0.0360, 0.0220) | bevel(all, 0.0015, segs=1) | move(0.00000, 0.00000, 0.12400) | mat("steel_patina", color=(0.200, 0.190, 0.180), metallic=0.75, roughness=0.62)
 _p10 = sphere(1, segs=10, rings=5) | scale(0.0035, 0.0050, 0.0050) | move(0.01550, -0.01000, 0.06600) | mat("spirit_ember", color=(0.300, 0.160, 0.080), metallic=0.30, roughness=0.50, emissive=(0.160, 0.070, 0.030))
 weapon = union([_p0, _p1, _p2, _p3, _p4, _p5, _p6, _p7, _p8, _p9, _p10])
