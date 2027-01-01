@@ -90,6 +90,14 @@ func _run() -> void:
 		caches.append(c)
 	await process_frame
 
+	var probe_player := CharacterBody3D.new()
+	probe_player.name = "ProbePlayer"
+	world.add_child(probe_player)
+	var hands := Interactor.new()
+	hands.name = "Interactor"
+	probe_player.add_child(hands)
+	await physics_frame
+
 	check(ResourceLoader.exists(SalvageCache.CHEST_MODEL_PATH), "AC-1: CC0 chest model %s is imported and loadable" % SalvageCache.CHEST_MODEL_PATH)
 
 	var groups_ok := true
@@ -115,7 +123,8 @@ func _run() -> void:
 		var lamp := c.get_node_or_null("Lamp") as MeshInstance3D
 		var light := c.get_node_or_null("LampLight") as OmniLight3D
 		var lamp_mesh: SphereMesh = (lamp.mesh as SphereMesh) if lamp != null and lamp.mesh != null else null
-		lamp_ok = lamp_ok and lamp != null and lamp_mesh != null and absf(lamp_mesh.radius - 0.035) < 0.002 and absf(lamp_mesh.height - 0.07) < 0.004 and lamp_mesh.radial_segments >= 24 and lamp_mesh.rings >= 12 and lamp.position.z <= 0.295 and lamp.position.z >= 0.27 and lamp.material_override == c.lamp_mat and light != null and light.light_color.is_equal_approx(SalvageCache.LOCKED_COLOR) and c.lamp_mat.emission.is_equal_approx(SalvageCache.LOCKED_COLOR) and c.lamp_mat.emission_energy_multiplier <= 0.6 and light.light_energy <= 0.6 and light.omni_range <= 3.0
+		var lamp_body_max := maxf(c.lamp_mat.albedo_color.r, maxf(c.lamp_mat.albedo_color.g, c.lamp_mat.albedo_color.b))
+		lamp_ok = lamp_ok and lamp != null and lamp_mesh != null and absf(lamp_mesh.radius - 0.035) < 0.002 and absf(lamp_mesh.height - 0.07) < 0.004 and lamp_mesh.radial_segments >= 24 and lamp_mesh.rings >= 12 and lamp.position.z <= 0.295 and lamp.position.z >= 0.27 and lamp.material_override == c.lamp_mat and light != null and light.light_color.is_equal_approx(SalvageCache.LOCKED_COLOR) and c.lamp_mat.emission.is_equal_approx(SalvageCache.LOCKED_COLOR) and c.lamp_mat.emission_energy_multiplier <= 0.2 and c.lamp_mat.metallic_specular <= 0.05 and lamp_body_max <= 0.3 and light.light_energy <= 0.6 and light.omni_range <= 3.0
 		var ring := c.get_node_or_null("SealRing") as MeshInstance3D
 		var torus: TorusMesh = (ring.mesh as TorusMesh) if ring != null and ring.mesh != null else null
 		var ring_mat := ring.material_override as StandardMaterial3D if ring != null else null
@@ -187,6 +196,20 @@ func _run() -> void:
 	var mid_hidden := loot_now.all(func(p): return not (p as Node3D).visible)
 	check(mid_moving and absf(mid_lid - deg_to_rad(-SalvageCache.OPEN_LID_DEG)) > 0.05, "AC-2: lid eases open mid-way after 0.22 s (%.1f deg)" % rad_to_deg(mid_lid))
 	check(mid_fading and mid_hidden, "AC-2: seal is fading from red toward jade mid-open (emission %.2f, %.2f, %.2f) and loot is not shown yet" % [mid_emission.r, mid_emission.g, mid_emission.b])
+	var hidden_pick := loot_now[0] as Pickup
+	var hidden_still_waiting := not loot_now.is_empty() and loot_now.all(func(p): return not (p as Node3D).visible and (p as Node3D).is_in_group("pickup"))
+	var hidden_take: int = await hands.take(hidden_pick)
+	var hidden_intact := is_instance_valid(hidden_pick) and not hidden_pick.is_queued_for_deletion() and hidden_pick.count > 0 and hidden_pick.is_in_group("pickup") and not hidden_pick.visible
+	check(hidden_still_waiting and hands.target == null and hands.prompt.text == "" and hidden_take == 0 and hidden_intact, "Amendment 3: hidden loot is not targetable or pickable while the lid opens (no target, no prompt, take returns 0, loot intact)")
+	var gs := Game.state()
+	var snap: Dictionary = gs.snapshot() if gs != null else {}
+	var dropped: Array = snap.get("dropped", [])
+	var hidden_saved: bool = not loot_now.is_empty() and dropped.size() >= loot_now.size() and loot_now.all(func(p):
+		var pk := p as Pickup
+		return dropped.any(func(d): return str(d.get("id", "")) == pk.item_id and int(d.get("count", 0)) == pk.count))
+	var snap_ok: bool = gs != null and gs.check_save(snap) == "" and hidden_saved
+	check(snap_ok, "Amendment 3: saving during the opening keeps the hidden loot in the save data (%d hidden pickups in %d dropped entries)" % [loot_now.size(), dropped.size()])
+	probe_player.global_position = Vector3(60.0, 0.0, 60.0)
 	await _wait(0.8)
 	var end_lid_ok := _lid_open(c0)
 	var end_seal_ok := is_equal_approx(c0.lamp_mat.emission_energy_multiplier, SalvageCache.SEAL_DIM_GLOW) and is_equal_approx(c0.light.light_energy, SalvageCache.SEAL_DIM_ENERGY) and c0.lamp_mat.emission.is_equal_approx(SalvageCache.OPEN_COLOR) and c0.light.light_color.is_equal_approx(SalvageCache.OPEN_COLOR)
@@ -194,6 +217,16 @@ func _run() -> void:
 	check(end_lid_ok, "AC-2: after ~0.6 s the lid settles at %.0f deg (overshoot %.0f deg) on both LidPivot and the Chest_Top bone" % [SalvageCache.OPEN_LID_DEG, SalvageCache.LID_OVERSHOOT_DEG])
 	check(end_seal_ok, "AC-2: seal finishes jade and dims (glow %.2f, light %.2f)" % [SalvageCache.SEAL_DIM_GLOW, SalvageCache.SEAL_DIM_ENERGY])
 	check(loot_shown, "AC-2: loot appears (visible, full scale) only after the lid is open")
+	check(loot_shown and Vector2(probe_player.global_position.x, probe_player.global_position.z).length() > 50.0, "Amendment 3: walking away during the opening loses nothing (loot still appears at the chest after the player left)")
+	probe_player.global_position = hidden_pick.global_position + Vector3(0.0, 0.0, 0.35)
+	await physics_frame
+	await physics_frame
+	var vis_target_ok: bool = hands.target == hidden_pick and hands.prompt.text.contains("Take")
+	var vis_before := hidden_pick.count
+	var taken: int = await hands.take(hidden_pick)
+	var vis_picked: bool = taken >= 1 and (not is_instance_valid(hidden_pick) or hidden_pick.is_queued_for_deletion() or hidden_pick.count <= vis_before - taken)
+	check(vis_target_ok and vis_picked, "Amendment 3: once shown, the same pickup is targetable with a Take prompt and E takes it (%d taken)" % taken)
+	probe_player.global_position = Vector3(60.0, 0.0, 60.0)
 	var again: bool = c0.open(null, null)
 	check(not again and opened_count[0] == 1, "AC-1: an opened chest opens only once")
 

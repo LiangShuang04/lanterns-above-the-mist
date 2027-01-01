@@ -90,6 +90,8 @@ func _nearest() -> Pickup:
 		var p := n as Pickup
 		if p == null or p.is_queued_for_deletion():
 			continue
+		if not p.is_visible_in_tree():
+			continue  # hidden loot (e.g. a chest still opening) is not targetable
 		var to := p.global_position - player.global_position
 		to.y = 0.0
 		var d := to.length()
@@ -103,6 +105,8 @@ func _nearest() -> Pickup:
 
 ## Reach (if the body can), then take as many as fit. Returns how many were taken.
 func take(p: Pickup) -> int:
+	if p == null or not is_instance_valid(p) or not p.is_visible_in_tree():
+		return 0
 	busy = true
 	if player.has_method("reach_for"):
 		var arrived := [false]

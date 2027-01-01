@@ -7,8 +7,8 @@ extends StaticBody3D
 ## materials across every cache) plus a glowing seal pearl so it reads as cultivation,
 ## not machinery. Stacked-box build stays as the fallback when the model cannot load.
 
-const LOCKED_COLOR := Color(1.0, 0.32, 0.20)
-const OPEN_COLOR := Color(0.55, 1.0, 0.78)
+const LOCKED_COLOR := Color(1.0, 0.26, 0.15)
+const OPEN_COLOR := Color(0.30, 1.0, 0.66)
 const OPEN_LID_DEG := -105.0
 const LID_OVERSHOOT_DEG := -112.0
 const LID_OPEN_TIME := 0.44
@@ -23,21 +23,25 @@ const CHEST_MODEL_SCALE := 0.8
 const CHEST_MODEL_Y := 0.018
 const MODEL_HINGE_POS := Vector3(0.0, 0.361, -0.251)
 const MODEL_SEAL_POS := Vector3(0.0, 0.34, 0.29)
-const MODEL_LIGHT_POS := Vector3(0.0, 0.52, 0.38)
+const MODEL_LIGHT_POS := Vector3(0.0, 0.56, 0.52)
 const BOX_HINGE_POS := Vector3(0.0, 0.64, 0.29)
 const BOX_SEAL_POS := Vector3(0.0, 0.56, 0.285)
-const BOX_LIGHT_POS := Vector3(0.0, 0.74, 0.40)
+const BOX_LIGHT_POS := Vector3(0.0, 0.78, 0.52)
 const LID_BONE := &"Chest_Top"
 const SEAL_RADIUS := 0.035
 const SEAL_RING_INNER := 0.029
 const SEAL_RING_OUTER := 0.052
-const SEAL_LOCKED_GLOW := 0.55
-const SEAL_OPEN_GLOW := 0.8
-const SEAL_DIM_GLOW := 0.22
-const SEAL_LOCKED_ENERGY := 0.5
-const SEAL_OPEN_ENERGY := 0.75
-const SEAL_DIM_ENERGY := 0.25
-const LIGHT_RANGE := 2.6
+## The seal pearl is lit by its own lamp light as well as the sun, so its body is a dark
+## copy of the seal colour and only the emission carries the full hue: otherwise the lit
+## sphere clips to a white disc. Emission stays low and keeps the exact crimson/jade colour.
+const SEAL_BODY_DARKEN := 0.28
+const SEAL_LOCKED_GLOW := 0.09
+const SEAL_OPEN_GLOW := 0.13
+const SEAL_DIM_GLOW := 0.04
+const SEAL_LOCKED_ENERGY := 0.28
+const SEAL_OPEN_ENERGY := 0.4
+const SEAL_DIM_ENERGY := 0.14
+const LIGHT_RANGE := 2.4
 const IRON_TINT := Color(0.35, 0.35, 0.36)
 const IRON_ROUGHNESS := 0.85
 const WOOD_TINT := Color(0.78, 0.80, 0.84)
@@ -239,13 +243,19 @@ static func _seal_bronze() -> StandardMaterial3D:
 	_bronze_mat = m
 	return m
 
+func _seal_body(color: Color) -> Color:
+	return Color(color.r * SEAL_BODY_DARKEN, color.g * SEAL_BODY_DARKEN, color.b * SEAL_BODY_DARKEN, 1.0)
+
 func _build_lamp(seal_pos: Vector3, light_pos: Vector3) -> void:
 	lamp_mat = StandardMaterial3D.new()
-	lamp_mat.albedo_color = LOCKED_COLOR
+	lamp_mat.albedo_color = _seal_body(LOCKED_COLOR)
 	lamp_mat.emission_enabled = true
 	lamp_mat.emission = LOCKED_COLOR
 	lamp_mat.emission_energy_multiplier = SEAL_LOCKED_GLOW
-	lamp_mat.roughness = 0.35
+	lamp_mat.metallic = 0.0
+	lamp_mat.roughness = 0.85
+	# no specular highlight: the nearby lamp light and sun would turn the small pearl white
+	lamp_mat.metallic_specular = 0.0
 	var seal := MeshInstance3D.new()
 	seal.name = "Lamp"
 	var seal_mesh := SphereMesh.new()
@@ -310,7 +320,7 @@ func _set_lid_open() -> void:
 
 func _apply_lamp(color: Color, glow: float, energy: float) -> void:
 	if lamp_mat:
-		lamp_mat.albedo_color = color
+		lamp_mat.albedo_color = _seal_body(color)
 		lamp_mat.emission = color
 		lamp_mat.emission_energy_multiplier = glow
 	if light:
